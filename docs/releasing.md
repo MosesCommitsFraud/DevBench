@@ -61,3 +61,4 @@ Installed copies update themselves from GitHub Releases via the Tauri updater pl
 **One-time setup:** the signing key lives in `~/.tauri/devbench.key` (never commit it; losing it means installed copies cannot update). Add its content as the repository secret `TAURI_SIGNING_PRIVATE_KEY` (`gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/devbench.key`).
 
 **Each release:** master is protected, so the version comes in a pull request too. Run `npm run set-version 0.2.0` on a branch (package.json, tauri.conf.json, Cargo.toml, Cargo.lock), open a PR titled `Version 0.2.0` and merge it once CI is green. The release workflow then sees the untagged version, tags the merge commit, collects the commit list as release notes and builds Windows, Linux and macOS into a draft release with `latest.json`. Publish the draft to roll it out. "Run workflow" rebuilds the current version; pushing a `vX.Y.Z` tag by hand still works. Linux auto-update works for the AppImage only.
+
