@@ -378,8 +378,12 @@ mod tests {
         m.vms.push(Vm { id: "w".into(), libvirt_name: "win 11".into(), ..Default::default() });
         let s = script(&m);
         assert!(s.contains("echo @upd") && s.contains("echo @vmauto w"));
-        // Syntax check where a bash is at hand (Linux CI, Git Bash).
-        if let Ok(out) = std::process::Command::new("bash").args(["-n", "-c", &s]).output() {
+        // Syntax check where a working bash is at hand (Linux CI, Git Bash). On Windows,
+        // `bash` can be the WSL launcher without a distribution, which fails every command.
+        let bash_works =
+            std::process::Command::new("bash").args(["-c", "true"]).output().is_ok_and(|o| o.status.success());
+        if bash_works {
+            let out = std::process::Command::new("bash").args(["-n", "-c", &s]).output().expect("bash runs");
             assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         }
     }

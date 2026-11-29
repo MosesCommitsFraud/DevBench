@@ -28,11 +28,14 @@ Ein lokales `npm run tauri build` signiert die Update-Dateien ebenfalls und brau
 
 ## Eine neue Version veröffentlichen
 
-1. GitHub → *Actions* → **Release** → **Run workflow**, Version ohne `v` eintragen (z. B. `0.2.0`).
-2. Der Workflow ([`.github/workflows/release.yml`](../.github/workflows/release.yml)) setzt die Version in `package.json`, `tauri.conf.json` und `Cargo.toml`, committet sie, legt den Tag `v0.2.0` an, sammelt die Commits seit dem letzten Release als Änderungsliste und baut für Windows, Linux und macOS (Apple Silicon und Intel). Ergebnis ist ein **Entwurf** (Draft) mit allen Installern, den signierten Update-Dateien und `latest.json`. Das dauert etwa 15–25 Minuten.
-3. Unter *Releases* den Entwurf prüfen und **Publish release** klicken. Erst dann sehen installierte Apps das Update: `releases/latest/download/…` zeigt nur auf veröffentlichte Releases.
+master ist geschützt: Auch die Version kommt per Pull Request.
 
-Alternativ geht weiterhin: Version von Hand setzen (`node .github/scripts/set-version.mjs 0.2.0`), committen und einen Tag `v0.2.0` pushen.
+1. Auf einem Branch die Version setzen: `npm run set-version 0.2.0`. Das ändert `package.json`, `tauri.conf.json`, `Cargo.toml` und `Cargo.lock`.
+2. Committen, pushen und einen PR mit dem Titel `Version 0.2.0` öffnen. Ist die CI grün, mergen.
+3. Nach dem Merge merkt der Workflow ([`.github/workflows/release.yml`](../.github/workflows/release.yml)), dass es für die Version in `tauri.conf.json` noch keinen Tag gibt. Er legt den Tag `v0.2.0` auf den Merge-Commit, sammelt die Commits seit dem letzten Release als Änderungsliste und baut für Windows, Linux und macOS (Apple Silicon und Intel). Ergebnis ist ein **Entwurf** (Draft) mit allen Installern, den signierten Update-Dateien und `latest.json`. Das dauert etwa 15–25 Minuten.
+4. Unter *Releases* den Entwurf prüfen und **Publish release** klicken. Erst dann sehen installierte Apps das Update: `releases/latest/download/…` zeigt nur auf veröffentlichte Releases.
+
+Schlägt ein Build fehl: *Actions* → **Release** → **Run workflow** baut die aktuelle Version noch einmal. Einen Tag `v0.2.0` von Hand zu pushen geht ebenfalls.
 
 ## Was Nutzer bekommen
 
@@ -57,4 +60,4 @@ Installed copies update themselves from GitHub Releases via the Tauri updater pl
 
 **One-time setup:** the signing key lives in `~/.tauri/devbench.key` (never commit it; losing it means installed copies cannot update). Add its content as the repository secret `TAURI_SIGNING_PRIVATE_KEY` (`gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/devbench.key`).
 
-**Each release:** Actions → Release → Run workflow with a version (e.g. `0.2.0`). The workflow bumps the version, commits, tags, collects the commit list as release notes and builds Windows, Linux and macOS into a draft release with `latest.json`. Publish the draft to roll it out. Pushing a `vX.Y.Z` tag by hand still works. Linux auto-update works for the AppImage only.
+**Each release:** master is protected, so the version comes in a pull request too. Run `npm run set-version 0.2.0` on a branch (package.json, tauri.conf.json, Cargo.toml, Cargo.lock), open a PR titled `Version 0.2.0` and merge it once CI is green. The release workflow then sees the untagged version, tags the merge commit, collects the commit list as release notes and builds Windows, Linux and macOS into a draft release with `latest.json`. Publish the draft to roll it out. "Run workflow" rebuilds the current version; pushing a `vX.Y.Z` tag by hand still works. Linux auto-update works for the AppImage only.
