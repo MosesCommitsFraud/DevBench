@@ -214,7 +214,10 @@ impl DevBenchMcp {
     fn log(&self, tool: &str, machine: &str, vm: &str, summary: &str, result: &Result<CallToolResult>) {
         let (ok, error) = match result {
             Ok(r) if r.is_error != Some(true) => (true, String::new()),
-            Ok(r) => (false, r.content.iter().filter_map(|c| c.as_text().map(|t| t.text.clone())).collect::<Vec<_>>().join(" ")),
+            Ok(r) => (
+                false,
+                r.content.iter().filter_map(|c| c.as_text().map(|t| t.text.clone())).collect::<Vec<_>>().join(" "),
+            ),
             Err(e) => (false, format!("{e:#}")),
         };
         let _ = activity::append(&activity::Entry {
@@ -233,7 +236,14 @@ impl DevBenchMcp {
         agents::write(&mut a);
     }
 
-    fn finish(&self, tool: &str, machine: &str, vm: &str, summary: &str, result: Result<CallToolResult>) -> Result<CallToolResult, ErrorData> {
+    fn finish(
+        &self,
+        tool: &str,
+        machine: &str,
+        vm: &str,
+        summary: &str,
+        result: Result<CallToolResult>,
+    ) -> Result<CallToolResult, ErrorData> {
         self.log(tool, machine, vm, summary, &result);
         Ok(result.unwrap_or_else(failure))
     }
@@ -241,10 +251,10 @@ impl DevBenchMcp {
     async fn screen(&self, machine: &Machine, vm: &Vm) -> Result<Arc<ScreenState>> {
         let key = format!("{}/{}", machine.id, vm.id);
         let mut screens = self.screens.lock().await;
-        if let Some(s) = screens.get(&key) {
-            if s.screen.is_alive() {
-                return Ok(s.clone());
-            }
+        if let Some(s) = screens.get(&key)
+            && s.screen.is_alive()
+        {
+            return Ok(s.clone());
         }
         let (conn, ch, _) = self.core.vnc_channel(&machine.id, &vm.id).await?;
         let screen = Screen::connect(conn, ch, vm.vnc_password.clone()).await?;
@@ -397,7 +407,11 @@ impl DevBenchMcp {
             let l = fs.list(&path).await?;
             let mut s = format!("{}\n", l.path);
             for e in l.entries {
-                s.push_str(&if e.is_dir { format!("{}/\n", e.name) } else { format!("{}  ({} bytes)\n", e.name, e.size) });
+                s.push_str(&if e.is_dir {
+                    format!("{}/\n", e.name)
+                } else {
+                    format!("{}  ({} bytes)\n", e.name, e.size)
+                });
             }
             Ok(text(truncate(&s)))
         }
@@ -432,7 +446,9 @@ impl DevBenchMcp {
             let fs = self.core.fs(&Location::Remote { machine: m.id, vm: v.map(|v| v.id) }).await?;
             let data = if a.base64.unwrap_or(false) {
                 use base64::Engine;
-                base64::engine::general_purpose::STANDARD.decode(a.content.trim()).map_err(|e| anyhow!("base64: {e}"))?
+                base64::engine::general_purpose::STANDARD
+                    .decode(a.content.trim())
+                    .map_err(|e| anyhow!("base64: {e}"))?
             } else {
                 a.content.clone().into_bytes()
             };

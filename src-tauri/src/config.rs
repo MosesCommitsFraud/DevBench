@@ -137,7 +137,9 @@ impl Machine {
         self.vms
             .iter()
             .find(|v| v.id == k)
-            .or_else(|| self.vms.iter().find(|v| v.name.eq_ignore_ascii_case(k) || v.libvirt_name.eq_ignore_ascii_case(k)))
+            .or_else(|| {
+                self.vms.iter().find(|v| v.name.eq_ignore_ascii_case(k) || v.libvirt_name.eq_ignore_ascii_case(k))
+            })
             .with_context(|| format!("{} has no VM '{key}'", self.name))
     }
 }

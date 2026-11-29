@@ -83,7 +83,9 @@ impl Screen {
     pub async fn connect(conn: Arc<Conn>, channel: Channel<Msg>, password: String) -> Result<Self> {
         let stream = channel.into_stream();
         let client = VncConnector::new(stream)
-            .set_auth_method(async move { if password.is_empty() { Err(vnc::VncError::NoPassword) } else { Ok(password) } })
+            .set_auth_method(
+                async move { if password.is_empty() { Err(vnc::VncError::NoPassword) } else { Ok(password) } },
+            )
             .add_encoding(VncEncoding::Zrle)
             .add_encoding(VncEncoding::CopyRect)
             .add_encoding(VncEncoding::Raw)
@@ -98,7 +100,13 @@ impl Screen {
             .finish()
             .map_err(|e| anyhow!("VNC: {e}"))?;
         let client = Arc::new(client);
-        let frame = Arc::new(Mutex::new(Frame { width: 0, height: 0, pixels: Vec::new(), last_update: Instant::now(), updates: 0 }));
+        let frame = Arc::new(Mutex::new(Frame {
+            width: 0,
+            height: 0,
+            pixels: Vec::new(),
+            last_update: Instant::now(),
+            updates: 0,
+        }));
         let pump = tokio::spawn(pump(client.clone(), frame.clone()));
         let screen = Self { client, frame, pointer: Mutex::new((0, 0, 0)), pump, _conn: conn };
         // Wait for the first full picture: until updates pause, or at most 3 s after the first
@@ -263,9 +271,14 @@ async fn pump(client: Arc<vnc::VncClient>, frame: Arc<Mutex<Frame>>) {
                         VncEvent::RawImage(r, data) => {
                             f.put(r.x as usize, r.y as usize, r.width as usize, r.height as usize, &data)
                         }
-                        VncEvent::Copy(d, s) => {
-                            f.copy(d.x as usize, d.y as usize, s.x as usize, s.y as usize, d.width as usize, d.height as usize)
-                        }
+                        VncEvent::Copy(d, s) => f.copy(
+                            d.x as usize,
+                            d.y as usize,
+                            s.x as usize,
+                            s.y as usize,
+                            d.width as usize,
+                            d.height as usize,
+                        ),
                         VncEvent::Error(e) => {
                             log::info!("VNC: {e}");
                             return;

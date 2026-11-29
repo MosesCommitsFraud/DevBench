@@ -8,8 +8,8 @@ mod error;
 mod files;
 mod forward;
 mod guest;
-mod server;
 mod mcp;
+mod server;
 mod ssh;
 mod sshconf;
 mod status;
@@ -130,7 +130,13 @@ async fn fs_mkdir(state: State<'_, AppState>, loc: files::Location, dir: String,
 }
 
 #[tauri::command]
-async fn fs_rename(state: State<'_, AppState>, loc: files::Location, dir: String, path: String, name: String) -> CmdResult<()> {
+async fn fs_rename(
+    state: State<'_, AppState>,
+    loc: files::Location,
+    dir: String,
+    path: String,
+    name: String,
+) -> CmdResult<()> {
     let fs = state.core.fs(&loc).await?;
     Ok(fs.rename(&path, &fs.join(&dir, &name)).await?)
 }
@@ -169,7 +175,15 @@ fn fs_copy(
         };
         let _ = app.emit(
             "transfer",
-            files::Progress { id, current: String::new(), files_done: 0, bytes_done: 0, bytes_total: 0, state: st, error },
+            files::Progress {
+                id,
+                current: String::new(),
+                files_done: 0,
+                bytes_done: 0,
+                bytes_total: 0,
+                state: st,
+                error,
+            },
         );
     });
 }
@@ -262,7 +276,8 @@ async fn term_open(
         Some(_) if vm_id.is_some() => return Err(anyhow::anyhow!("setup steps run on machines, not in guests").into()),
         Some(s) => Some(server::terminal_command(s).ok_or_else(|| anyhow::anyhow!("unknown setup step '{s}'"))?),
     };
-    let (conn, channel, title) = state.core.shell_channel(&machine_id, vm_id.as_deref(), cols, rows, command.as_deref()).await?;
+    let (conn, channel, title) =
+        state.core.shell_channel(&machine_id, vm_id.as_deref(), cols, rows, command.as_deref()).await?;
     let url = state.bridge.register(conn, channel, vnc::Kind::Terminal).await?;
     Ok(VncTarget { url, title })
 }
@@ -314,7 +329,11 @@ async fn guest_stats(state: State<'_, AppState>, machine_id: String, vm_id: Stri
 
 /// Ports something listens on, as suggestions to forward.
 #[tauri::command]
-async fn listening_ports(state: State<'_, AppState>, machine_id: String, vm_id: Option<String>) -> CmdResult<Vec<forward::ListenPort>> {
+async fn listening_ports(
+    state: State<'_, AppState>,
+    machine_id: String,
+    vm_id: Option<String>,
+) -> CmdResult<Vec<forward::ListenPort>> {
     Ok(state.core.listening_ports(&machine_id, vm_id.as_deref()).await?)
 }
 
@@ -355,7 +374,13 @@ pub fn run() {
             }
             Ok(())
         })
-        .manage(AppState { core: Arc::new(core), forwards: Default::default(), bridge: Default::default(), startup_error: load_error, previews: Default::default() })
+        .manage(AppState {
+            core: Arc::new(core),
+            forwards: Default::default(),
+            bridge: Default::default(),
+            startup_error: load_error,
+            previews: Default::default(),
+        })
         .invoke_handler(tauri::generate_handler![
             get_config,
             startup_error,

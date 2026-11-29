@@ -38,17 +38,15 @@ fn load_ssh_config() -> Option<SshConfig> {
     }
     let file = std::fs::File::open(path).ok()?;
     let mut reader = std::io::BufReader::new(file);
-    SshConfig::default()
-        .parse(&mut reader, ParseRule::ALLOW_UNKNOWN_FIELDS | ParseRule::ALLOW_UNSUPPORTED_FIELDS)
-        .ok()
+    SshConfig::default().parse(&mut reader, ParseRule::ALLOW_UNKNOWN_FIELDS | ParseRule::ALLOW_UNSUPPORTED_FIELDS).ok()
 }
 
 pub fn expand_home(p: &str) -> PathBuf {
     let p = p.trim();
-    if let Some(rest) = p.strip_prefix("~/").or_else(|| p.strip_prefix("~\\")) {
-        if let Some(home) = dirs::home_dir() {
-            return home.join(rest);
-        }
+    if let Some(rest) = p.strip_prefix("~/").or_else(|| p.strip_prefix("~\\"))
+        && let Some(home) = dirs::home_dir()
+    {
+        return home.join(rest);
     }
     PathBuf::from(p)
 }
@@ -69,11 +67,11 @@ fn parse_spec(spec: &str) -> (Option<String>, String, Option<u16>) {
         Some((u, r)) => (Some(u.to_string()), r),
         None => (None, spec),
     };
-    if let Some(inner) = rest.strip_prefix('[') {
-        if let Some((addr, after)) = inner.split_once(']') {
-            let port = after.strip_prefix(':').and_then(|p| p.parse().ok());
-            return (user, addr.to_string(), port);
-        }
+    if let Some(inner) = rest.strip_prefix('[')
+        && let Some((addr, after)) = inner.split_once(']')
+    {
+        let port = after.strip_prefix(':').and_then(|p| p.parse().ok());
+        return (user, addr.to_string(), port);
     }
     match rest.rsplit_once(':') {
         Some((h, p)) if !h.contains(':') => match p.parse() {

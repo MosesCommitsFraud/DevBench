@@ -50,8 +50,7 @@ pub struct Drive {
 }
 
 /// File systems on disks (and network shares) worth a shortcut; leaves out /proc, tmpfs, snaps and the like.
-pub const LINUX_DRIVES: &str =
-    "findmnt -Pnb -o TARGET,SIZE,AVAIL,LABEL -t ext4,ext3,ext2,xfs,btrfs,zfs,f2fs,ntfs,ntfs3,fuseblk,vfat,exfat,nfs,nfs4,cifs";
+pub const LINUX_DRIVES: &str = "findmnt -Pnb -o TARGET,SIZE,AVAIL,LABEL -t ext4,ext3,ext2,xfs,btrfs,zfs,f2fs,ntfs,ntfs3,fuseblk,vfat,exfat,nfs,nfs4,cifs";
 
 /// The same for a Windows system, as a PowerShell script: local and removable drives.
 pub const WINDOWS_DRIVES: &str = "Get-CimInstance Win32_LogicalDisk | Where-Object { $_.DriveType -in 2,3 } | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.DeviceID,$_.Size,$_.FreeSpace,$_.VolumeName }";
@@ -69,7 +68,12 @@ pub fn parse_linux_drives(out: &str) -> Vec<Drive> {
         if v.iter().any(|d| d.path == path) {
             continue;
         }
-        v.push(Drive { path, label: get("LABEL"), total: get("SIZE").parse().unwrap_or(0), free: get("AVAIL").parse().unwrap_or(0) });
+        v.push(Drive {
+            path,
+            label: get("LABEL"),
+            total: get("SIZE").parse().unwrap_or(0),
+            free: get("AVAIL").parse().unwrap_or(0),
+        });
     }
     v
 }
@@ -341,14 +345,12 @@ impl Fs {
     /// Deletes a file, or a folder with everything in it.
     pub async fn remove(&self, path: &str) -> Result<()> {
         match self {
-            Fs::Local => {
-                if tokio::fs::symlink_metadata(path).await?.is_dir() {
-                    tokio::fs::remove_dir_all(path).await
-                } else {
-                    tokio::fs::remove_file(path).await
-                }
-                .with_context(|| format!("deleting {path}"))
+            Fs::Local => if tokio::fs::symlink_metadata(path).await?.is_dir() {
+                tokio::fs::remove_dir_all(path).await
+            } else {
+                tokio::fs::remove_file(path).await
             }
+            .with_context(|| format!("deleting {path}")),
             Fs::Remote(s) => {
                 let md = s.symlink_metadata(path).await.map_err(sftp_err)?;
                 if md.is_dir() {
@@ -380,7 +382,9 @@ impl Fs {
     async fn writer(&self, path: &str) -> Result<Writer> {
         Ok(match self {
             Fs::Local => Box::new(tokio::fs::File::create(path).await.with_context(|| format!("creating {path}"))?),
-            Fs::Remote(s) => Box::new(s.create(path).await.map_err(sftp_err).with_context(|| format!("creating {path}"))?),
+            Fs::Remote(s) => {
+                Box::new(s.create(path).await.map_err(sftp_err).with_context(|| format!("creating {path}"))?)
+            }
         })
     }
 
@@ -429,7 +433,13 @@ pub struct Transfer<'a> {
 }
 
 impl<'a> Transfer<'a> {
-    pub fn new(id: String, from: &'a Fs, to: &'a Fs, cancel: Arc<AtomicBool>, report: &'a (dyn Fn(&Progress) + Send + Sync)) -> Self {
+    pub fn new(
+        id: String,
+        from: &'a Fs,
+        to: &'a Fs,
+        cancel: Arc<AtomicBool>,
+        report: &'a (dyn Fn(&Progress) + Send + Sync),
+    ) -> Self {
         Self {
             from,
             to,

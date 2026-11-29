@@ -30,10 +30,7 @@ pub async fn wake(mac: &str, broadcast: &str, port: u16) -> Result<()> {
     socket.set_broadcast(true)?;
     // A few copies: UDP may drop one, and some NICs only listen briefly after power-off.
     for _ in 0..3 {
-        socket
-            .send_to(&packet, &target)
-            .await
-            .with_context(|| format!("sending the magic packet to {target}"))?;
+        socket.send_to(&packet, &target).await.with_context(|| format!("sending the magic packet to {target}"))?;
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
     Ok(())

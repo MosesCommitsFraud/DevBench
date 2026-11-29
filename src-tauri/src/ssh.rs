@@ -103,10 +103,10 @@ impl Pool {
             slots.entry(ep.cache_key()).or_default().clone()
         };
         let mut guard = slot.lock().await;
-        if let Some(c) = guard.as_ref() {
-            if !c.handle.is_closed() {
-                return Ok(c.clone());
-            }
+        if let Some(c) = guard.as_ref()
+            && !c.handle.is_closed()
+        {
+            return Ok(c.clone());
         }
         let conn = Arc::new(Box::pin(self.connect(ep)).await?);
         *guard = Some(conn.clone());
@@ -131,10 +131,11 @@ impl Pool {
 
         let (handshake, via) = match &ep.jump {
             None => {
-                let tcp = tokio::time::timeout(TCP_TIMEOUT, tokio::net::TcpStream::connect((ep.host.as_str(), ep.port)))
-                    .await
-                    .map_err(|_| anyhow!("{}:{} did not answer (timeout)", ep.host, ep.port))?
-                    .with_context(|| format!("connecting to {}:{}", ep.host, ep.port))?;
+                let tcp =
+                    tokio::time::timeout(TCP_TIMEOUT, tokio::net::TcpStream::connect((ep.host.as_str(), ep.port)))
+                        .await
+                        .map_err(|_| anyhow!("{}:{} did not answer (timeout)", ep.host, ep.port))?
+                        .with_context(|| format!("connecting to {}:{}", ep.host, ep.port))?;
                 tcp.set_nodelay(true).ok();
                 (tokio::time::timeout(HANDSHAKE_TIMEOUT, client::connect_stream(config, tcp, handler)).await, None)
             }
@@ -146,7 +147,10 @@ impl Pool {
                     .await
                     .with_context(|| format!("{} cannot reach {}:{}", jump.host, ep.host, ep.port))?;
                 let stream = ch.into_stream();
-                (tokio::time::timeout(HANDSHAKE_TIMEOUT, client::connect_stream(config, stream, handler)).await, Some(parent))
+                (
+                    tokio::time::timeout(HANDSHAKE_TIMEOUT, client::connect_stream(config, stream, handler)).await,
+                    Some(parent),
+                )
             }
         };
         let mut handle = match handshake {
@@ -243,9 +247,8 @@ async fn authenticate(handle: &mut Handle<Client>, ep: &Endpoint) -> Result<()> 
             }
         };
         let hash = if key.algorithm().is_rsa() { handle_rsa_hash(handle).await } else { None };
-        let res = handle
-            .authenticate_publickey(ep.user.clone(), PrivateKeyWithHashAlg::new(Arc::new(key), hash))
-            .await?;
+        let res =
+            handle.authenticate_publickey(ep.user.clone(), PrivateKeyWithHashAlg::new(Arc::new(key), hash)).await?;
         if res.success() {
             return Ok(());
         }
@@ -295,7 +298,10 @@ async fn agent_auth(handle: &mut Handle<Client>, user: &str) -> Result<bool> {
 pub fn powershell(script: &str) -> String {
     use base64::Engine;
     let utf16: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
-    format!("powershell -NoProfile -NonInteractive -EncodedCommand {}", base64::engine::general_purpose::STANDARD.encode(utf16))
+    format!(
+        "powershell -NoProfile -NonInteractive -EncodedCommand {}",
+        base64::engine::general_purpose::STANDARD.encode(utf16)
+    )
 }
 
 /// Quotes a value for a POSIX shell.
