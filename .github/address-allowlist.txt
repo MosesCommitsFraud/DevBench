@@ -1,0 +1,20 @@
+# Values that .github/scripts/check-addresses.mjs lets through: examples and defaults that
+# are the same on every machine. One value per line (case is ignored) or /regex/ for the
+# whole match. Never add an address or name of a real machine or person here.
+
+# The usual home-network example in the Wake-on-LAN docs.
+192.168.1.0
+192.168.1.255
+
+# libvirt's default NAT network, the same on every libvirt host (used in tests).
+/192\.168\.122\.\d{1,3}/
+52:54:00:aa:bb:cc
+
+# Example MAC addresses.
+00:11:22:33:44:55
+aa:bb:cc:dd:ee:ff
+/aa[:-]bb[:-]cc[:-]0[1-3][:-]0[1-3][:-]0[1-3]/
+
+# Placeholder user names in paths.
+/[a-z]:[\\/]+users[\\/]+(name|user|you|example)\.?/
+/\/(home|users)\/(name|user|you|example|u)\.?/

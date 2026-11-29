@@ -1,6 +1,7 @@
-// Setzt die Version in package.json, tauri.conf.json und Cargo.toml.
-// Aufruf: node .github/scripts/set-version.mjs 0.2.0
+// Setzt die Version in package.json, tauri.conf.json, Cargo.toml und Cargo.lock.
+// Aufruf: npm run set-version 0.2.0   (oder: node .github/scripts/set-version.mjs 0.2.0)
 import { readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 
 const version = process.argv[2]?.replace(/^v/, "");
 if (!version || !/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version)) {
@@ -30,4 +31,14 @@ if (!pattern.test(cargo)) {
   process.exit(1);
 }
 writeFileSync("src-tauri/Cargo.toml", cargo.replace(pattern, `$1${version}$2`));
+
+// Cargo.lock nachziehen, sonst scheitert `cargo … --locked` in der CI.
+const update = spawnSync("cargo", ["update", "--manifest-path", "src-tauri/Cargo.toml", "-p", "devbench", "--offline"], {
+  stdio: "inherit",
+  shell: process.platform === "win32",
+});
+if (update.status !== 0) {
+  console.error("cargo update -p devbench ist fehlgeschlagen");
+  process.exit(1);
+}
 console.log(`Version ${version} gesetzt`);
