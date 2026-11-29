@@ -31,3 +31,6 @@ known_hosts
 *.key
 *.key.pub
 .env
+
+# Cargo workspace build output
+/target

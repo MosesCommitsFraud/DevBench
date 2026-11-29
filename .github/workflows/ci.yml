@@ -52,8 +52,6 @@ jobs:
           components: rustfmt, clippy
 
       - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: "./src-tauri -> target"
 
       - name: Install frontend dependencies
         run: npm ci
@@ -68,16 +66,23 @@ jobs:
 
       - name: rustfmt
         if: runner.os == 'Linux'
-        working-directory: src-tauri
-        run: cargo fmt --check
+        run: cargo fmt --all --check
 
       - name: clippy
-        working-directory: src-tauri
-        run: cargo clippy --all-targets --locked -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      # devbench-core must build without Tauri: it is shared by the app, the MCP server
+      # and the coming daemon.
+      - name: devbench-core without Tauri
+        if: runner.os == 'Linux'
+        run: |
+          if cargo tree -p devbench-core --locked --edges normal | grep -i tauri; then
+            echo "::error::devbench-core depends on Tauri"
+            exit 1
+          fi
 
       - name: Tests
-        working-directory: src-tauri
-        run: cargo test --locked
+        run: cargo test --workspace --locked
 
   attribution:
     name: Attribution

@@ -17,12 +17,12 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use tokio::sync::Mutex;
 
-use crate::activity;
-use crate::agents::{self, Agent};
-use crate::config::{Machine, Vm};
-use crate::core::{Core, PowerAction, VmAction};
-use crate::files::Location;
-use crate::vncclient::Screen;
+use devbench_core::activity;
+use devbench_core::agents::{self, Agent};
+use devbench_core::config::{Machine, Vm};
+use devbench_core::files::Location;
+use devbench_core::vncclient::Screen;
+use devbench_core::{Core, PowerAction, VmAction};
 
 const MAX_OUTPUT: usize = 100 * 1024;
 const MAX_FILE: u64 = 2 * 1024 * 1024;
@@ -289,7 +289,7 @@ impl DevBenchMcp {
                         "can_wake": !m.mac.is_empty(), "can_exec": m.agent_exec, "can_power": m.agent_power,
                         "vms": m.vms.iter().filter(|v| v.agent_access).map(|v| serde_json::json!({
                             "id": v.id, "name": v.name, "libvirt_name": v.libvirt_name,
-                            "has_screen": v.vnc_mode != crate::config::VncMode::None, "can_exec": v.agent_exec,
+                            "has_screen": v.vnc_mode != devbench_core::config::VncMode::None, "can_exec": v.agent_exec,
                         })).collect::<Vec<_>>(),
                     })
                 })

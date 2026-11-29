@@ -50,7 +50,7 @@ npm run tauri dev      # development mode with hot reload
 npm run tauri build    # build the installers (signs the update bundles, see docs/releasing.md)
 ```
 
-The installers end up in `src-tauri/target/release/bundle/` (on Windows in `msi/` and `nsis/`).
+The installers end up in `target/release/bundle/` (on Windows in `msi/` and `nsis/`).
 
 ## Configuration
 

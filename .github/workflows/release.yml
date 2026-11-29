@@ -126,7 +126,7 @@ jobs:
 
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: "./src-tauri -> target"
+          workspaces: ". -> target"
 
       # Copying the key out of PowerShell often adds a BOM or a line break to the secret;
       # signing then fails with "Invalid symbol 239".
