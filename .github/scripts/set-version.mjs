@@ -23,22 +23,22 @@ function setJsonVersion(path) {
 setJsonVersion("package.json");
 setJsonVersion("src-tauri/tauri.conf.json");
 
-const cargo = readFileSync("src-tauri/Cargo.toml", "utf8");
-// Nur die Version im [package]-Abschnitt, nicht die der Abhängigkeiten.
-const pattern = /(\[package\][^[]*?\nversion\s*=\s*")[^"]+(")/;
+// Alle Crates des Workspaces erben die Version aus [workspace.package] im Cargo.toml der Wurzel.
+const cargo = readFileSync("Cargo.toml", "utf8");
+const pattern = /(\[workspace\.package\][^[]*?\nversion\s*=\s*")[^"]+(")/;
 if (!pattern.test(cargo)) {
-  console.error("Version in src-tauri/Cargo.toml nicht gefunden");
+  console.error("Version in [workspace.package] von Cargo.toml nicht gefunden");
   process.exit(1);
 }
-writeFileSync("src-tauri/Cargo.toml", cargo.replace(pattern, `$1${version}$2`));
+writeFileSync("Cargo.toml", cargo.replace(pattern, `$1${version}$2`));
 
-// Cargo.lock nachziehen, sonst scheitert `cargo … --locked` in der CI.
-const update = spawnSync("cargo", ["update", "--manifest-path", "src-tauri/Cargo.toml", "-p", "devbench", "--offline"], {
+// Cargo.lock nachziehen (nur die eigenen Crates), sonst scheitert `cargo … --locked` in der CI.
+const update = spawnSync("cargo", ["update", "--workspace", "--offline"], {
   stdio: "inherit",
   shell: process.platform === "win32",
 });
 if (update.status !== 0) {
-  console.error("cargo update -p devbench ist fehlgeschlagen");
+  console.error("cargo update --workspace ist fehlgeschlagen");
   process.exit(1);
 }
 console.log(`Version ${version} gesetzt`);

@@ -1,29 +1,18 @@
 //! DevBench: a control center for home servers and their virtual machines.
 
-mod activity;
-mod agents;
-mod config;
-mod core;
 mod error;
-mod files;
-mod forward;
-mod guest;
 mod mcp;
-mod server;
-mod ssh;
-mod sshconf;
-mod status;
-mod vnc;
-mod vncclient;
-mod wol;
 
 use std::sync::Arc;
 
+use devbench_core::config::Config;
+use devbench_core::{
+    Core, PowerAction, VmAction, activity, agents, config, files, forward, guest, server, sshconf, status, vnc,
+    vncclient,
+};
 use serde::Serialize;
 use tauri::State;
 
-use crate::config::Config;
-use crate::core::{Core, PowerAction, VmAction};
 use crate::error::CmdResult;
 
 struct AppState {
@@ -427,6 +416,7 @@ pub fn run() {
 #[cfg(test)]
 mod live_tests {
     use super::*;
+    use devbench_core::ssh;
 
     #[tokio::test(flavor = "multi_thread")]
     #[ignore]
