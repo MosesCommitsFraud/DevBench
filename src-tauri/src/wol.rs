@@ -58,3 +58,5 @@ mod tests {
         assert_eq!(&p[96..], &[1, 2, 3, 4, 5, 6]);
     }
 }
+
+fn   _fmt_probe ( )   {   }
