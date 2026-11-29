@@ -12,6 +12,11 @@
 //! Requests carry an `id` the client chooses; the daemon answers each with a
 //! [`ServerMessage::Response`] of the same `id`. Events ([`ServerMessage::Event`]) come at any
 //! time, to every connected client.
+//!
+//! A client that attaches to a session is a terminal: it answers the program's queries (cursor
+//! position, device attributes) the way its terminal emulator does, by sending the answer as
+//! input. While no client is attached, the daemon answers them itself, so a program that asks at
+//! start (ConPTY does) does not wait forever.
 
 use serde::{Deserialize, Serialize};
 
