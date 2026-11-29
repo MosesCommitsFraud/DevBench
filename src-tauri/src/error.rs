@@ -34,22 +34,9 @@ impl std::error::Error for HostKeyProblem {}
 #[derive(Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AppError {
-    Error {
-        message: String,
-    },
-    HostKeyUnknown {
-        message: String,
-        host: String,
-        port: u16,
-        fingerprint: String,
-        key: String,
-    },
-    HostKeyChanged {
-        message: String,
-        host: String,
-        port: u16,
-        fingerprint: String,
-    },
+    Error { message: String },
+    HostKeyUnknown { message: String, host: String, port: u16, fingerprint: String, key: String },
+    HostKeyChanged { message: String, host: String, port: u16, fingerprint: String },
 }
 
 impl From<anyhow::Error> for AppError {
@@ -57,7 +44,12 @@ impl From<anyhow::Error> for AppError {
         if let Some(p) = e.chain().find_map(|c| c.downcast_ref::<HostKeyProblem>()) {
             let message = p.to_string();
             return if p.changed {
-                AppError::HostKeyChanged { message, host: p.host.clone(), port: p.port, fingerprint: p.fingerprint.clone() }
+                AppError::HostKeyChanged {
+                    message,
+                    host: p.host.clone(),
+                    port: p.port,
+                    fingerprint: p.fingerprint.clone(),
+                }
             } else {
                 AppError::HostKeyUnknown {
                     message,

@@ -16,18 +16,21 @@ use russh_sftp::client::SftpSession;
 
 use crate::config::{self, Config, Machine, Vm, VncMode};
 use crate::files::{self, Drive, Fs, Location, Progress, Transfer};
-use crate::ssh::{self, Conn, ExecOutput, sh_quote};
-use crate::sshconf::{self, Endpoint};
-use crate::status::{self, MachineStatus};
 use crate::forward;
 use crate::guest;
 use crate::server;
+use crate::ssh::{self, Conn, ExecOutput, sh_quote};
+use crate::sshconf::{self, Endpoint};
+use crate::status::{self, MachineStatus};
 use crate::wol;
 
 /// (rx, tx) byte counters and when they were read.
 type NetSample = ((u64, u64), Instant);
 /// CPU time per VM id and when it was read.
 type VmCpuSamples = HashMap<String, (u64, Instant)>;
+
+/// An open SFTP session and the connection it runs on.
+type SftpEntry = (Arc<Conn>, Arc<SftpSession>);
 
 pub struct Core {
     config: RwLock<Config>,
@@ -41,7 +44,7 @@ pub struct Core {
     /// Guest addresses from libvirt, reused for a minute.
     guest_addrs: std::sync::Mutex<HashMap<String, (String, Instant)>>,
     /// Open SFTP sessions per endpoint, with the connection they run on.
-    sftp: tokio::sync::Mutex<HashMap<String, (Arc<Conn>, Arc<SftpSession>)>>,
+    sftp: tokio::sync::Mutex<HashMap<String, SftpEntry>>,
     /// Cancel flags of running file transfers.
     transfers: std::sync::Mutex<HashMap<String, Arc<AtomicBool>>>,
     /// Systems (per endpoint) known to be Windows (true) or Linux (false), for `exec_either`.
@@ -112,7 +115,21 @@ impl Core {
             Err(e) => (Config::default(), Some(format!("{e:#}"))),
         };
         let known_hosts = config::config_dir().map(|d| d.join("known_hosts")).unwrap_or_else(|_| "known_hosts".into());
-        (Self { config: RwLock::new(config), pool: ssh::Pool::new(known_hosts), cpu: Default::default(), net: Default::default(), vm_cpu: Default::default(), guest_addrs: Default::default(), sftp: Default::default(), transfers: Default::default(), windows_hosts: Default::default(), config_stamp: std::sync::Mutex::new(config_mtime()) }, err)
+        (
+            Self {
+                config: RwLock::new(config),
+                pool: ssh::Pool::new(known_hosts),
+                cpu: Default::default(),
+                net: Default::default(),
+                vm_cpu: Default::default(),
+                guest_addrs: Default::default(),
+                sftp: Default::default(),
+                transfers: Default::default(),
+                windows_hosts: Default::default(),
+                config_stamp: std::sync::Mutex::new(config_mtime()),
+            },
+            err,
+        )
     }
 
     pub fn config(&self) -> Config {
@@ -207,9 +224,15 @@ impl Core {
         self.pool.evict(&ep);
         match out.code {
             Some(0) | None => Ok(()),
-            Some(_) if ["password", "authentication is required", "terminal is required"].iter().any(|m| out.stderr.contains(m)) => bail!(
-                "sudo asks for a password. Allow 'systemctl {verb}' without one (see docs/sudoers-devbench in the DevBench repository)."
-            ),
+            Some(_)
+                if ["password", "authentication is required", "terminal is required"]
+                    .iter()
+                    .any(|m| out.stderr.contains(m)) =>
+            {
+                bail!(
+                    "sudo asks for a password. Allow 'systemctl {verb}' without one (see docs/sudoers-devbench in the DevBench repository)."
+                )
+            }
             Some(c) => bail!("systemctl {verb} failed ({c}): {}", out.stderr.trim()),
         }
     }
@@ -240,7 +263,8 @@ impl Core {
     pub async fn vm_autostart(&self, machine: &str, vm: &str, enabled: bool) -> Result<()> {
         let (_, vm, ep) = self.machine_vm(machine, vm)?;
         let flag = if enabled { "" } else { " --disable" };
-        let cmd = format!("LC_ALL=C virsh -c {} autostart{flag} {}", sh_quote(&vm.libvirt_uri), sh_quote(&vm.libvirt_name));
+        let cmd =
+            format!("LC_ALL=C virsh -c {} autostart{flag} {}", sh_quote(&vm.libvirt_uri), sh_quote(&vm.libvirt_name));
         let out = self.pool.exec(&ep, &cmd, Duration::from_secs(20)).await?;
         if out.code != Some(0) {
             let msg = if out.stderr.trim().is_empty() { out.stdout.trim() } else { out.stderr.trim() };
@@ -269,7 +293,9 @@ impl Core {
         self.guest_addrs.lock().unwrap().remove(&format!("{}/{}", m.id, vm.id));
         match result {
             Ok(out) if out.code.unwrap_or(0) == 0 => Ok(()),
-            Ok(out) => bail!("{cmd}: {}", if out.stderr.trim().is_empty() { out.stdout.trim() } else { out.stderr.trim() }),
+            Ok(out) => {
+                bail!("{cmd}: {}", if out.stderr.trim().is_empty() { out.stdout.trim() } else { out.stderr.trim() })
+            }
             Err(e) => Err(e),
         }
     }
@@ -315,7 +341,13 @@ impl Core {
     /// A forwarded TCP connection to `host:port` as a machine or guest sees it ("localhost" is
     /// its own port). A guest without SSH is reached from its machine at the guest's address,
     /// which only works for ports the guest opens to its network.
-    pub async fn port_channel(&self, machine: &str, vm: Option<&str>, host: &str, port: u16) -> Result<(Arc<Conn>, Channel<Msg>)> {
+    pub async fn port_channel(
+        &self,
+        machine: &str,
+        vm: Option<&str>,
+        host: &str,
+        port: u16,
+    ) -> Result<(Arc<Conn>, Channel<Msg>)> {
         let (m, ep) = self.machine(machine)?;
         let Some(v) = vm else {
             return self.pool.forward(&ep, host, port).await.with_context(|| format!("port {port} on {}", m.name));
@@ -332,7 +364,9 @@ impl Core {
     /// Ports something listens on, on a machine or in a guest (Linux `ss`, else Windows).
     pub async fn listening_ports(&self, machine: &str, vm: Option<&str>) -> Result<Vec<forward::ListenPort>> {
         let ep = self.target(machine, vm).await?;
-        let (out, windows) = self.exec_either(&ep, forward::LINUX_LISTENING, forward::WINDOWS_LISTENING, Duration::from_secs(30)).await?;
+        let (out, windows) = self
+            .exec_either(&ep, forward::LINUX_LISTENING, forward::WINDOWS_LISTENING, Duration::from_secs(30))
+            .await?;
         match (out.code, windows) {
             (Some(0), false) => Ok(forward::parse_ss(&out.stdout)),
             (Some(0), true) => Ok(forward::parse_windows_listening(&out.stdout)),
@@ -353,7 +387,8 @@ impl Core {
     /// What a running guest reports about itself (needs its guest SSH user).
     pub async fn guest_stats(&self, machine: &str, vm: &str) -> Result<guest::GuestStats> {
         let ep = self.target(machine, Some(vm)).await?;
-        let (out, _) = self.exec_either(&ep, &guest::linux_script(), &guest::windows_script(), Duration::from_secs(30)).await?;
+        let (out, _) =
+            self.exec_either(&ep, &guest::linux_script(), &guest::windows_script(), Duration::from_secs(30)).await?;
         if out.code != Some(0) {
             bail!("guest stats: {}", out.stderr.trim());
         }
@@ -363,7 +398,13 @@ impl Core {
     /// Runs `linux` (a shell command) on a machine or guest, or the PowerShell script `windows`
     /// when the system turns out to be Windows. Remembers which it was. Returns whether the
     /// Windows script ran.
-    async fn exec_either(&self, ep: &Endpoint, linux: &str, windows: &str, timeout: Duration) -> Result<(ExecOutput, bool)> {
+    async fn exec_either(
+        &self,
+        ep: &Endpoint,
+        linux: &str,
+        windows: &str,
+        timeout: Duration,
+    ) -> Result<(ExecOutput, bool)> {
         let key = ep.cache_key();
         let known = self.windows_hosts.lock().unwrap().get(&key).copied();
         if known != Some(true) {
@@ -405,10 +446,10 @@ impl Core {
         let ep = self.target(machine, vm.as_deref()).await?;
         let key = ep.cache_key();
         let mut cache = self.sftp.lock().await;
-        if let Some((conn, s)) = cache.get(&key) {
-            if !conn.handle.is_closed() {
-                return Ok(Fs::Remote(s.clone()));
-            }
+        if let Some((conn, s)) = cache.get(&key)
+            && !conn.handle.is_closed()
+        {
+            return Ok(Fs::Remote(s.clone()));
         }
         let conn = self.pool.get(&ep).await?;
         let ch = conn.handle.channel_open_session().await.context("opening an SSH channel")?;
@@ -425,7 +466,8 @@ impl Core {
             return Ok(tokio::task::spawn_blocking(files::local_drives).await?);
         };
         let ep = self.target(machine, vm.as_deref()).await?;
-        let (out, windows) = self.exec_either(&ep, files::LINUX_DRIVES, files::WINDOWS_DRIVES, Duration::from_secs(30)).await?;
+        let (out, windows) =
+            self.exec_either(&ep, files::LINUX_DRIVES, files::WINDOWS_DRIVES, Duration::from_secs(30)).await?;
         Ok(match (out.code, windows) {
             (Some(0), false) => files::parse_linux_drives(&out.stdout),
             (Some(0), true) => files::parse_windows_drives(&out.stdout),
@@ -435,10 +477,10 @@ impl Core {
 
     /// Drops a cached SFTP session after an error, so the next call opens a fresh one.
     pub async fn forget_fs(&self, loc: &Location) {
-        if let Location::Remote { machine, vm } = loc {
-            if let Ok(ep) = self.target(machine, vm.as_deref()).await {
-                self.sftp.lock().await.remove(&ep.cache_key());
-            }
+        if let Location::Remote { machine, vm } = loc
+            && let Ok(ep) = self.target(machine, vm.as_deref()).await
+        {
+            self.sftp.lock().await.remove(&ep.cache_key());
         }
     }
 

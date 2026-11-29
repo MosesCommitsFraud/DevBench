@@ -49,7 +49,8 @@ impl Drop for Forwards {
 
 impl Forwards {
     pub fn list(&self) -> Vec<ForwardInfo> {
-        let mut v: Vec<ForwardInfo> = self.map.lock().unwrap().values().map(|e| e.info.lock().unwrap().clone()).collect();
+        let mut v: Vec<ForwardInfo> =
+            self.map.lock().unwrap().values().map(|e| e.info.lock().unwrap().clone()).collect();
         v.sort_by(|a, b| a.machine.cmp(&b.machine).then(a.vm.cmp(&b.vm)).then(a.remote_port.cmp(&b.remote_port)));
         v
     }
@@ -73,7 +74,9 @@ impl Forwards {
             return Ok(e.info.lock().unwrap().clone());
         }
         let listener = match local_port.filter(|p| *p != 0) {
-            Some(p) => TcpListener::bind(("127.0.0.1", p)).await.with_context(|| format!("port {p} on this PC is taken"))?,
+            Some(p) => {
+                TcpListener::bind(("127.0.0.1", p)).await.with_context(|| format!("port {p} on this PC is taken"))?
+            }
             None => match TcpListener::bind(("127.0.0.1", remote_port)).await {
                 Ok(l) => l,
                 Err(_) => TcpListener::bind(("127.0.0.1", 0)).await?,

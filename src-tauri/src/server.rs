@@ -95,7 +95,9 @@ pub fn parse(out: &str) -> ServerCheck {
             }),
             "updates" => (c.updates, c.security_updates) = (n(1), n(2)),
             "snaps" => c.snap_updates = n(1),
-            "pkgs" => c.packages = f.get(1).map(|x| x.split_whitespace().map(String::from).collect()).unwrap_or_default(),
+            "pkgs" => {
+                c.packages = f.get(1).map(|x| x.split_whitespace().map(String::from).collect()).unwrap_or_default()
+            }
             "running" => c.updating = true,
             "last" => {
                 let num = |i: usize| f.get(i).and_then(|x| x.trim().parse::<u64>().ok());
@@ -262,7 +264,10 @@ mod tests {
         assert_eq!(c.packages, ["libvirt0", "qemu-system-x86", "firefox"]);
         assert!(c.updating);
         let l = c.last_update.unwrap();
-        assert_eq!((l.started, l.finished, l.code, l.upgraded, l.phased, l.kept_back), (Some(1700000000), Some(1700000600), Some(0), 12, true, false));
+        assert_eq!(
+            (l.started, l.finished, l.code, l.upgraded, l.phased, l.kept_back),
+            (Some(1700000000), Some(1700000600), Some(0), 12, true, false)
+        );
         // Cut off: started, never finished.
         let l = parse("last|1700000000||||0|0\n").last_update.unwrap();
         assert_eq!((l.started, l.finished, l.code), (Some(1700000000), None, None));

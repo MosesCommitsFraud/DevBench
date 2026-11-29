@@ -97,7 +97,11 @@ impl MachineStatus {
     }
 
     /// Sets each VM's CPU usage from its previous CPU time sample.
-    pub fn apply_vm_cpu(&mut self, previous: &std::collections::HashMap<String, (u64, std::time::Instant)>, now: std::time::Instant) {
+    pub fn apply_vm_cpu(
+        &mut self,
+        previous: &std::collections::HashMap<String, (u64, std::time::Instant)>,
+        now: std::time::Instant,
+    ) {
         for v in &mut self.vms {
             let (Some(t2), Some((t1, at))) = (v.cpu_time, previous.get(&v.id)) else { continue };
             let wall = now.duration_since(*at).as_nanos() as f64 * v.vcpus.max(1) as f64;
@@ -188,7 +192,8 @@ pub fn parse(out: &str) -> MachineStatus {
         let first = lines.first().copied().unwrap_or("");
         match name {
             "uptime" => {
-                st.uptime_secs = first.split_whitespace().next().and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0) as u64
+                st.uptime_secs =
+                    first.split_whitespace().next().and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0) as u64
             }
             "load" => {
                 for (i, x) in first.split_whitespace().take(3).enumerate() {
@@ -218,7 +223,9 @@ pub fn parse(out: &str) -> MachineStatus {
             "net" => {
                 st.iface = first.trim().to_string();
                 for l in lines.iter().skip(1) {
-                    if let Some((_, counters)) = l.split_once(':').filter(|(n, _)| n.trim() == st.iface && !st.iface.is_empty()) {
+                    if let Some((_, counters)) =
+                        l.split_once(':').filter(|(n, _)| n.trim() == st.iface && !st.iface.is_empty())
+                    {
                         let f: Vec<u64> = counters.split_whitespace().filter_map(|x| x.parse().ok()).collect();
                         if f.len() >= 9 {
                             st.net_bytes = Some((f[0], f[8]));
@@ -232,8 +239,15 @@ pub fn parse(out: &str) -> MachineStatus {
                 if let Some(id) = name.strip_prefix("vm ") {
                     let text = lines.join(" ").trim().to_string();
                     let known = ["running", "idle", "paused", "in shutdown", "shut off", "crashed", "pmsuspended"];
-                    let (state, error) = if known.contains(&text.as_str()) { (text, None) } else { (String::new(), Some(text)) };
-                    st.vms.push(VmStatus { id: id.to_string(), running: state == "running", state, error, ..Default::default() });
+                    let (state, error) =
+                        if known.contains(&text.as_str()) { (text, None) } else { (String::new(), Some(text)) };
+                    st.vms.push(VmStatus {
+                        id: id.to_string(),
+                        running: state == "running",
+                        state,
+                        error,
+                        ..Default::default()
+                    });
                 } else if let Some(id) = name.strip_prefix("vmstats ") {
                     let Some(v) = st.vms.iter_mut().find(|v| v.id == id) else { continue };
                     for l in &lines {
@@ -267,7 +281,8 @@ pub fn parse(out: &str) -> MachineStatus {
 }
 
 fn updating(lines: &[&str]) -> Option<Updating> {
-    let field = |k: &str| lines.iter().find_map(|l| l.strip_prefix(k)).map(|v| v.trim().to_string()).unwrap_or_default();
+    let field =
+        |k: &str| lines.iter().find_map(|l| l.strip_prefix(k)).map(|v| v.trim().to_string()).unwrap_or_default();
     let unit = field("unit|");
     let devbench = unit == "active" || unit == "activating";
     let process = field("proc|");
@@ -314,7 +329,10 @@ pub async fn guest_address(pool: &crate::ssh::Pool, ep: &crate::sshconf::Endpoin
             }
         }
     }
-    bail!("libvirt does not know an IPv4 address for '{}' (is it running? set the guest address in the settings)", vm.libvirt_name)
+    bail!(
+        "libvirt does not know an IPv4 address for '{}' (is it running? set the guest address in the settings)",
+        vm.libvirt_name
+    )
 }
 
 #[cfg(test)]
@@ -374,7 +392,11 @@ mod tests {
         assert!(st.vms[0].autostart && !st.vms[1].autostart);
         assert_eq!(
             st.updating,
-            Some(Updating { devbench: true, process: "dpkg".into(), line: "Setting up libvirt-daemon (10.0.0) ...".into() })
+            Some(Updating {
+                devbench: true,
+                process: "dpkg".into(),
+                line: "Setting up libvirt-daemon (10.0.0) ...".into()
+            })
         );
         let idle = parse("@upd\nunit|inactive\nproc|\nline|0 upgraded, 0 newly installed\n");
         assert!(idle.updating.is_none());

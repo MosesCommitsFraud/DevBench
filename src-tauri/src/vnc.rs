@@ -89,6 +89,8 @@ impl Bridge {
     async fn serve(&self, stream: TcpStream) -> Result<()> {
         stream.set_nodelay(true).ok();
         let mut taken: Option<Pending> = None;
+        // The error type is fixed by tungstenite's handshake callback.
+        #[allow(clippy::result_large_err)]
         let callback = |req: &Request, mut resp: Response| -> Result<Response, ErrorResponse> {
             let token = req.uri().path().trim_start_matches('/');
             let p = self.pending.lock().unwrap().remove(token);
