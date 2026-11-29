@@ -123,7 +123,7 @@ Diese Regeln gelten für dich und für jeden Agenten, auch beim Bau dieses Plans
 - **Clients** (GPUI-App, übergangsweise die Tauri-App, später iPhone) zeigen nur an und schicken Befehle. Kein Client hält Zustand, der beim Schließen verloren ginge.
 - **`devbench-core`** ist die heutige Logik für SSH, VMs, Dateien, VNC und Wake-on-LAN, als Bibliothek. Der Dienst, der MCP-Server und die Apps nutzen sie gemeinsam.
 - **Terminalzustand im Dienst.** `devbenchd` führt pro Terminal einen VT-Zustand mit (Bildschirm und Scrollback). Ein Client, der sich verbindet, bekommt erst ein Abbild, dann den laufenden Datenstrom. Nur Rohbytes zu puffern reicht nicht, weil das Abbild nach dem Abschneiden falsch wird.
-- **Agent-Status über Hooks von Claude Code**, nicht über das Auslesen des Bildschirms. `devbenchd` startet Claude mit `--settings`, die Hooks auf `devbench hook <ereignis>` setzen:
+- **Agent-Status über Hooks von Claude Code**, nicht über das Auslesen des Bildschirms. `devbenchd` startet Claude mit `--settings`, die Hooks auf `devbenchd hook <ereignis>` setzen:
   - `UserPromptSubmit`, `PreToolUse` → **arbeitet**
   - `Notification` → **wartet auf dich** (Erlaubnis oder Eingabe)
   - `Stop` → **fertig**
@@ -290,23 +290,23 @@ Jede Phase hat ein Issue (Unter-Issue des Sammel-Issues) und einen oder mehrere 
 
 **Umfang**
 - `crates/devbench-proto`: WebSocket über lokalen Socket (Unix-Socket, unter Windows Named Pipe). Steuerung als serde-JSON, Terminaldaten binär, Protokollversion im Handshake.
-  - Anfragen: `session.create`, `session.list`, `session.attach`, `session.input`, `session.resize`, `session.kill`, `session.resume`.
-  - Ereignisse: `session.output`, `session.status`, `session.exited`.
+  - Anfragen: `session.create`, `session.list`, `session.attach`, `session.detach`, `session.resize`, `session.kill`, `session.resume`, `session.remove`, `hook.report`.
+  - Ereignisse: `session.created`, `session.updated` (Status, Titel, Größe), `session.removed`. Terminal-Ein- und -Ausgabe sowie das Abbild beim Verbinden laufen als Binärnachrichten (`Frame::Output`, `Frame::Input`, `Frame::Snapshot`). Meldungen der Hooks kommen als Anfrage `hook.report`.
 - `crates/devbenchd`:
   - PTYs mit `portable-pty` (ConPTY auf Windows).
   - VT-Zustand pro Terminal mit `alacritty_terminal`, Abbild beim Verbinden, Scrollback einstellbar (Standard 10.000 Zeilen).
   - SQLite für Sitzungen.
   - Zugriff über die Rechte des Betriebssystems: Socket-Datei mit Modus `0600` in einem Ordner nur für den Benutzer, Named Pipe mit einer Zugriffsliste nur für den Benutzer. Kein TCP-Port, kein Token nötig.
   - Eine Instanz pro Benutzer (Lock-Datei), sauberes Beenden.
-- `devbench daemon` startet den Dienst. `devbench daemon --install` richtet den Autostart bei der Anmeldung ein (Windows: Eintrag beim Anmelden, Linux: systemd-User-Unit).
-- Claude-Start: `claude --session-id <uuid> --settings <hooks.json>`. `devbench hook <ereignis>` meldet an den Dienst, Status wie unter „Zielarchitektur“.
+- `devbenchd` startet den Dienst. `devbenchd --install` richtet den Autostart bei der Anmeldung ein (Windows: Eintrag beim Anmelden, Linux: systemd-User-Unit).
+- Claude-Start: `claude --session-id <uuid> --settings <hooks.json>`. `devbenchd hook <ereignis>` meldet an den Dienst, Status wie unter „Zielarchitektur“.
 - Die App startet `devbenchd`, wenn er nicht läuft.
 - **Runner-Schnittstelle** von Anfang an: Jede Sitzung wird über einen Runner gestartet (`direkt`, `claude-sandbox`, später `isoliert`). So lässt sich die echte Sandbox in Phase 6 einsetzen, ohne den Dienst umzubauen.
 - **Vorstufe der Sandbox (`claude-sandbox`)**, Standard für Agent-Sitzungen:
   - Die eingebaute Sandbox von Claude Code wird in den Einstellungen der Sitzung eingeschaltet: `sandbox.enabled: true`, `sandbox.failIfUnavailable: true`, `sandbox.allowUnsandboxedCommands: false`. Dazu kommen `sandbox.network.allowedDomains` aus der Repo-Einstellung und `permissions.blockReadsOutsideWorkingDirectories: true`.
     - Sie wirkt auf Linux, macOS und WSL2. **Unter nativem Windows gibt es sie laut Doku von Claude Code nicht**, dort laufen Befehle ohne Sandbox. Unter Windows greifen in der Vorstufe deshalb nur die Regeln und der Hook unten.
   - Regeln für Erlaubnisse: Schreiben nur im Sitzungsordner. Lesen von `~/.ssh`, `~/.config/gh`, `~/.aws`, Browser-Profilen und dem Config-Ordner von DevBench verboten. Die Regeln gelten auch für Read, Edit und Write, die die Sandbox von Claude Code nicht abdeckt.
-  - Ein `PreToolUse`-Hook (`devbench hook guard`) lehnt Dateizugriffe und Shell-Befehle mit Pfaden außerhalb des Sitzungsordners ab.
+  - Ein `PreToolUse`-Hook (`devbenchd hook pre-tool-use`) lehnt Dateizugriffe und Shell-Befehle mit Pfaden außerhalb des Sitzungsordners ab.
   - Das ist eine Absicherung gegen Versehen, keine harte Grenze. Die kommt in Phase 6.
 - Attribution in den Claude-Einstellungen der Sitzung abschalten (Grundsatz 1).
 - Übergangsweise eine einfache Sitzungsliste mit Terminal in der Tauri-App (xterm.js) hinter „Experimentell“. So lässt sich der Dienst testen, bevor die GPUI-App steht. Wird in Phase 8 entfernt.

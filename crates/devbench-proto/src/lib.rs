@@ -1,0 +1,319 @@
+//! The protocol between `devbenchd` and its clients (the desktop app, later the iPhone app).
+//!
+//! A client connects to the daemon's local socket ([`endpoint`]) and speaks WebSocket over it:
+//!
+//! - **Text messages** are JSON: [`ClientMessage`] from the client, [`ServerMessage`] from the
+//!   daemon. The first message is always [`ClientMessage::Hello`]; the daemon answers with
+//!   [`ServerMessage::Welcome`] or, when the protocol versions differ, with
+//!   [`ServerMessage::Rejected`] and closes the connection.
+//! - **Binary messages** carry terminal data, see [`Frame`]: a session's output, a snapshot of
+//!   its screen on attach, and the client's keyboard input.
+//!
+//! Requests carry an `id` the client chooses; the daemon answers each with a
+//! [`ServerMessage::Response`] of the same `id`. Events ([`ServerMessage::Event`]) come at any
+//! time, to every connected client.
+
+use serde::{Deserialize, Serialize};
+
+pub mod endpoint;
+mod frame;
+
+pub use frame::{Frame, FrameError};
+
+/// Bumped whenever a message changes in a way an older peer would misread.
+pub const PROTOCOL_VERSION: u32 = 1;
+
+/// A session's number, unique for the lifetime of the daemon's database.
+pub type SessionId = u64;
+
+/// Messages a client sends as WebSocket text.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ClientMessage {
+    /// The first message on every connection.
+    Hello {
+        protocol: u32,
+        /// Who is asking, e.g. "devbench-app 0.5.0" or "devbenchd hook"; shown in logs.
+        client: String,
+    },
+    Request {
+        id: u64,
+        request: Request,
+    },
+}
+
+/// Messages the daemon sends as WebSocket text.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ServerMessage {
+    Welcome {
+        protocol: u32,
+        /// The daemon's version, e.g. "0.5.0".
+        server: String,
+    },
+    /// The client's protocol version is not the daemon's; the connection closes after this.
+    Rejected {
+        protocol: u32,
+        message: String,
+    },
+    Response {
+        id: u64,
+        outcome: Outcome,
+    },
+    Event {
+        event: Event,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "method", content = "params")]
+pub enum Request {
+    /// Starts a session. Answer: [`Response::Session`].
+    #[serde(rename = "session.create")]
+    Create(CreateSession),
+    /// All sessions the daemon knows, running or not. Answer: [`Response::Sessions`].
+    #[serde(rename = "session.list")]
+    List,
+    /// Starts sending the session's output to this client: first one [`Frame::Snapshot`] of the
+    /// screen with its scrollback, then every [`Frame::Output`]. Answer: [`Response::Session`].
+    #[serde(rename = "session.attach")]
+    Attach { session: SessionId },
+    /// Stops sending the session's output to this client. Answer: [`Response::Done`].
+    #[serde(rename = "session.detach")]
+    Detach { session: SessionId },
+    /// The client's terminal changed size. Answer: [`Response::Done`].
+    #[serde(rename = "session.resize")]
+    Resize { session: SessionId, cols: u16, rows: u16 },
+    /// Ends the session's program. Answer: [`Response::Done`].
+    #[serde(rename = "session.kill")]
+    Kill { session: SessionId },
+    /// Starts an ended agent session again where it left off (`claude --resume`).
+    /// Answer: [`Response::Session`].
+    #[serde(rename = "session.resume")]
+    Resume { session: SessionId },
+    /// Forgets an ended session. Answer: [`Response::Done`].
+    #[serde(rename = "session.remove")]
+    Remove { session: SessionId },
+    /// Sent by `devbenchd hook` from inside an agent session when the agent reports an event.
+    /// Answer: [`Response::Hook`].
+    #[serde(rename = "hook.report")]
+    Hook { session: SessionId, hook: HookEvent },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    Ok(Response),
+    Err(ErrorInfo),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+pub enum Response {
+    Done,
+    Session(SessionInfo),
+    Sessions(Vec<SessionInfo>),
+    /// What the hook should tell the agent; `None` lets it go on.
+    Hook(Option<HookVerdict>),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ErrorInfo {
+    /// A sentence for the user.
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "event", content = "params")]
+pub enum Event {
+    #[serde(rename = "session.created")]
+    Created(SessionInfo),
+    /// Anything about a session changed: status, title, size.
+    #[serde(rename = "session.updated")]
+    Updated(SessionInfo),
+    #[serde(rename = "session.removed")]
+    Removed { session: SessionId },
+}
+
+/// What to start.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CreateSession {
+    /// The folder the program starts in.
+    pub cwd: String,
+    pub kind: NewSessionKind,
+    pub runner: Runner,
+    /// Shown in the list; the daemon picks one when it is missing.
+    pub title: Option<String>,
+    pub cols: u16,
+    pub rows: u16,
+    /// The user confirmed running an agent without a sandbox ([`Runner::Direct`]).
+    #[serde(default)]
+    pub confirmed_direct: bool,
+}
+
+impl CreateSession {
+    /// The rules every daemon applies before starting anything.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.cwd.trim().is_empty() {
+            return Err("A session needs a folder to start in.".into());
+        }
+        if self.cols == 0 || self.rows == 0 {
+            return Err("A terminal needs at least one column and one row.".into());
+        }
+        match (&self.kind, self.runner) {
+            (NewSessionKind::Shell { .. }, Runner::ClaudeSandbox) => {
+                Err("The Claude sandbox is only for Claude sessions.".into())
+            }
+            (NewSessionKind::Claude { .. }, Runner::Direct) if !self.confirmed_direct => {
+                Err("An agent without a sandbox can change anything your user can. Confirm it to start the session."
+                    .into())
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum NewSessionKind {
+    /// A shell or another program. `argv` empty: the user's default shell.
+    Shell {
+        #[serde(default)]
+        argv: Vec<String>,
+    },
+    /// Claude Code, optionally with a first prompt.
+    Claude {
+        #[serde(default)]
+        prompt: Option<String>,
+    },
+}
+
+/// How the daemon starts a session's program. Agents get a sandbox unless the user confirms
+/// otherwise; see docs/plan-agent-workspace.md, principle 4.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Runner {
+    /// The program runs as the user, with nothing in between.
+    Direct,
+    /// Claude Code with its own sandbox switched on, permission rules that keep it in its folder
+    /// and a hook that refuses paths outside it. Guards against accidents; not a hard boundary.
+    ClaudeSandbox,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionInfo {
+    pub id: SessionId,
+    pub title: String,
+    pub cwd: String,
+    pub kind: SessionKind,
+    pub runner: Runner,
+    pub status: Status,
+    pub cols: u16,
+    pub rows: u16,
+    /// Seconds since 1970 (UTC).
+    pub created: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SessionKind {
+    Shell {
+        argv: Vec<String>,
+    },
+    Claude {
+        /// Claude Code's own session id, for `claude --resume`.
+        claude_session: String,
+    },
+}
+
+/// Where a session stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum Status {
+    /// The program is being started.
+    Starting,
+    /// A shell or program is running (no agent status to report).
+    Running,
+    /// The agent is working on a prompt.
+    Working,
+    /// The agent needs the user: a permission question or waiting for input.
+    Waiting,
+    /// The agent finished its turn.
+    Done,
+    /// The program ended.
+    Exited { code: Option<i32> },
+    /// The program ended with the daemon or the computer, and the agent can continue where it
+    /// left off ([`Request::Resume`]).
+    Resumable,
+}
+
+impl Status {
+    pub fn is_live(self) -> bool {
+        !matches!(self, Status::Exited { .. } | Status::Resumable)
+    }
+
+    /// The status after the agent reported `hook`. Ended sessions stay ended.
+    pub fn after_hook(self, hook: &HookEvent) -> Status {
+        if !self.is_live() {
+            return self;
+        }
+        match hook {
+            HookEvent::SessionStart => Status::Done,
+            HookEvent::UserPromptSubmit | HookEvent::PreToolUse { .. } | HookEvent::PostToolUse => Status::Working,
+            HookEvent::Notification { .. } => Status::Waiting,
+            HookEvent::Stop => Status::Done,
+            HookEvent::SessionEnd => self,
+        }
+    }
+}
+
+/// What an agent reported through its hooks. The daemon turns these into [`Status`] and, for
+/// `PreToolUse`, decides whether the tool may run.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "hook", rename_all = "snake_case")]
+pub enum HookEvent {
+    SessionStart,
+    UserPromptSubmit,
+    /// The agent is about to use a tool. `input` is the tool's input as the agent sent it.
+    PreToolUse {
+        tool: String,
+        #[serde(default)]
+        input: serde_json::Value,
+    },
+    PostToolUse,
+    /// The agent needs the user (a permission question, or idle and waiting for input).
+    Notification {
+        #[serde(default)]
+        message: String,
+    },
+    /// The agent finished its turn.
+    Stop,
+    SessionEnd,
+}
+
+/// The daemon's answer to a `PreToolUse` hook.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "decision", rename_all = "snake_case")]
+pub enum HookVerdict {
+    /// The tool must not run; `reason` is shown to the agent.
+    Deny { reason: String },
+}
+
+/// The daemon's answer to [`ClientMessage::Hello`].
+pub fn welcome(client_protocol: u32, server_version: &str) -> ServerMessage {
+    if client_protocol == PROTOCOL_VERSION {
+        ServerMessage::Welcome { protocol: PROTOCOL_VERSION, server: server_version.to_string() }
+    } else {
+        let newer = if client_protocol > PROTOCOL_VERSION { "the app" } else { "devbenchd" };
+        ServerMessage::Rejected {
+            protocol: PROTOCOL_VERSION,
+            message: format!(
+                "The app speaks protocol {client_protocol}, devbenchd {server_version} speaks protocol {PROTOCOL_VERSION}. \
+                 {newer} is newer: update the other one, or restart devbenchd after an update."
+            ),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
