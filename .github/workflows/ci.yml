@@ -71,15 +71,17 @@ jobs:
       - name: clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
-      # devbench-core must build without Tauri: it is shared by the app, the MCP server
+      # The libraries must build without Tauri: they are shared by the app, the MCP server
       # and the coming daemon.
-      - name: devbench-core without Tauri
+      - name: Libraries without Tauri
         if: runner.os == 'Linux'
         run: |
-          if cargo tree -p devbench-core --locked --edges normal | grep -i tauri; then
-            echo "::error::devbench-core depends on Tauri"
-            exit 1
-          fi
+          for crate in devbench-core devbench-mcp; do
+            if cargo tree -p "$crate" --locked --edges normal | grep -i tauri; then
+              echo "::error::$crate depends on Tauri"
+              exit 1
+            fi
+          done
 
       - name: Tests
         run: cargo test --workspace --locked

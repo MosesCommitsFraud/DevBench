@@ -151,7 +151,8 @@ crates/
   devbench-proto/          Nachrichten zwischen Dienst und Clients, versioniert
   devbench-git/            Worktrees, Branches, Status (git per Prozess), GitHub über gh/REST
   devbenchd/               der Dienst: Terminals, Sitzungen, Lanes, Leases, Proofs, Tickets
-  devbench-cli/            Binärdatei `devbench`: daemon, mcp, hook, lane, proof, ship
+  devbench-mcp/            der MCP-Server für Agenten, als Bibliothek (heute über `devbench.exe mcp` der App)
+  devbench-cli/            ab Phase 8 die Binärdatei `devbench`: daemon, mcp, hook, lane, proof, ship
 apps/
   desktop/                 GPUI-App, Binärdatei `devbench-app` (Produktname und Verknüpfung: „DevBench“)
   ios/                     später: SwiftUI
@@ -269,7 +270,8 @@ Jede Phase hat ein Issue (Unter-Issue des Sammel-Issues) und einen oder mehrere 
 **Umfang**
 - `Cargo.toml` auf Workspace-Ebene. `crates/devbench-core` bekommt `core`, `config`, `ssh`, `sshconf`, `status`, `server`, `guest`, `files`, `forward`, `vnc`, `vncclient`, `wol`, `activity`, `agents`, `error`. Kein Tauri darin.
 - `src-tauri` hängt von `devbench-core` ab und behält nur die Tauri-Befehle.
-- `crates/devbench-cli` mit der Binärdatei `devbench`. `devbench mcp` zieht dorthin um. Die Tauri-App ruft für `mcp` übergangsweise denselben Code auf, damit `claude mcp add devbench -- devbench.exe mcp` weiter funktioniert.
+- `crates/devbench-mcp`: der MCP-Server als eigene Bibliothek ohne Tauri. Die Tauri-App ruft ihn für `devbench.exe mcp` auf, damit `claude mcp add devbench -- devbench.exe mcp` weiter funktioniert.
+  - Eine eigene CLI-Binärdatei `devbench` gibt es in dieser Phase noch nicht: Die Tauri-App heißt als Binärdatei schon `devbench`, und zwei gleichnamige Binärdateien kollidieren im gemeinsamen `target/`. Die App umzubenennen würde den Installationspfad und bestehende MCP-Konfigurationen brechen. Die CLI `devbench` kommt in Phase 8, wenn die Tauri-App wegfällt und die GPUI-App `devbench-app` heißt. Bis dahin hat der Dienst ab Phase 2 seine eigene Binärdatei `devbenchd` (mit `devbenchd hook …` für die Hooks).
 - Fehlertypen ohne Tauri-Abhängigkeit (`error.rs` aufteilen: Core-Fehler und die Umwandlung für Tauri).
 
 **Fertig, wenn**
@@ -595,7 +597,7 @@ Jede Phase hat ein Issue (Unter-Issue des Sammel-Issues) und einen oder mehrere 
 
 | Frage | Entschieden | Warum |
 |---|---|---|
-| Namen der Binärdateien | CLI und Dienst `devbench` (`devbench daemon`, `devbench mcp`, …), GUI `devbench-app`, im Startmenü „DevBench“ | Unter Windows würden `devbench.exe` und `DevBench.exe` im selben Ordner kollidieren. `devbench mcp` bleibt so, wie es in bestehenden Agent-Konfigurationen steht. |
+| Namen der Binärdateien | Ziel: CLI und Dienst `devbench` (`devbench daemon`, `devbench mcp`, …), GUI `devbench-app`, im Startmenü „DevBench“. Bis Phase 8: Die Tauri-App bleibt `devbench` (mit `devbench mcp`), der Dienst heißt `devbenchd`. | Unter Windows würden `devbench.exe` und `DevBench.exe` im selben Ordner kollidieren, und zwei Binärdateien `devbench` im Workspace ebenfalls. `devbench mcp` bleibt so, wie es in bestehenden Agent-Konfigurationen steht. |
 | GPUI-Quelle | `gpui-kit` und `gpui-pre` wie in YTM | Läuft schon. Umstieg auf das offizielle `zed-industries/gpui`, sobald es veröffentlicht ist, als eigener PR. |
 | Protokoll-Transport | WebSocket über lokalen Socket (Unix-Socket, unter Windows Named Pipe). Steuerung JSON, Terminaldaten binär. Entfernt per SSH-Socket-Weiterleitung. | Kein Netzwerk-Port, Zugriff über die Rechte des Betriebssystems, so wie bei Docker und den Remote-Servern von Editoren. WebSocket liefert fertige Rahmen und läuft auch auf iOS. |
 | `target/` pro Lane | eigenes `target/` pro Lane, beim Anlegen per Copy-on-Write vorgewärmt, dazu `sccache` | Ein geteiltes `target/` sperrt parallele Builds gegeneinander. |

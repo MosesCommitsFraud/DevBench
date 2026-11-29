@@ -3,7 +3,7 @@
 
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("mcp") {
-        if let Err(e) = devbench_lib::run_mcp() {
+        if let Err(e) = devbench_mcp::run() {
             eprintln!("devbench mcp: {e:#}");
             std::process::exit(1);
         }
