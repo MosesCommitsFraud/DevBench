@@ -1,7 +1,6 @@
 //! DevBench: a control center for home servers and their virtual machines.
 
 mod error;
-mod mcp;
 
 use std::sync::Arc;
 
@@ -341,11 +340,6 @@ fn local_places() -> Vec<(String, String)> {
         }
     }
     v
-}
-
-/// `devbench mcp`: serve AI agents over MCP on stdin/stdout instead of opening the window.
-pub fn run_mcp() -> anyhow::Result<()> {
-    mcp::run()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

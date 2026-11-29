@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/devbench-core", "src-tauri"]
+members = ["crates/devbench-core", "crates/devbench-mcp", "src-tauri"]
 
 [workspace.package]
 version = "0.4.2"
@@ -12,6 +12,7 @@ edition = "2024"
 # Versions shared by the crates; each crate names the ones it uses with `workspace = true`.
 [workspace.dependencies]
 devbench-core = { path = "crates/devbench-core" }
+devbench-mcp = { path = "crates/devbench-mcp" }
 anyhow = "1.0.105"
 base64 = "0.23.1"
 dirs = "7.0.0"
