@@ -32,7 +32,7 @@ impl Listener {
             #[cfg(windows)]
             Listener::Pipe(p) => p.serve(daemon).await,
             #[cfg(unix)]
-            Listener::Socket(l, _) => loop {
+            Listener::Socket(ref l, _) => loop {
                 let (stream, _) = anyhow::Context::context(l.accept().await, "accepting a connection")?;
                 tokio::spawn(crate::conn::handle(daemon.clone(), stream));
             },
