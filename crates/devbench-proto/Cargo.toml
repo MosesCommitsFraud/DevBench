@@ -1,0 +1,13 @@
+[package]
+name = "devbench-proto"
+description = "The protocol between devbenchd and its clients: JSON requests and events, binary terminal frames"
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+
+[dependencies]
+dirs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
