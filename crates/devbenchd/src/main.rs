@@ -9,15 +9,16 @@
 //! - `DEVBENCHD_DATA`: another folder for the database and the log.
 //! - `DEVBENCHD_LOG`: `error`, `warn`, `info` (default), `debug`.
 
+mod claude;
 mod conn;
 mod daemon;
+mod guard;
+mod hook;
 mod listen;
 mod log_file;
 mod screen;
 mod session;
 mod store;
-#[cfg(windows)]
-mod winsec;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -42,13 +43,14 @@ fn main() -> ExitCode {
             println!("devbenchd {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
+        Some("hook") => hook::run(args.get(1).map(String::as_str).unwrap_or("")),
         Some("--endpoint") => {
             println!("{}", devbench_proto::endpoint::default());
             ExitCode::SUCCESS
         }
         Some(other) => {
             eprintln!(
-                "devbenchd: unknown argument {other:?}\n\nUsage:\n  devbenchd              run the daemon\n  devbenchd --endpoint   print where it listens\n  devbenchd --version"
+                "devbenchd: unknown argument {other:?}\n\nUsage:\n  devbenchd                run the daemon\n  devbenchd hook <event>   report an agent hook (Claude Code runs this)\n  devbenchd --endpoint     print where it listens\n  devbenchd --version"
             );
             ExitCode::from(2)
         }
@@ -72,7 +74,7 @@ fn run() -> Result<()> {
     rt.block_on(async {
         let listener = listen::bind(&endpoint).await?;
         let store = store::Store::open(&data.join("sessions.db"))?;
-        let daemon = daemon::Daemon::open(store, SCROLLBACK)?;
+        let daemon = daemon::Daemon::open(store, &data, SCROLLBACK)?;
         log::info!("devbenchd {} listening on {endpoint}", env!("CARGO_PKG_VERSION"));
         let result = tokio::select! {
             r = listener.serve(daemon.clone()) => r,

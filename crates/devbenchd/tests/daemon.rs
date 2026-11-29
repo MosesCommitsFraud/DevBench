@@ -46,6 +46,10 @@ fn spawn(endpoint: &str, data: &std::path::Path) -> Child {
         .env("DEVBENCHD_ENDPOINT", endpoint)
         .env("DEVBENCHD_DATA", data)
         .env("DEVBENCHD_LOG", "warn")
+        // The activity log goes here, not into the user's own DevBench folder.
+        .env("DEVBENCH_CONFIG_DIR", data.join("config"))
+        // A stand-in for Claude Code that keeps running and ignores its arguments.
+        .env("DEVBENCHD_CLAUDE", fake_claude(data))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -238,4 +242,96 @@ async fn agents_without_a_sandbox_need_confirmation() {
         Outcome::Err(e) => assert!(e.message.contains("Confirm"), "{}", e.message),
         other => panic!("{other:?}"),
     }
+}
+
+/// On Windows `cmd.exe`, which starts and waits whatever its arguments; elsewhere a script that
+/// does the same.
+fn fake_claude(data: &std::path::Path) -> std::path::PathBuf {
+    if cfg!(windows) {
+        return std::path::PathBuf::from(std::env::var("ComSpec").unwrap_or_else(|_| "cmd.exe".into()));
+    }
+    let path = data.join("fake-claude");
+    std::fs::create_dir_all(data).unwrap();
+    std::fs::write(&path, "#!/bin/sh\nexec cat\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    path
+}
+
+async fn wait_for_status(ws: &mut Ws, id: SessionId, want: Status) {
+    loop {
+        if let ServerMessage::Event { event: Event::Updated(i) } = next_text(ws).await
+            && i.id == id
+            && i.status == want
+        {
+            return;
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_claude_session_reports_its_status_and_the_guard_refuses_paths_outside() {
+    let d = Daemon::start();
+    // Outside the temp folder, which the guard allows as a whole.
+    let project = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("guard-{}", std::process::id()));
+    std::fs::create_dir_all(project.join("src")).unwrap();
+    let mut a = connect(&d.endpoint).await;
+    let create = CreateSession {
+        cwd: project.display().to_string(),
+        kind: NewSessionKind::Claude { prompt: Some("hello".into()) },
+        runner: Runner::ClaudeSandbox,
+        title: None,
+        cols: 80,
+        rows: 24,
+        confirmed_direct: false,
+    };
+    let Outcome::Ok(Response::Session(info)) = request(&mut a, 1, Request::Create(create)).await else {
+        panic!("session not created")
+    };
+    let id = info.id;
+    let devbench_proto::SessionKind::Claude { claude_session } = &info.kind else { panic!("{info:?}") };
+    assert_eq!(info.status, Status::Starting);
+
+    // The session's settings switch attribution off and send every hook to devbenchd.
+    let settings: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(d.data.join(format!("sessions/{id}/settings.json"))).unwrap()).unwrap();
+    assert_eq!(settings["attribution"]["commit"], "");
+    assert!(settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"].as_str().unwrap().ends_with("hook pre-tool-use"));
+
+    let hook = |hook| Request::Hook { session: id, hook };
+    use devbench_proto::{HookEvent, HookVerdict};
+    let pre = |tool: &str, input: serde_json::Value| HookEvent::PreToolUse { tool: tool.into(), input, cwd: None };
+
+    assert!(matches!(request(&mut a, 2, hook(HookEvent::SessionStart)).await, Outcome::Ok(Response::Hook(None))));
+    wait_for_status(&mut a, id, Status::Done).await;
+    request(&mut a, 3, hook(HookEvent::UserPromptSubmit)).await;
+    wait_for_status(&mut a, id, Status::Working).await;
+
+    let inside = request(&mut a, 4, hook(pre("Edit", serde_json::json!({ "file_path": "src/main.rs" })))).await;
+    assert!(matches!(inside, Outcome::Ok(Response::Hook(None))), "{inside:?}");
+    let outside = request(&mut a, 5, hook(pre("Bash", serde_json::json!({ "command": "rm -rf ../elsewhere" })))).await;
+    let Outcome::Ok(Response::Hook(Some(HookVerdict::Deny { reason }))) = outside else { panic!("{outside:?}") };
+    assert!(reason.contains("outside this session's folder"), "{reason}");
+    let log = std::fs::read_to_string(d.data.join("config/activity.log")).unwrap();
+    assert!(log.contains("guard: Bash") && log.contains("rm -rf ../elsewhere"), "{log}");
+
+    request(&mut a, 6, hook(HookEvent::Notification { message: "Claude needs your permission".into() })).await;
+    wait_for_status(&mut a, id, Status::Waiting).await;
+    request(&mut a, 7, hook(HookEvent::Stop)).await;
+    wait_for_status(&mut a, id, Status::Done).await;
+
+    // Ended, a Claude session can continue where it left off, with the same Claude session.
+    request(&mut a, 8, Request::Kill { session: id }).await;
+    wait_for_status(&mut a, id, Status::Resumable).await;
+    let Outcome::Ok(Response::Session(resumed)) = request(&mut a, 9, Request::Resume { session: id }).await else {
+        panic!("not resumed")
+    };
+    assert_eq!(resumed.status, Status::Starting);
+    assert_eq!(resumed.kind, devbench_proto::SessionKind::Claude { claude_session: claude_session.clone() });
+    request(&mut a, 10, Request::Kill { session: id }).await;
+    wait_for_status(&mut a, id, Status::Resumable).await;
+    let _ = std::fs::remove_dir_all(&project);
 }

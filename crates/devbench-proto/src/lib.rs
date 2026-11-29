@@ -279,11 +279,14 @@ impl Status {
 pub enum HookEvent {
     SessionStart,
     UserPromptSubmit,
-    /// The agent is about to use a tool. `input` is the tool's input as the agent sent it.
+    /// The agent is about to use a tool. `input` is the tool's input as the agent sent it;
+    /// `cwd` the folder the agent is in, which relative paths in the input start from.
     PreToolUse {
         tool: String,
         #[serde(default)]
         input: serde_json::Value,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cwd: Option<String>,
     },
     PostToolUse,
     /// The agent needs the user (a permission question, or idle and waiting for input).

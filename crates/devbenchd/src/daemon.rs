@@ -2,18 +2,25 @@
 //! hears about them.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use anyhow::{Result, anyhow, bail};
-use devbench_proto::{CreateSession, Event, NewSessionKind, SessionId, SessionInfo, SessionKind, Status};
+use anyhow::{Context, Result, anyhow, bail};
+use devbench_proto::{
+    CreateSession, Event, HookEvent, HookVerdict, NewSessionKind, Runner, SessionId, SessionInfo, SessionKind, Status,
+};
 use tokio::sync::broadcast;
 
+use crate::claude::{self, Start};
+use crate::guard::Guard;
 use crate::session::{Live, Spawn};
 use crate::store::{Store, ended_status};
 
 pub struct Daemon {
     store: Store,
+    /// Where each session's own files go (Claude's settings): `<data>/sessions/<id>/`.
+    data: PathBuf,
     live: Mutex<HashMap<SessionId, Arc<Live>>>,
     /// The current info of every known session; the store holds the same.
     infos: Mutex<HashMap<SessionId, SessionInfo>>,
@@ -22,11 +29,18 @@ pub struct Daemon {
 }
 
 impl Daemon {
-    pub fn open(store: Store, scrollback: usize) -> Result<Arc<Daemon>> {
+    pub fn open(store: Store, data: &Path, scrollback: usize) -> Result<Arc<Daemon>> {
         store.mark_ended()?;
         let infos = store.all()?.into_iter().map(|i| (i.id, i)).collect();
         let (events, _) = broadcast::channel(256);
-        Ok(Arc::new(Daemon { store, live: Mutex::default(), infos: Mutex::new(infos), events, scrollback }))
+        Ok(Arc::new(Daemon {
+            store,
+            data: data.to_path_buf(),
+            live: Mutex::default(),
+            infos: Mutex::new(infos),
+            events,
+            scrollback,
+        }))
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<Event> {
@@ -53,18 +67,23 @@ impl Daemon {
 
     pub fn create(self: &Arc<Self>, req: CreateSession) -> Result<SessionInfo> {
         req.validate().map_err(|e| anyhow!(e))?;
-        if !std::path::Path::new(&req.cwd).is_dir() {
+        if !Path::new(&req.cwd).is_dir() {
             bail!("The folder {} does not exist.", req.cwd);
         }
+        let id = self.store.new_id()?;
         let (kind, argv) = match &req.kind {
             NewSessionKind::Shell { argv } => {
                 let argv = if argv.is_empty() { default_shell() } else { argv.clone() };
                 (SessionKind::Shell { argv: argv.clone() }, argv)
             }
-            NewSessionKind::Claude { .. } => bail!("Claude sessions are not supported by this devbenchd yet."),
+            NewSessionKind::Claude { prompt } => {
+                let claude_session = claude::new_session_id();
+                let argv =
+                    self.claude_argv(id, req.runner, &claude_session, Start::New { prompt: prompt.as_deref() })?;
+                (SessionKind::Claude { claude_session }, argv)
+            }
         };
-        let id = self.store.new_id()?;
-        let title = req.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| default_title(&argv));
+        let title = req.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| default_title(&kind, &argv));
         let info = SessionInfo {
             id,
             title,
@@ -79,29 +98,88 @@ impl Daemon {
         self.store.save(&info)?;
         self.infos.lock().unwrap().insert(id, info.clone());
         let _ = self.events.send(Event::Created(info.clone()));
+        self.launch(&info, argv)
+    }
 
+    /// Starts an ended Claude session again where it left off.
+    pub fn resume(self: &Arc<Self>, id: SessionId) -> Result<SessionInfo> {
+        let info = self.info(id)?;
+        let SessionKind::Claude { claude_session } = &info.kind else {
+            bail!("Only Claude sessions can continue where they left off; start a new one instead.");
+        };
+        if self.live.lock().unwrap().contains_key(&id) {
+            bail!("Session {id} is running already.");
+        }
+        let argv = self.claude_argv(id, info.runner, claude_session, Start::Resume)?;
+        let info = self.update(id, |i| i.status = Status::Starting)?;
+        self.launch(&info, argv)
+    }
+
+    fn claude_argv(&self, id: SessionId, runner: Runner, claude_session: &str, start: Start) -> Result<Vec<String>> {
+        let program = claude::program()?;
+        let dir = self.data.join("sessions").join(id.to_string());
+        std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
+        let settings_path = dir.join("settings.json");
+        let hook_program = std::env::current_exe().context("finding devbenchd's own program")?;
+        let settings = claude::settings(runner, &hook_program);
+        std::fs::write(&settings_path, serde_json::to_vec_pretty(&settings)?)?;
+        Ok(claude::argv(&program, &settings_path, claude_session, start))
+    }
+
+    fn launch(self: &Arc<Self>, info: &SessionInfo, argv: Vec<String>) -> Result<SessionInfo> {
+        let id = info.id;
         let env = vec![
             ("TERM".into(), "xterm-256color".into()),
             ("COLORTERM".into(), "truecolor".into()),
             ("DEVBENCH_SESSION".into(), id.to_string()),
+            ("DEVBENCH_RUNNER".into(), runner_name(info.runner).into()),
+            // The hooks must reach this daemon, also when it runs on another endpoint.
+            (devbench_proto::endpoint::ENV_OVERRIDE.into(), devbench_proto::endpoint::default().to_string()),
         ];
-        let spawn = Spawn { argv, cwd: req.cwd, env, cols: req.cols, rows: req.rows, scrollback: self.scrollback };
+        let spawn =
+            Spawn { argv, cwd: info.cwd.clone(), env, cols: info.cols, rows: info.rows, scrollback: self.scrollback };
         let me = self.clone();
-        // Held until the session is in the map and marked running: a program that ends at once
+        let running = match info.kind {
+            SessionKind::Shell { .. } => Status::Running,
+            // Until Claude reports through its first hook.
+            SessionKind::Claude { .. } => Status::Starting,
+        };
+        // Held until the session is in the map and has its status: a program that ends at once
         // calls `ended`, which waits for this lock and so always comes after.
         let mut live = self.live.lock().unwrap();
         match Live::start(spawn, move |code| me.ended(id, code)) {
             Ok(l) => {
                 live.insert(id, l);
                 log::info!("session {id} started");
-                self.set_status(id, Status::Running)
+                self.set_status(id, running)
             }
             Err(e) => {
                 drop(live);
-                let _ = self.set_status(id, Status::Exited { code: None });
+                let _ = self.set_status(id, ended_status(&info.kind));
                 Err(e)
             }
         }
+    }
+
+    /// An agent's hook reported `hook`. For a tool about to run in a sandboxed session, the
+    /// answer says whether it may.
+    pub fn hook(&self, id: SessionId, hook: HookEvent) -> Result<Option<HookVerdict>> {
+        let info = self.info(id)?;
+        if let HookEvent::PreToolUse { tool, input, cwd } = &hook
+            && info.runner == Runner::ClaudeSandbox
+        {
+            let base = cwd.as_deref().map(PathBuf::from).unwrap_or_else(|| PathBuf::from(&info.cwd));
+            if let Some(reason) = Guard::new(Path::new(&info.cwd)).check(tool, input, &base) {
+                log::info!("session {id}: refused {tool}: {reason}");
+                record_refusal(&info, tool, input, &reason);
+                return Ok(Some(HookVerdict::Deny { reason }));
+            }
+        }
+        let next = info.status.after_hook(&hook);
+        if next != info.status {
+            self.set_status(id, next)?;
+        }
+        Ok(None)
     }
 
     pub fn resize(&self, id: SessionId, cols: u16, rows: u16) -> Result<()> {
@@ -127,6 +205,7 @@ impl Daemon {
         self.info(id)?;
         self.store.remove(id)?;
         self.infos.lock().unwrap().remove(&id);
+        let _ = std::fs::remove_dir_all(self.data.join("sessions").join(id.to_string()));
         let _ = self.events.send(Event::Removed { session: id });
         Ok(())
     }
@@ -162,9 +241,45 @@ impl Daemon {
         self.live.lock().unwrap().remove(&id);
         log::info!("session {id} ended with {code:?}");
         // A shutdown sets the status itself; a session removed meanwhile has none to set.
-        if self.info(id).is_ok_and(|i| i.status.is_live()) {
-            let _ = self.set_status(id, Status::Exited { code });
+        let Ok(info) = self.info(id) else { return };
+        if info.status.is_live() {
+            let status = match info.kind {
+                // Claude can always continue where it left off.
+                SessionKind::Claude { .. } => Status::Resumable,
+                SessionKind::Shell { .. } => Status::Exited { code },
+            };
+            let _ = self.set_status(id, status);
         }
+    }
+}
+
+/// A refused tool goes into DevBench's activity log, where the app shows what agents did.
+fn record_refusal(info: &SessionInfo, tool: &str, input: &serde_json::Value, reason: &str) {
+    let what = input
+        .get("command")
+        .or_else(|| input.get("file_path"))
+        .or_else(|| input.get("path"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let short: String = what.chars().take(200).collect();
+    let entry = devbench_core::activity::Entry {
+        time: devbench_core::activity::now(),
+        tool: format!("guard: {tool}"),
+        machine: "this PC".into(),
+        vm: String::new(),
+        summary: format!("session {} ({}): {short}", info.id, info.title),
+        ok: false,
+        error: reason.to_string(),
+    };
+    if let Err(e) = devbench_core::activity::append(&entry) {
+        log::warn!("writing the activity log: {e:#}");
+    }
+}
+
+fn runner_name(runner: Runner) -> &'static str {
+    match runner {
+        Runner::Direct => "direct",
+        Runner::ClaudeSandbox => "claude_sandbox",
     }
 }
 
@@ -184,8 +299,11 @@ fn default_shell() -> Vec<String> {
     }
 }
 
-fn default_title(argv: &[String]) -> String {
+fn default_title(kind: &SessionKind, argv: &[String]) -> String {
+    if let SessionKind::Claude { .. } = kind {
+        return "claude".into();
+    }
     let program = argv.first().map(String::as_str).unwrap_or("shell");
-    let name = std::path::Path::new(program).file_stem().and_then(|s| s.to_str()).unwrap_or(program);
+    let name = Path::new(program).file_stem().and_then(|s| s.to_str()).unwrap_or(program);
     name.to_string()
 }

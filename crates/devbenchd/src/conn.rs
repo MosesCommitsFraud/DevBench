@@ -162,8 +162,8 @@ impl Conn {
                 d.remove(session)?;
                 Response::Done
             }
-            Request::Resume { .. } => bail!("Resuming sessions is not supported by this devbenchd yet."),
-            Request::Hook { .. } => Response::Hook(None),
+            Request::Resume { session } => Response::Session(d.resume(session)?),
+            Request::Hook { session, hook } => Response::Hook(d.hook(session, hook)?),
         }))
     }
 

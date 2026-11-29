@@ -66,7 +66,7 @@ fn requests() {
     roundtrip(
         &Request::Hook {
             session: 7,
-            hook: HookEvent::PreToolUse { tool: "Bash".into(), input: json!({"command": "ls"}) },
+            hook: HookEvent::PreToolUse { tool: "Bash".into(), input: json!({"command": "ls"}), cwd: None },
         },
         json!({"method": "hook.report", "params": {"session": 7, "hook": {"hook": "pre_tool_use", "tool": "Bash", "input": {"command": "ls"}}}}),
     );
@@ -143,7 +143,7 @@ fn frames() {
 #[test]
 fn status_follows_hooks() {
     let prompt = HookEvent::UserPromptSubmit;
-    let tool = HookEvent::PreToolUse { tool: "Edit".into(), input: json!({}) };
+    let tool = HookEvent::PreToolUse { tool: "Edit".into(), input: json!({}), cwd: None };
     let ask = HookEvent::Notification { message: "Claude needs your permission".into() };
     assert_eq!(Status::Starting.after_hook(&HookEvent::SessionStart), Status::Done);
     assert_eq!(Status::Done.after_hook(&prompt), Status::Working);
