@@ -414,6 +414,7 @@ Die GPUI-App baut die Tauri-Oberfläche nicht nach. Sie wird neu und deutlich sc
 - [ ] Eine freie Sitzung ohne Lane geht weiterhin, ohne Ticket und ohne Worktree.
 - [ ] `lane rm` verweigert bei nicht committeten oder nicht gepushten Änderungen und nennt den Grund.
 - [ ] Alle Probeläufe gegen GitHub liefen im DevBench-Repo (Label `devbench-test`) und sind aufgeräumt.
+  Der Probelauf ist ein Test: `DEVBENCH_PROBE_REPO=owner/name cargo test -p devbenchd --test real_github -- --ignored --nocapture`.
 - [ ] Ein Issue, das ein Agent aus deiner Beschreibung anlegt, steht unter deinem Account und nennt keinen Agenten.
 - [ ] Tests: Branch-Namen aus Titeln (Umlaute, Sonderzeichen, Länge), Portvergabe, Ticket-Zeitpunkte, Aufräumregeln. Git-Operationen gegen ein Test-Repo im Temp-Ordner.
 
