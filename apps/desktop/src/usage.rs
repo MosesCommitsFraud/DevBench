@@ -7,8 +7,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use devbench_proto::{
-    PricingStatus, Request, Response, UsageBucket, UsageCategoryCost, UsageProvider, UsageResolution,
-    UsageSourceStatus, UsageSummary, UsageTokens, UsageWindow,
+    PricingStatus, RepoId, Request, Response, UsageBucket, UsageCategoryCost, UsageProvider, UsageResolution,
+    UsageSessionTotal, UsageSourceStatus, UsageSummary, UsageTokens, UsageWindow,
 };
 use gpui_kit::base::Selectable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -255,6 +255,47 @@ pub fn by_slot(buckets: &[UsageBucket], slots: &[Slot]) -> Vec<(usize, Total)> {
         }
     }
     totals.into_iter().enumerate().filter(|(_, t)| t.records > 0).rev().collect()
+}
+
+/// One row of the table by repository: its agent sessions added up. `repo` None stands for
+/// sessions outside every repository DevBench knows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RepoRow {
+    pub repo: Option<RepoId>,
+    pub sessions: u64,
+    pub total: Total,
+}
+
+/// By repository, the most expensive first; the sessions outside every repository come last.
+pub fn by_repo(sessions: &[UsageSessionTotal]) -> Vec<RepoRow> {
+    let mut rows: Vec<RepoRow> = Vec::new();
+    for s in sessions {
+        let row = match rows.iter_mut().position(|r| r.repo == s.repo) {
+            Some(i) => &mut rows[i],
+            None => {
+                rows.push(RepoRow { repo: s.repo, sessions: 0, total: Total::default() });
+                rows.last_mut().expect("just pushed")
+            }
+        };
+        row.sessions += 1;
+        let (t, u) = (&mut row.total.tokens, &s.tokens);
+        t.uncached_input += u.uncached_input;
+        t.cache_read += u.cache_read;
+        t.cache_write += u.cache_write;
+        t.output += u.output;
+        t.reasoning += u.reasoning;
+        row.total.cost += s.cost_usd;
+        row.total.records += s.records;
+        row.total.unpriced_records += s.unpriced_records;
+    }
+    rows.sort_by(|a, b| {
+        a.repo
+            .is_none()
+            .cmp(&b.repo.is_none())
+            .then(b.total.cost.total_cmp(&a.total.cost))
+            .then(b.total.tokens.total().cmp(&a.total.tokens.total()))
+    });
+    rows
 }
 
 pub fn money(v: f64) -> String {
@@ -757,6 +798,31 @@ impl UsageView {
         }))
     }
 
+    fn repos(&self, summary: &UsageSummary, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+        let mono = Look::get(cx).fonts.mono.clone();
+        let known = self.daemon.read(cx).repos.clone();
+        v_flex().child(table_head("Repository", p)).children(by_repo(&summary.sessions).into_iter().enumerate().map(
+            |(i, row)| {
+                let name = match row.repo {
+                    None => "Outside a repository".to_string(),
+                    Some(id) => {
+                        known.iter().find(|r| r.id == id).map_or("A removed repository".into(), |r| r.name.clone())
+                    }
+                };
+                let sessions =
+                    if row.sessions == 1 { "1 session".into() } else { format!("{} sessions", count(row.sessions)) };
+                let partly = row.total.unpriced_records > 0 && row.total.unpriced_records < row.total.records;
+                let first = h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_2()
+                    .child(div().truncate().when(row.repo.is_none(), |d| d.text_color(color(p.muted))).child(name))
+                    .child(div().flex_shrink_0().text_xs().text_color(color(p.faint)).child(sessions));
+                table_row(("repo", i), first, &row.total, partly, &mono, p)
+            },
+        ))
+    }
+
     fn sources(&self, summary: &UsageSummary, p: &Palette) -> impl IntoElement {
         let pricing = match summary.pricing.status {
             PricingStatus::Fresh => None,
@@ -927,6 +993,9 @@ impl Render for UsageView {
                         d.child(self.chart(&summary, &p, cx))
                             .child(self.share_bar(&all, &p))
                             .child(v_flex().child(section("By model")).child(self.models(&summary, &p, cx)))
+                            .when(!summary.sessions.is_empty(), |d| {
+                                d.child(v_flex().child(section("By repository")).child(self.repos(&summary, &p, cx)))
+                            })
                             .child(v_flex().child(section(if self.range == Range::Today { "By hour" } else { "By day" })).child(self.slots_table(&summary, &p, cx)))
                     })
                     .child(v_flex().child(section("Read from")).child(self.sources(&summary, &p)))
@@ -940,8 +1009,9 @@ impl Render for UsageView {
 #[cfg(test)]
 mod tests {
     use super::{
-        Measure, PricingStatus, Range, TimeZone, Timestamp, UsageBucket, UsageProvider, UsageResolution, UsageSummary,
-        UsageTokens, UsageWindow, by_model, by_slot, count, money, monotone, nice_max, plan, series, tokens_text,
+        Measure, PricingStatus, Range, RepoId, TimeZone, Timestamp, UsageBucket, UsageProvider, UsageResolution,
+        UsageSessionTotal, UsageSummary, UsageTokens, UsageWindow, by_model, by_repo, by_slot, count, money, monotone,
+        nice_max, plan, series, tokens_text,
     };
 
     fn bucket(
@@ -1040,6 +1110,31 @@ mod tests {
         let (_, slots) = plan(Range::Days(3), at("2026-11-30T12:00:00Z"), &TimeZone::UTC);
         let days = by_slot(&b, &slots);
         assert_eq!(days.iter().map(|(i, t)| (*i, t.records)).collect::<Vec<_>>(), [(2, 3), (1, 1)]);
+    }
+
+    #[test]
+    fn repositories_by_cost_and_outside_last() {
+        let s = |repo: Option<u64>, cost: f64, records: u64| UsageSessionTotal {
+            provider: UsageProvider::Claude,
+            session: String::new(),
+            folder: String::new(),
+            tokens: UsageTokens { uncached_input: 100, ..Default::default() },
+            cost_usd: cost,
+            records,
+            unpriced_records: 0,
+            first: 0,
+            last: 0,
+            repo,
+            lane: None,
+            devbench_session: None,
+        };
+        let rows = by_repo(&[s(None, 50.0, 5), s(Some(1), 1.0, 1), s(Some(2), 3.0, 2), s(Some(1), 4.0, 3)]);
+        let order: Vec<(Option<RepoId>, u64)> = rows.iter().map(|r| (r.repo, r.sessions)).collect();
+        assert_eq!(order, [(Some(1), 2), (Some(2), 1), (None, 1)]);
+        assert_eq!(rows[0].total.records, 4);
+        assert_eq!(rows[0].total.tokens.total(), 200);
+        assert_eq!(rows[0].total.cost_text(), "$5.00");
+        assert!(by_repo(&[]).is_empty());
     }
 
     #[test]
