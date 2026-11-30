@@ -122,6 +122,7 @@ impl Daemon {
             return;
         };
         let mut tasks: Vec<(String, String)> = Vec::new();
+        let finish = self.finish(w.session);
 
         let failed: Vec<&devbench_git::github::Check> =
             pr.checks.iter().filter(|c| c.outcome() == Outcome::Fail).collect();
@@ -137,7 +138,7 @@ impl Daemon {
                     t.push_str(&format!("\nEnd of the log of {}:\n```\n{}\n```\n", c.label(), tail.join("\n")));
                 }
             }
-            t.push_str("\nFind the cause, fix it, run lane_check, commit, and ship again with lane_ship.");
+            t.push_str(&format!("\nFind the cause, fix it, {finish}."));
             tasks.push(("a check failed".into(), t));
         }
         w.failed = failed.iter().map(|c| c.label().to_string()).collect();
@@ -148,7 +149,7 @@ impl Daemon {
                 "a conflict with the base".into(),
                 format!(
                     "Pull request #{} conflicts with {base}. Merge origin/{base} into the branch (git fetch, git merge \
-                     origin/{base}), resolve the conflicts, run lane_check, commit, and ship again with lane_ship.",
+                     origin/{base}), resolve the conflicts, {finish}.",
                     w.number,
                     base = pr.base
                 ),
@@ -156,7 +157,7 @@ impl Daemon {
         }
         w.conflicting = conflicting;
 
-        if let Some(t) = self.new_comments(&mut w, slug) {
+        if let Some(t) = self.new_comments(&mut w, slug, &finish) {
             if w.comment_wakes < COMMENT_WAKES {
                 w.comment_wakes += 1;
                 tasks.push(("new comments".into(), t));
@@ -172,8 +173,18 @@ impl Daemon {
         self.save_watch(&w);
     }
 
+    /// How a task ends: in a lane with its tools, elsewhere with git.
+    fn finish(&self, session: SessionId) -> String {
+        let in_lane = self.info(session).map(|i| i.lane.is_some()).unwrap_or(false);
+        if in_lane {
+            "run lane_check, commit, and ship again with lane_ship".into()
+        } else {
+            "run the project's checks, commit, and push the branch".into()
+        }
+    }
+
     /// Comments, reviews and comments on lines by others since the last look, as a task.
-    fn new_comments(&self, w: &mut Watch, slug: &str) -> Option<String> {
+    fn new_comments(&self, w: &mut Watch, slug: &str, finish: &str) -> Option<String> {
         let t = self.github.pr_thread(slug, w.number).ok()?;
         let lines = self.github.pr_line_comments(slug, w.number).ok()?;
         let me = self.github.login().ok();
@@ -197,8 +208,8 @@ impl Daemon {
         (w.comments, w.reviews, w.line_comments) = (comments.len(), reviews.len(), on_lines.len());
         (!text.is_empty()).then(|| {
             format!(
-                "New comments on pull request #{}:\n{}\n\nAddress what they ask for, run lane_check, commit, and ship \
-                 again with lane_ship. If a comment needs the user's decision, say so instead of guessing.",
+                "New comments on pull request #{}:\n{}\n\nAddress what they ask for, {finish}. If a comment needs \
+                 the user's decision, say so instead of guessing.",
                 w.number,
                 text.join("\n")
             )

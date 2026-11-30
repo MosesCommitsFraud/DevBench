@@ -26,10 +26,15 @@ impl Drop for Daemon {
 }
 
 fn start(endpoint: &str, data: &std::path::Path) -> Daemon {
+    start_with(endpoint, data, &[])
+}
+
+fn start_with(endpoint: &str, data: &std::path::Path, env: &[(&str, std::ffi::OsString)]) -> Daemon {
     let child = Command::new(env!("CARGO_BIN_EXE_devbenchd"))
         .env("DEVBENCHD_ENDPOINT", endpoint)
         .env("DEVBENCHD_DATA", data)
         .env("DEVBENCH_CONFIG_DIR", data.join("config"))
+        .envs(env.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -49,6 +54,8 @@ struct Watch {
     log: Vec<(f64, Status)>,
     /// Whether the last drawn "❯" marked a choice starting with "Yes".
     on_yes: bool,
+    /// Why devbenchd woke the session for a watched pull request, once it did.
+    woke: Option<String>,
 }
 
 impl Watch {
@@ -69,6 +76,10 @@ impl Watch {
                         self.log.push((t, i.status));
                         self.status = i.status;
                     }
+                }
+                Incoming::Event(Event::PrWoke { session, reason, .. }) if session == self.id => {
+                    eprintln!("[{:6.2}] woken: {reason}", self.started.elapsed().as_secs_f64());
+                    self.woke = Some(reason);
                 }
                 Incoming::Frame { session, bytes } if session == self.id => {
                     let data = &bytes[9..];
@@ -187,6 +198,7 @@ async fn a_real_claude_session() {
         started: Instant::now(),
         log: vec![],
         on_yes: false,
+        woke: None,
     };
 
     let ready = w.until(Status::Done, Duration::from_secs(90)).await;
@@ -248,6 +260,7 @@ async fn a_real_claude_session() {
         started: Instant::now(),
         log: vec![],
         on_yes: false,
+        woke: None,
     };
     let resumed = w.until(Status::Done, Duration::from_secs(90)).await;
     w.pump(Duration::from_secs(3)).await;
@@ -298,4 +311,128 @@ fn plain(screen: &str) -> String {
     }
     let tail: String = out.chars().rev().take(2500).collect::<String>().chars().rev().collect();
     tail.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect::<Vec<_>>().join("\n")
+}
+
+/// A pull request on the in-memory GitHub, with its one check in `conclusion` (empty: running).
+fn fake_github(path: &std::path::Path, conclusion: &str) {
+    let status = if conclusion.is_empty() { "IN_PROGRESS" } else { "COMPLETED" };
+    let pr = serde_json::json!({
+        "number": 9, "title": "Probe", "url": "https://github.com/octo/devbench-test/pull/9",
+        "author": { "login": "devbench-tester" }, "isDraft": true, "mergeable": "MERGEABLE",
+        "headRefName": "probe", "baseRefName": "master", "updatedAt": "2026-11-30T10:00:00Z", "state": "OPEN",
+        "statusCheckRollup": [{ "name": "build", "status": status, "conclusion": conclusion,
+            "detailsUrl": "https://github.com/octo/devbench-test/actions/runs/7/job/8" }]
+    });
+    std::fs::write(path, serde_json::json!({ "issues": [], "pulls": [pr] }).to_string()).unwrap();
+}
+
+/// A real Claude session watching a pull request on the in-memory GitHub: when its check fails,
+/// devbenchd types the task in, and Claude takes it as one prompt and starts working on it.
+/// `cargo test -p devbenchd --test real_claude -- --ignored --nocapture a_watched`
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn a_watched_pull_request_wakes_real_claude() {
+    let tag = format!("wake-{}", std::process::id());
+    let data = std::env::temp_dir().join(format!("devbenchd-{tag}"));
+    let _ = std::fs::remove_dir_all(&data);
+    std::fs::create_dir_all(&data).unwrap();
+    let github = data.join("github.json");
+    fake_github(&github, "");
+    let endpoint_text =
+        if cfg!(windows) { format!(r"\\.\pipe\devbenchd-{tag}") } else { data.join("d.sock").display().to_string() };
+    let endpoint = devbench_proto::endpoint::parse(&endpoint_text);
+    let env = [
+        ("DEVBENCHD_FAKE_GITHUB", github.clone().into_os_string()),
+        ("DEVBENCHD_OFFLINE", "1".into()),
+        ("DEVBENCHD_SANDBOX", data.join("sandbox").into_os_string()),
+    ];
+    let daemon = start_with(&endpoint_text, &data, &env);
+
+    let repo = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(&tag);
+    let _ = std::fs::remove_dir_all(&repo);
+    std::fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init", "-q", "-b", "probe"]);
+    git(&repo, &["remote", "add", "origin", "https://github.com/octo/devbench-test.git"]);
+    std::fs::write(repo.join("README.md"), "A probe.\n").unwrap();
+
+    let (conn, incoming) = connect(&endpoint).await;
+    let Response::Repo(repo_info) =
+        conn.request(Request::RepoAdd { source: repo.display().to_string() }).await.unwrap()
+    else {
+        panic!()
+    };
+    let Response::Session(info) = conn
+        .request(Request::Create(CreateSession {
+            cwd: repo.display().to_string(),
+            kind: NewSessionKind::Claude { prompt: None },
+            runner: Runner::ClaudeSandbox,
+            title: None,
+            cols: 120,
+            rows: 40,
+            confirmed_direct: false,
+        }))
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    conn.request(Request::Attach { session: info.id }).await.unwrap();
+    let mut w = Watch {
+        conn,
+        incoming,
+        id: info.id,
+        screen: String::new(),
+        status: info.status,
+        started: Instant::now(),
+        log: vec![],
+        on_yes: false,
+        woke: None,
+    };
+    let ready = w.until(Status::Done, Duration::from_secs(90)).await;
+    eprintln!("Claude ready after {ready:.1} s");
+    tokio::time::sleep(Duration::from_secs(2)).await;
+
+    let pr = devbench_proto::PrRef { repo: repo_info.id, number: 9 };
+    let Response::Message(m) =
+        w.conn.request(Request::PrWatch { session: info.id, on: true, pr: Some(pr) }).await.unwrap()
+    else {
+        panic!()
+    };
+    eprintln!("{m}");
+
+    // The check fails on GitHub; devbenchd notices on its next look (asked for here at once).
+    fake_github(&github, "FAILURE");
+    w.conn.request(Request::PrList { repo: Some(repo_info.id), refresh: true }).await.unwrap();
+    let failed = Instant::now();
+    while w.status != Status::Working {
+        assert!(
+            failed.elapsed() < Duration::from_secs(15),
+            "Claude did not start working; log {:?}\n{}",
+            w.log,
+            plain(&w.screen)
+        );
+        w.pump(Duration::from_millis(100)).await;
+    }
+    let to_working = failed.elapsed().as_secs_f64();
+    eprintln!("check failed → Claude working in {to_working:.2} s");
+    assert_eq!(w.woke.as_deref(), Some("a check failed"));
+    // The whole task arrived as one prompt: its first and its last sentence are on screen.
+    w.pump(Duration::from_secs(3)).await;
+    let screen = plain(&w.screen);
+    // Outside a lane, the task ends with git instead of the lane's tools.
+    for part in ["check failed on pull request #9", "push the branch"] {
+        assert!(screen.contains(part) || w.screen.contains(part), "{part:?} is not on screen:\n{screen}");
+    }
+    let prompts = w.log.iter().filter(|(_, s)| *s == Status::Working).count();
+    eprintln!("status log: {:?}", w.log);
+
+    // Let it work a little, then end it; what it does with the fake log does not matter here.
+    let _ = tokio::time::timeout(Duration::from_secs(60), w.until(Status::Done, Duration::from_secs(60))).await;
+    eprintln!("screen at the end:\n{}", plain(&w.screen));
+    assert_eq!(prompts, 1, "the task should start one turn, not several");
+    w.conn.request(Request::Kill { session: info.id }).await.unwrap();
+    w.pump(Duration::from_secs(2)).await;
+    drop(w);
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&repo);
 }
