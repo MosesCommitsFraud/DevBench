@@ -1167,8 +1167,8 @@ mod tests {
         assert_eq!(modified_text(1000, 1000 + 7200), "2h ago");
         assert_eq!(modified_text(1_764_288_000, 1_764_288_000 + 30 * 86_400), "2025-11-28");
         assert_eq!(modified_text(0, 5), "");
-        assert_eq!(file_name("/home/a/b.txt"), "b.txt");
-        assert_eq!(file_name("C:\\Users\\x\\"), "x");
+        assert_eq!(file_name("/srv/project/b.txt"), "b.txt");
+        assert_eq!(file_name("D:\\Projects\\x\\"), "x");
         assert_eq!(key(&Location::Remote { machine: "m".into(), vm: Some("v".into()) }), "v:m:v");
     }
 }
