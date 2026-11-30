@@ -2,7 +2,9 @@
 //! installed, signed in, version, newest release, and how to update. Each program is asked itself;
 //! DevBench never installs one or signs in to it.
 
+pub mod app_server;
 pub mod install;
+pub mod models;
 pub mod run;
 
 use std::collections::HashMap;
@@ -67,6 +69,51 @@ impl Search {
     }
 }
 
+impl Search {
+    /// A program that a terminal can start itself. npm puts a script on the PATH on Windows
+    /// (`codex.cmd`), which only `cmd.exe` runs, reading a prompt as shell syntax; the program it
+    /// calls lies in the npm package next to it and is started instead.
+    pub fn startable(&self, command: &str) -> Option<PathBuf> {
+        let found = self.which(command)?;
+        let script = found
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| ["cmd", "bat", "ps1"].contains(&e.to_lowercase().as_str()));
+        if !script {
+            return Some(found);
+        }
+        let modules = found.parent()?.join("node_modules");
+        let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
+        let cpu = if cfg!(target_arch = "aarch64") { "aarch64" } else { "x86_64" };
+        let exe = format!("{command}.exe");
+        let candidates: Vec<PathBuf> = match command {
+            "claude" => vec![modules.join("@anthropic-ai").join("claude-code").join("bin").join(&exe)],
+            "codex" => {
+                let platform = format!("codex-win32-{arch}");
+                let vendor =
+                    |root: PathBuf| root.join("vendor").join(format!("{cpu}-pc-windows-msvc")).join("bin").join(&exe);
+                let package = modules.join("@openai").join("codex");
+                vec![
+                    vendor(package.join("node_modules").join("@openai").join(&platform)),
+                    vendor(modules.join("@openai").join(&platform)),
+                    vendor(package),
+                ]
+            }
+            "opencode" => {
+                let platform = format!("opencode-windows-{arch}");
+                let package = modules.join("opencode-ai");
+                vec![
+                    package.join("node_modules").join(&platform).join("bin").join(&exe),
+                    modules.join(&platform).join("bin").join(&exe),
+                    package.join("bin").join(&exe),
+                ]
+            }
+            _ => vec![],
+        };
+        candidates.into_iter().find(|c| c.is_file())
+    }
+}
+
 /// The file a path links to, without Windows' `\\?\` prefix.
 fn real_path(path: &Path) -> Option<PathBuf> {
     let real = std::fs::canonicalize(path).ok()?;
@@ -78,7 +125,7 @@ fn real_path(path: &Path) -> Option<PathBuf> {
 }
 
 /// Takes out terminal colours.
-fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> String {
     static ANSI: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     ANSI.get_or_init(|| regex::Regex::new(r"\x1b\[[0-9;?]*[A-Za-z]").unwrap()).replace_all(text, "").into_owned()
 }

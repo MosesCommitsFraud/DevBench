@@ -27,6 +27,7 @@
 // No console window of its own on Windows (see attach_console for running it in a terminal).
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod agents;
 mod capture;
 mod changes;
 mod claude;

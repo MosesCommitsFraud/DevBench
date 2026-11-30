@@ -52,6 +52,8 @@ pub struct Daemon {
     pub(crate) claude_limits: Mutex<Option<(u64, Vec<devbench_proto::LimitWindow>)>>,
     /// Codex's, as it last said them, kept a minute.
     pub(crate) codex_limits: Mutex<Option<(std::time::Instant, devbench_proto::ProviderLimits)>>,
+    /// The programs' model lists, as last asked (agents.rs).
+    pub(crate) models: crate::agents::ModelCache,
 }
 
 /// Tells clients what an update prints and when a program's state changes.
@@ -109,6 +111,7 @@ impl Daemon {
             programs: Arc::new(programs),
             claude_limits: Mutex::new(claude_limits),
             codex_limits: Mutex::default(),
+            models: Mutex::default(),
         }))
     }
 
@@ -166,6 +169,20 @@ impl Daemon {
                 let start = Start::New { prompt: prompt.as_deref() };
                 let argv = self.claude_argv(id, req.runner, &claude_session, start, lane.map(|(_, s)| s))?;
                 (SessionKind::Claude { claude_session }, argv)
+            }
+            NewSessionKind::Agent { provider, model, effort, prompt } => {
+                let choice = self.check_choice(*provider, model, effort)?;
+                if *provider == devbench_proto::ProviderId::Claude {
+                    // kept with the session, so resuming starts the same model
+                    choice.save(&self.session_dir(id))?;
+                    let claude_session = claude::new_session_id();
+                    let start = Start::New { prompt: prompt.as_deref() };
+                    let argv = self.claude_argv(id, req.runner, &claude_session, start, lane.map(|(_, s)| s))?;
+                    (SessionKind::Claude { claude_session }, argv)
+                } else {
+                    let argv = self.program_argv(*provider, &choice, prompt.as_deref())?;
+                    (SessionKind::Shell { argv: argv.clone() }, argv)
+                }
             }
         };
         let title = req.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| default_title(&kind, &argv));
@@ -233,7 +250,11 @@ impl Daemon {
             None => None,
         };
         std::fs::write(&settings_path, serde_json::to_vec_pretty(&settings)?)?;
-        Ok(claude::argv(&program, &settings_path, claude_session, start, system.as_deref(), mcp.as_deref()))
+        let mut argv = claude::argv(&program, &settings_path, claude_session, start, system.as_deref(), mcp.as_deref());
+        // the model and effort chosen when the session was made, also when it resumes
+        let flags = crate::agents::Choice::load(&dir).claude_flags();
+        argv.splice(1..1, flags);
+        Ok(argv)
     }
 
     /// A session's own files: Claude's settings, an isolated session's sandbox and door.

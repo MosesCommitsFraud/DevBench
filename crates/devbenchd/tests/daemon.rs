@@ -2026,3 +2026,134 @@ async fn a_sessions_status_line_reports_claudes_limits_and_shows_the_users_own()
     let Outcome::Ok(Response::Limits(again)) = request(&mut ws, 4, Request::UsageLimits).await else { panic!() };
     assert_eq!(claude_windows(&again), [(LimitKind::Session, 23.5), (LimitKind::Weekly, 41.2)]);
 }
+
+#[tokio::test]
+async fn a_session_starts_the_chosen_agent_model_and_effort_unless_the_user_turned_them_off() {
+    use devbench_proto::{ProviderId, ProviderSettings, SessionKind};
+    let d = Daemon::start();
+    // a made-up Codex a terminal can start: on Windows a program (cmd.exe), elsewhere a script
+    let bin = d.data.join(".bun").join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    if cfg!(windows) {
+        std::fs::copy(fake_claude(&d.data), bin.join("codex.exe")).unwrap();
+    } else {
+        let path = bin.join("codex");
+        std::fs::write(&path, "#!/bin/sh\nexec cat\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+    let mut ws = connect(&d.endpoint).await;
+    let agent = |provider, model: Option<&str>, effort: Option<&str>, runner, confirmed_direct| CreateSession {
+        cwd: std::env::temp_dir().display().to_string(),
+        kind: NewSessionKind::Agent {
+            provider,
+            model: model.map(str::to_string),
+            effort: effort.map(str::to_string),
+            prompt: Some("hi".into()),
+        },
+        runner,
+        title: None,
+        cols: 80,
+        rows: 24,
+        confirmed_direct,
+    };
+    let refused = |outcome: Outcome| match outcome {
+        Outcome::Err(e) => e.message,
+        other => panic!("not refused: {other:?}"),
+    };
+
+    // every program is on until the user says otherwise
+    let Outcome::Ok(Response::ProviderSettings(all)) = request(&mut ws, 1, Request::ProviderSettings).await else {
+        panic!()
+    };
+    assert!(all.iter().all(|s| s.enabled) && all.len() == 3, "{all:?}");
+
+    // a full model name as favourite, an alias hidden
+    let claude = ProviderSettings {
+        provider: ProviderId::Claude,
+        enabled: true,
+        favorites: vec!["claude-full-name".into(), " claude-full-name ".into()],
+        hidden: vec!["haiku".into()],
+    };
+    let Outcome::Ok(Response::ProviderSettings(saved)) =
+        request(&mut ws, 2, Request::ProviderSettingsSet { settings: claude }).await
+    else {
+        panic!()
+    };
+    assert_eq!(saved[0].favorites, ["claude-full-name"], "trimmed, once");
+    let Outcome::Ok(Response::Models(models)) =
+        request(&mut ws, 3, Request::ProviderModels { provider: ProviderId::Claude, fresh: false }).await
+    else {
+        panic!()
+    };
+    let marks: Vec<_> = models.iter().map(|m| (m.id.as_str(), m.favorite, m.hidden)).collect();
+    assert_eq!(marks[0], ("claude-full-name", true, false));
+    assert!(marks.contains(&("haiku", false, true)), "{marks:?}");
+
+    // a hidden model, an effort Claude Code does not know
+    let hidden = refused(
+        request(
+            &mut ws,
+            4,
+            Request::Create(agent(ProviderId::Claude, Some("haiku"), None, Runner::ClaudeSandbox, false)),
+        )
+        .await,
+    );
+    assert!(hidden.contains("hidden"), "{hidden}");
+    let effort = refused(
+        request(
+            &mut ws,
+            5,
+            Request::Create(agent(ProviderId::Claude, None, Some("turbo"), Runner::ClaudeSandbox, false)),
+        )
+        .await,
+    );
+    assert!(effort.contains("effort"), "{effort}");
+
+    // Claude Code with a model and effort: a Claude session that keeps them for resuming
+    let Outcome::Ok(Response::Session(s)) = request(
+        &mut ws,
+        6,
+        Request::Create(agent(ProviderId::Claude, Some("opus"), Some("high"), Runner::ClaudeSandbox, false)),
+    )
+    .await
+    else {
+        panic!("no Claude session")
+    };
+    assert!(matches!(s.kind, SessionKind::Claude { .. }));
+    let kept: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(d.data.join("sessions").join(s.id.to_string()).join("agent.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(kept, serde_json::json!({ "model": "opus", "effort": "high" }));
+
+    // Codex: not in the Claude guard, and not when turned off
+    let guard = refused(
+        request(&mut ws, 7, Request::Create(agent(ProviderId::Codex, None, None, Runner::ClaudeSandbox, false))).await,
+    );
+    assert!(guard.contains("hooks"), "{guard}");
+    let off = ProviderSettings { enabled: false, ..ProviderSettings::default_for(ProviderId::Codex) };
+    request(&mut ws, 8, Request::ProviderSettingsSet { settings: off }).await;
+    let turned_off =
+        refused(request(&mut ws, 9, Request::Create(agent(ProviderId::Codex, None, None, Runner::Direct, true))).await);
+    assert!(turned_off.contains("turned off"), "{turned_off}");
+    request(&mut ws, 10, Request::ProviderSettingsSet { settings: ProviderSettings::default_for(ProviderId::Codex) })
+        .await;
+
+    // on again: Codex runs in the terminal with the model, the effort and the prompt
+    let Outcome::Ok(Response::Session(codex)) = request(
+        &mut ws,
+        11,
+        Request::Create(agent(ProviderId::Codex, Some("gpt-a"), Some("high"), Runner::Direct, true)),
+    )
+    .await
+    else {
+        panic!("no Codex session")
+    };
+    let SessionKind::Shell { argv } = &codex.kind else { panic!("not a program: {:?}", codex.kind) };
+    assert_eq!(argv[1..], ["-m", "gpt-a", "-c", "model_reasoning_effort=\"high\"", "hi"]);
+    assert_eq!(codex.title, "codex");
+}

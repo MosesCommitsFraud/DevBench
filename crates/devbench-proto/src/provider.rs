@@ -136,3 +136,48 @@ pub struct UpdateState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finished_at: Option<u64>,
 }
+
+/// What the user chose for a program on this host: whether it is offered for new sessions, and
+/// which of its models are favourites or hidden.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProviderSettings {
+    pub provider: ProviderId,
+    /// Off: not offered, and a new session with it is refused.
+    pub enabled: bool,
+    /// Model ids, in the user's order; offered first.
+    #[serde(default)]
+    pub favorites: Vec<String>,
+    /// Model ids not offered for new sessions.
+    #[serde(default)]
+    pub hidden: Vec<String>,
+}
+
+impl ProviderSettings {
+    /// Every program is on, with no favourites, until the user says otherwise.
+    pub fn default_for(provider: ProviderId) -> ProviderSettings {
+        ProviderSettings { provider, enabled: true, favorites: vec![], hidden: vec![] }
+    }
+}
+
+/// A model a program offers, with the user's marks.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProviderModel {
+    /// What the program is started with: `opus`, `gpt-6-luna`, `opencode/big-pickle`.
+    pub id: String,
+    /// For people.
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// The effort levels it takes, lowest first; empty when the program has none.
+    #[serde(default)]
+    pub efforts: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_effort: Option<String>,
+    /// The program's own default model.
+    #[serde(default)]
+    pub is_default: bool,
+    #[serde(default)]
+    pub favorite: bool,
+    #[serde(default)]
+    pub hidden: bool,
+}
