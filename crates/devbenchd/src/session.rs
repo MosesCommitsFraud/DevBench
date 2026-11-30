@@ -19,6 +19,8 @@ pub struct Spawn {
     pub cols: u16,
     pub rows: u16,
     pub scrollback: usize,
+    /// Leave out the user's variables that carry credentials (an isolated session).
+    pub without_secrets: bool,
 }
 
 pub struct Live {
@@ -46,7 +48,9 @@ impl Live {
         cmd.cwd(&spawn.cwd);
         // The user's environment as a new terminal has it, then devbenchd's own variables.
         cmd.env_clear();
-        for (k, v) in crate::environment::for_session().iter().chain(&spawn.env) {
+        let user = crate::environment::for_session();
+        let user = user.iter().filter(|(k, _)| !(spawn.without_secrets && crate::sandbox::secret_var(k)));
+        for (k, v) in user.chain(&spawn.env) {
             cmd.env(k, v);
         }
         let mut child = pair.slave.spawn_command(cmd).with_context(|| format!("starting {program}"))?;

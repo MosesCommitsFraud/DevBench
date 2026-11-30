@@ -433,6 +433,11 @@ pub enum Runner {
     /// Claude Code with its own sandbox switched on, permission rules that keep it in its folder
     /// and a hook that refuses paths outside it. Guards against accidents; not a hard boundary.
     ClaudeSandbox,
+    /// The whole program in a sandbox of the operating system (`srt`): it reads and writes only
+    /// its folder, its caches and the agent's own state, reaches only allowed addresses, and
+    /// talks to devbenchd only about its own session. Linux (and later DevBench's WSL
+    /// distribution on Windows); see docs/sandbox.md.
+    Isolated,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

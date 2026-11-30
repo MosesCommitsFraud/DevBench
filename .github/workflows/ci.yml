@@ -3,7 +3,7 @@
 # phase 0).
 #
 # - Build and test: rustfmt, clippy (warnings are errors), the tests and svelte-check, on
-#   Windows and Linux.
+#   Windows and Linux; on Linux also the sandbox's escape tests.
 # - Attribution: commit messages and the pull request text name no AI agent as an author.
 # - Secrets: gitleaks over the new commits (over the whole history when run by hand).
 # - Addresses: no private IP or MAC addresses and no user paths in the repository.
@@ -28,6 +28,9 @@ env:
   CARGO_TERM_COLOR: always
   # No debug info in CI: a smaller build folder to cache and faster linking, above all on Windows.
   CARGO_PROFILE_DEV_DEBUG: 0
+  # srt, the sandbox runtime of the isolated runner, is a research preview whose interface still
+  # changes: pinned, and the escape tests run on every update (docs/sandbox.md).
+  SRT_VERSION: 0.0.83
 
 jobs:
   build:
@@ -100,6 +103,14 @@ jobs:
 
       - name: Tests
         run: cargo test --workspace --locked
+
+      # The isolated runner: nothing gets out of its sandbox (crates/devbenchd/tests/sandbox.rs).
+      - name: Sandbox escape tests
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y bubblewrap socat ripgrep
+          npm install -g "@anthropic-ai/sandbox-runtime@$SRT_VERSION"
+          cargo test -p devbenchd --test sandbox --locked -- --ignored --nocapture
 
   attribution:
     name: Attribution
