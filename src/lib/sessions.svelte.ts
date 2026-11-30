@@ -22,6 +22,8 @@ export const sessions = $state({
   problem: "",
   /** The session whose terminal is open, if any. */
   open: null as number | null,
+  /** devbenchd starts at login. */
+  autostart: false,
 });
 
 export function setSessionsEnabled(on: boolean) {
@@ -48,6 +50,7 @@ export async function connectSessions() {
   }
   try {
     sessions.server = await sessionsApi.connect();
+    sessions.autostart = await sessionsApi.autostart();
     sessions.list = await sessionsApi.list();
     sessions.problem = "";
   } catch (e) {
@@ -64,6 +67,11 @@ function apply(e: SessionEvent) {
   const i = sessions.list.findIndex((s) => s.id === e.params.id);
   if (i >= 0) sessions.list[i] = e.params;
   else sessions.list = [...sessions.list, e.params];
+}
+
+/** Starts devbenchd at login, or stops doing so. */
+export async function setAutostart(on: boolean) {
+  sessions.autostart = await sessionsApi.setAutostart(on);
 }
 
 export function isLive(status: SessionStatus) {

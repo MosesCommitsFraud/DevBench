@@ -54,6 +54,7 @@ impl Sessions {
         };
         tokio::spawn(pump(app.clone(), incoming, self.terminals.clone()));
         *slot = Some(conn.clone());
+        follow_autostart();
         Ok(conn)
     }
 
@@ -164,6 +165,29 @@ fn daemon_program() -> Result<PathBuf> {
         std::fs::copy(&shipped, &copy).with_context(|| format!("copying devbenchd to {}", copy.display()))?;
     }
     Ok(copy)
+}
+
+/// Whether devbenchd starts at login.
+pub fn autostart_enabled() -> bool {
+    devbench_client::autostart::installed().is_some()
+}
+
+/// Starts devbenchd at login from this version's copy, or stops doing so.
+pub fn set_autostart(on: bool) -> Result<()> {
+    if on { devbench_client::autostart::install(&daemon_program()?) } else { devbench_client::autostart::uninstall() }
+}
+
+/// After an update the login entry still names the old version's copy; point it at this one.
+fn follow_autostart() {
+    let Some(registered) = devbench_client::autostart::installed() else { return };
+    match daemon_program() {
+        Ok(current) if current != registered => {
+            if let Err(e) = devbench_client::autostart::install(&current) {
+                eprintln!("updating devbenchd's login entry: {e:#}");
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Starts devbenchd so that it keeps running after the window closes, without a console window.

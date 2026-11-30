@@ -429,6 +429,19 @@ async fn session_input(
     Ok(sessions.input(&app, id, &data).await?)
 }
 
+/// Whether devbenchd starts at login.
+#[tauri::command]
+fn autostart_get() -> bool {
+    sessions::autostart_enabled()
+}
+
+/// Starts devbenchd at login (from this version's copy), or stops doing so.
+#[tauri::command]
+fn autostart_set(on: bool) -> CmdResult<bool> {
+    sessions::set_autostart(on)?;
+    Ok(sessions::autostart_enabled())
+}
+
 #[tauri::command]
 async fn session_resize(
     app: tauri::AppHandle,
@@ -509,6 +522,8 @@ pub fn run() {
             session_detach,
             session_input,
             session_resize,
+            autostart_get,
+            autostart_set,
         ])
         .run(tauri::generate_context!())
         .expect("error while running DevBench");

@@ -9,7 +9,7 @@
   import Tile from "./Tile.svelte";
   import ColorPicker from "./ColorPicker.svelte";
   import UpdateCard from "./UpdateCard.svelte";
-  import { sessions, setSessionsEnabled } from "../lib/sessions.svelte";
+  import { sessions, setAutostart, setSessionsEnabled } from "../lib/sessions.svelte";
 
   const themes: [ThemeChoice, string][] = [
     ["system", "theme.system"],
@@ -260,6 +260,16 @@
           <button type="button" aria-pressed={sessions.enabled} onclick={() => setSessionsEnabled(true)}>{t("settings.on")}</button>
         </span>
       </div>
+      {#if sessions.enabled}
+        <div class="field">
+          <span>{t("settings.autostart")}</span>
+          <span class="seg">
+            <button type="button" aria-pressed={!sessions.autostart} onclick={() => void run(() => setAutostart(false)).catch(() => {})}>{t("settings.off")}</button>
+            <button type="button" aria-pressed={sessions.autostart} onclick={() => void run(() => setAutostart(true)).catch(() => {})}>{t("settings.on")}</button>
+          </span>
+          <small>{t("settings.autostart.hint")}</small>
+        </div>
+      {/if}
       <div class="field wide">
         <span>{t("settings.file")}</span>
         <div class="path">

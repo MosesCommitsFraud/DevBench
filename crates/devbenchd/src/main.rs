@@ -8,6 +8,14 @@
 //! - `DEVBENCHD_ENDPOINT`: another pipe or socket (tests, a second daemon).
 //! - `DEVBENCHD_DATA`: another folder for the database and the log.
 //! - `DEVBENCHD_LOG`: `error`, `warn`, `info` (default), `debug`.
+//!
+//! On Windows it is a program without a console window, so starting it at login or from the app
+//! opens none. Run from a terminal, it attaches to that terminal's console to print there.
+//! PowerShell does not wait for such programs; pipe it to wait: `devbenchd --install | Out-Host`.
+//! Claude Code's hooks are not affected: the shells and Node it runs them with always wait.
+
+// No console window of its own on Windows (see attach_console for running it in a terminal).
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod claude;
 mod conn;
@@ -29,8 +37,11 @@ use anyhow::{Context, Result};
 const SCROLLBACK: usize = 10_000;
 
 fn main() -> ExitCode {
+    attach_console();
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
+        Some("--install") => autostart(true),
+        Some("--uninstall") => autostart(false),
         None => match run() {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
@@ -50,12 +61,49 @@ fn main() -> ExitCode {
         }
         Some(other) => {
             eprintln!(
-                "devbenchd: unknown argument {other:?}\n\nUsage:\n  devbenchd                run the daemon\n  devbenchd hook <event>   report an agent hook (Claude Code runs this)\n  devbenchd --endpoint     print where it listens\n  devbenchd --version"
+                "devbenchd: unknown argument {other:?}\n\nUsage:\n  devbenchd                run the daemon\n  devbenchd --install      start this program at every login of this user\n  devbenchd --uninstall    stop starting it at login\n  devbenchd hook <event>   report an agent hook (Claude Code runs this)\n  devbenchd --endpoint     print where it listens\n  devbenchd --version"
             );
             ExitCode::from(2)
         }
     }
 }
+
+/// `--install` / `--uninstall`: the login entry for this very program.
+fn autostart(on: bool) -> ExitCode {
+    let result = if on {
+        std::env::current_exe().map_err(Into::into).and_then(|exe| {
+            devbench_client::autostart::install(&exe)?;
+            println!("devbenchd starts at login from {}", exe.display());
+            Ok(())
+        })
+    } else {
+        devbench_client::autostart::uninstall().map(|()| println!("devbenchd no longer starts at login"))
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("devbenchd: {e:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Windows: a program without a console window has no output when run from a terminal. If
+/// nothing was handed to it (no pipe, no file), it borrows the console of the terminal it was
+/// started from. Started at login or from the app there is none, and nothing appears.
+#[cfg(windows)]
+fn attach_console() {
+    use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole, GetStdHandle, STD_OUTPUT_HANDLE};
+    // SAFETY: plain calls without pointers.
+    unsafe {
+        if GetStdHandle(STD_OUTPUT_HANDLE).is_null() {
+            AttachConsole(ATTACH_PARENT_PROCESS);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn attach_console() {}
 
 fn data_dir() -> Result<PathBuf> {
     let dir = match std::env::var_os("DEVBENCHD_DATA") {
