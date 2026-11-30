@@ -219,8 +219,12 @@ pub fn new_id() -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// The folder holding `config.toml` and DevBench's own `known_hosts`.
+/// The folder holding `config.toml` and DevBench's own `known_hosts`. `DEVBENCH_CONFIG_DIR`
+/// points it elsewhere (tests, a portable setup).
 pub fn config_dir() -> Result<PathBuf> {
+    if let Some(dir) = std::env::var_os("DEVBENCH_CONFIG_DIR").filter(|d| !d.is_empty()) {
+        return Ok(PathBuf::from(dir));
+    }
     Ok(dirs::config_dir().context("no config folder on this system")?.join("DevBench"))
 }
 

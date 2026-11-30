@@ -89,7 +89,7 @@ mod windows {
     use super::Listener;
     use crate::conn;
     use crate::daemon::Daemon;
-    use crate::winsec::UserOnly;
+    use devbench_client::winsec::UserOnly;
 
     pub struct PipeListener {
         name: String,

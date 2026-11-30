@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/devbench-core", "crates/devbench-mcp", "crates/devbench-proto", "crates/devbenchd", "src-tauri"]
+members = ["crates/devbench-core", "crates/devbench-mcp", "crates/devbench-client", "crates/devbench-proto", "crates/devbenchd", "src-tauri"]
 
 [workspace.package]
 version = "0.4.2"
@@ -14,6 +14,7 @@ edition = "2024"
 devbench-core = { path = "crates/devbench-core" }
 devbench-mcp = { path = "crates/devbench-mcp" }
 devbench-proto = { path = "crates/devbench-proto" }
+devbench-client = { path = "crates/devbench-client" }
 anyhow = "1.0.105"
 base64 = "0.23.1"
 dirs = "7.0.0"

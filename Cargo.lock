@@ -1150,6 +1150,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "devbench-client"
+version = "0.4.2"
+dependencies = [
+ "anyhow",
+ "devbench-proto",
+ "futures-util",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "devbench-core"
 version = "0.4.2"
 dependencies = [
@@ -1201,9 +1214,12 @@ version = "0.4.2"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
+ "devbench-client",
+ "devbench-core",
  "devbench-proto",
  "dirs",
  "futures-util",
+ "getrandom 0.3.4",
  "log",
  "portable-pty",
  "rusqlite",
@@ -1211,7 +1227,6 @@ dependencies = [
  "serde_json",
  "tokio",
  "tokio-tungstenite",
- "windows-sys 0.61.2",
 ]
 
 [[package]]
