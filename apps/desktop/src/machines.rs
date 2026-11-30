@@ -262,6 +262,51 @@ pub struct Machines {
     update_ended: HashSet<String>,
     /// Ports of servers and guests forwarded to this PC.
     forwards: Arc<devbench_core::forward::Forwards>,
+    /// Small live pictures of the VMs' screens and the servers' desktops, by `preview_key`.
+    pub previews: HashMap<String, Preview>,
+    /// What running guests report about themselves, by `preview_key`.
+    pub guests: HashMap<String, GuestReport>,
+    /// Pictures replaced since the Servers page last drew; it frees them with its window.
+    pub retired: Vec<Arc<RenderImage>>,
+    /// The VNC connections the pictures come through, kept while the page shows.
+    screens: Arc<std::sync::Mutex<HashMap<String, Arc<devbench_core::vncclient::Screen>>>>,
+    /// The loops fetching pictures and guest reports, while the page shows.
+    dashboard: Vec<Task<()>>,
+}
+
+/// A small live picture of a VM's screen or a server's desktop.
+#[derive(Clone, Default)]
+pub struct Preview {
+    pub image: Option<Arc<RenderImage>>,
+    pub error: Option<String>,
+    version: u64,
+    at: Option<Instant>,
+}
+
+/// What a running guest reports about itself over its SSH.
+#[derive(Clone, Default)]
+pub struct GuestReport {
+    pub stats: Option<devbench_core::guest::GuestStats>,
+    pub error: Option<String>,
+    at: Option<Instant>,
+}
+
+/// How often a picture is fetched, and after a failure.
+const PREVIEW_EVERY: Duration = Duration::from_secs(5);
+const PREVIEW_AFTER_ERROR: Duration = Duration::from_secs(60);
+/// How often a guest is asked (PowerShell takes seconds to start).
+const GUEST_EVERY: Duration = Duration::from_secs(15);
+/// The longer side of a picture, in pixels.
+const PREVIEW_SIDE: usize = 360;
+
+/// "machine/vm", or "machine/" for its desktop.
+pub fn preview_key(machine: &str, vm: Option<&str>) -> String {
+    format!("{machine}/{}", vm.unwrap_or(""))
+}
+
+/// Whether something fetched at `at` is due again.
+pub fn due(at: Option<Instant>, failed: bool, now: Instant, every: Duration, after_error: Duration) -> bool {
+    at.is_none_or(|at| now.duration_since(at) >= if failed { after_error } else { every })
 }
 
 impl Machines {
@@ -283,6 +328,11 @@ impl Machines {
             checks: HashMap::new(),
             update_ended: HashSet::new(),
             forwards: Arc::default(),
+            previews: HashMap::new(),
+            guests: HashMap::new(),
+            retired: Vec::new(),
+            screens: Arc::default(),
+            dashboard: Vec::new(),
         };
         machines.restore_forwards(cx);
         machines.start_loops(cx);
@@ -308,6 +358,194 @@ impl Machines {
             }
         }
         self.watching = on;
+        if on && self.dashboard.is_empty() {
+            self.dashboard = vec![self.preview_loop(cx), self.guest_loop(cx)];
+        }
+        if !on {
+            // The pictures' connections close with the page; so do the loops.
+            self.dashboard.clear();
+            self.screens.lock().unwrap().clear();
+            let old: Vec<_> = self.previews.drain().filter_map(|(_, p)| p.image).collect();
+            self.retired.extend(old);
+        }
+    }
+
+    /// The screens worth a picture now: running VMs with VNC and the desktops of online servers,
+    /// with their key, password and the picture already shown.
+    fn preview_targets(&self, now: Instant) -> Vec<(String, String, Option<String>, String, u64)> {
+        let mut out = Vec::new();
+        for m in &self.config.machines {
+            let Some(live) = self.live.get(&m.id) else { continue };
+            if live.state(now) != State::Online {
+                continue;
+            }
+            let mut want = |vm: Option<&str>, password: &str| {
+                let key = preview_key(&m.id, vm);
+                let p = self.previews.get(&key);
+                if p.is_none_or(|p| due(p.at, p.error.is_some(), now, PREVIEW_EVERY, PREVIEW_AFTER_ERROR)) {
+                    let seen = p.map_or(0, |p| p.version);
+                    out.push((key, m.id.clone(), vm.map(str::to_string), password.to_string(), seen));
+                }
+            };
+            if m.desktop_vnc_port != 0 {
+                want(None, "");
+            }
+            for vm in &m.vms {
+                let running =
+                    live.status.as_ref().and_then(|s| s.vms.iter().find(|v| v.id == vm.id)).is_some_and(|v| v.running);
+                if running && vm.vnc_mode != devbench_core::config::VncMode::None {
+                    want(Some(&vm.id), &vm.vnc_password);
+                }
+            }
+        }
+        out
+    }
+
+    /// Fetches the pictures in turn while the page shows.
+    fn preview_loop(&self, cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            loop {
+                let Ok(targets) = this.update(cx, |m, _| m.preview_targets(Instant::now())) else { return };
+                for (key, machine, vm, password, seen) in targets {
+                    let Ok(task) = this.update(cx, |m, cx| {
+                        let (screens, key) = (m.screens.clone(), key.clone());
+                        m.run(
+                            move |core| async move {
+                                let cached = screens.lock().unwrap().get(&key).filter(|s| s.is_alive()).cloned();
+                                let screen = match cached {
+                                    Some(s) => s,
+                                    None => {
+                                        let (conn, channel, _) = match &vm {
+                                            Some(vm) => core.vnc_channel(&machine, vm).await?,
+                                            None => core.machine_vnc_channel(&machine).await?,
+                                        };
+                                        let s = Arc::new(
+                                            devbench_core::vncclient::Screen::connect(conn, channel, password).await?,
+                                        );
+                                        s.set_refresh(Duration::from_secs(1));
+                                        screens.lock().unwrap().insert(key, s.clone());
+                                        s
+                                    }
+                                };
+                                Ok(screen.thumbnail_if_newer(seen, PREVIEW_SIDE).await)
+                            },
+                            cx,
+                        )
+                    }) else {
+                        return;
+                    };
+                    let result = task.await;
+                    let ok = this.update(cx, |m, cx| {
+                        if !m.watching {
+                            return;
+                        }
+                        let p = m.previews.entry(key.clone()).or_default();
+                        p.at = Some(Instant::now());
+                        match result {
+                            Ok(Some(frame)) => {
+                                let buffer =
+                                    image::ImageBuffer::from_raw(frame.width as u32, frame.height as u32, frame.bgra)
+                                        .expect("BGRA of the thumbnail's size");
+                                let fresh = Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]));
+                                if let Some(old) = p.image.replace(fresh) {
+                                    m.retired.push(old);
+                                }
+                                p.version = frame.version;
+                                p.error = None;
+                            }
+                            Ok(None) => p.error = None,
+                            Err(e) => {
+                                p.error = Some(format!("{e:#}"));
+                                m.screens.lock().unwrap().remove(&key);
+                            }
+                        }
+                        cx.notify();
+                    });
+                    if ok.is_err() {
+                        return;
+                    }
+                }
+                // Pictures of screens that went away go too.
+                let ok = this.update(cx, |m, _| {
+                    let now = Instant::now();
+                    let wanted: HashSet<String> = m
+                        .config
+                        .machines
+                        .iter()
+                        .filter(|x| m.live.get(&x.id).is_some_and(|l| l.state(now) == State::Online))
+                        .flat_map(|x| {
+                            let vms = x.vms.iter().map(|v| preview_key(&x.id, Some(&v.id)));
+                            std::iter::once(preview_key(&x.id, None)).chain(vms)
+                        })
+                        .collect();
+                    let gone: Vec<String> = m.previews.keys().filter(|k| !wanted.contains(*k)).cloned().collect();
+                    for k in gone {
+                        if let Some(img) = m.previews.remove(&k).and_then(|p| p.image) {
+                            m.retired.push(img);
+                        }
+                        m.screens.lock().unwrap().remove(&k);
+                    }
+                });
+                if ok.is_err() {
+                    return;
+                }
+                cx.background_executor().timer(Duration::from_millis(1500)).await;
+            }
+        })
+    }
+
+    /// Asks the running guests with SSH about themselves, one after another, while the page shows.
+    fn guest_loop(&self, cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            loop {
+                let Ok(targets) = this.update(cx, |m, _| {
+                    let now = Instant::now();
+                    let mut out = Vec::new();
+                    for x in &m.config.machines {
+                        let Some(live) = m.live.get(&x.id).filter(|l| l.state(now) == State::Online) else { continue };
+                        for vm in x.vms.iter().filter(|v| !v.guest_ssh_user.trim().is_empty()) {
+                            let running = live
+                                .status
+                                .as_ref()
+                                .and_then(|s| s.vms.iter().find(|v| v.id == vm.id))
+                                .is_some_and(|v| v.running);
+                            let key = preview_key(&x.id, Some(&vm.id));
+                            let at = m.guests.get(&key).and_then(|g| g.at);
+                            if running && due(at, false, now, GUEST_EVERY, GUEST_EVERY) {
+                                out.push((key, x.id.clone(), vm.id.clone()));
+                            }
+                        }
+                    }
+                    out
+                }) else {
+                    return;
+                };
+                for (key, machine, vm) in targets {
+                    let Ok(task) = this.update(cx, |m, cx| {
+                        m.run(move |core| async move { core.guest_stats(&machine, &vm).await }, cx)
+                    }) else {
+                        return;
+                    };
+                    let result = task.await;
+                    let ok = this.update(cx, |m, cx| {
+                        let g = m.guests.entry(key).or_default();
+                        g.at = Some(Instant::now());
+                        match result {
+                            Ok(stats) => {
+                                g.stats = Some(stats);
+                                g.error = None;
+                            }
+                            Err(e) => g.error = Some(format!("{e:#}")),
+                        }
+                        cx.notify();
+                    });
+                    if ok.is_err() {
+                        return;
+                    }
+                }
+                cx.background_executor().timer(Duration::from_secs(2)).await;
+            }
+        })
     }
 
     fn check_due(&self, id: &str, every: Duration, now: Instant) -> bool {
