@@ -356,6 +356,13 @@ Die GPUI-App baut die Tauri-Oberfläche nicht nach. Sie wird neu und deutlich sc
   - Ein abgestimmtes Farbschema (16 Farben plus Vorder- und Hintergrund) für hell und dunkel, damit Claude Code, git und Build-Ausgaben ruhig aussehen.
 - Binärdatei `devbench-app` neben der CLI `devbench`. Beide liegen im selben Installationsordner. Startmenü und Verknüpfung heißen „DevBench“.
 
+**Teilschritte** (je ein PR)
+1. Grundgerüst: `apps/desktop`, Theme, eigene Titelleiste, Seitenleiste mit den Sitzungen aus `devbenchd`, Terminal auf `alacritty_terminal` mit selbst gezeichneten Rahmen-, Block- und Braille-Zeichen, Tastatur, Texteingabe, Auswahl, Kopieren, Einfügen, Scrollen.
+2. Terminal fertig: mitgelieferte Schriften (Inter, JetBrains Mono), Links anklickbar, Rollbalken, Mausmeldungen an Programme, Vergleichsbild mit xterm.js.
+3. Sitzungen bedienen: anlegen (Ordner, Befehl), umbenennen, beenden, fortsetzen, entfernen, Benachrichtigung, wenn eine Sitzung wartet.
+4. Installer und Updates: `cargo-packager`, `cargo-packager-updater`, Release-Workflow.
+5. Messungen: 100.000 Zeilen, Kaltstart, Tauri-App und GPUI-App nebeneinander.
+
 **Fertig, wenn**
 - [ ] Installer für Windows und Linux entstehen in der CI. Die Installation unter Windows braucht keine Admin-Rechte.
 - [ ] Update-Probe: Version N installiert, Version N+1 als Release veröffentlicht, die App meldet und installiert das Update und startet neu. Ein Paket mit falscher Signatur wird abgelehnt.

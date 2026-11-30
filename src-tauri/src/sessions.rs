@@ -3,11 +3,9 @@
 //! to that terminal's channel.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Result, bail};
 use devbench_client::{Connection, Incoming};
 use devbench_proto::{CreateSession, Request, Response, SessionId, SessionInfo};
 use tauri::ipc::{Channel, InvokeResponseBody};
@@ -31,30 +29,10 @@ impl Sessions {
         if let Some(c) = slot.as_ref().filter(|c| !c.is_closed()) {
             return Ok(c.clone());
         }
-        let endpoint = devbench_proto::endpoint::default();
         let name = format!("devbench {}", env!("CARGO_PKG_VERSION"));
-        let (conn, incoming) = match Connection::connect(&endpoint, &name).await {
-            Ok(c) => c,
-            Err(first) => {
-                start_daemon().with_context(|| format!("{first:#}"))?;
-                let mut last = first;
-                let mut made = None;
-                for _ in 0..50 {
-                    tokio::time::sleep(Duration::from_millis(100)).await;
-                    match Connection::connect(&endpoint, &name).await {
-                        Ok(c) => {
-                            made = Some(c);
-                            break;
-                        }
-                        Err(e) => last = e,
-                    }
-                }
-                made.ok_or_else(|| anyhow!("devbenchd did not start: {last:#}"))?
-            }
-        };
+        let (conn, incoming) = devbench_client::daemon::connect_or_start(&name).await?;
         tokio::spawn(pump(app.clone(), incoming, self.terminals.clone()));
         *slot = Some(conn.clone());
-        follow_autostart();
         Ok(conn)
     }
 
@@ -139,82 +117,12 @@ async fn pump(
     }
 }
 
-/// devbenchd as shipped: next to the app's own program (in the installation and in a build
-/// folder).
-fn shipped_daemon() -> Result<PathBuf> {
-    let exe = std::env::current_exe()?;
-    let name = if cfg!(windows) { "devbenchd.exe" } else { "devbenchd" };
-    let path = exe.parent().context("the app's folder")?.join(name);
-    if !path.is_file() {
-        bail!("devbenchd is missing: expected it at {}", path.display());
-    }
-    Ok(path)
-}
-
-/// The copy devbenchd runs from, one per version, in its own data folder. A running daemon then
-/// never holds the installed file, so an update of the app can replace it while sessions go on.
-fn daemon_program() -> Result<PathBuf> {
-    let shipped = shipped_daemon()?;
-    let dir = dirs::data_local_dir().context("this system has no local data folder")?.join("devbenchd").join("bin");
-    std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
-    let ext = if cfg!(windows) { ".exe" } else { "" };
-    let copy = dir.join(format!("devbenchd-{}{ext}", env!("CARGO_PKG_VERSION")));
-    let modified = |p: &PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
-    if !copy.is_file() {
-        std::fs::copy(&shipped, &copy).with_context(|| format!("copying devbenchd to {}", copy.display()))?;
-    } else if modified(&shipped) > modified(&copy) {
-        // A rebuilt program of the same version (development) replaces the copy, unless that copy
-        // is running: Windows does not let a running program be overwritten. Then the running copy
-        // stays in use, and the rebuilt one takes over once devbenchd was stopped.
-        if let Err(e) = std::fs::copy(&shipped, &copy) {
-            eprintln!("keeping {}, which is in use: {e}", copy.display());
-        }
-    }
-    Ok(copy)
-}
-
 /// Whether devbenchd starts at login.
 pub fn autostart_enabled() -> bool {
-    devbench_client::autostart::installed().is_some()
+    devbench_client::daemon::autostart_enabled()
 }
 
 /// Starts devbenchd at login from this version's copy, or stops doing so.
 pub fn set_autostart(on: bool) -> Result<()> {
-    if on { devbench_client::autostart::install(&daemon_program()?) } else { devbench_client::autostart::uninstall() }
-}
-
-/// After an update the login entry still names the old version's copy; point it at this one.
-fn follow_autostart() {
-    let Some(registered) = devbench_client::autostart::installed() else { return };
-    match daemon_program() {
-        Ok(current) if current != registered => {
-            if let Err(e) = devbench_client::autostart::install(&current) {
-                eprintln!("updating devbenchd's login entry: {e:#}");
-            }
-        }
-        _ => {}
-    }
-}
-
-/// Starts devbenchd so that it keeps running after the window closes, without a console window.
-fn start_daemon() -> Result<()> {
-    let program = daemon_program()?;
-    let mut cmd = std::process::Command::new(&program);
-    cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        const DETACHED_PROCESS: u32 = 0x0000_0008;
-        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-        cmd.creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        // A session of its own, so closing the app's terminal does not take it along.
-        cmd.process_group(0);
-    }
-    cmd.spawn().with_context(|| format!("starting {}", program.display()))?;
-    Ok(())
+    devbench_client::daemon::set_autostart(on)
 }

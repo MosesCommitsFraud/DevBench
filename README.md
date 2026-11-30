@@ -52,6 +52,20 @@ npm run tauri build    # build the installers (signs the update bundles, see doc
 
 The installers end up in `target/release/bundle/` (on Windows in `msi/` and `nsis/`).
 
+#### The native app (in progress)
+
+`apps/desktop` is the coming native app in [GPUI](https://www.gpui.rs/), built around the agent
+sessions in devbenchd. It does not replace the app above yet. On Linux it needs
+`libxkbcommon-dev`, `libwayland-dev`, `libvulkan-dev` and `libfontconfig-dev` besides the above.
+
+```sh
+cargo build -p devbenchd        # the app starts devbenchd from its own folder when none runs
+cargo run -p devbench-app
+```
+
+`DEVBENCHD_ENDPOINT` points both at another pipe or socket, to try the app against a second
+devbenchd instead of the one with your sessions.
+
 ## Configuration
 
 DevBench keeps its settings in a TOML file in your operating system's config folder:
@@ -189,6 +203,8 @@ Not built yet, planned:
 - [russh](https://github.com/Eugeny/russh): SSH client in Rust (keys, ssh-agent, jump hosts, in-process port forwarding, SFTP).
 - [noVNC](https://github.com/novnc/noVNC): VNC client in the frontend; the backend bridges its WebSocket to the SSH forwarding (like websockify).
 - [xterm.js](https://xtermjs.org/): the terminal.
+- [GPUI](https://www.gpui.rs/) through [gpui-kit](https://crates.io/crates/gpui-kit), and
+  [alacritty_terminal](https://crates.io/crates/alacritty_terminal): the coming native app and its terminal.
 
 ## License
 
