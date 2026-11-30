@@ -126,7 +126,11 @@ fn command_paths(cmd: &str) -> Vec<String> {
             let unix_abs = w.starts_with('/') && w[1..].contains('/') || w.starts_with("//");
             let unix_root_word = w.starts_with('/') && w.len() > 2 && !cfg!(windows);
             let drive = w.len() >= 2 && w.as_bytes()[1] == b':' && w.as_bytes()[0].is_ascii_alphabetic();
-            let unc = w.starts_with("\\\\");
+            // `\\server\share`, `\\?\C:\x` or `\\.\pipe`; not a regex such as `\\(a|b)\\`.
+            let unc = w
+                .strip_prefix("\\\\")
+                .and_then(|rest| rest.chars().next())
+                .is_some_and(|c| c.is_alphanumeric() || c == '.' || c == '?');
             let home = *w == "~" || w.starts_with("~/") || w.starts_with("~\\");
             let climbs = w.split(['/', '\\']).any(|part| part == "..");
             unix_abs || unix_root_word || drive || unc || home || climbs
@@ -387,6 +391,28 @@ mod tests {
         let outside = f.dir.join("other dir").join("x").display().to_string();
         let refused = f.bash(&format!("Remove-Item -Recurse \"{outside}\"")).expect("refused");
         assert!(refused.starts_with(&outside), "{refused}");
+    }
+
+    /// Commands an agent ran in a folder named `Backlog of Stuff`, which the guard refused.
+    #[test]
+    fn real_commands_in_a_folder_with_spaces() {
+        let f = Fixture::new("real-spaces");
+        let p = f.project().display().to_string();
+        let bash_style =
+            if cfg!(windows) { format!("/{}/{}", p[..1].to_lowercase(), p[3..].replace('\\', "/")) } else { p.clone() };
+        let cd = format!(
+            "cd \"{bash_style}\" && ls -la && find . -maxdepth 3 -not -path '*/node_modules*' -not -path '*/.git/*' | head -100"
+        );
+        assert_eq!(f.bash(&cd), None, "{cd}");
+        let regex = r"Get-ChildItem -Recurse -File | Where-Object { $_.FullName -notmatch '\\(node_modules|\.git|\.next)\\' } | Format-Table";
+        assert_eq!(f.guard.check("PowerShell", &json!({ "command": regex }), &f.project()), None);
+        let target = f.project().join("Portfolio Attempts").join("portfolio").display().to_string();
+        let delete = format!(
+            "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory(\"{target}\", 'OnlyErrorDialogs', 'SendToRecycleBin'); Test-Path \"{target}\""
+        );
+        assert_eq!(f.guard.check("PowerShell", &json!({ "command": delete }), &f.project()), None, "{delete}");
+        // A real share is still a path.
+        assert!(f.bash(r"Get-ChildItem \\nas\backup").is_some());
     }
 
     #[test]

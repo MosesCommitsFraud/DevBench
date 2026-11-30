@@ -1284,6 +1284,8 @@ impl Workspace {
             State::Connecting => (p.faint, "Connecting to devbenchd".to_string()),
             State::Connected { server } => (p.done, format!("devbenchd {server}")),
             State::Failed(_) => (p.danger, "devbenchd is not reachable".to_string()),
+            State::Outdated { daemon_is_older: true, .. } => (p.danger, "devbenchd is outdated".to_string()),
+            State::Outdated { daemon_is_older: false, .. } => (p.danger, "This app is outdated".to_string()),
         };
         let now = crate::issues::now();
         let limit = crate::limits::session_window(&self.daemon.read(cx).limits, now).cloned().map(|w| {
@@ -1334,8 +1336,44 @@ impl Workspace {
                             .on_click(cx.listener(|this, _, _, cx| this.daemon.update(cx, |d, cx| d.connect(cx)))),
                     ),
                 ),
+                State::Outdated { message, daemon_is_older } => Some(
+                    v_flex().gap_1().child(div().text_color(color(p.faint)).child(message)).child(
+                        div()
+                            .id("restart-daemon")
+                            .text_color(color(p.text))
+                            .cursor_pointer()
+                            .hover(|d| d.underline())
+                            .child(if daemon_is_older { "Restart devbenchd…" } else { "Try again" })
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                if daemon_is_older {
+                                    this.restart_daemon(window, cx)
+                                } else {
+                                    this.daemon.update(cx, |d, cx| d.connect(cx))
+                                }
+                            })),
+                    ),
+                ),
                 _ => None,
             })
+    }
+
+    /// Asks, then ends the outdated devbenchd and starts this version's.
+    fn restart_daemon(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let daemon = self.daemon.downgrade();
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let daemon = daemon.clone();
+            alert
+                .title("Restart devbenchd?")
+                .description(
+                    "The running devbenchd ends, and with it the programs in its sessions. Claude sessions can be resumed afterwards.",
+                )
+                .confirm()
+                .ok_text("Restart")
+                .on_ok(move |_, _, cx| {
+                    daemon.update(cx, |d, cx| d.restart(cx)).ok();
+                    true
+                })
+        });
     }
 
     /// A terminal on a server under "Servers": shows it, or closes it with the cross.
