@@ -375,14 +375,17 @@ Die GPUI-App baut die Tauri-Oberfläche nicht nach. Sie wird neu und deutlich sc
 **Fertig, wenn**
 - [ ] Installer für Windows und Linux entstehen in der CI. Die Installation unter Windows braucht keine Admin-Rechte.
 - [ ] Update-Probe: Version N installiert, Version N+1 als Release veröffentlicht, die App meldet und installiert das Update und startet neu. Ein Paket mit falscher Signatur wird abgelehnt.
-- [ ] Die App verbindet sich mit dem laufenden `devbenchd` und zeigt alle Sitzungen aus Phase 2.
+- [x] Die App verbindet sich mit dem laufenden `devbenchd` und zeigt alle Sitzungen aus Phase 2.
 - [ ] Claude Code läuft im GPUI-Terminal vollständig bedienbar: Farben, Eingabe, Erlaubnisdialoge, Strg+C, Größenänderung ohne Darstellungsfehler.
 - [ ] Claude Code sieht sauber aus: Rahmen, Eingabekasten und Fortschrittsanzeigen ohne Lücken oder versetzte Zeichen, Vergleichsbild mit der xterm.js-Ansicht im PR.
 - [ ] Eigene Titelleiste: verschieben, Doppelklick maximiert, Fensterknöpfe gehen, unter Windows erscheinen die Snap-Layouts.
-- [ ] Alle Farben, Abstände und Radien kommen aus einem Theme. Im Code der Ansichten steht keine Farbe direkt.
+- [x] Alle Farben, Abstände und Radien kommen aus einem Theme. Im Code der Ansichten steht keine Farbe direkt.
 - [ ] Ausgabe von 100.000 Zeilen scrollt flüssig (Richtwert: 60 fps auf deinem PC).
-- [ ] Kaltstart der App bis zum ersten bedienbaren Fenster unter 1 s (Release-Build).
-- [ ] Die Tauri-App und die GPUI-App laufen nebeneinander, ohne sich zu stören.
+  - Gemessen am 30.11.2026 (Release-Build, Windows 11, `DEVBENCH_TIMING=1`): Während 100.000 Zeilen mit Rahmenzeichen einlaufen, zeichnet das Terminal 141–145 Bilder pro Sekunde, das langsamste Bild braucht 2,4 ms für Layout und Zeichnen (Budget bei 60 fps: 16,7 ms). Offen: Scrollen durch den Verlauf von Hand prüfen.
+- [x] Kaltstart der App bis zum ersten bedienbaren Fenster unter 1 s (Release-Build).
+  - Gemessen am 30.11.2026 (Windows 11, `DEVBENCH_TIMING=1`, vom Anlegen des Prozesses bis zum ersten Bild): 242–286 ms über sieben Starts.
+- [x] Die Tauri-App und die GPUI-App laufen nebeneinander, ohne sich zu stören.
+  - Beide gleichzeitig am selben `devbenchd` gestartet: beide laufen, keine Fehler. Installiert liegen sie getrennt („DevBench“ und „DevBench Preview“, eigene Ordner und Deinstallations-Einträge).
 
 ---
 

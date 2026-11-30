@@ -64,7 +64,9 @@ cargo run -p devbench-app
 ```
 
 `DEVBENCHD_ENDPOINT` points both at another pipe or socket, to try the app against a second
-devbenchd instead of the one with your sessions.
+devbenchd instead of the one with your sessions (start that one first, with its own
+`DEVBENCHD_DATA`). `devbench-app --session <id>` opens a session at start, and
+`DEVBENCH_TIMING=1` logs the time to the first frame and the terminal's frames per second.
 
 ## Configuration
 
