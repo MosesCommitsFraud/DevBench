@@ -1189,6 +1189,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "devbench-git"
+version = "0.4.2"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "devbench-mcp"
 version = "0.4.2"
 dependencies = [
