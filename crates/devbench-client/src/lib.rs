@@ -122,9 +122,14 @@ pub struct Client {
 impl Client {
     /// Connects and says hello as `name` (shown in the daemon's log).
     pub async fn connect(endpoint: &Endpoint, name: &str) -> Result<Client> {
-        let (mut socket, _) = tokio_tungstenite::client_async("ws://devbenchd/", open(endpoint).await?)
-            .await
-            .context("speaking to devbenchd")?;
+        Client::over(open(endpoint).await?, name).await
+    }
+
+    /// Says hello over a stream that reaches a devbenchd some other way: through SSH to a
+    /// server's (devbench-core's `daemon_link`).
+    pub async fn over(io: Box<dyn Io>, name: &str) -> Result<Client> {
+        let (mut socket, _) =
+            tokio_tungstenite::client_async("ws://devbenchd/", io).await.context("speaking to devbenchd")?;
         let hello = ClientMessage::Hello { protocol: PROTOCOL_VERSION, client: name.to_string() };
         socket.send(Message::text(serde_json::to_string(&hello)?)).await?;
         loop {
@@ -195,7 +200,16 @@ impl Connection {
         endpoint: &Endpoint,
         name: &str,
     ) -> Result<(std::sync::Arc<Connection>, tokio::sync::mpsc::UnboundedReceiver<Incoming>)> {
-        let client = Client::connect(endpoint, name).await?;
+        Connection::over(open(endpoint).await?, name).await
+    }
+
+    /// [`Connection::connect`] over a stream that reaches a devbenchd some other way: through
+    /// SSH to a server's (devbench-core's `daemon_link`).
+    pub async fn over(
+        io: Box<dyn Io>,
+        name: &str,
+    ) -> Result<(std::sync::Arc<Connection>, tokio::sync::mpsc::UnboundedReceiver<Incoming>)> {
+        let client = Client::over(io, name).await?;
         let (mut sink, mut source) = client.socket.split();
         let (tx, mut outgoing) = tokio::sync::mpsc::unbounded_channel::<Message>();
         let (incoming_tx, incoming) = tokio::sync::mpsc::unbounded_channel();

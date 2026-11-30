@@ -3,7 +3,7 @@
 # phase 0).
 #
 # - Build and test: rustfmt, clippy (warnings are errors), the tests and svelte-check, on
-#   Windows and Linux; on Linux also the sandbox's escape tests.
+#   Windows and Linux; on Linux also the sandbox's escape tests and a daemon reached over SSH.
 # - Attribution: commit messages and the pull request text name no AI agent as an author.
 # - Secrets: gitleaks over the new commits (over the whole history when run by hand).
 # - Addresses: no private IP or MAC addresses and no user paths in the repository.
@@ -111,6 +111,14 @@ jobs:
           sudo apt-get install -y bubblewrap socat ripgrep
           npm install -g "@anthropic-ai/sandbox-runtime@$SRT_VERSION"
           cargo test -p devbenchd --test sandbox --locked -- --ignored --nocapture
+
+      # A server's devbenchd, reached through a real sshd on this machine and nothing else
+      # (crates/devbenchd/tests/remote.rs).
+      - name: Daemon over SSH
+        if: runner.os == 'Linux'
+        run: |
+          command -v sshd >/dev/null || [ -x /usr/sbin/sshd ] || sudo apt-get install -y openssh-server
+          cargo test -p devbenchd --test remote --locked -- --ignored --nocapture
 
   attribution:
     name: Attribution
