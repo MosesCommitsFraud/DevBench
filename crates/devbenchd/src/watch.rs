@@ -45,6 +45,13 @@ pub struct Watch {
     typed: bool,
 }
 
+impl Watch {
+    /// A watch that has seen nothing yet: every comment is new.
+    pub fn fresh(session: SessionId, repo: RepoId, number: u64) -> Watch {
+        Watch { session, repo, number, ..Default::default() }
+    }
+}
+
 impl Daemon {
     /// Starts or stops watching. Answers in a sentence for the agent or the user.
     pub fn pr_watch(&self, session: SessionId, on: bool, pr: Option<PrRef>) -> Result<String> {
@@ -128,18 +135,8 @@ impl Daemon {
             pr.checks.iter().filter(|c| c.outcome() == Outcome::Fail).collect();
         let new: Vec<_> = failed.iter().filter(|c| !w.failed.iter().any(|f| f == c.label())).collect();
         if !new.is_empty() {
-            let mut t = format!("A check failed on pull request #{}: ", w.number);
-            t.push_str(&new.iter().map(|c| c.label().to_string()).collect::<Vec<_>>().join(", "));
-            t.push_str(".\n");
-            for c in &new {
-                if let Ok(log) = self.github.failed_log(slug, c.url()) {
-                    let lines: Vec<&str> = log.lines().collect();
-                    let tail = &lines[lines.len().saturating_sub(LOG_LINES)..];
-                    t.push_str(&format!("\nEnd of the log of {}:\n```\n{}\n```\n", c.label(), tail.join("\n")));
-                }
-            }
-            t.push_str(&format!("\nFind the cause, fix it, {finish}."));
-            tasks.push(("a check failed".into(), t));
+            let new: Vec<&devbench_git::github::Check> = new.into_iter().copied().collect();
+            tasks.push(("a check failed".into(), self.checks_task(slug, w.number, &new, &finish)));
         }
         w.failed = failed.iter().map(|c| c.label().to_string()).collect();
 
@@ -173,8 +170,30 @@ impl Daemon {
         self.save_watch(&w);
     }
 
+    /// The task for failed checks: which, the end of each one's log, and what to do.
+    pub(crate) fn checks_task(
+        &self,
+        slug: &str,
+        number: u64,
+        failed: &[&devbench_git::github::Check],
+        finish: &str,
+    ) -> String {
+        let mut t = format!("A check failed on pull request #{number}: ");
+        t.push_str(&failed.iter().map(|c| c.label().to_string()).collect::<Vec<_>>().join(", "));
+        t.push_str(".\n");
+        for c in failed {
+            if let Ok(log) = self.github.failed_log(slug, c.url()) {
+                let lines: Vec<&str> = log.lines().collect();
+                let tail = &lines[lines.len().saturating_sub(LOG_LINES)..];
+                t.push_str(&format!("\nEnd of the log of {}:\n```\n{}\n```\n", c.label(), tail.join("\n")));
+            }
+        }
+        t.push_str(&format!("\nFind the cause, fix it, {finish}."));
+        t
+    }
+
     /// How a task ends: in a lane with its tools, elsewhere with git.
-    fn finish(&self, session: SessionId) -> String {
+    pub(crate) fn finish(&self, session: SessionId) -> String {
         let in_lane = self.info(session).map(|i| i.lane.is_some()).unwrap_or(false);
         if in_lane {
             "run lane_check, commit, and ship again with lane_ship".into()
@@ -184,7 +203,7 @@ impl Daemon {
     }
 
     /// Comments, reviews and comments on lines by others since the last look, as a task.
-    fn new_comments(&self, w: &mut Watch, slug: &str, finish: &str) -> Option<String> {
+    pub(crate) fn new_comments(&self, w: &mut Watch, slug: &str, finish: &str) -> Option<String> {
         let t = self.github.pr_thread(slug, w.number).ok()?;
         let lines = self.github.pr_line_comments(slug, w.number).ok()?;
         let me = self.github.login().ok();

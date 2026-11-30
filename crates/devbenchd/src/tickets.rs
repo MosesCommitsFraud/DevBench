@@ -200,6 +200,9 @@ impl Daemon {
             return (step == Step::PullRequest && !closes)
                 .then(|| format!("Say \"Closes #{n}\" in the pull request's body, so it closes this lane's issue."));
         }
+        if lane.pr.is_some() {
+            return None;
+        }
         let when = self.repo_project(lane.repo).map(|p| p.ticket.create).unwrap_or_default();
         let due = match step {
             Step::Push => when != TicketWhen::Pr,
