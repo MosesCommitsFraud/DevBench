@@ -445,8 +445,7 @@ pub enum Runner {
     ClaudeSandbox,
     /// The whole program in a sandbox of the operating system (`srt`): it reads and writes only
     /// its folder, its caches and the agent's own state, reaches only allowed addresses, and
-    /// talks to devbenchd only about its own session. Linux (and later DevBench's WSL
-    /// distribution on Windows); see docs/sandbox.md.
+    /// talks to devbenchd only about its own session. Linux only; see docs/sandbox.md.
     Isolated,
 }
 

@@ -161,8 +161,8 @@ pub fn secret_var(name: &str) -> bool {
 pub fn srt_program() -> Result<PathBuf> {
     if cfg!(windows) {
         bail!(
-            "The isolated runner needs Linux (on Windows it comes with DevBench's own WSL distribution, which is not \
-             there yet). Use the Claude sandbox runner meanwhile."
+            "The isolated runner needs Linux. On Windows, use the Claude sandbox runner: it refuses paths outside the \
+             session's folder."
         );
     }
     if let Some(p) = std::env::var_os("DEVBENCHD_SRT").filter(|p| !p.is_empty()) {

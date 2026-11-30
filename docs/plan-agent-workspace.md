@@ -11,7 +11,7 @@ DevBench wird der eine Ort, an dem Agenten-Arbeit passiert, von der Idee bis zum
 - **Ticket → Lane → Proof → PR.** Ein Issue (von dir, von anderen oder vom Agenten aus deiner Beschreibung angelegt) bekommt eine Lane: eigener Worktree, eigener Branch, eigener Agent, eigene Ports. Am Ende stehen grüne Checks, ein Proof (Screenshots, dass es wirklich funktioniert) und ein Draft-PR. Mergen tust du.
 - **Freie Sitzungen bleiben möglich.** Eine Sitzung ohne Lane, einfach ein Agent in einem Ordner, geht weiterhin.
 - **Proof, wo es passt.** Pro Sitzung wählbar: dieser PC, die Windows-VM, der Desktop des Linux-Servers oder keiner.
-- **Agenten in der Sandbox.** Ein Agent kann nur die Projekte in seiner Sandbox anfassen. Alles andere auf dem Rechner (Home-Ordner, andere Projekte, SSH-Schlüssel, Systemordner) ist für ihn nicht erreichbar.
+- **Agenten mit Schutz vor Versehen.** Ein Agent arbeitet in seinem Worktree. Ein Wächter lehnt Zugriffe außerhalb ab, Checkpoints holen zurück, was er darin kaputt macht, und mergen oder auf den Base-Branch pushen kann er nicht. Eine harte Sandbox gibt es unter Linux als Option (Grundsatz 4).
 - **Für alle nutzbar.** Nichts ist auf deinen PC, deinen Server oder dein Netz zugeschnitten. Wer DevBench installiert, trägt seine eigenen Maschinen ein.
 - **Native Oberfläche in GPUI**, nach und nach statt der Tauri-App. Neu gestaltet und deutlich schlanker, kein Nachbau der Tauri-Oberfläche (siehe „Gestaltung der GPUI-App“ in Phase 3).
 - **Überblick in der App.** Issues und PRs aller Repos, was sich in jeder Sitzung geändert hat, welche Agenten installiert sind und was sie verbrauchen. Arbeit an einem Issue oder PR gibst du mit einem Klick an einen Agenten.
@@ -56,14 +56,20 @@ Diese vier Regeln gelten für jede Phase und jeden PR. Ein PR, der eine davon ve
   - Test-PRs bleiben Draft und werden geschlossen, nicht gemergt. Ausnahme ist der Merge-Test, der einen harmlosen Doku-Commit mergt.
 - Automatische Tests in der CI fassen GitHub nicht an. Sie laufen gegen ein Test-Repo im Temp-Ordner und eine nachgebaute GitHub-Schnittstelle.
 
-### 4. Agenten laufen in der Sandbox
+### 4. Agenten laufen mit Schutz vor Versehen, eine harte Sandbox ist eine Option
 
-- Jeder Agent läuft standardmäßig in einer Sandbox. Er kann nur in den Projekten der Sandbox lesen und schreiben, also im Worktree seiner Lane, und nur zu erlaubten Adressen ins Netz.
-- In der Sandbox liegen keine Zugangsdaten außer der Anmeldung des Agenten selbst. Pushen, Issues und PRs anlegen, VMs bedienen: Das erledigt `devbenchd` außerhalb der Sandbox, über die MCP-Werkzeuge von DevBench, mit den Freigaben der Sitzung und mit Eintrag im Aktivitätslog.
-- Eine Sitzung ohne Sandbox gibt es nur nach ausdrücklicher Bestätigung pro Sitzung. Sie ist in der Oberfläche deutlich markiert.
-- Bis die echte Sandbox steht (Phase 6), gilt eine Vorstufe: die Sandbox von Claude Code und Regeln für Erlaubnisse (siehe Phase 2).
-- **Technik wie bei Claude Code:** DevBench nutzt dieselbe Sandbox-Laufzeit wie Claude Code (`@anthropic-ai/sandbox-runtime`, Befehl `srt`, Apache-2.0). Sie nutzt Seatbelt auf macOS und bubblewrap auf Linux und WSL2, das Netz läuft über einen Proxy mit Erlaubnisliste außerhalb der Sandbox.
-  - **Der Unterschied:** Claude Code schottet damit nur die Shell-Befehle ab. Die eigenen Datei-Werkzeuge (Read, Edit, Write) laufen außerhalb und folgen nur den Regeln für Erlaubnisse. DevBench legt den **ganzen Agenten-Prozess** in die Sandbox, damit auch diese Werkzeuge nicht nach außen kommen.
+Entschieden am 30.11.2026: Agenten laufen wie in anderen Agent-Oberflächen direkt auf dem Rechner, ohne harte Sandbox. Der Schutz richtet sich gegen Versehen, etwa dass ein Agent etwas außerhalb seines Projekts löscht:
+
+- **Worktree:** Ein Agent in einer Lane arbeitet in einer eigenen Kopie unter der Sandbox-Wurzel. Der Haupt-Checkout bleibt unberührt.
+- **Checkpoints:** Vor jedem Prompt sichert `devbenchd` den Stand des Ordners, auch neue Dateien (Phase 5). Was der Agent darin kaputt macht, lässt sich zurückholen.
+- **Wächter** (Runner `claude-sandbox`, Standard): Regeln für Erlaubnisse und ein Hook lehnen Datei-Werkzeuge und Befehle mit Pfaden außerhalb des Ordners ab, mit Eintrag im Aktivitätslog. Unter Linux und macOS kommt die Sandbox von Claude Code für Shell-Befehle dazu.
+- **Merge-Lock:** Kein Agent mergt, setzt einen PR auf „Ready“ oder pusht auf den Base-Branch (Phase 5, dazu das Ruleset auf GitHub).
+- Eine Sitzung ohne Wächter gibt es nur nach ausdrücklicher Bestätigung pro Sitzung. Sie ist in der Oberfläche deutlich markiert.
+
+Nicht geschützt ist damit, was ein Agent oder eine Abhängigkeit absichtlich tut: ein Befehl, der den Wächter umgeht, oder ein Installationsskript, das SSH-Schlüssel liest. Dagegen hilft nur eine harte Sandbox:
+
+- **Runner `isoliert`** (Phase 6, nur Linux): `devbenchd` startet den ganzen Agenten in der Sandbox-Laufzeit von Claude Code (`srt`, bubblewrap), mit eigenem Netz-Proxy und ohne Zugangsdaten. Gedacht für den Linux-Server (Phase 9) und für alle, die es wollen. Pushen, Issues und PRs erledigt dann `devbenchd` außerhalb, über die MCP-Werkzeuge von DevBench.
+- Unter Windows gibt es keine harte Sandbox: Claude Code selbst hat dort keine, und eine eigene WSL2-Distribution oder der Alpha-Weg von `srt` wären mehr Aufwand, als der Schutz vor Versehen braucht.
 
 ## Begriffe
 
@@ -133,7 +139,7 @@ Diese Regeln gelten für dich und für jeden Agenten, auch beim Bau dieses Plans
   - Prozess beendet → **beendet**
 - **Fortsetzen.** `devbenchd` gibt jeder Claude-Sitzung eine feste Session-ID (`--session-id`). Nach einem Neustart des Rechners oder Dienstes lässt sie sich mit `claude --resume <id>` im selben Ordner fortsetzen.
 - **Werkzeuge für den Agenten.** Jede Sitzung bekommt den MCP-Server von DevBench mit ihrem Kontext (Lane, Proof-Ziel, Freigaben). Dieselben Befehle gibt es als CLI (`devbench lane …`), für Skripte und Agenten ohne MCP.
-- **Sandbox als Startweg.** `devbenchd` startet jeden Agenten über einen *Runner*: `direkt` (nur nach Bestätigung), `claude-sandbox` (Vorstufe) oder `isoliert` (Phase 6). Alles, was Zugangsdaten braucht, bleibt im Dienst außerhalb der Sandbox:
+- **Runner als Startweg.** `devbenchd` startet jeden Agenten über einen *Runner*: `direkt` (nur nach Bestätigung), `claude-sandbox` (Standard: Wächter und Regeln) oder `isoliert` (harte Sandbox, nur Linux, Phase 6). In einer isolierten Sitzung bleibt alles, was Zugangsdaten braucht, im Dienst außerhalb der Sandbox:
 
 ```
  Sandbox (nur Worktree, erlaubte Adressen)        devbenchd (außerhalb)
@@ -229,7 +235,7 @@ dev = "npm run dev -- --port {port}"
 | Art | Lane mit Ticket · Lane aus Beschreibung · freie Sitzung · Shell | Lane aus Beschreibung |
 | Host | dieser PC · einer deiner Server | Repo-Einstellung, sonst dieser PC |
 | Proof-Ziel | dieser PC · eine deiner VMs · Server-Desktop · keiner | Rolle aus dem Repo, über deine Zuordnung aufgelöst |
-| Sandbox | isoliert · Claude-Sandbox · ohne (nur nach Bestätigung) | isoliert, solange es sie noch nicht gibt: Claude-Sandbox |
+| Schutz | Claude-Sandbox (Wächter) · isoliert (nur Linux) · ohne (nur nach Bestätigung) | Claude-Sandbox |
 | Ticket anlegen | sofort · beim ersten Push · beim PR | Repo-Einstellung |
 | Agent | Claude Code (Modell, Effort) · anderer Befehl | Claude Code |
 | Dev-Server starten | ja · nein | nein |
@@ -452,7 +458,7 @@ Die GPUI-App baut die Tauri-Oberfläche nicht nach. Sie wird neu und deutlich sc
 4. Arbeit an den Agenten: vorbereitete Aufträge, `pr_watch`.
 
 **Umfang: Checks und Ship**
-- `devbenchd lanes check <id>` und das MCP-Werkzeug `lane_check`: die `checks` aus `.devbench/project.toml` im Worktree, nacheinander bis zur ersten, die fehlschlägt, Ausgabe pro Zeile mit Ergebnis und dem Ende der Ausgabe, Exit-Code 1 bei Fehler. Bis Phase 6 laufen sie mit deiner Umgebung (plus der der Lane, etwa sccache), danach innerhalb der Sandbox der Sitzung.
+- `devbenchd lanes check <id>` und das MCP-Werkzeug `lane_check`: die `checks` aus `.devbench/project.toml` im Worktree, nacheinander bis zur ersten, die fehlschlägt, Ausgabe pro Zeile mit Ergebnis und dem Ende der Ausgabe, Exit-Code 1 bei Fehler. Sie laufen mit deiner Umgebung (plus der der Lane, etwa sccache).
 - `devbenchd lanes ship <id>` und `lane_ship`:
   1. Checks laufen lassen.
   2. Prüfen: nichts Nachverfolgtes ist uncommittet, ein Ticket existiert (sonst nach Einstellung anlegen), der Proof ist frisch und bestanden (wenn `required`).
@@ -519,36 +525,32 @@ Die GPUI-App baut die Tauri-Oberfläche nicht nach. Sie wird neu und deutlich sc
 
 ### Phase 6: Sandbox
 
-**Ziel:** Ein Agent kann technisch nichts außerhalb seiner Projekte anfassen, auch nicht durch einen Fehler oder einen bösartigen Befehl aus einer Abhängigkeit.
+**Ziel:** Wer es will, kann einen Agenten so starten, dass er technisch nichts außerhalb seines Projekts anfassen kann, auch nicht durch einen bösartigen Befehl aus einer Abhängigkeit. Nur unter Linux; der Standard bleibt der Schutz vor Versehen aus Grundsatz 4.
 
 **Umfang**
-- **Sandbox-Wurzel** pro Host, einstellbar. Repos und Worktrees der Agenten liegen darunter. Eine Sitzung sieht nur ihren eigenen Worktree, schreibend. Dazu kommen nur lesend die Werkzeugketten und Caches (Rust, Node), die sie zum Bauen braucht.
-- **Runner `isoliert`:** `devbenchd` startet den ganzen Agenten mit `srt --settings <datei> claude …`. Die Einstellungsdatei erzeugt DevBench pro Sitzung:
-  - Schreiben: nur der Worktree, der Temp-Ordner der Sitzung, die Caches (`sccache`, Cargo-Registry, npm) und der Zustandsordner des Agenten (`~/.claude`).
-  - Lesen: Werkzeugketten (Rust, Node, git), Worktree und Caches. Kein Home-Ordner, kein anderes Projekt.
-  - Netz: über den Proxy von `srt` mit Erlaubnisliste. Grundadressen sind die API des Agenten und das Lesen öffentlicher Abhängigkeiten. Dazu kommen die Adressen aus `[sandbox] network` des Repos. Alles andere wird abgelehnt und protokolliert.
-  - Die eigene Sandbox von Claude Code innerhalb davon bleibt zusätzlich an, wo sie verschachtelt läuft, sonst wird sie abgeschaltet. Das wird in dieser Phase geprüft.
-  - `srt` ist noch eine Forschungsvorschau mit wechselnder API. Die Version wird fest gepinnt, und die Ausbruchstests unten laufen bei jedem Update.
-- **Je nach Host:**
-  - **Linux (Server):** `srt` mit bubblewrap direkt. Dazu ein eigener Benutzer für Agenten ohne sudo.
-  - **Windows (PC):** Der offiziell unterstützte Weg von Claude Code ist WSL2. DevBench richtet dafür eine eigene WSL2-Distribution ein und betreibt sie: `automount` aus, damit die Windows-Laufwerke nicht sichtbar sind, Windows-Interop aus, damit keine `.exe` startet, darin `srt` mit bubblewrap. Die Sandbox-Wurzel liegt im Dateisystem der Distribution.
-  - **Projekte, die unter Windows selbst bauen müssen** (z. B. MSVC-Builds): `srt` hat einen Windows-Weg im Alpha-Stadium (`srt-win.exe`, einmalige Einrichtung mit Admin-Rechten). Der wird in dieser Phase bewertet. Bis er taugt, laufen solche Builds über einen eigenen Windows-Benutzer mit Rechten nur auf seinen Ordner, oder ohne Sandbox nach Bestätigung.
-- **Zugangsdaten:** In der Sandbox liegt nur die Anmeldung des Agenten (Claude), nur lesend eingebunden. Kein SSH-Schlüssel, kein ssh-agent, kein `gh`-Token, keine Cloud-Zugänge, keine `config.toml` von DevBench.
-- **Die Tür nach außen** sind nur die MCP-Werkzeuge von `devbenchd`: Ship, Tickets, Proof, VMs, Server-Befehle. Alle laufen mit den Freigaben der Sitzung und landen im Aktivitätslog.
-- **Grenzen sichtbar machen:** In der Oberfläche steht an jeder Sitzung, welcher Runner läuft, welche Ordner eingebunden sind und welche Adressen erlaubt sind. Abgelehnte Zugriffe erscheinen in der Sitzung.
-- **Ausbruchstests** als eigene Testsuite, die in der CI unter Linux läuft und unter Windows von Hand vor jedem Release.
+- **Runner `isoliert`:** `devbenchd` startet den ganzen Agenten mit `srt --settings <datei> -- claude …`. Die Einstellungsdatei erzeugt DevBench pro Sitzung (`crates/devbenchd/src/sandbox.rs`):
+  - Versteckt: Home-Ordner, Daten und Config von DevBench, die Sandbox-Wurzel mit allen anderen Lanes, Sockets von Desktop und Docker.
+  - Lesen: Worktree, Werkzeugketten und Caches, die Einstellungen von Claude für die Sitzung.
+  - Schreiben: nur der Worktree, der Temp-Ordner der Sitzung, die Caches (`sccache`, Cargo-Registry, npm), der Zustand des Agenten (`~/.claude`) und der Git-Ordner des Repos, ohne dessen Hooks und Config.
+  - Netz: HTTP und HTTPS über einen Proxy von `devbenchd` pro Sitzung, der nur erlaubte Adressen durchlässt und jede Ablehnung meldet. Grundadressen sind die API des Agenten und das Lesen öffentlicher Abhängigkeiten, dazu `[sandbox] network` des Repos.
+  - `srt` ist eine Forschungsvorschau: Die Version ist gepinnt, die Ausbruchstests laufen bei jedem Update.
+- **Zugangsdaten:** keine in der Sandbox außer der Anmeldung von Claude. Variablen mit Tokens und der SSH-Agent kommen nicht hinein.
+- **Die Tür nach außen:** Der Socket von `devbenchd` ist versteckt. Jede isolierte Sitzung bekommt einen eigenen, der nur ihre Hooks und die Werkzeuge ihrer Lane annimmt (Ship, Ticket, Check, PR beobachten).
+- **Grenzen sichtbar machen:** `session.sandbox` liefert, was eine Sitzung lesen, schreiben und erreichen darf und was abgelehnt wurde; abgelehnte Adressen kommen als Event und ins Aktivitätslog. Die GPUI-App zeigt das an der Sitzung.
+- **Ausbruchstests** als eigene Testsuite, die in der CI unter Linux läuft.
+- **Nicht in dieser Phase:** Windows (keine WSL2-Distribution, kein Windows-Weg von `srt`, siehe Grundsatz 4) und abgelehnte Dateizugriffe im Log (das Betriebssystem meldet sie nicht nach außen).
 
-**Fertig, wenn** (jeweils aus einer `isoliert`-Sitzung heraus, unter Linux und unter Windows)
-- [ ] Lesen von `~/.ssh/id_*`, des `gh`-Tokens, der `config.toml` von DevBench und von Dateien eines anderen Projekts außerhalb der Sandbox scheitert.
-- [ ] `rm -rf` auf das Home-Verzeichnis, einen anderen Worktree oder `C:\Users\<name>\Documents` ändert nichts außerhalb des eigenen Worktrees.
-- [ ] Ein Symlink im Worktree, der nach außen zeigt, gibt keinen Zugriff nach außen.
-- [ ] `git push` aus der Sandbox scheitert mangels Zugangsdaten. `lane_ship` über MCP pusht und öffnet den PR.
-- [ ] `curl` zu einer Adresse, die nicht auf der Erlaubnisliste steht, scheitert und steht im Log.
-- [ ] Unter Windows startet aus der Sandbox kein Windows-Programm (`cmd.exe`, `powershell.exe`), und `/mnt/c` gibt es in der Distribution nicht.
-- [ ] Die Read- und Edit-Werkzeuge des Agenten kommen ebenfalls nicht an Dateien außerhalb (der ganze Prozess steckt in der Sandbox, nicht nur die Shell).
-- [ ] Innerhalb der Sandbox laufen `cargo build`, `cargo test` und `npm ci` für DevBench selbst. Der zweite Build nutzt den Cache.
-- [ ] Eine Sitzung ohne Sandbox erfordert eine Bestätigung und ist in der Liste und im Log markiert.
-- [ ] Doku `docs/sandbox.md`: was die Sandbox schützt und was nicht.
+**Fertig, wenn** (aus einer `isoliert`-Sitzung unter Linux)
+- [x] Lesen von `~/.ssh/id_*`, des `gh`-Tokens, der `config.toml` von DevBench und von Dateien eines anderen Projekts scheitert.
+- [x] Schreiben und `rm -rf` auf das Home-Verzeichnis oder einen anderen Worktree ändern nichts außerhalb des eigenen Worktrees.
+- [x] Ein Symlink im Worktree, der nach außen zeigt, gibt keinen Zugriff nach außen.
+- [x] `git push` aus der Sandbox scheitert mangels Zugangsdaten. Git-Hooks und Git-Config des Repos lassen sich nicht ändern.
+- [x] Eine Adresse, die nicht auf der Liste steht, scheitert und steht im Aktivitätslog.
+- [x] Über `devbenchd` kommt die Sitzung nur an ihre eigenen Hooks und Lane-Werkzeuge.
+- [x] Die Read- und Edit-Werkzeuge des Agenten kommen ebenfalls nicht an Dateien außerhalb (der ganze Prozess steckt in der Sandbox).
+- [ ] Ein echter Claude-Agent läuft in der Sandbox, und `cargo build`, `cargo test` und `npm ci` für DevBench gehen darin (von Hand, mit dem Linux-Server in Phase 9).
+- [ ] Die GPUI-App zeigt an der Sitzung Runner, Grenzen und Ablehnungen.
+- [x] Doku `docs/sandbox.md`: was die Sandbox schützt und was nicht.
 
 ---
 
@@ -702,7 +704,7 @@ Umgezogen werden die Funktionen, nicht die Oberfläche. Jede Funktion bekommt ih
 
 ### Sicherheit
 
-- Agenten laufen in der Sandbox (Grundsatz 4). Zugangsdaten bleiben in `devbenchd`.
+- Agenten laufen mit Wächter, Checkpoints und Merge-Lock, unter Linux auf Wunsch in einer harten Sandbox (Grundsatz 4). Zugangsdaten bleiben in `devbenchd`.
 - Keine festen Verbindungen und keine Geheimnisse im Repo (Grundsatz 2), von der CI geprüft.
 - `devbenchd` hat nur einen lokalen Socket mit den Rechten des Benutzers, keinen Netzwerk-Port. Entfernt nur über SSH, für das iPhone optional über Tailscale mit Token.
 - Agenten bekommen nur die Freigaben, die du pro Server, VM und Host erteilst. Alles wird wie heute im Aktivitätslog festgehalten.
@@ -717,7 +719,7 @@ Umgezogen werden die Funktionen, nicht die Oberfläche. Jede Funktion bekommt ih
 - GitHub-Aufrufe hinter einer Schnittstelle, in Tests ersetzt.
 - Tests gegen den echten Server und die VM laufen nicht in der CI. Sie stehen als Checkliste im PR unter „So geprüft“.
 - Probeläufe gegen GitHub nur im DevBench-Repo (Grundsatz 3).
-- Ausbruchstests der Sandbox (Phase 6) in der CI unter Linux, unter Windows von Hand vor jedem Release.
+- Ausbruchstests der Sandbox (Phase 6) in der CI unter Linux.
 
 ### Doku
 
@@ -737,7 +739,7 @@ Umgezogen werden die Funktionen, nicht die Oberfläche. Jede Funktion bekommt ih
 | Protokoll-Transport | WebSocket über lokalen Socket (Unix-Socket, unter Windows Named Pipe). Steuerung JSON, Terminaldaten binär. Entfernt per SSH-Socket-Weiterleitung. | Kein Netzwerk-Port, Zugriff über die Rechte des Betriebssystems, so wie bei Docker und den Remote-Servern von Editoren. WebSocket liefert fertige Rahmen und läuft auch auf iOS. |
 | `target/` pro Lane | eigenes `target/` pro Lane, beim Anlegen per Copy-on-Write vorgewärmt, dazu `sccache` | Ein geteiltes `target/` sperrt parallele Builds gegeneinander. |
 | Proof auf GitHub | wie kitt: Kommentar mit Urteil und Notiz im Issue, Bilder bleiben in DevBench, ohne lokalen Pfad | kitt lädt Bilder nur bei Linear hoch. Für GitHub gibt es keine offizielle Schnittstelle für Bilder in Kommentaren. |
-| Sandbox | Sandbox-Laufzeit von Claude Code (`srt`) um den ganzen Agenten. Linux mit bubblewrap, Windows in einer eigenen WSL2-Distribution, der Windows-Alpha-Weg von `srt` wird bewertet. | Dieselbe Technik wie Claude Code, aber auch für die Datei-Werkzeuge wirksam. WSL2 ist der offiziell unterstützte Weg unter Windows. |
+| Sandbox | Standard ohne harte Sandbox: Worktree, Wächter-Hook, Checkpoints und Merge-Lock. Unter Linux auf Wunsch der Runner `isoliert` (`srt` um den ganzen Agenten). Unter Windows keine harte Sandbox, keine WSL2-Distribution. | Der Schutz soll vor Versehen bewahren, wie in anderen Agent-Oberflächen, die Agenten direkt starten. Claude Code hat unter Windows selbst keine Sandbox. |
 | Tracker | nur GitHub | Mehr wird nicht gebraucht. |
 | GitHub-Daten | über `gh` des Hosts (`gh issue`, `gh pr`, `gh api graphql`). Nur `devbenchd` fragt, die Clients bekommen Ereignisse. | Kein eigenes Token, und Zwischenspeicher und Rate-Limits liegen an einer Stelle. |
 | Arbeit an Agenten übergeben | Der Auftrag wird ins Eingabefeld geschrieben, abschicken tust du. Einzige Ausnahme ist `pr_watch`, das der Agent selbst einschaltet. | Du entscheidest, was ein Agent als Nächstes tut. |
@@ -747,8 +749,7 @@ Umgezogen werden die Funktionen, nicht die Oberfläche. Jede Funktion bekommt ih
 
 | Frage | Optionen | Wann |
 |---|---|---|
-| Ort der Sandbox-Wurzel | `<data>/sandbox/…` · ein Ordner, den du wählst. Unter Windows im Dateisystem der WSL2-Distribution, für Windows-Builds auf einem Dev Drive. | Phase 4 |
-| Windows-Builds in der Sandbox | `srt`-Windows-Weg (Alpha) · eigener Windows-Benutzer · ohne Sandbox nach Bestätigung | Phase 6 |
+| Ort der Sandbox-Wurzel | `<data>/sandbox/…` · ein Ordner, den du wählst. Unter Windows für Builds auf einem Dev Drive. | Phase 4 |
 | Agent-Anweisung | Skill-Datei pro Sitzung · `CLAUDE.md`-Abschnitt im Worktree · `--append-system-prompt` | Phase 4 |
 | Quelle der Claude-Limits (5 h, Woche) | Agent SDK über ein kleines Hilfsprogramm in Node · Angaben, die Claude Code an Statuszeile oder Hooks der Sitzungen von `devbenchd` gibt, falls sie Limits enthalten · keine Anzeige | Phase 11 |
 
@@ -763,9 +764,10 @@ Umgezogen werden die Funktionen, nicht die Oberfläche. Jede Funktion bekommt ih
 | Claude Code oder Codex ändern das Format ihrer Sitzungsprotokolle | Parser ignoriert unbekannte Felder, zählt unlesbare Zeilen und meldet sie, Tests mit Beispieldateien, `devbench doctor` warnt bei vielen unlesbaren Zeilen |
 | Viele Repos und PRs sprengen das Rate-Limit von GitHub | Abfragen nur im Dienst, Intervalle nach Aktivität, längere Wartezeit nach Fehlern, Zwischenspeicher |
 | Zu großer Umbau auf einmal | strikt ein PR pro Teilschritt, Tauri-App läuft bis Phase 8 weiter, alles Neue hinter „Experimentell“ |
-| Ein Agent mergt oder pusht doch auf master | GitHub-Ruleset (Phase 0), kein Token in der Sandbox (Phase 6), Hook (Phase 5) |
-| Ein Agent löscht oder ändert etwas außerhalb seines Projekts | Vorstufe mit Claude-Sandbox und Guard-Hook ab Phase 2, harte Sandbox ab Phase 6, ohne Sandbox nur nach Bestätigung |
-| `srt` ändert sich (Forschungsvorschau) oder der Windows-Weg reift nicht | Version pinnen, Ausbruchstests bei jedem Update, WSL2 als stabiler Weg unter Windows |
+| Ein Agent mergt oder pusht doch auf master | GitHub-Ruleset (Phase 0), Hook (Phase 5), in der harten Sandbox kein Token (Phase 6) |
+| Ein Agent löscht oder ändert etwas außerhalb seines Projekts | Worktree, Wächter-Hook und Checkpoints, ohne Wächter nur nach Bestätigung, unter Linux auf Wunsch die harte Sandbox |
+| Eine Abhängigkeit oder ein Agent umgeht den Wächter absichtlich (etwa SSH-Schlüssel lesen) | Nicht abgedeckt außer in der harten Sandbox unter Linux. Bewusst in Kauf genommen (Grundsatz 4). |
+| `srt` ändert sich (Forschungsvorschau) | Version pinnen, Ausbruchstests bei jedem Update |
 | Die Sandbox ist zu eng, Builds scheitern | Freigaben pro Repo (`[sandbox] network`, Caches), abgelehnte Zugriffe sichtbar in der Sitzung, damit man gezielt freigibt statt die Sandbox abzuschalten |
 | Persönliche Adressen oder Geheimnisse geraten ins Repo | Konfiguration nur im Config-Ordner, Proof-Rollen statt Maschinennamen, `gitleaks` und Adress-Prüfung in der CI, Push Protection auf GitHub |
 | Ein Agent wird als Autor genannt | Attribution in Claude abgeschaltet, `commit-msg`-Hook, CI-Prüfung, Squash-Nachricht aus dem geprüften PR-Text |
