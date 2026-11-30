@@ -2026,6 +2026,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.3.4",
  "log",
+ "minisign-verify 0.2.5",
  "png 0.18.1",
  "russh",
  "russh-sftp",
@@ -2035,6 +2036,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "toml 1.2.3+spec-1.1.0",
+ "ureq",
  "vnc-rs",
  "windows-sys 0.61.2",
 ]

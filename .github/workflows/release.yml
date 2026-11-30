@@ -224,6 +224,19 @@ jobs:
           NO_STRIP: "1"
         run: cargo packager -p devbench-app --release --formats ${{ matrix.formats }}
 
+      # devbenchd on its own for Linux servers, signed like the app's updates: DevBench checks it
+      # with the app's key before it puts it on a server (crates/devbench-core/src/daemon_install.rs).
+      - name: devbenchd for servers
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          mkdir -p upload-daemon
+          cp target/release/devbenchd upload-daemon/devbenchd-linux-x86_64
+          cargo packager signer sign upload-daemon/devbenchd-linux-x86_64
+          test -s upload-daemon/devbenchd-linux-x86_64.sig
+
       - name: Upload to the draft release
         shell: bash
         env:
@@ -237,6 +250,7 @@ jobs:
           gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --draft --verify-tag --title "DevBench $tag"
           # The platform entry only feeds latest-app.json; it is not for download.
           find upload -type f ! -name '*.platform.json' -print0 | xargs -0 gh release upload "$tag" --clobber
+          if [ -d upload-daemon ]; then gh release upload "$tag" upload-daemon/* --clobber; fi
 
       - uses: actions/upload-artifact@v4
         with:

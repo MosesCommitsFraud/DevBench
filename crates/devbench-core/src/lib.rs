@@ -8,6 +8,7 @@ pub mod activity;
 pub mod agents;
 pub mod config;
 mod core;
+pub mod daemon_install;
 pub mod error;
 pub mod files;
 pub mod forward;
