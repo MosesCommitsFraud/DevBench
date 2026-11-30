@@ -10,6 +10,7 @@ mod new_session;
 mod terminal;
 mod theme;
 mod timing;
+mod update;
 
 use gpui_kit::component::TitleBar;
 use gpui_kit::*;

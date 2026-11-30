@@ -25,12 +25,14 @@ use crate::daemon::{Daemon, State};
 use crate::new_session::NewSession;
 use crate::terminal::TerminalView;
 use crate::theme::{Look, Palette, color, size};
+use crate::update::{self, Updates};
 
 /// The terminal size a new session starts with when no terminal is open to measure.
 const DEFAULT_SIZE: (u16, u16) = (120, 32);
 
 pub struct Workspace {
     daemon: Entity<Daemon>,
+    updates: Entity<Updates>,
     selected: Option<SessionId>,
     /// The selected session's terminal, while it runs or after it ended in view. Switching
     /// sessions closes it, which only detaches: the program keeps running in devbenchd.
@@ -46,8 +48,10 @@ pub struct Workspace {
 
 impl Workspace {
     pub fn new(daemon: Entity<Daemon>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let updates = cx.new(Updates::new);
         let subscriptions = vec![
             cx.observe_in(&daemon, window, |this, _, window, cx| this.sessions_changed(window, cx)),
+            cx.observe(&updates, |_, _, cx| cx.notify()),
             // Follow the system between light and dark.
             cx.observe_window_appearance(window, |_, window, cx| {
                 crate::theme::apply(window.appearance(), cx);
@@ -69,6 +73,7 @@ impl Workspace {
         });
         Workspace {
             daemon,
+            updates,
             selected: None,
             terminal: None,
             last_folder: String::new(),
@@ -372,7 +377,42 @@ impl Workspace {
                         d.child(div().px_1p5().py_1().text_xs().text_color(color(p.faint)).child("No sessions yet"))
                     }),
             )
+            .children(self.update_row(p, cx))
             .child(self.connection(p, cx))
+    }
+
+    /// Above the connection: a new version, and how its installation goes.
+    fn update_row(&self, p: &Palette, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let state = self.updates.read(cx).state.clone();
+        let text = update::status_text(&state)?;
+        let failed = matches!(state, update::State::Failed(_));
+        let offer = matches!(state, update::State::Available(..));
+        Some(
+            h_flex()
+                .px_3()
+                .py_2()
+                .gap_2()
+                .border_t_1()
+                .border_color(color(p.border))
+                .text_xs()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .when(!failed, |d| d.truncate())
+                        .text_color(color(if failed { p.danger } else { p.text }))
+                        .child(text),
+                )
+                .when(offer, |d| {
+                    d.child(
+                        Button::new("install-update")
+                            .xsmall()
+                            .primary()
+                            .label("Install")
+                            .on_click(cx.listener(|this, _, _, cx| this.updates.update(cx, |u, cx| u.install(cx)))),
+                    )
+                }),
+        )
     }
 
     fn session_row(&self, s: &SessionInfo, selected: bool, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
