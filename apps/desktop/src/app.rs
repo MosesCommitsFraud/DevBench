@@ -18,12 +18,13 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, TitleBar, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, TitleBar, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::assets::LOGO;
 use crate::daemon::{Daemon, State};
+use crate::issues::IssuesView;
 use crate::lanes::{AddRepo, NewLane};
 use crate::new_session::NewSession;
 use crate::sidebar::{self, Row};
@@ -34,8 +35,19 @@ use crate::update::{self, Updates};
 /// The terminal size a new session starts with when no terminal is open to measure.
 const DEFAULT_SIZE: (u16, u16) = (120, 32);
 
+/// What the main area shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Page {
+    /// The selected session's terminal.
+    Session,
+    Issues,
+}
+
 pub struct Workspace {
     daemon: Entity<Daemon>,
+    page: Page,
+    /// The issue tracker, made the first time it is shown and kept, with its filters.
+    issues: Option<Entity<IssuesView>>,
     updates: Entity<Updates>,
     selected: Option<SessionId>,
     /// The selected session's terminal, while it runs or after it ended in view. Switching
@@ -75,6 +87,8 @@ impl Workspace {
         });
         Workspace {
             daemon,
+            page: Page::Session,
+            issues: None,
             updates,
             selected: None,
             terminal: None,
@@ -92,7 +106,28 @@ impl Workspace {
         self.daemon.read(cx).session(id).cloned()
     }
 
+    fn show_issues(&mut self, cx: &mut Context<Self>, window: &mut Window) {
+        if self.issues.is_none() {
+            let (daemon, workspace) = (self.daemon.clone(), cx.entity().downgrade());
+            self.issues = Some(cx.new(|cx| IssuesView::new(daemon, workspace, window, cx)));
+        }
+        self.page = Page::Issues;
+        cx.notify();
+    }
+
+    /// The new lane dialog, set to start from an issue.
+    pub fn new_lane_for_issue(&mut self, repo: u64, number: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let (daemon, workspace, size) = (self.daemon.clone(), cx.entity().downgrade(), self.terminal_size(cx));
+        let form = cx.new(|cx| {
+            let mut form = NewLane::new(daemon, workspace, Some(repo), size, window, cx);
+            form.preset_issue(number, window, cx);
+            form
+        });
+        window.open_dialog(cx, move |dialog, _, _| dialog.title("New lane").w(px(560.)).child(form.clone()));
+    }
+
     pub fn open(&mut self, session: SessionId, window: &mut Window, cx: &mut Context<Self>) {
+        self.page = Page::Session;
         self.selected = Some(session);
         if let Some(view) = self.terminal.as_ref().filter(|t| t.read(cx).session == session) {
             window.focus(&view.focus_handle(cx), cx);
@@ -449,7 +484,10 @@ impl Workspace {
     }
 
     fn title_bar(&self, p: &Palette, cx: &App) -> impl IntoElement {
-        let title = self.selected.and_then(|id| self.session(id, cx)).map(|s| s.title);
+        let title = match self.page {
+            Page::Issues => Some("Issues".to_string()),
+            Page::Session => self.selected.and_then(|id| self.session(id, cx)).map(|s| s.title),
+        };
         TitleBar::new().h(size::TITLE_BAR).bg(color(p.background)).border_color(color(p.border)).child(
             h_flex()
                 .h_full()
@@ -472,6 +510,7 @@ impl Workspace {
         let tree = sidebar::rows(&daemon.repos, &daemon.lanes, &daemon.sessions);
         let vcs = daemon.vcs.clone();
         let has_repos = !daemon.repos.is_empty();
+        let has_github = daemon.repos.iter().any(|r| r.github.is_some());
         let rows: Vec<AnyElement> = tree
             .into_iter()
             .map(|row| match row {
@@ -540,6 +579,24 @@ impl Workspace {
                         )
                     }),
             )
+            .children(has_github.then(|| {
+                let on = self.page == Page::Issues;
+                div().px_1p5().child(
+                    h_flex()
+                        .id("nav-issues")
+                        .h(size::ROW)
+                        .px_1p5()
+                        .gap_2()
+                        .rounded(size::RADIUS)
+                        .text_sm()
+                        .cursor_pointer()
+                        .when(on, |d| d.bg(color(p.active)))
+                        .when(!on, |d| d.hover(|d| d.bg(color(p.hover))))
+                        .child(Icon::new(IconName::Inbox).size_4().text_color(color(p.muted)))
+                        .child("Issues")
+                        .on_click(cx.listener(|this, _, window, cx| this.show_issues(cx, window))),
+                )
+            }))
             .child(
                 v_flex()
                     .id("sessions")
@@ -792,7 +849,16 @@ impl Workspace {
             })
     }
 
-    fn main_area(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+    fn main_area(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        if self.page == Page::Issues
+            && let Some(issues) = &self.issues
+        {
+            return div().flex_1().min_w_0().h_full().child(issues.clone()).into_any_element();
+        }
+        self.session_area(p, cx).into_any_element()
+    }
+
+    fn session_area(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
         let info = self.selected.and_then(|id| self.session(id, cx));
         let ended = info.as_ref().and_then(|s| ended_text(s.status).map(|text| (s.id, s.status, text)));
         let body = match (&self.terminal, &info) {
