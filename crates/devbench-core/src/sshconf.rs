@@ -179,7 +179,7 @@ pub fn guest_endpoint(machine: &Endpoint, vm: &Vm, guest_address: &str) -> Endpo
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct SshHostEntry {
     pub alias: String,
     pub host_name: String,

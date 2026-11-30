@@ -436,7 +436,7 @@ impl ServersView {
         });
     }
 
-    fn header(&self, count: usize, p: &Palette) -> impl IntoElement {
+    fn header(&self, count: usize, p: &Palette, cx: &Context<Self>) -> impl IntoElement {
         h_flex()
             .flex_shrink_0()
             .h(size::ROW + px(10.))
@@ -447,6 +447,48 @@ impl ServersView {
             .text_sm()
             .child(div().font_weight(FontWeight::MEDIUM).child("Servers"))
             .when(count > 0, |d| d.child(div().text_color(color(p.faint)).child(count.to_string())))
+            .child(div().flex_1())
+            .child(self.add_buttons(cx))
+    }
+
+    fn add_buttons(&self, cx: &Context<Self>) -> impl IntoElement {
+        h_flex()
+            .gap_1()
+            .child(Button::new("import-ssh").small().ghost().label("Import from SSH config…").on_click(
+                cx.listener(|this, _, window, cx| crate::settings::import_from_ssh(this.machines.clone(), window, cx)),
+            ))
+            .child(Button::new("add-server").small().label("Add server…").on_click(
+                cx.listener(|this, _, window, cx| {
+                    crate::settings::edit_server(this.machines.clone(), None, window, cx)
+                }),
+            ))
+    }
+
+    /// Asks before taking a server out of DevBench (the server itself stays as it is).
+    fn remove(&mut self, m: Machine, window: &mut Window, cx: &mut Context<Self>) {
+        let machines = self.machines.clone();
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let (machines, m) = (machines.clone(), m.clone());
+            alert
+                .title(format!("Remove {} from DevBench?", m.name))
+                .description("Only its entry goes, with its VMs. The server itself is not touched.")
+                .confirm()
+                .ok_text("Remove")
+                .on_ok(move |_, window, cx| {
+                    let task = machines.update(cx, |ms, cx| ms.remove_machine(&m.id, cx));
+                    window
+                        .spawn(cx, async move |cx| {
+                            if let Err(e) = task.await {
+                                cx.update(|window, cx| {
+                                    window.push_notification(Notification::error(format!("{e:#}")), cx)
+                                })
+                                .ok();
+                            }
+                        })
+                        .detach();
+                    true
+                })
+        });
     }
 
     fn machine(&self, m: &Machine, live: &Live, now: Instant, p: &Palette, cx: &Context<Self>) -> impl IntoElement {
@@ -495,25 +537,48 @@ impl ServersView {
                         .tooltip("Terminal")
                         .on_click(cx.listener(move |this, _, window, cx| this.terminal(&id, None, window, cx))),
                 )
-                .child(
-                    Button::new(SharedString::from(format!("power-{}", m.id)))
-                        .small()
-                        .ghost()
-                        .icon(IconName::Ellipsis)
-                        .disabled(busy)
-                        .dropdown_menu(move |menu, _, _| {
-                            let item = |label: &'static str, action: PowerAction| {
-                                let (this, m) = (this.clone(), menu_machine.clone());
-                                PopupMenuItem::new(label).on_click(move |_, window, cx| {
-                                    let m = m.clone();
-                                    this.update(cx, |v, cx| v.power(m, action, window, cx)).ok();
-                                })
-                            };
-                            menu.item(item("Restart…", PowerAction::Reboot))
+            })
+            .child(
+                Button::new(SharedString::from(format!("power-{}", m.id)))
+                    .small()
+                    .ghost()
+                    .icon(IconName::Ellipsis)
+                    .disabled(busy)
+                    .dropdown_menu(move |menu, _, _| {
+                        let item = |label: &'static str, action: PowerAction| {
+                            let (this, m) = (this.clone(), menu_machine.clone());
+                            PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                                let m = m.clone();
+                                this.update(cx, |v, cx| v.power(m, action, window, cx)).ok();
+                            })
+                        };
+                        let edit = {
+                            let (this, m) = (this.clone(), menu_machine.clone());
+                            PopupMenuItem::new("Edit…").on_click(move |_, window, cx| {
+                                if let Some(v) = this.upgrade() {
+                                    let machines = v.read(cx).machines.clone();
+                                    crate::settings::edit_server(machines, Some(m.clone()), window, cx);
+                                }
+                            })
+                        };
+                        let remove = {
+                            let (this, m) = (this.clone(), menu_machine.clone());
+                            PopupMenuItem::new("Remove…").on_click(move |_, window, cx| {
+                                let m = m.clone();
+                                this.update(cx, |v, cx| v.remove(m, window, cx)).ok();
+                            })
+                        };
+                        let menu = menu.item(edit);
+                        let menu = if online {
+                            menu.separator()
+                                .item(item("Restart…", PowerAction::Reboot))
                                 .item(item("Shut down…", PowerAction::Poweroff))
-                        }),
-                )
-            });
+                        } else {
+                            menu
+                        };
+                        menu.separator().item(remove)
+                    }),
+            );
 
         let figures = live.status.as_ref().filter(|s| s.online).map(|s| self.figures(s, p));
         let updating = live.status.as_ref().filter(|s| s.online).and_then(|s| s.updating.as_ref()).map(|u| {
@@ -749,7 +814,7 @@ impl ServersView {
             })
     }
 
-    fn empty(&self, error: Option<String>, p: &Palette) -> impl IntoElement {
+    fn empty(&self, error: Option<String>, p: &Palette, cx: &Context<Self>) -> impl IntoElement {
         v_flex()
             .flex_1()
             .items_center()
@@ -761,9 +826,10 @@ impl ServersView {
                 div()
                     .text_xs()
                     .text_color(color(p.muted))
-                    .child("Servers set up in DevBench show up here, with their VMs."),
+                    .child("Add one, or take hosts from ~/.ssh/config. Their VMs show up with them."),
             )
             .children(error.map(|e| div().text_xs().text_color(color(p.danger)).child(e)))
+            .child(div().pt_2().child(self.add_buttons(cx)))
     }
 }
 
@@ -785,8 +851,8 @@ impl Render for ServersView {
             .collect();
         v_flex()
             .size_full()
-            .child(self.header(config.machines.len(), &p))
-            .when(sections.is_empty(), |d| d.child(self.empty(error.clone(), &p)))
+            .child(self.header(config.machines.len(), &p, cx))
+            .when(sections.is_empty(), |d| d.child(self.empty(error.clone(), &p, cx)))
             .when(!sections.is_empty(), |d| {
                 d.children(error.map(|e| {
                     div().px_4().py_2().text_xs().text_color(color(p.danger)).child(format!("The config file: {e}"))
