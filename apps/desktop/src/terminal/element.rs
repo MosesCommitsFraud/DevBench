@@ -71,6 +71,8 @@ pub struct Prepared {
     /// Underlines of the link under the pointer and the scrollbar thumb, drawn last.
     overlays: Vec<PaintQuad>,
     line_height: Pixels,
+    /// When this frame's layout began, for `DEVBENCH_TIMING`.
+    started: std::time::Instant,
 }
 
 /// The grid in device pixels.
@@ -134,6 +136,7 @@ impl Element for TerminalElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Prepared {
+        let started = std::time::Instant::now();
         let look = Look::get(cx).clone();
         let palette = look.palette.terminal;
         let scale = window.scale_factor();
@@ -403,6 +406,7 @@ impl Element for TerminalElement {
             cursor: cursor_quad,
             overlays,
             line_height: px(line_dev / scale),
+            started,
         }
     }
 
@@ -435,6 +439,7 @@ impl Element for TerminalElement {
                 window.paint_quad(overlay);
             }
         });
+        crate::timing::frame(prepared.started.elapsed());
     }
 }
 
