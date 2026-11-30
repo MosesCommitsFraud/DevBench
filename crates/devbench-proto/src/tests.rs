@@ -24,6 +24,7 @@ fn info(status: Status) -> SessionInfo {
         cols: 120,
         rows: 40,
         created: 1_800_000_000,
+        lane: None,
     }
 }
 
@@ -190,4 +191,28 @@ fn create_rules() {
     assert!(CreateSession { runner: Runner::Direct, ..shell }.validate().is_ok(), "a shell needs no confirmation");
     assert!(CreateSession { cwd: " ".into(), ..base.clone() }.validate().is_err());
     assert!(CreateSession { cols: 0, ..base }.validate().is_err());
+}
+
+#[test]
+fn repository_messages() {
+    roundtrip(
+        &Request::RepoAdd { source: "octo/repo".into() },
+        json!({"method": "repo.add", "params": {"source": "octo/repo"}}),
+    );
+    roundtrip(&Request::RepoList, json!({"method": "repo.list"}));
+    roundtrip(
+        &Event::RepoAdded(RepoInfo {
+            id: 3,
+            name: "repo".into(),
+            path: "/work/repo".into(),
+            github: Some("octo/repo".into()),
+            has_project_file: false,
+        }),
+        json!({"event": "repo.added", "params": {"id": 3, "name": "repo", "path": "/work/repo", "github": "octo/repo", "has_project_file": false}}),
+    );
+    let project = Project { name: "x".into(), checks: vec!["cargo test".into()], ..Project::default() };
+    let wire = serde_json::to_value(Response::Project(Box::new(project.clone()))).unwrap();
+    assert_eq!(wire["kind"], "project");
+    assert_eq!(wire["value"]["ticket"]["create"], "now");
+    assert_eq!(serde_json::from_value::<Response>(wire).unwrap(), Response::Project(Box::new(project)));
 }

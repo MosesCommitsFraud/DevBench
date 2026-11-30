@@ -22,11 +22,28 @@ use serde::{Deserialize, Serialize};
 
 pub mod endpoint;
 mod frame;
+pub mod issue;
+pub mod lane;
+pub mod pr;
+pub mod project;
+pub mod vcs;
 
 pub use frame::{Frame, FrameError};
+pub use issue::{IssueComment, IssueDetail, IssueEdit, IssueInfo, IssueList, IssuePr, IssueRef, IssueStates, NewIssue};
+pub use lane::{
+    AppPort, Brief, CheckReport, CheckResult, CheckRun, Checks, Cleanup, CreateLane, LaneFrom, LaneId, LaneInfo,
+    LanePr, LaneState, PrState, ShipReport,
+};
+pub use pr::{
+    CheckState, Mergeable, PrAction, PrCheck, PrComment, PrCommit, PrDetail, PrInfo, PrList, PrRef, PrReview,
+    ReviewComment, ReviewDecision,
+};
+pub use project::{App, Cargo, Prewarm, Project, Proof, RepoId, RepoInfo, Sandbox, Ticket, TicketWhen};
+pub use vcs::{ChangeKind, CommitRequest, Diff, DiffScope, FileChange, FileDiff, VcsState};
 
 /// Bumped whenever a message changes in a way an older peer would misread.
-pub const PROTOCOL_VERSION: u32 = 1;
+/// 1: sessions. 2: repositories, their issues and project settings, lanes.
+pub const PROTOCOL_VERSION: u32 = 2;
 
 /// A session's number, unique for the lifetime of the daemon's database.
 pub type SessionId = u64;
@@ -106,10 +123,168 @@ pub enum Request {
     /// Answer: [`Response::Hook`].
     #[serde(rename = "hook.report")]
     Hook { session: SessionId, hook: HookEvent },
+    /// Adds a repository: a local folder in it, or `owner/name` on GitHub, which is cloned into
+    /// the sandbox root when it is not on this machine yet. Answer: [`Response::Repo`].
+    #[serde(rename = "repo.add")]
+    RepoAdd { source: String },
+    /// Answer: [`Response::Repos`].
+    #[serde(rename = "repo.list")]
+    RepoList,
+    /// Forgets a repository; its folder stays. Answer: [`Response::Done`].
+    #[serde(rename = "repo.remove")]
+    RepoRemove { repo: RepoId },
+    /// The repository's open issues on GitHub, newest first. Answer: [`Response::Issues`].
+    #[serde(rename = "repo.issues")]
+    RepoIssues { repo: RepoId },
+    /// The project settings in effect. Answer: [`Response::Project`].
+    #[serde(rename = "repo.project")]
+    RepoProject { repo: RepoId },
+    /// Makes a lane: worktree, branch, linked files, setup, ports, and the agent. Answer:
+    /// [`Response::Lane`].
+    #[serde(rename = "lane.create")]
+    LaneCreate(CreateLane),
+    /// Every lane with its worktree's state. Answer: [`Response::Lanes`].
+    #[serde(rename = "lane.list")]
+    LaneList,
+    /// Removes a lane's worktree and branch. Refused while it holds anything that would be
+    /// lost (changes, commits on no remote), unless `force`. Answer: [`Response::Done`].
+    #[serde(rename = "lane.remove")]
+    LaneRemove {
+        lane: LaneId,
+        #[serde(default)]
+        force: bool,
+    },
+    /// Removes every lane whose pull request is merged, unless it still holds something that
+    /// would be lost. Answer: [`Response::Cleanup`], one entry per merged lane.
+    #[serde(rename = "lane.remove_merged")]
+    LaneRemoveMerged,
+    /// Asks GitHub now for the lanes' pull requests (devbenchd also does so every minute).
+    /// Answer: [`Response::Lanes`].
+    #[serde(rename = "lane.refresh")]
+    LaneRefresh,
+    /// Gives a lane without an issue an existing one: its title, its number in front of the
+    /// branch (while the branch is not on the remote), and no more ticket to write. Answer:
+    /// [`Response::Lane`].
+    #[serde(rename = "lane.attach")]
+    LaneAttach { lane: LaneId, issue: u64 },
+    /// Runs the project's checks in the lane's worktree, one line after the other until one
+    /// fails. Answer: [`Response::Checks`].
+    #[serde(rename = "lane.check")]
+    LaneCheck { lane: LaneId },
+    /// Ships the lane: everything committed, a ticket, the checks passing; then devbenchd pushes
+    /// the branch and opens a draft pull request that closes the issue (or only pushes, when it
+    /// has one). Refused with the reason when something is missing. Answer: [`Response::Ship`].
+    #[serde(rename = "lane.ship")]
+    LaneShip { lane: LaneId },
+    /// The session's git folder now (computed afresh). Answer: [`Response::Vcs`], `None` when
+    /// the session is not in a git folder.
+    #[serde(rename = "vcs.state")]
+    VcsState { session: SessionId },
+    /// A diff of the session's git folder. Answer: [`Response::Diff`].
+    #[serde(rename = "vcs.diff")]
+    VcsDiff {
+        session: SessionId,
+        scope: DiffScope,
+        #[serde(default)]
+        ignore_whitespace: bool,
+    },
+    /// Commits the named files (and optionally pushes) for a session outside a lane; in a lane
+    /// the agent commits and ship pushes. Answer: [`Response::Vcs`].
+    #[serde(rename = "vcs.commit")]
+    VcsCommit(CommitRequest),
+    /// Open pull requests of one repository or of all with a GitHub remote. Kept between
+    /// devbenchd's own fetches; `refresh` asks GitHub now. Answer: [`Response::Prs`].
+    #[serde(rename = "pr.list")]
+    PrList {
+        #[serde(default)]
+        repo: Option<RepoId>,
+        #[serde(default)]
+        refresh: bool,
+    },
+    /// A pull request with conversation, checks, commits and changed files. Answer:
+    /// [`Response::Pr`].
+    #[serde(rename = "pr.view")]
+    PrView { pr: PrRef },
+    /// Ready, draft, squash-merge, update branch or close: the user's actions. Answer:
+    /// [`Response::Pr`]; every client gets `pr.updated` (or `pr.closed`).
+    #[serde(rename = "pr.action")]
+    PrAction { pr: PrRef, action: PrAction },
+    /// A comment on the pull request, or an answer to a comment on a line (`reply_to`).
+    /// Answer: [`Response::Pr`].
+    #[serde(rename = "pr.comment")]
+    PrComment {
+        pr: PrRef,
+        body: String,
+        #[serde(default)]
+        reply_to: Option<u64>,
+    },
+    /// Watches a pull request for a Claude session (`on`), or stops: devbenchd wakes the session
+    /// with a prepared task when checks fail, the pull request conflicts with its base, or others
+    /// comment. Without `pr`, the session's lane's pull request. Answer: [`Response::Message`].
+    #[serde(rename = "pr.watch")]
+    PrWatch {
+        session: SessionId,
+        on: bool,
+        #[serde(default)]
+        pr: Option<PrRef>,
+    },
+    /// Issues of one repository, or of all with a GitHub remote. Kept for 60 s; `refresh` asks
+    /// GitHub now. Answer: [`Response::IssueList`].
+    #[serde(rename = "issue.list")]
+    IssueList {
+        #[serde(default)]
+        repo: Option<RepoId>,
+        #[serde(default)]
+        state: IssueStates,
+        #[serde(default)]
+        refresh: bool,
+    },
+    /// An issue with its comments and pull requests. Kept for 30 s. Answer:
+    /// [`Response::Issue`].
+    #[serde(rename = "issue.view")]
+    IssueView {
+        issue: IssueRef,
+        #[serde(default)]
+        refresh: bool,
+    },
+    /// Answer: [`Response::Issue`]; every client gets `issue.updated`.
+    #[serde(rename = "issue.create")]
+    IssueCreate(NewIssue),
+    /// Answer: [`Response::Issue`].
+    #[serde(rename = "issue.comment")]
+    IssueComment { issue: IssueRef, body: String },
+    /// Closes (as completed) or reopens. Answer: [`Response::Issue`].
+    #[serde(rename = "issue.set_open")]
+    IssueSetOpen { issue: IssueRef, open: bool },
+    /// Changes labels and assignees. Answer: [`Response::Issue`].
+    #[serde(rename = "issue.edit")]
+    IssueEdit { issue: IssueRef, edit: IssueEdit },
+    /// Says a session works on an issue (`None`: on none any more). Lanes have theirs already.
+    /// Answer: [`Response::Done`]; every client gets `issue.updated`.
+    #[serde(rename = "session.issue")]
+    SessionIssue { session: SessionId, issue: Option<IssueRef> },
+    /// The lane a session works in. Answer: [`Response::Lane`].
+    #[serde(rename = "lane.of_session")]
+    LaneOfSession { session: SessionId },
+    /// Sent by the agent (through `devbenchd mcp`): the ticket for its lane. What happens next
+    /// follows the project's ticket rule. Answer: [`Response::Message`] for the agent.
+    #[serde(rename = "lane.ticket")]
+    LaneTicket { session: SessionId, brief: Brief },
+    /// The user's answer to a brief waiting for review: accepted (perhaps edited) or dropped.
+    /// Answer: [`Response::Lane`].
+    #[serde(rename = "lane.review")]
+    LaneReview {
+        lane: LaneId,
+        approve: bool,
+        #[serde(default)]
+        brief: Option<Brief>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+// A message built once and sent: the size of its largest answer does not matter.
+#[allow(clippy::large_enum_variant)]
 pub enum Outcome {
     Ok(Response),
     Err(ErrorInfo),
@@ -123,6 +298,23 @@ pub enum Response {
     Sessions(Vec<SessionInfo>),
     /// What the hook should tell the agent; `None` lets it go on.
     Hook(Option<HookVerdict>),
+    Repo(RepoInfo),
+    Repos(Vec<RepoInfo>),
+    Issues(Vec<IssueInfo>),
+    Project(Box<Project>),
+    Lane(LaneInfo),
+    Lanes(Vec<LaneState>),
+    Cleanup(Vec<Cleanup>),
+    Checks(CheckReport),
+    Ship(Box<ShipReport>),
+    Vcs(Option<Box<VcsState>>),
+    Diff(Diff),
+    Prs(PrList),
+    Pr(Box<PrDetail>),
+    IssueList(IssueList),
+    Issue(Box<IssueDetail>),
+    /// A sentence for the agent.
+    Message(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -141,6 +333,31 @@ pub enum Event {
     Updated(SessionInfo),
     #[serde(rename = "session.removed")]
     Removed { session: SessionId },
+    #[serde(rename = "repo.added")]
+    RepoAdded(RepoInfo),
+    #[serde(rename = "repo.removed")]
+    RepoRemoved { repo: RepoId },
+    #[serde(rename = "lane.created")]
+    LaneCreated(LaneInfo),
+    #[serde(rename = "lane.updated")]
+    LaneUpdated(LaneInfo),
+    #[serde(rename = "lane.removed")]
+    LaneRemoved { lane: LaneId },
+    /// An issue changed through devbenchd, or who works on it.
+    #[serde(rename = "issue.updated")]
+    IssueUpdated(IssueInfo),
+    /// A session's git folder changed: branch, files, commits, pull request.
+    #[serde(rename = "vcs.updated")]
+    VcsUpdated(Box<VcsState>),
+    /// An open pull request changed: checks, review, mergeability, draft, title.
+    #[serde(rename = "pr.updated")]
+    PrUpdated(Box<PrInfo>),
+    /// A pull request is no longer open (merged or closed).
+    #[serde(rename = "pr.closed")]
+    PrClosed { pr: PrRef },
+    /// devbenchd woke a session watching a pull request, with the reason.
+    #[serde(rename = "pr.woke")]
+    PrWoke { session: SessionId, pr: PrRef, reason: String },
 }
 
 /// What to start.
@@ -220,6 +437,9 @@ pub struct SessionInfo {
     pub rows: u16,
     /// Seconds since 1970 (UTC).
     pub created: u64,
+    /// The lane this session works in, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lane: Option<LaneId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

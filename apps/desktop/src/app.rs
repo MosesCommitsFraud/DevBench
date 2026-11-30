@@ -677,6 +677,7 @@ mod tests {
             cols: 80,
             rows: 24,
             created: 0,
+            lane: None,
         }
     }
 

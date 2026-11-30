@@ -171,7 +171,75 @@ impl Conn {
             }
             Request::Resume { session } => Response::Session(d.resume(session)?),
             Request::Rename { session, title } => Response::Session(d.rename(session, &title)?),
-            Request::Hook { session, hook } => Response::Hook(d.hook(session, hook)?),
+            request @ (Request::RepoAdd { .. }
+            | Request::RepoList
+            | Request::RepoRemove { .. }
+            | Request::RepoIssues { .. }
+            | Request::RepoProject { .. }
+            | Request::LaneCreate(_)
+            | Request::LaneList
+            | Request::LaneRemove { .. }
+            | Request::LaneRemoveMerged
+            | Request::LaneRefresh
+            | Request::LaneAttach { .. }
+            | Request::LaneCheck { .. }
+            | Request::LaneShip { .. }
+            | Request::IssueList { .. }
+            | Request::IssueView { .. }
+            | Request::IssueCreate(_)
+            | Request::IssueComment { .. }
+            | Request::IssueSetOpen { .. }
+            | Request::IssueEdit { .. }
+            | Request::SessionIssue { .. }
+            | Request::VcsState { .. }
+            | Request::VcsDiff { .. }
+            | Request::VcsCommit(_)
+            | Request::PrList { .. }
+            | Request::PrView { .. }
+            | Request::PrAction { .. }
+            | Request::PrComment { .. }
+            | Request::PrWatch { .. }
+            | Request::LaneOfSession { .. }
+            | Request::LaneTicket { .. }
+            | Request::LaneReview { .. }
+            | Request::Hook { .. }) => {
+                // These may wait for git or GitHub (a hook may file a lane's ticket): answered from
+                // a blocking thread, later.
+                let (d, tx) = (self.daemon.clone(), self.tx.clone());
+                tokio::spawn(async move {
+                    let work = move || match request {
+                        Request::RepoAdd { .. }
+                        | Request::RepoList
+                        | Request::RepoRemove { .. }
+                        | Request::RepoIssues { .. }
+                        | Request::RepoProject { .. } => d.repo_request(request),
+                        Request::IssueList { .. }
+                        | Request::IssueView { .. }
+                        | Request::IssueCreate(_)
+                        | Request::IssueComment { .. }
+                        | Request::IssueSetOpen { .. }
+                        | Request::IssueEdit { .. }
+                        | Request::SessionIssue { .. } => d.issue_request(request),
+                        Request::VcsState { .. } | Request::VcsDiff { .. } | Request::VcsCommit(_) => {
+                            d.vcs_request(request)
+                        }
+                        Request::PrList { .. }
+                        | Request::PrView { .. }
+                        | Request::PrAction { .. }
+                        | Request::PrComment { .. }
+                        | Request::PrWatch { .. } => d.pr_request(request),
+                        _ => d.lane_request(request),
+                    };
+                    let outcome = match tokio::task::spawn_blocking(work).await {
+                        Ok(Ok(r)) => Outcome::Ok(r),
+                        Ok(Err(e)) => Outcome::Err(ErrorInfo { message: format!("{e:#}") }),
+                        Err(e) => Outcome::Err(ErrorInfo { message: format!("the request failed: {e}") }),
+                    };
+                    let msg = ServerMessage::Response { id, outcome };
+                    let _ = tx.send(Message::text(serde_json::to_string(&msg).unwrap_or_default()));
+                });
+                return Ok(None);
+            }
         }))
     }
 
