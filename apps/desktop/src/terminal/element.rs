@@ -17,6 +17,7 @@ use gpui_kit::*;
 use super::TerminalView;
 use super::colors::{Hex, Resolver, mix};
 use super::glyphs::{self, Shape};
+use super::scrollbar;
 use crate::theme::{self, Look, size};
 
 /// Where the cells were drawn, for mapping the mouse onto them.
@@ -67,6 +68,8 @@ pub struct Prepared {
     lines: Vec<(Point<Pixels>, ShapedLine)>,
     shapes: Vec<(Point<Pixels>, Shape, Hsla)>,
     cursor: Option<PaintQuad>,
+    /// Underlines of the link under the pointer and the scrollbar thumb, drawn last.
+    overlays: Vec<PaintQuad>,
     line_height: Pixels,
 }
 
@@ -359,12 +362,46 @@ impl Element for TerminalElement {
             rects.push((cell, theme::color(cursor_color)));
         }
 
+        let mut overlays = Vec::new();
+        if let Some(link) = &view.link {
+            let color = theme::color(palette.foreground);
+            for p in &link.cells {
+                let row = p.line.0 + display_offset;
+                if row < 0 || row as usize >= screen_rows {
+                    continue;
+                }
+                let cell = grid.cells(row as usize, p.column.0, 1);
+                let h = px(thin / scale);
+                overlays
+                    .push(fill(Bounds::new(point(cell.origin.x, cell.bottom() - h), size(cell.size.width, h)), color));
+            }
+        }
+        if view.scrollbar_visible() {
+            let track_top = grid.y(0);
+            let track = grid.line * screen_rows as f32;
+            let history = term.grid().history_size();
+            if let Some((top, length)) = scrollbar::thumb(history, screen_rows, display_offset as usize, track) {
+                let width = (4. * scale).round();
+                let right = ((f32::from(bounds.right()) - 4.) * scale).round();
+                let thumb = grid.bounds(right - width, track_top + top, width, length);
+                overlays.push(quad(
+                    thumb,
+                    px(width / scale / 2.),
+                    theme::color(look.palette.scrollbar),
+                    px(0.),
+                    transparent_black(),
+                    BorderStyle::Solid,
+                ));
+            }
+        }
+
         Prepared {
             background: theme::color(default_bg),
             rects,
             lines,
             shapes,
             cursor: cursor_quad,
+            overlays,
             line_height: px(line_dev / scale),
         }
     }
@@ -393,6 +430,9 @@ impl Element for TerminalElement {
             }
             if let Some(cursor) = prepared.cursor.take() {
                 window.paint_quad(cursor);
+            }
+            for overlay in prepared.overlays.drain(..) {
+                window.paint_quad(overlay);
             }
         });
     }

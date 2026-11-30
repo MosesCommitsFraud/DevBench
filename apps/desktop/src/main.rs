@@ -26,6 +26,7 @@ fn main() {
 
     gpui_kit::application().with_assets(assets::Assets).run(move |cx| {
         gpui_kit::init(cx);
+        theme::load_fonts(cx);
         theme::apply(cx.window_appearance(), cx);
 
         let options = WindowOptions {

@@ -9,16 +9,21 @@ mod colors;
 mod element;
 pub mod glyphs;
 mod keys;
+mod links;
+mod mouse;
+mod scrollbar;
 
 use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use alacritty_terminal::event::{Event as TermEvent, EventListener};
 use alacritty_terminal::grid::{Dimensions, Scroll};
 use alacritty_terminal::index::{Column, Line, Point as GridPoint, Side};
 use alacritty_terminal::selection::{Selection, SelectionType};
+use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::vte::ansi::Processor;
 use devbench_proto::{Frame, Request, SessionId};
@@ -29,6 +34,19 @@ use element::{Layout, TerminalElement};
 
 /// Lines kept above the screen, as many as the daemon keeps.
 const SCROLLBACK: usize = 10_000;
+
+/// How long the scrollbar stays after the last scroll.
+const SCROLLBAR_LINGER: Duration = Duration::from_millis(1000);
+
+/// Rows a printed address may wrap over and still be found.
+const LINK_ROWS: usize = 20;
+
+/// A link under the pointer while Ctrl is held: where it is, to underline it, and where it goes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Link {
+    pub url: String,
+    pub cells: Vec<GridPoint>,
+}
 
 struct Size {
     cols: usize,
@@ -89,6 +107,14 @@ pub struct TerminalView {
     /// Scrolled pixels not yet a whole line.
     scroll_rest: f32,
     selecting: bool,
+    /// The link under the pointer while Ctrl is held.
+    link: Option<Link>,
+    /// When the view last scrolled, for showing the scrollbar a moment longer.
+    last_scroll: Option<Instant>,
+    hide_scrollbar: Option<Task<()>>,
+    /// The mouse button held while the program gets mouse reports, and the last cell reported.
+    pressed: Option<mouse::Button>,
+    reported_cell: Option<(usize, usize)>,
 }
 
 fn new_term(cols: u16, rows: u16, listener: Listener) -> Term<Listener> {
@@ -121,7 +147,27 @@ impl TerminalView {
             layout: Rc::default(),
             scroll_rest: 0.,
             selecting: false,
+            link: None,
+            last_scroll: None,
+            hide_scrollbar: None,
+            pressed: None,
+            reported_cell: None,
         }
+    }
+
+    /// Whether the scrollbar shows: while scrolled up, and a moment after each scroll.
+    fn scrollbar_visible(&self) -> bool {
+        self.term.grid().display_offset() > 0 || self.last_scroll.is_some_and(|t| t.elapsed() < SCROLLBAR_LINGER)
+    }
+
+    fn scrolled(&mut self, cx: &mut Context<Self>) {
+        self.last_scroll = Some(Instant::now());
+        // Replacing the task cancels the previous one.
+        self.hide_scrollbar = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SCROLLBAR_LINGER).await;
+            this.update(cx, |_, cx| cx.notify()).ok();
+        }));
+        cx.notify();
     }
 
     /// A frame the daemon sent for this session.
@@ -276,12 +322,120 @@ impl TerminalView {
         Some((GridPoint::new(Line(line), Column(col)), side))
     }
 
+    /// The row on screen of a grid point.
+    fn screen_row(&self, point: GridPoint) -> usize {
+        (point.line.0 + self.term.grid().display_offset() as i32).max(0) as usize
+    }
+
+    /// Whether mouse events go to the program: it asked for them and Shift is not held.
+    fn reporting(&self, modifiers: &Modifiers) -> bool {
+        mouse::wanted(*self.term.mode()) && !modifiers.shift
+    }
+
+    fn report(
+        &mut self,
+        button: mouse::Button,
+        action: mouse::Action,
+        point: GridPoint,
+        modifiers: &Modifiers,
+        cx: &mut Context<Self>,
+    ) {
+        let mods = mouse::Mods { shift: modifiers.shift, alt: modifiers.alt, control: modifiers.control };
+        let cell = (point.column.0, self.screen_row(point));
+        if action == mouse::Action::Move && self.reported_cell == Some(cell) {
+            return;
+        }
+        self.reported_cell = Some(cell);
+        if let Some(bytes) = mouse::report(button, action, cell.0, cell.1, mods, *self.term.mode()) {
+            self.send(&bytes, cx);
+        }
+    }
+
+    /// The link at `point`: one the program marked (OSC 8), or an address printed as text,
+    /// followed over wrapped rows.
+    fn link_at(&self, point: GridPoint) -> Option<Link> {
+        let grid = self.term.grid();
+        let cols = grid.columns();
+        let screen = grid.screen_lines() as i32;
+        if let Some(target) = grid[point].hyperlink() {
+            let offset = grid.display_offset() as i32;
+            let cells = (-offset..screen - offset)
+                .flat_map(|line| (0..cols).map(move |col| GridPoint::new(Line(line), Column(col))))
+                .filter(|p| grid[*p].hyperlink().as_ref() == Some(&target))
+                .collect();
+            return Some(Link { url: target.uri().to_string(), cells });
+        }
+        let wraps = |line: i32| grid[Line(line)][Column(cols - 1)].flags.contains(Flags::WRAPLINE);
+        let (top, bottom) = (grid.topmost_line().0, grid.bottommost_line().0);
+        let mut first = point.line.0;
+        while first > top && point.line.0 - first < LINK_ROWS as i32 && wraps(first - 1) {
+            first -= 1;
+        }
+        let mut last = point.line.0;
+        while last < bottom && last - point.line.0 < LINK_ROWS as i32 && wraps(last) {
+            last += 1;
+        }
+        let mut chars = Vec::new();
+        let mut points = Vec::new();
+        for line in first..=last {
+            for col in 0..cols {
+                let p = GridPoint::new(Line(line), Column(col));
+                let cell = &grid[p];
+                if cell.flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER) {
+                    continue;
+                }
+                chars.push(cell.c);
+                points.push(p);
+            }
+        }
+        let at = points.iter().position(|p| *p == point)?;
+        let (range, url) = links::url_at(&chars, at)?;
+        Some(Link { url, cells: points[range].to_vec() })
+    }
+
+    /// Underlines the link under the pointer while Ctrl is held.
+    fn hover_link(&mut self, position: Point<Pixels>, modifiers: &Modifiers, cx: &mut Context<Self>) {
+        let link = if modifiers.control || modifiers.platform {
+            self.cell_at(position).and_then(|(point, _)| self.link_at(point))
+        } else {
+            None
+        };
+        if link != self.link {
+            self.link = link;
+            cx.notify();
+        }
+    }
+
+    fn modifiers_changed(&mut self, event: &ModifiersChangedEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.hover_link(window.mouse_position(), &event.modifiers, cx);
+    }
+
     fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
+        let Some((point, side)) = self.cell_at(event.position) else { return };
+        let link_click = event.modifiers.control || event.modifiers.platform;
+        if event.button == MouseButton::Left
+            && link_click
+            && let Some(link) = self.link_at(point)
+        {
+            cx.open_url(&link.url);
+            return;
+        }
+        if self.reporting(&event.modifiers) {
+            let button = match event.button {
+                MouseButton::Left => mouse::Button::Left,
+                MouseButton::Middle => mouse::Button::Middle,
+                MouseButton::Right => mouse::Button::Right,
+                _ => return,
+            };
+            self.pressed = Some(button);
+            self.reported_cell = None;
+            self.report(button, mouse::Action::Press, point, &event.modifiers, cx);
+            return;
+        }
         if event.button != MouseButton::Left {
             return;
         }
-        let Some((point, side)) = self.cell_at(event.position) else { return };
         let ty = match event.click_count {
             2 => SelectionType::Semantic,
             3 => SelectionType::Lines,
@@ -293,6 +447,14 @@ impl TerminalView {
     }
 
     fn mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.hover_link(event.position, &event.modifiers, cx);
+        if self.reporting(&event.modifiers) && !self.selecting {
+            if let Some((point, _)) = self.cell_at(event.position) {
+                let button = self.pressed.unwrap_or(mouse::Button::None);
+                self.report(button, mouse::Action::Move, point, &event.modifiers, cx);
+            }
+            return;
+        }
         if !self.selecting || event.pressed_button != Some(MouseButton::Left) {
             return;
         }
@@ -304,7 +466,14 @@ impl TerminalView {
         }
     }
 
-    fn mouse_up(&mut self, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn mouse_up(&mut self, event: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(button) = self.pressed.take() {
+            if let Some((point, _)) = self.cell_at(event.position) {
+                self.reported_cell = None;
+                self.report(button, mouse::Action::Release, point, &event.modifiers, cx);
+            }
+            return;
+        }
         self.selecting = false;
         if self.term.selection.as_ref().is_some_and(|s| s.is_empty()) {
             self.term.selection = None;
@@ -321,7 +490,15 @@ impl TerminalView {
         }
         self.scroll_rest -= lines as f32 * layout.line_height;
         let mode = *self.term.mode();
-        if mode.contains(TermMode::ALT_SCREEN) && mode.contains(TermMode::ALTERNATE_SCROLL) {
+        if self.reporting(&event.modifiers) {
+            // The program scrolls itself: one wheel report per line.
+            let Some((point, _)) = self.cell_at(event.position) else { return };
+            let button = if lines > 0 { mouse::Button::WheelUp } else { mouse::Button::WheelDown };
+            for _ in 0..lines.unsigned_abs() {
+                self.reported_cell = None;
+                self.report(button, mouse::Action::Press, point, &event.modifiers, cx);
+            }
+        } else if mode.contains(TermMode::ALT_SCREEN) && mode.contains(TermMode::ALTERNATE_SCROLL) {
             // A full-screen program without mouse reporting: the wheel moves its cursor.
             let key: &[u8] = match (lines > 0, mode.contains(TermMode::APP_CURSOR)) {
                 (true, true) => b"\x1bOA",
@@ -333,7 +510,7 @@ impl TerminalView {
             self.send(&bytes, cx);
         } else {
             self.term.scroll_display(Scroll::Delta(lines));
-            cx.notify();
+            self.scrolled(cx);
         }
     }
 }
@@ -422,6 +599,7 @@ impl Render for TerminalView {
             _ => None,
         };
         let focused = self.focus.is_focused(window);
+        let pointer = if self.link.is_some() { CursorStyle::PointingHand } else { CursorStyle::IBeam };
         div()
             .id(("terminal", self.session))
             .track_focus(&self.focus)
@@ -429,11 +607,16 @@ impl Render for TerminalView {
             .relative()
             .size_full()
             .bg(crate::theme::color(palette.terminal.background))
-            .cursor(CursorStyle::IBeam)
+            .cursor(pointer)
             .on_key_down(cx.listener(Self::key_down))
+            .on_modifiers_changed(cx.listener(Self::modifiers_changed))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
+            .on_mouse_down(MouseButton::Middle, cx.listener(Self::mouse_down))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::mouse_down))
             .on_mouse_move(cx.listener(Self::mouse_move))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::mouse_up))
+            .on_mouse_up(MouseButton::Middle, cx.listener(Self::mouse_up))
+            .on_mouse_up(MouseButton::Right, cx.listener(Self::mouse_up))
             .on_scroll(cx.listener(Self::scroll))
             .child(TerminalElement::new(cx.entity(), self.layout.clone(), self.focus.clone(), focused))
             .children(problem.map(|message| {
