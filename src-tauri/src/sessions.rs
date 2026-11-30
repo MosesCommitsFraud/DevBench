@@ -160,9 +160,15 @@ fn daemon_program() -> Result<PathBuf> {
     let ext = if cfg!(windows) { ".exe" } else { "" };
     let copy = dir.join(format!("devbenchd-{}{ext}", env!("CARGO_PKG_VERSION")));
     let modified = |p: &PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
-    // A rebuilt program of the same version (development) replaces the copy.
-    if !copy.is_file() || modified(&shipped) > modified(&copy) {
+    if !copy.is_file() {
         std::fs::copy(&shipped, &copy).with_context(|| format!("copying devbenchd to {}", copy.display()))?;
+    } else if modified(&shipped) > modified(&copy) {
+        // A rebuilt program of the same version (development) replaces the copy, unless that copy
+        // is running: Windows does not let a running program be overwritten. Then the running copy
+        // stays in use, and the rebuilt one takes over once devbenchd was stopped.
+        if let Err(e) = std::fs::copy(&shipped, &copy) {
+            eprintln!("keeping {}, which is in use: {e}", copy.display());
+        }
     }
     Ok(copy)
 }
