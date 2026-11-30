@@ -2,15 +2,17 @@
 
 *English summary at the end.*
 
-Ein Agent soll nichts außerhalb seiner Projekte anfassen können, auch nicht durch einen Fehler oder einen bösartigen Befehl aus einer Abhängigkeit. Dafür hat `devbenchd` drei Runner:
+`devbenchd` startet jeden Agenten über einen von drei Runnern:
 
 | Runner | Was er tut | Grenze |
 |---|---|---|
 | `isolated` | Startet den ganzen Agenten in `srt`, der Sandbox von Anthropic (unter Linux mit bubblewrap). | Hart: das Betriebssystem setzt sie durch. |
-| `claude_sandbox` | Claude Code mit eigener Sandbox, Regeln und einem Hook, der Pfade außerhalb ablehnt. | Weich: schützt vor Versehen, nicht vor Absicht. |
+| `claude_sandbox` | **Standard.** Claude Code mit Regeln und einem Hook, der Pfade außerhalb ablehnt, unter Linux und macOS mit der Sandbox von Claude Code für Shell-Befehle. | Weich: schützt vor Versehen, nicht vor Absicht. |
 | `direct` | Der Agent läuft als du, ohne etwas dazwischen. | Keine. Braucht deine Bestätigung. |
 
-Dieses Dokument beschreibt `isolated`. Stand: Linux. Unter Windows kommt er mit einer eigenen WSL2-Distribution von DevBench (Phase 6, folgt).
+Der Standard schützt vor Versehen, zusammen mit dem Worktree jeder Lane, den Checkpoints vor jedem Prompt und dem Merge-Lock (Grundsatz 4 im Plan). Gegen Absicht, etwa ein Installationsskript, das SSH-Schlüssel liest, hilft nur `isolated`.
+
+Dieses Dokument beschreibt `isolated`. Ihn gibt es nur unter Linux, gedacht vor allem für den Linux-Server. Unter Windows gibt es keine harte Sandbox: Claude Code selbst hat dort keine, und DevBench richtet bewusst keine WSL2-Distribution dafür ein.
 
 ## Einrichten (Linux)
 
@@ -67,7 +69,7 @@ Alles andere lehnt `devbenchd` ab: andere Sitzungen sehen, starten oder in sie t
 - **Der Git-Ordner des Repos** ist schreibbar. Ein Agent kann dort Branches und Refs ändern, auch die des Haupt-Checkouts. Der Merge-Lock, die Lane-Werkzeuge und dein Review fangen das ab, die Sandbox nicht.
 - **Erlaubte Adressen** sind erlaubt: Was ein Agent an GitHub oder npm schicken kann, ohne Zugangsdaten zu brauchen, kann er schicken.
 - **Abgelehnte Dateizugriffe** sieht nur die Sitzung, als Fehler („Operation not permitted“ oder eine fehlende Datei). Das Betriebssystem meldet sie nicht nach außen. Im Aktivitätslog stehen nur abgelehnte Adressen über HTTP und HTTPS.
-- **Die eigene Sandbox von Claude Code** ist in einer isolierten Sitzung aus. Ob sie verschachtelt zusätzlich laufen kann, wird mit der WSL-Distribution geprüft.
+- **Die eigene Sandbox von Claude Code** ist in einer isolierten Sitzung aus. Ob sie verschachtelt zusätzlich laufen kann, ist nicht geprüft.
 - **Fehler in `srt`, bubblewrap oder dem Kernel.** Die Ausbruchstests prüfen das Verhalten, nicht den Code dahinter.
 
 ## Ausbruchstests
@@ -103,6 +105,6 @@ Not covered yet:
 - data sent to allowed hosts,
 - logging refused file access (refused HTTP and HTTPS addresses are logged by devbenchd's own proxy per session),
 - Claude Code's own nested sandbox,
-- Windows (it will come with a WSL2 distribution).
+- Windows: there is no hard sandbox there, by decision (no WSL2 distribution). The default runner, `claude_sandbox`, guards against accidents only.
 
 Escape tests in `crates/devbenchd/tests/sandbox.rs` run in CI on Linux.
