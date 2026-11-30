@@ -41,6 +41,14 @@ impl LaneTools {
         let mut client = Client::connect(&devbench_proto::endpoint::default(), "devbenchd mcp").await?;
         client.request(request).await
     }
+
+    /// This session's lane.
+    async fn lane(&self) -> Result<devbench_proto::LaneId> {
+        match self.ask(Request::LaneOfSession { session: self.session }).await? {
+            Response::Lane(lane) => Ok(lane.id),
+            other => Err(anyhow!("devbenchd answered {other:?}")),
+        }
+    }
 }
 
 #[tool_router]
@@ -75,6 +83,49 @@ impl LaneTools {
         })
     }
 
+    /// Runs the project's checks in this lane, one after the other until one fails, and answers
+    /// each with its result and the end of its output.
+    #[tool]
+    async fn lane_check(&self) -> Result<CallToolResult, ErrorData> {
+        let r = async {
+            let lane = self.lane().await?;
+            match self.ask(Request::LaneCheck { lane }).await? {
+                Response::Checks(report) => Ok((report.passed, crate::cli::checks_text(&report))),
+                other => Err(anyhow!("devbenchd answered {other:?}")),
+            }
+        }
+        .await;
+        Ok(match r {
+            Ok((true, t)) => text(t),
+            Ok((false, t)) => CallToolResult::error(vec![ContentBlock::text(t)]),
+            Err(e) => failure(e),
+        })
+    }
+
+    /// Ships this lane once everything is committed: runs the checks, files the ticket if it is
+    /// due, pushes the branch and opens a draft pull request that closes the issue (or only
+    /// pushes, when there is an open one). Refuses with the reason when something is missing.
+    #[tool]
+    async fn lane_ship(&self) -> Result<CallToolResult, ErrorData> {
+        let r = async {
+            let lane = self.lane().await?;
+            match self.ask(Request::LaneShip { lane }).await? {
+                Response::Ship(report) => Ok(report),
+                other => Err(anyhow!("devbenchd answered {other:?}")),
+            }
+        }
+        .await;
+        Ok(match r {
+            Ok(report) if report.pushed => text(report.message),
+            Ok(report) => CallToolResult::error(vec![ContentBlock::text(format!(
+                "{}\n\n{}",
+                report.message,
+                crate::cli::checks_text(&report.checks)
+            ))]),
+            Err(e) => failure(e),
+        })
+    }
+
     /// Files this lane's ticket. DevBench turns it into a GitHub issue when the project's rule says
     /// (at once, before the first push, or before the pull request), after the user's review if the
     /// project asks for one, and answers what happened.
@@ -96,7 +147,8 @@ impl ServerHandler for LaneTools {
             .with_server_info(Implementation::new("devbench-lane", env!("CARGO_PKG_VERSION")))
             .with_instructions(
                 "You work in a DevBench lane. lane_info tells you its branch, issue, ports and checks. A lane without \
-                 an issue needs its ticket before you push or open a pull request: write it with ticket_create.",
+                 an issue needs its ticket before you push or open a pull request: write it with ticket_create. \
+                 lane_check runs the project's checks; lane_ship pushes and opens the draft pull request.",
             )
     }
 }

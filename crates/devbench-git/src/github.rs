@@ -161,6 +161,8 @@ pub trait GitHub: Send + Sync {
     fn login(&self) -> Result<String>;
     /// The newest pull request from `branch`, open or not.
     fn pr_for_branch(&self, repo: &str, branch: &str) -> Result<Option<PullRequest>>;
+    /// Opens a draft pull request from `head` (pushed already) into `base`.
+    fn create_draft_pr(&self, repo: &str, base: &str, head: &str, title: &str, body: &str) -> Result<PullRequest>;
 }
 
 /// GitHub through the `gh` program, signed in as the user (`gh auth login`).
@@ -268,6 +270,29 @@ impl GitHub for Gh {
         )?;
         let list: Vec<PullRequest> = serde_json::from_str(&json)?;
         Ok(list.into_iter().next())
+    }
+
+    fn create_draft_pr(&self, repo: &str, base: &str, head: &str, title: &str, body: &str) -> Result<PullRequest> {
+        let args = [
+            "pr",
+            "create",
+            "--draft",
+            "-R",
+            repo,
+            "--base",
+            base,
+            "--head",
+            head,
+            "--title",
+            title,
+            "--body-file",
+            "-",
+        ];
+        let url = gh(&args, Some(body))?;
+        match self.pr_for_branch(repo, head)? {
+            Some(pr) => Ok(pr),
+            None => bail!("gh pr create answered {:?}, but the pull request is not there", url.trim()),
+        }
     }
 }
 
@@ -402,6 +427,22 @@ impl GitHub for Fake {
 
     fn pr_for_branch(&self, _repo: &str, branch: &str) -> Result<Option<PullRequest>> {
         Ok(self.prs.lock().unwrap().iter().rev().find(|(b, _)| b == branch).map(|(_, p)| p.clone()))
+    }
+
+    fn create_draft_pr(&self, repo: &str, _base: &str, head: &str, title: &str, _body: &str) -> Result<PullRequest> {
+        let mut prs = self.prs.lock().unwrap();
+        let number = 100 + prs.len() as u64;
+        let pr = PullRequest {
+            number,
+            url: format!("https://github.com/{repo}/pull/{number}"),
+            title: title.into(),
+            state: "OPEN".into(),
+            draft: true,
+            checks: vec![],
+            head: String::new(),
+        };
+        prs.push((head.to_string(), pr.clone()));
+        Ok(pr)
     }
 }
 

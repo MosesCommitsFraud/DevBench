@@ -174,6 +174,8 @@ impl Conn {
             | Request::LaneRemoveMerged
             | Request::LaneRefresh
             | Request::LaneAttach { .. }
+            | Request::LaneCheck { .. }
+            | Request::LaneShip { .. }
             | Request::IssueList { .. }
             | Request::IssueView { .. }
             | Request::IssueCreate(_)

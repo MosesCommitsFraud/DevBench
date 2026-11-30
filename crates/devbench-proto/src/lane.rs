@@ -64,6 +64,56 @@ pub struct Checks {
     pub pending: u32,
 }
 
+/// What running a lane's checks gave: each line of the project's `checks`, in order, until the
+/// first that fails.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CheckReport {
+    pub checks: Vec<CheckRun>,
+    pub passed: bool,
+}
+
+impl CheckReport {
+    /// The first line that did not pass.
+    pub fn failed(&self) -> Option<&CheckRun> {
+        self.checks.iter().find(|c| !matches!(c.result, CheckResult::Passed))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CheckRun {
+    pub command: String,
+    pub result: CheckResult,
+    pub seconds: f32,
+    /// The end of what it printed.
+    pub output: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "result", rename_all = "snake_case")]
+pub enum CheckResult {
+    Passed,
+    Failed {
+        code: Option<i32>,
+    },
+    TimedOut,
+    /// An earlier line failed.
+    NotRun,
+}
+
+/// What shipping a lane did.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShipReport {
+    pub checks: CheckReport,
+    /// The branch went to GitHub.
+    pub pushed: bool,
+    /// Its pull request, new or the one it had.
+    pub pr: Option<LanePr>,
+    /// The pull request was opened now.
+    pub created: bool,
+    /// What happened, in a sentence for the user or the agent.
+    pub message: String,
+}
+
 /// What `lane.remove_merged` did with one lane whose pull request is merged.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cleanup {

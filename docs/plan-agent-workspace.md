@@ -442,8 +442,8 @@ Die GPUI-App baut die Tauri-Oberfläche nicht nach. Sie wird neu und deutlich sc
 4. Arbeit an den Agenten: vorbereitete Aufträge, `pr_watch`.
 
 **Umfang: Checks und Ship**
-- `devbench lane check` und das MCP-Werkzeug `lane_check`: die `checks` aus `.devbench/project.toml` im Worktree, innerhalb der Sandbox der Sitzung, Ausgabe pro Zeile mit Ergebnis, Exit-Code 1 bei Fehler.
-- `devbench lane ship` und `lane_ship`:
+- `devbenchd lanes check <id>` und das MCP-Werkzeug `lane_check`: die `checks` aus `.devbench/project.toml` im Worktree, nacheinander bis zur ersten, die fehlschlägt, Ausgabe pro Zeile mit Ergebnis und dem Ende der Ausgabe, Exit-Code 1 bei Fehler. Bis Phase 6 laufen sie mit deiner Umgebung (plus der der Lane, etwa sccache), danach innerhalb der Sandbox der Sitzung.
+- `devbenchd lanes ship <id>` und `lane_ship`:
   1. Checks laufen lassen.
   2. Prüfen: nichts Nachverfolgtes ist uncommittet, ein Ticket existiert (sonst nach Einstellung anlegen), der Proof ist frisch und bestanden (wenn `required`).
   3. Push mit `-u`, ausgeführt von `devbenchd` außerhalb der Sandbox.
