@@ -3,6 +3,7 @@
 // Release builds start without a console window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod activity;
 mod app;
 mod assets;
 mod brief;
@@ -13,6 +14,8 @@ mod issues;
 mod lanes;
 mod machines;
 mod new_session;
+mod palette;
+mod ports;
 mod pulls;
 mod screen;
 mod servers;
@@ -46,6 +49,7 @@ fn main() {
         // Before any window: the system shows notifications and the taskbar entry as DevBench.
         cx.set_app_identity(APP_ID, "DevBench");
         gpui_kit::init(cx);
+        palette::bind_keys(cx);
         theme::load_fonts(cx);
         theme::apply(cx.window_appearance(), cx);
 

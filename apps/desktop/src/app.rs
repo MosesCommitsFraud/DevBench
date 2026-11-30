@@ -31,6 +31,7 @@ use crate::issues::IssuesView;
 use crate::lanes::{AddRepo, NewLane};
 use crate::machines::Machines;
 use crate::new_session::NewSession;
+use crate::palette::{Command, OpenPalette};
 use crate::pulls::PullsView;
 use crate::screen::ScreenView;
 use crate::servers::ServersView;
@@ -100,6 +101,8 @@ impl RemoteView {
 }
 
 pub struct Workspace {
+    /// Itself, for the palette's commands.
+    weak: WeakEntity<Workspace>,
     daemon: Entity<Daemon>,
     /// The servers and VMs from DevBench's config, polled by the app itself.
     machines: Entity<Machines>,
@@ -190,6 +193,7 @@ impl Workspace {
                 .ok();
         });
         Workspace {
+            weak: cx.entity().downgrade(),
             daemon,
             machines,
             page: Page::Session,
@@ -242,6 +246,141 @@ impl Workspace {
             self.servers = Some(cx.new(|cx| ServersView::new(machines, workspace, cx)));
         }
         self.set_page(Page::Servers, cx);
+    }
+
+    /// Shows the files of a system (this PC, a server, a guest).
+    fn files_of(&mut self, loc: devbench_core::files::Location, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_files(window, cx);
+        if let Some(files) = &self.files {
+            files.update(cx, |f, cx| f.choose(loc, window, cx));
+        }
+    }
+
+    /// Everything the command palette offers right now.
+    fn commands(&self, cx: &App) -> Vec<Command> {
+        let weak = self.weak.clone();
+        let on = |f: fn(&mut Workspace, &mut Window, &mut Context<Workspace>)| {
+            let weak = weak.clone();
+            move |window: &mut Window, cx: &mut App| {
+                weak.update(cx, |w, cx| f(w, window, cx)).ok();
+            }
+        };
+        let daemon = self.daemon.read(cx);
+        let mut list = vec![
+            Command::new("Servers", "Page", on(|w, _, cx| w.show_servers(cx))),
+            Command::new("Files", "Page", on(|w, window, cx| w.show_files(window, cx))),
+        ];
+        if daemon.repos.iter().any(|r| r.github.is_some()) {
+            list.push(Command::new("Issues", "Page", on(|w, window, cx| w.show_issues(cx, window))));
+            list.push(Command::new("Pull requests", "Page", on(|w, window, cx| w.show_pulls(cx, window))));
+        }
+        if matches!(daemon.state, State::Connected { .. }) {
+            list.push(Command::new("New session…", "Session", on(Workspace::new_session)));
+            if !daemon.repos.is_empty() {
+                list.push(Command::new("New lane…", "Lane", on(|w, window, cx| w.new_lane(None, window, cx))));
+            }
+            list.push(Command::new("Add repository…", "Repository", on(Workspace::add_repo)));
+        }
+        let machines = self.machines.clone();
+        {
+            let m = machines.clone();
+            list.push(Command::new("Add server…", "Server", move |window, cx| {
+                crate::settings::edit_server(m.clone(), None, window, cx)
+            }));
+            let m = machines.clone();
+            list.push(Command::new("Import servers from SSH config…", "Server", move |window, cx| {
+                crate::settings::import_from_ssh(m.clone(), window, cx)
+            }));
+            list.push(Command::new("Agent activity", "Agents", crate::activity::open));
+            let m = machines.clone();
+            list.push(Command::new("Settings", "App", move |window, cx| {
+                crate::settings::general(m.clone(), window, cx)
+            }));
+        }
+        for s in &daemon.sessions {
+            let (id, weak) = (s.id, weak.clone());
+            list.push(Command::new(s.title.clone(), "Session", move |window, cx| {
+                weak.update(cx, |w, cx| w.open(id, window, cx)).ok();
+            }));
+        }
+        use crate::terminal::RemoteTarget;
+        use devbench_core::files::Location;
+        let config = machines.read(cx).config.clone();
+        for m in &config.machines {
+            let target =
+                |vm: Option<&str>| RemoteTarget { machine: m.id.clone(), vm: vm.map(str::to_string), step: None };
+            let name = m.name.clone();
+            let (w, t) = (weak.clone(), target(None));
+            let title = name.clone();
+            list.push(Command::new(format!("Terminal on {name}"), "Server", move |window, cx| {
+                w.update(cx, |w, cx| w.open_shell(t.clone(), title.clone(), window, cx)).ok();
+            }));
+            if m.desktop_vnc_port != 0 {
+                let (w, t, title) = (weak.clone(), target(None), name.clone());
+                list.push(Command::new(format!("Desktop of {name}"), "Server", move |window, cx| {
+                    w.update(cx, |w, cx| w.open_screen(t.clone(), title.clone(), window, cx)).ok();
+                }));
+            }
+            let (w, loc) = (weak.clone(), Location::Remote { machine: m.id.clone(), vm: None });
+            list.push(Command::new(format!("Files on {name}"), "Server", move |window, cx| {
+                w.update(cx, |w, cx| w.files_of(loc.clone(), window, cx)).ok();
+            }));
+            if !m.mac.trim().is_empty() {
+                let (ms, id) = (machines.clone(), m.id.clone());
+                list.push(Command::new(format!("Wake {name}"), "Server", move |window, cx| {
+                    let task = ms.update(cx, |ms, cx| ms.wake(&id, cx));
+                    window
+                        .spawn(cx, async move |cx| {
+                            if let Err(e) = task.await {
+                                cx.update(|window, cx| {
+                                    window.push_notification(Notification::error(format!("{e:#}")), cx)
+                                })
+                                .ok();
+                            }
+                        })
+                        .detach();
+                }));
+            }
+            let (ms, id) = (machines.clone(), m.id.clone());
+            list.push(Command::new(format!("Forward ports on {name}"), "Server", move |window, cx| {
+                crate::ports::open(ms.clone(), id.clone(), None, window, cx)
+            }));
+            let (ms, machine) = (machines.clone(), m.clone());
+            list.push(Command::new(format!("Edit {name}"), "Server", move |window, cx| {
+                crate::settings::edit_server(ms.clone(), Some(machine.clone()), window, cx)
+            }));
+            for vm in &m.vms {
+                let vname = format!("{} on {name}", vm.name);
+                if vm.vnc_mode != devbench_core::config::VncMode::None {
+                    let (w, t, title) = (weak.clone(), target(Some(&vm.id)), format!("{} · {name}", vm.name));
+                    list.push(Command::new(format!("Screen of {vname}"), "VM", move |window, cx| {
+                        w.update(cx, |w, cx| w.open_screen(t.clone(), title.clone(), window, cx)).ok();
+                    }));
+                }
+                if !vm.guest_ssh_user.trim().is_empty() {
+                    let (w, t, title) = (weak.clone(), target(Some(&vm.id)), format!("{} · {name}", vm.name));
+                    list.push(Command::new(format!("Terminal in {vname}"), "VM", move |window, cx| {
+                        w.update(cx, |w, cx| w.open_shell(t.clone(), title.clone(), window, cx)).ok();
+                    }));
+                    let (w, loc) = (weak.clone(), Location::Remote { machine: m.id.clone(), vm: Some(vm.id.clone()) });
+                    list.push(Command::new(format!("Files in {vname}"), "VM", move |window, cx| {
+                        w.update(cx, |w, cx| w.files_of(loc.clone(), window, cx)).ok();
+                    }));
+                }
+            }
+        }
+        list.push(Command::new("Files on this PC", "Page", {
+            let w = weak.clone();
+            move |window, cx| {
+                w.update(cx, |w, cx| w.files_of(Location::Local, window, cx)).ok();
+            }
+        }));
+        list
+    }
+
+    fn palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let commands = self.commands(cx);
+        crate::palette::open(commands, window, cx);
     }
 
     fn show_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -812,7 +951,15 @@ impl Workspace {
                     .justify_between()
                     .text_xs()
                     .text_color(color(p.muted))
-                    .child("This PC")
+                    .child(div().flex_1().child("This PC"))
+                    .child(
+                        Button::new("palette")
+                            .ghost()
+                            .xsmall()
+                            .icon(IconName::Search)
+                            .tooltip("Commands (Ctrl+K)")
+                            .on_click(cx.listener(|this, _, window, cx| this.palette(window, cx))),
+                    )
                     .child({
                         let this = cx.entity().downgrade();
                         Button::new("new").ghost().xsmall().icon(IconName::Plus).disabled(!connected).dropdown_menu(
@@ -1456,6 +1603,7 @@ impl Render for Workspace {
             .bg(color(p.background))
             .text_color(color(p.text))
             .font_family(cx.theme().font_family.clone())
+            .on_action(cx.listener(|this, _: &OpenPalette, window, cx| this.palette(window, cx)))
             .child(self.title_bar(p, cx))
             .child(h_flex().flex_1().min_h_0().child(self.sidebar(p, cx)).child(self.main_area(p, cx)))
     }
