@@ -263,6 +263,8 @@ impl Daemon {
         if next != info.status {
             self.set_status(id, next)?;
         }
+        // A session watching a pull request: tasks that waited for the end of its turn.
+        self.watch_hook(id, &hook);
         Ok(None)
     }
 

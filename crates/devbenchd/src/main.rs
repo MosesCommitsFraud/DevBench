@@ -47,6 +47,7 @@ mod ship;
 mod store;
 mod tickets;
 mod vcs;
+mod watch;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -157,7 +158,7 @@ fn run() -> Result<()> {
         let listener = listen::bind(&endpoint).await?;
         let store = store::Store::open(&data.join("sessions.db"))?;
         let github: std::sync::Arc<dyn devbench_git::github::GitHub> = match std::env::var_os("DEVBENCHD_FAKE_GITHUB") {
-            Some(fake) => {
+            Some(fake_path) => {
                 // A JSON file to start with: `{"issues": [...], "prs": [{"branch": ..., "pr": {...}}]}`.
                 #[derive(serde::Deserialize, Default)]
                 struct Seed {
@@ -181,9 +182,13 @@ fn run() -> Result<()> {
                     branch: String,
                     pr: devbench_git::github::PullRequest,
                 }
-                let seed: Seed =
-                    std::fs::read_to_string(&fake).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-                let fake = devbench_git::github::Fake::default();
+                let seed: Seed = std::fs::read_to_string(&fake_path)
+                    .ok()
+                    .and_then(|t| serde_json::from_str(&t).ok())
+                    .unwrap_or_default();
+                let mut fake = devbench_git::github::Fake::default();
+                // Pull requests can change while devbenchd runs: read again when the file does.
+                fake.pulls_file = Some(PathBuf::from(&fake_path));
                 *fake.issues.lock().unwrap() = seed.issues;
                 *fake.prs.lock().unwrap() = seed.prs.into_iter().map(|p| (p.branch, p.pr)).collect();
                 *fake.pulls.lock().unwrap() = seed.pulls;

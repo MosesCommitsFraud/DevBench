@@ -20,6 +20,7 @@ impl Store {
              CREATE TABLE IF NOT EXISTS sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, info TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS repos (id INTEGER PRIMARY KEY AUTOINCREMENT, info TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS lanes (id INTEGER PRIMARY KEY AUTOINCREMENT, info TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS pr_watches (session INTEGER PRIMARY KEY, info TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS session_issues (session INTEGER PRIMARY KEY, repo INTEGER NOT NULL, issue INTEGER NOT NULL);",
         )?;
         Ok(Store { db: Mutex::new(db) })
@@ -93,7 +94,29 @@ impl Store {
         let db = self.db.lock().unwrap();
         db.execute("DELETE FROM sessions WHERE id = ?1", params![id as i64])?;
         db.execute("DELETE FROM session_issues WHERE session = ?1", params![id as i64])?;
+        db.execute("DELETE FROM pr_watches WHERE session = ?1", params![id as i64])?;
         Ok(())
+    }
+
+    /// A session's watch of a pull request, as JSON (see watch.rs); one per session.
+    pub fn save_watch(&self, session: SessionId, json: &str) -> Result<()> {
+        self.db.lock().unwrap().execute(
+            "INSERT OR REPLACE INTO pr_watches (session, info) VALUES (?1, ?2)",
+            params![session as i64, json],
+        )?;
+        Ok(())
+    }
+
+    pub fn remove_watch(&self, session: SessionId) -> Result<()> {
+        self.db.lock().unwrap().execute("DELETE FROM pr_watches WHERE session = ?1", params![session as i64])?;
+        Ok(())
+    }
+
+    pub fn watches(&self) -> Result<Vec<String>> {
+        let db = self.db.lock().unwrap();
+        let mut stmt = db.prepare("SELECT info FROM pr_watches ORDER BY session")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// The issue a session was attached to, if any.

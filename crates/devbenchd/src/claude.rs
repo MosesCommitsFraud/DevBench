@@ -118,6 +118,8 @@ pub fn allow_lane_tools(settings: &mut Value) {
         "mcp__devbench-lane__ticket_create",
         "mcp__devbench-lane__lane_check",
         "mcp__devbench-lane__lane_ship",
+        "mcp__devbench-lane__pr_watch",
+        "mcp__devbench-lane__pr_unwatch",
     ];
     let permissions = settings.as_object_mut().expect("an object").entry("permissions").or_insert_with(|| json!({}));
     let allow = permissions.as_object_mut().expect("an object").entry("allow").or_insert_with(|| json!([]));

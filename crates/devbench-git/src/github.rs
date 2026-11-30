@@ -184,6 +184,8 @@ pub trait GitHub: Send + Sync {
     fn pr_act(&self, repo: &str, number: u64, verb: PrVerb) -> Result<()>;
     /// A comment on the pull request, or an answer to a comment on a line.
     fn pr_comment(&self, repo: &str, number: u64, body: &str, reply_to: Option<u64>) -> Result<()>;
+    /// The end of the log of the failed steps of a check, from its link.
+    fn failed_log(&self, repo: &str, check_url: &str) -> Result<String>;
 }
 
 /// GitHub through the `gh` program, signed in as the user (`gh auth login`).
@@ -365,6 +367,11 @@ impl GitHub for Gh {
         };
         Ok(())
     }
+
+    fn failed_log(&self, repo: &str, check_url: &str) -> Result<String> {
+        let (run, job) = run_and_job(check_url).ok_or_else(|| anyhow!("{check_url} is not a GitHub Actions job"))?;
+        gh(&["run", "view", &run, "-R", repo, "--job", &job, "--log-failed"], None)
+    }
 }
 
 /// Clones `owner/name` from GitHub into `dir` (which must not exist yet).
@@ -388,14 +395,55 @@ pub struct Fake {
     pub pulls: Mutex<Vec<PrThread>>,
     /// Comments on lines, by pull request.
     pub line_comments: Mutex<Vec<(u64, LineComment)>>,
+    /// A file to read `pulls` and `line_comments` from again whenever it changed (tests change
+    /// GitHub's side while devbenchd runs).
+    pub pulls_file: Option<std::path::PathBuf>,
+    pulls_read: Mutex<Option<std::time::SystemTime>>,
     /// Counts changes, for `updatedAt` times that always grow.
     changes: std::sync::atomic::AtomicU32,
+}
+
+/// `(run, job)` from a GitHub Actions job link: `.../actions/runs/<run>/job/<job>`.
+pub fn run_and_job(url: &str) -> Option<(String, String)> {
+    let rest = url.split("/actions/runs/").nth(1)?;
+    let mut parts = rest.split('/');
+    let run = parts.next()?.to_string();
+    (parts.next()? == "job").then_some(())?;
+    let job: String = parts.next()?.chars().take_while(char::is_ascii_digit).collect();
+    (!run.is_empty() && !job.is_empty()).then_some((run, job))
 }
 
 /// Who the fake GitHub says is signed in.
 pub const FAKE_LOGIN: &str = "devbench-tester";
 
 impl Fake {
+    /// Reads `pulls_file` again if it changed since it was read.
+    fn reload(&self) {
+        let Some(path) = &self.pulls_file else { return };
+        let Ok(modified) = std::fs::metadata(path).and_then(|m| m.modified()) else { return };
+        let mut read = self.pulls_read.lock().unwrap();
+        if *read == Some(modified) {
+            return;
+        }
+        *read = Some(modified);
+        #[derive(Deserialize, Default)]
+        struct File {
+            #[serde(default)]
+            pulls: Vec<PrThread>,
+            #[serde(default)]
+            line_comments: Vec<Line>,
+        }
+        #[derive(Deserialize)]
+        struct Line {
+            pr: u64,
+            comment: LineComment,
+        }
+        let file: File =
+            std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        *self.pulls.lock().unwrap() = file.pulls;
+        *self.line_comments.lock().unwrap() = file.line_comments.into_iter().map(|l| (l.pr, l.comment)).collect();
+    }
+
     fn tick(&self) -> String {
         let n = self.changes.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         format!("2026-01-01T{:02}:{:02}:{:02}Z", n / 3600 % 24, n / 60 % 60, n % 60)
@@ -521,6 +569,7 @@ impl GitHub for Fake {
     }
 
     fn open_prs(&self, _repo: &str) -> Result<Vec<PrSummary>> {
+        self.reload();
         let mut out: Vec<PrSummary> = self
             .pulls
             .lock()
@@ -534,6 +583,7 @@ impl GitHub for Fake {
     }
 
     fn pr_thread(&self, _repo: &str, number: u64) -> Result<PrThread> {
+        self.reload();
         self.pulls
             .lock()
             .unwrap()
@@ -544,6 +594,7 @@ impl GitHub for Fake {
     }
 
     fn pr_line_comments(&self, _repo: &str, number: u64) -> Result<Vec<LineComment>> {
+        self.reload();
         Ok(self.line_comments.lock().unwrap().iter().filter(|(n, _)| *n == number).map(|(_, c)| c.clone()).collect())
     }
 
@@ -605,6 +656,10 @@ impl GitHub for Fake {
         }
         Ok(())
     }
+
+    fn failed_log(&self, _repo: &str, check_url: &str) -> Result<String> {
+        Ok(format!("error: the test failed ({check_url})\n"))
+    }
 }
 
 #[cfg(test)]
@@ -659,6 +714,13 @@ mod tests {
             ("other", "hi")
         );
         assert_eq!(t.closing_prs[0].number, 14);
+    }
+
+    #[test]
+    fn runs_and_jobs_from_links() {
+        let url = "https://github.com/o/r/actions/runs/46417871088/job/141845088011?pr=56";
+        assert_eq!(run_and_job(url), Some(("46417871088".into(), "141845088011".into())));
+        assert_eq!(run_and_job("https://example.com/ci/1"), None);
     }
 
     #[test]
