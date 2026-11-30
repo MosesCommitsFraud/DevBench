@@ -49,7 +49,30 @@ impl Daemon {
     fn lane_create(self: &Arc<Self>, req: CreateLane) -> Result<LaneInfo> {
         let (info, repo) = self.repo(req.repo)?;
         let project = self.repo_project(req.repo)?;
+        // A pull request's lane works on its branch as it is, with the pull request known.
+        let mut checkout: Option<(u64, String, devbench_proto::LanePr)> = None;
         let (issue, title, task) = match &req.from {
+            LaneFrom::PullRequest { number } => {
+                let lanes = self.store.lanes()?;
+                if let Some(existing) =
+                    lanes.iter().find(|l| l.repo == req.repo && l.pr.as_ref().map(|p| p.number) == Some(*number))
+                {
+                    return Ok(existing.clone());
+                }
+                let slug = info.github.as_deref().ok_or_else(|| anyhow!("{} has no GitHub remote.", info.name))?;
+                let t = self.github.pr_thread(slug, *number)?;
+                if t.summary.state != "OPEN" {
+                    bail!("Pull request #{number} is not open.");
+                }
+                if let Some(existing) = lanes.iter().find(|l| l.repo == req.repo && l.branch == t.summary.head) {
+                    let mut l = existing.clone();
+                    l.pr = Some(crate::pulls::lane_pr_of(&t.summary));
+                    self.store.save_lane(&l)?;
+                    return Ok(l);
+                }
+                checkout = Some((*number, t.summary.head.clone(), crate::pulls::lane_pr_of(&t.summary)));
+                (closed_issue(&t.body), t.summary.title.clone(), None)
+            }
             LaneFrom::Issue { number } => {
                 if let Some(existing) =
                     self.store.lanes()?.into_iter().find(|l| l.repo == req.repo && l.issue == Some(*number))
@@ -84,9 +107,12 @@ impl Daemon {
                 (None, title, Some(task))
             }
         };
-        let mut branch = names::branch(issue, &title);
         let exists = |b: &str| repo.git(&["rev-parse", "--verify", "--quiet", &format!("refs/heads/{b}")]).is_ok();
-        if exists(&branch) {
+        let mut branch = match &checkout {
+            Some((_, head, _)) => head.clone(),
+            None => names::branch(issue, &title),
+        };
+        if checkout.is_none() && exists(&branch) {
             if issue.is_some() || matches!(req.from, LaneFrom::Free { .. }) {
                 bail!("The branch {branch} exists already. Remove it, or give the lane another name.");
             }
@@ -109,7 +135,10 @@ impl Daemon {
         };
         let path = self.sandbox_root.join(safe(&info.name)).join(&branch);
         std::fs::create_dir_all(path.parent().expect("has a parent"))?;
-        repo.add_worktree(&path, &branch, &start)?;
+        match &checkout {
+            Some((n, head, _)) => branch = checkout_pr(&repo, *n, head, &path)?,
+            None => repo.add_worktree(&path, &branch, &start)?,
+        }
         link_files(&repo.root, &path, &project.link);
         match crate::prewarm::target(&repo.root, &path, project.cargo.prewarm) {
             Ok(Some((how, took))) => log::info!("{branch}: target/ {how:?} in {:.1} s", took.as_secs_f32()),
@@ -135,7 +164,7 @@ impl Daemon {
             setup_session: None,
             brief: None,
             brief_approved: false,
-            pr: None,
+            pr: checkout.map(|(_, _, pr)| pr),
             created: now(),
         })?;
         let _ = self.events.send(Event::LaneCreated(lane.clone()));
@@ -361,14 +390,66 @@ fn install_attribution_hook(repo: &Repo) -> Result<()> {
 }
 
 /// What Claude is told about the lane, on top of its system prompt.
-fn instructions(lane: &LaneInfo, project: &Project, repo: &Repo) -> String {
+/// The issue a pull request closes, from "Closes #n" (or fixes, resolves) in its body.
+pub fn closed_issue(body: &str) -> Option<u64> {
+    let lower = body.to_lowercase();
+    for word in ["closes", "closed", "close", "fixes", "fixed", "fix", "resolves", "resolved", "resolve"] {
+        let mut rest = lower.as_str();
+        while let Some(i) = rest.find(word) {
+            let after = rest[i + word.len()..].trim_start_matches([' ', ':']);
+            if let Some(num) = after.strip_prefix('#') {
+                let digits: String = num.chars().take_while(char::is_ascii_digit).collect();
+                let starts_word = i == 0 || !rest.as_bytes()[i - 1].is_ascii_alphanumeric();
+                if starts_word && let Ok(n) = digits.parse() {
+                    return Some(n);
+                }
+            }
+            rest = &rest[i + word.len()..];
+        }
+    }
+    None
+}
+
+/// Puts a pull request's branch into a new worktree at `path`: the branch from the remote when it
+/// is there (pushing goes back to it), else GitHub's copy of a pull request from a fork as
+/// `pr-<n>`. Answers the local branch.
+fn checkout_pr(repo: &Repo, number: u64, head: &str, path: &Path) -> Result<String> {
+    if path.exists() {
+        bail!("{} exists already", path.display());
+    }
+    let p = path.display().to_string();
+    if std::env::var_os("DEVBENCHD_OFFLINE").is_none() {
+        let _ = repo.git(&["fetch", "--quiet", "origin", head]);
+    }
+    let local = repo.git(&["rev-parse", "--verify", "--quiet", &format!("refs/heads/{head}")]).is_ok();
+    let remote = repo.git(&["rev-parse", "--verify", "--quiet", &format!("refs/remotes/origin/{head}")]).is_ok();
+    if local {
+        repo.git(&["worktree", "add", "--quiet", &p, head])?;
+        return Ok(head.to_string());
+    }
+    if remote {
+        repo.git(&["worktree", "add", "--quiet", "--track", "-b", head, &p, &format!("origin/{head}")])?;
+        return Ok(head.to_string());
+    }
+    let branch = format!("pr-{number}");
+    repo.git(&["fetch", "--quiet", "origin", &format!("+refs/pull/{number}/head:refs/heads/{branch}")])?;
+    repo.git(&["worktree", "add", "--quiet", &p, &branch])?;
+    Ok(branch)
+}
+
+pub(crate) fn instructions(lane: &LaneInfo, project: &Project, repo: &Repo) -> String {
     let mut t = format!(
         "You work in a DevBench lane: the git worktree {} on branch {}, made from {} for this one piece of work.\n",
         lane.path,
         lane.branch,
         repo.root.display()
     );
-    if let Some(n) = lane.issue {
+    if let (Some(pr), None) = (&lane.pr, lane.issue) {
+        t.push_str(&format!(
+            "The lane works on pull request #{}, which exists already: lane_ship pushes your commits to it.\n",
+            pr.number
+        ));
+    } else if let Some(n) = lane.issue {
         t.push_str(&format!("The lane belongs to issue #{n}. The pull request you open says \"Closes #{n}\".\n"));
     } else {
         t.push_str(
@@ -426,6 +507,14 @@ mod tests {
     fn setup_lines_stop_at_the_first_failure() {
         let argv = setup_argv(&["npm ci".into(), "npm run build".into()]);
         assert_eq!(argv.last().unwrap(), "npm ci && npm run build");
+    }
+
+    #[test]
+    fn closing_words_name_the_issue() {
+        assert_eq!(closed_issue("Some text.\n\nCloses #12"), Some(12));
+        assert_eq!(closed_issue("fixes: #7 and more"), Some(7));
+        assert_eq!(closed_issue("Refs #6"), None);
+        assert_eq!(closed_issue("disclosed #5"), None, "only as a word");
     }
 
     #[test]

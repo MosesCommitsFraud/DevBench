@@ -208,6 +208,21 @@ async fn a_second_daemon_refuses_to_start() {
 }
 
 #[tokio::test]
+async fn a_second_daemon_on_another_endpoint_refuses_the_same_data_folder() {
+    let d = Daemon::start();
+    let _ = connect(&d.endpoint).await; // the first one is up
+    let other =
+        if cfg!(windows) { format!("{}-other", d.endpoint) } else { d.data.join("other.sock").display().to_string() };
+    let second = spawn(&other, &d.data).wait_with_output().unwrap();
+    assert!(!second.status.success());
+    let err = String::from_utf8_lossy(&second.stderr);
+    assert!(err.contains("already uses the data folder"), "{err}");
+    // The first one goes on.
+    let mut ws = connect(&d.endpoint).await;
+    assert!(matches!(request(&mut ws, 1, Request::List).await, Outcome::Ok(Response::Sessions(_))));
+}
+
+#[tokio::test]
 async fn a_session_outlives_its_client() {
     let d = Daemon::start();
     let cwd = std::env::temp_dir().display().to_string();
@@ -1419,5 +1434,93 @@ async fn a_watched_pull_request_wakes_its_agent() {
     github(("COMPLETED", "FAILURE"), serde_json::json!({}), serde_json::json!(lines));
     let Outcome::Ok(Response::Prs(list)) = request(&mut a, 29, refresh()).await else { panic!() };
     assert!(list.prs[0].watchers.is_empty(), "no longer watched");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+#[tokio::test]
+async fn pull_request_work_is_handed_to_agents() {
+    use devbench_proto::{HookEvent, PrRef, PrTask};
+    let d = Daemon::start();
+    let repo = lane_repo("hand off");
+    // A pull request's branch, on the remote only.
+    let r = repo.display().to_string();
+    git_in(&r, &["checkout", "-q", "-b", "feature"]);
+    std::fs::write(repo.join("feature.txt"), "the feature\n").unwrap();
+    git_in(&r, &["add", "feature.txt"]);
+    git_in(&r, &["commit", "-q", "-m", "Add the feature"]);
+    git_in(&r, &["checkout", "-q", "master"]);
+    git_in(&r, &["update-ref", "refs/remotes/origin/feature", "feature"]);
+    git_in(&r, &["branch", "-q", "-D", "feature"]);
+    seed(
+        &d.data,
+        serde_json::json!({
+            "pulls": [pull(12, "someone-else", "feature", false, ("COMPLETED", "FAILURE"),
+                serde_json::json!({ "body": "Adds the feature.\n\nCloses #7", "mergeable": "CONFLICTING" }))],
+            "line_comments": [{ "pr": 12, "comment": {
+                "id": 1, "body": "Name this better.", "path": "feature.txt", "line": 1, "user": { "login": "a-reviewer" } } }],
+        }),
+    );
+    let mut a = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Repo(info)) =
+        request(&mut a, 1, Request::RepoAdd { source: repo.display().to_string() }).await
+    else {
+        panic!()
+    };
+    let pr = PrRef { repo: info.id, number: 12 };
+    let hand = |task| Request::PrHand { pr, task, runner: Some(Runner::ClaudeSandbox) };
+    let handed = |o: Outcome| match o {
+        Outcome::Ok(Response::HandOff(h)) => *h,
+        other => panic!("{other:?}"),
+    };
+
+    // Checkout: a lane on the pull request's branch, with its pull request and the issue it closes.
+    let out = handed(request(&mut a, 2, hand(PrTask::Checkout)).await);
+    let lane = out.lane.clone().unwrap();
+    assert_eq!((lane.branch.as_str(), lane.issue, lane.pr.as_ref().map(|p| p.number)), ("feature", Some(7), Some(12)));
+    assert!(std::path::Path::new(&lane.path).join("feature.txt").is_file());
+    assert_eq!(git_in(&lane.path, &["rev-parse", "--abbrev-ref", "@{upstream}"]), "origin/feature");
+    let agent = out.session.unwrap();
+    assert_eq!((lane.session, out.text.as_deref()), (Some(agent), None));
+    let again = handed(request(&mut a, 3, hand(PrTask::Checkout)).await);
+    assert_eq!(again.lane.map(|l| l.id), Some(lane.id), "the same lane");
+
+    // Prepared tasks for the lane's agent.
+    let fix = handed(request(&mut a, 4, hand(PrTask::FixCi)).await);
+    let text = fix.text.unwrap();
+    assert_eq!(fix.session, Some(agent));
+    assert!(text.contains("A check failed on pull request #12: build") && text.contains("lane_check"), "{text}");
+    let comments = handed(request(&mut a, 5, hand(PrTask::AddressComments)).await).text.unwrap();
+    assert!(comments.contains("a-reviewer on feature.txt:1: Name this better."), "{comments}");
+    let conflicts = handed(request(&mut a, 6, hand(PrTask::ResolveConflicts)).await).text.unwrap();
+    assert!(conflicts.contains("Merge origin/master into the branch"), "{conflicts}");
+
+    // A question: a session of its own in the same folder, with the context.
+    let q = handed(request(&mut a, 7, hand(PrTask::Question)).await);
+    assert_ne!(q.session, Some(agent));
+    let text = q.text.unwrap();
+    assert!(
+        text.contains("Adds the feature.") && text.contains("- README.md") && text.ends_with("My question: "),
+        "{text}"
+    );
+
+    // The text goes into the agent's input once it is ready, and is not sent.
+    let mut watch = connect(&d.endpoint).await;
+    request(&mut watch, 1, Request::Attach { session: agent }).await;
+    request(&mut a, 8, Request::Hook { session: agent, hook: HookEvent::Stop }).await;
+    read_until(&mut watch, agent, "Merge origin/master into the branch").await;
+
+    // Without conflicts there is nothing to hand over for them.
+    seed(
+        &d.data,
+        serde_json::json!({ "pulls": [pull(12, "someone-else", "feature", false, ("COMPLETED", "SUCCESS"),
+            serde_json::json!({ "body": "Closes #7" }))] }),
+    );
+    let none = request(&mut a, 9, hand(PrTask::ResolveConflicts)).await;
+    assert!(matches!(&none, Outcome::Err(e) if e.message.contains("no conflicts")), "{none:?}");
+    let green = request(&mut a, 10, hand(PrTask::FixCi)).await;
+    assert!(matches!(&green, Outcome::Err(e) if e.message.contains("No check")), "{green:?}");
+    for (n, s) in [(11, agent), (12, q.session.unwrap())] {
+        request(&mut a, n, Request::Kill { session: s }).await;
+    }
     let _ = std::fs::remove_dir_all(&repo);
 }
