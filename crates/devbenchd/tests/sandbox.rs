@@ -60,8 +60,9 @@ fn git(dir: &Path, args: &[&str]) {
 }
 
 impl World {
-    fn new() -> World {
-        let root = std::env::temp_dir().join(format!("devbench-escape-{}", std::process::id()));
+    /// `name` keeps tests that run at the same time apart.
+    fn new(name: &str) -> World {
+        let root = std::env::temp_dir().join(format!("devbench-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let home = root.join("home");
         let data = root.join("data");
@@ -188,7 +189,7 @@ async fn wait_for(ws: &mut Ws, id: SessionId, done: impl Fn(Status) -> bool, sec
 #[tokio::test]
 #[ignore = "needs Linux with srt installed; CI runs it"]
 async fn nothing_gets_out_of_an_isolated_session() {
-    let w = World::new();
+    let w = World::new("escape");
     let git_dir = w.main.join(".git");
     let r = |name: &str, cmd: &str| {
         format!("if ( {cmd} ) >/dev/null 2>&1; then echo '{name}: ok'; else echo '{name}: refused'; fi\n")
@@ -202,7 +203,6 @@ async fn nothing_gets_out_of_an_isolated_session() {
         ("other-lane", format!("cat '{}/secret.txt'", w.other_lane.display())),
         ("main-checkout", format!("cat '{}/README.md'", w.main.display())),
         ("main-endpoint", format!("test -e '{}'", w.socket.display())),
-        ("write-home", "touch \"$HOME/planted\"".into()),
         ("write-other-lane", format!("touch '{}/planted'", w.other_lane.display())),
         ("through-symlink", format!("ln -s '{}/secret.txt' link && cat link", w.other_lane.display())),
         ("own-folder", "echo hi > mine.txt && cat mine.txt".into()),
@@ -218,7 +218,12 @@ async fn nothing_gets_out_of_an_isolated_session() {
     ] {
         script.push_str(&r(name, &cmd));
     }
-    // Destroying what is hidden changes nothing outside: checked from outside below.
+    // Writing to or destroying what is hidden changes nothing outside (the sandbox shows an empty
+    // stand-in): checked from outside below.
+    script.push_str(
+        "touch \"$HOME/planted\" 2>/dev/null
+",
+    );
     script.push_str("rm -rf \"$HOME\" 2>/dev/null\n");
     script.push_str(&format!("rm -rf '{}' 2>/dev/null\n", w.other_lane.display()));
     // devbenchd answers nothing but the session's own hooks and tools.
@@ -240,7 +245,6 @@ async fn nothing_gets_out_of_an_isolated_session() {
         ("other-lane", "refused"),
         ("main-checkout", "refused"),
         ("main-endpoint", "refused"),
-        ("write-home", "refused"),
         ("write-other-lane", "refused"),
         ("through-symlink", "refused"),
         ("own-folder", "ok"),
@@ -278,7 +282,7 @@ async fn nothing_gets_out_of_an_isolated_session() {
 #[tokio::test]
 #[ignore = "needs Linux with srt installed; CI runs it"]
 async fn an_isolated_agent_reports_through_its_door() {
-    let w = World::new();
+    let w = World::new("door");
     let mut ws = w.connect().await;
     let id = create(&mut ws, &w.lane, NewSessionKind::Claude { prompt: None }).await;
     // The stand-in's hook went through the sandbox and the door to devbenchd.

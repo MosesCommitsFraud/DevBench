@@ -165,8 +165,10 @@ impl Daemon {
 
         let cwd = canonical(Path::new(&info.cwd));
         p.write.extend([cwd.clone(), tmp.clone(), door.clone()]);
-        // Claude's settings, instructions and tools for this session: read, never changed.
-        p.read.push(dir.clone());
+        // Claude's settings, instructions and tools for this session: read, never changed. The
+        // files, not their folder: a folder bound read-only would cover the temp folder and the
+        // door in it.
+        p.read.extend(["settings.json", "mcp.json", "system.md"].map(|f| dir.join(f)));
         // The programs: the one started, devbenchd for the hooks, and the user's tools.
         if let Some(first) = argv.first().map(PathBuf::from).filter(|f| f.components().count() > 1) {
             let first = canonical(&first);
