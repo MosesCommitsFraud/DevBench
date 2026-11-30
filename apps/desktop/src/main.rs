@@ -12,6 +12,7 @@ mod daemon;
 mod files;
 mod issues;
 mod lanes;
+mod limits;
 mod machines;
 mod new_session;
 mod palette;

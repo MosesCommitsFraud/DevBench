@@ -65,6 +65,8 @@ pub struct Daemon {
     pub lanes: Vec<LaneInfo>,
     /// Each session's git folder as devbenchd last reported it.
     pub vcs: HashMap<SessionId, VcsState>,
+    /// The plans' limits as the agents last reported them.
+    pub limits: Vec<devbench_proto::ProviderLimits>,
     terminals: HashMap<SessionId, WeakEntity<TerminalView>>,
 }
 
@@ -78,6 +80,7 @@ impl Daemon {
             repos: Vec::new(),
             lanes: Vec::new(),
             vcs: HashMap::new(),
+            limits: Vec::new(),
             terminals: HashMap::new(),
         };
         daemon.connect(cx);
@@ -201,6 +204,10 @@ impl Daemon {
                 cx.emit(DaemonEvent::ProviderLog { provider, line })
             }
             Incoming::Event(Event::ProviderUpdated(info)) => cx.emit(DaemonEvent::ProviderUpdated(info)),
+            Incoming::Event(Event::LimitsUpdated(info)) => {
+                upsert(&mut self.limits, *info, |l| l.provider);
+                cx.notify();
+            }
             // devbenchd adds events over time; a new one must not break this app's build.
             #[allow(unreachable_patterns)]
             Incoming::Event(_) => {}
@@ -218,7 +225,26 @@ impl Daemon {
     }
 
     /// Repositories, lanes and the running sessions' git folders, after (re)connecting.
+    /// Asks for the plans' limits again (Codex is asked anew at most once a minute).
+    pub fn load_limits(&self, cx: &mut Context<Self>) {
+        let task = self.request(Request::UsageLimits, cx);
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            this.update(cx, |d, cx| match result {
+                Ok(Response::Limits(limits)) => {
+                    d.limits = limits;
+                    cx.notify();
+                }
+                Ok(other) => log::warn!("devbenchd answered the limits with {other:?}"),
+                Err(e) => log::warn!("asking for the limits: {e:#}"),
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn load(&mut self, cx: &mut Context<Self>) {
+        self.load_limits(cx);
         let repos = self.request(Request::RepoList, cx);
         let lanes = self.request(Request::LaneList, cx);
         let folders: Vec<_> = self
