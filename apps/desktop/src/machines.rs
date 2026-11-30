@@ -260,6 +260,8 @@ pub struct Machines {
     pub checks: HashMap<String, Check>,
     /// Servers whose update just ended: the next check's answer is told.
     update_ended: HashSet<String>,
+    /// Ports of servers and guests forwarded to this PC.
+    forwards: Arc<devbench_core::forward::Forwards>,
 }
 
 impl Machines {
@@ -280,7 +282,9 @@ impl Machines {
             loops: HashSet::new(),
             checks: HashMap::new(),
             update_ended: HashSet::new(),
+            forwards: Arc::default(),
         };
+        machines.restore_forwards(cx);
         machines.start_loops(cx);
         machines.watch_config(cx);
         machines
@@ -779,6 +783,73 @@ impl Machines {
     pub fn list_domains(&self, id: &str, uri: &str, cx: &App) -> Task<Result<Vec<String>>> {
         let (id, uri) = (id.to_string(), uri.to_string());
         self.run(move |core| async move { core.list_domains(&id, &uri).await }, cx)
+    }
+
+    /// Forwards a port of a server (or a guest) to this PC and remembers it for the next start.
+    pub fn forward(
+        &mut self,
+        machine: &str,
+        vm: Option<&str>,
+        host: Option<String>,
+        port: u16,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<devbench_core::forward::ForwardInfo>> {
+        let saved =
+            crate::ports::Saved { machine: machine.to_string(), vm: vm.map(str::to_string), port, host: host.clone() };
+        let forwards = self.forwards.clone();
+        let task = self.run(
+            move |core| async move {
+                forwards.open(core, &saved.machine, saved.vm.as_deref(), saved.host.as_deref(), saved.port, None).await
+            },
+            cx,
+        );
+        let saved = crate::ports::Saved { machine: machine.to_string(), vm: vm.map(str::to_string), port, host };
+        cx.spawn(async move |this, cx| {
+            let info = task.await?;
+            crate::ports::remember(saved, true);
+            this.update(cx, |_, cx| cx.notify()).ok();
+            Ok(info)
+        })
+    }
+
+    pub fn stop_forward(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.forwards.close(id);
+        cx.notify();
+    }
+
+    /// The forwards of a server (`vm` None) or of one of its guests.
+    pub fn forwards_of(&self, machine: &str, vm: Option<&str>) -> Vec<devbench_core::forward::ForwardInfo> {
+        self.forwards.list().into_iter().filter(|f| f.machine == machine && f.vm.as_deref() == vm).collect()
+    }
+
+    /// Every forward of a server and its guests.
+    pub fn forwards_on(&self, machine: &str) -> Vec<devbench_core::forward::ForwardInfo> {
+        self.forwards.list().into_iter().filter(|f| f.machine == machine).collect()
+    }
+
+    pub fn listening_ports(
+        &self,
+        machine: &str,
+        vm: Option<&str>,
+        cx: &App,
+    ) -> Task<Result<Vec<devbench_core::forward::ListenPort>>> {
+        let (machine, vm) = (machine.to_string(), vm.map(str::to_string));
+        self.run(move |core| async move { core.listening_ports(&machine, vm.as_deref()).await }, cx)
+    }
+
+    /// Opens the forwards remembered from last time, for servers still in the config.
+    fn restore_forwards(&mut self, cx: &mut Context<Self>) {
+        let known: HashSet<String> = self.config.machines.iter().map(|m| m.id.clone()).collect();
+        for s in crate::ports::load_saved().into_iter().filter(|s| known.contains(&s.machine)) {
+            let forwards = self.forwards.clone();
+            self.run(
+                move |core| async move {
+                    forwards.open(core, &s.machine, s.vm.as_deref(), s.host.as_deref(), s.port, None).await.map(|_| ())
+                },
+                cx,
+            )
+            .detach();
+        }
     }
 
     /// The name a terminal on a server or in a guest goes by: "Devbench", "Windows · Devbench".

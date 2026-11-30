@@ -454,6 +454,13 @@ impl ServersView {
     fn add_buttons(&self, cx: &Context<Self>) -> impl IntoElement {
         h_flex()
             .gap_1()
+            .child(
+                Button::new("agent-activity")
+                    .small()
+                    .ghost()
+                    .label("Agent activity")
+                    .on_click(|_, window, cx| crate::activity::open(window, cx)),
+            )
             .child(Button::new("import-ssh").small().ghost().label("Import from SSH config…").on_click(
                 cx.listener(|this, _, window, cx| crate::settings::import_from_ssh(this.machines.clone(), window, cx)),
             ))
@@ -568,9 +575,19 @@ impl ServersView {
                                 this.update(cx, |v, cx| v.remove(m, window, cx)).ok();
                             })
                         };
+                        let ports = {
+                            let (this, id) = (this.clone(), menu_machine.id.clone());
+                            PopupMenuItem::new("Forward ports…").on_click(move |_, window, cx| {
+                                if let Some(v) = this.upgrade() {
+                                    let machines = v.read(cx).machines.clone();
+                                    crate::ports::open(machines, id.clone(), None, window, cx);
+                                }
+                            })
+                        };
                         let menu = menu.item(edit);
                         let menu = if online {
-                            menu.separator()
+                            menu.item(ports)
+                                .separator()
                                 .item(item("Restart…", PowerAction::Reboot))
                                 .item(item("Shut down…", PowerAction::Poweroff))
                         } else {
@@ -650,6 +667,7 @@ impl ServersView {
             )
             .children(figures)
             .children(updating)
+            .children(self.forwards(m, p, cx))
             .children(
                 online
                     .then(|| {
@@ -661,6 +679,25 @@ impl ServersView {
             )
             .children(trouble)
             .when(!vms.is_empty(), |d| d.child(v_flex().gap_px().children(vms)))
+    }
+
+    /// The ports of the server and its guests forwarded to this PC, each with a link.
+    fn forwards(&self, m: &Machine, p: &Palette, cx: &Context<Self>) -> Option<impl IntoElement> {
+        let list = self.machines.read(cx).forwards_on(&m.id);
+        if list.is_empty() {
+            return None;
+        }
+        Some(h_flex().pl(size::DOT + px(8.)).gap_3().flex_wrap().text_xs().children(list.into_iter().map(|f| {
+            let on = f.vm.as_ref().and_then(|v| m.vms.iter().find(|x| x.id == *v)).map(|v| format!(" in {}", v.name));
+            let url = format!("http://localhost:{}", f.local_port);
+            div()
+                .id(SharedString::from(format!("fwd-{}", f.id)))
+                .cursor_pointer()
+                .text_color(color(if f.error.is_some() { p.danger } else { p.muted }))
+                .hover(|d| d.text_color(color(p.text)).underline())
+                .child(format!("{}{}", crate::ports::forward_text(&f), on.unwrap_or_default()))
+                .on_click(move |_, _, cx| cx.open_url(&url))
+        })))
     }
 
     fn figures(&self, s: &MachineStatus, p: &Palette) -> impl IntoElement {
@@ -804,7 +841,18 @@ impl ServersView {
                                     this.update(cx, |v, cx| v.vm_action(&m, vm, action, window, cx)).ok();
                                 })
                             };
-                            menu.item(item("Restart", VmAction::Reboot))
+                            let ports = {
+                                let (this, machine, vm) = (this.clone(), menu_machine.id.clone(), menu_vm.id.clone());
+                                PopupMenuItem::new("Forward ports…").on_click(move |_, window, cx| {
+                                    if let Some(v) = this.upgrade() {
+                                        let machines = v.read(cx).machines.clone();
+                                        crate::ports::open(machines, machine.clone(), Some(vm.clone()), window, cx);
+                                    }
+                                })
+                            };
+                            menu.item(ports)
+                                .separator()
+                                .item(item("Restart", VmAction::Reboot))
                                 .item(item("Shut down…", VmAction::Shutdown))
                                 .separator()
                                 .item(item("Turn off…", VmAction::Destroy))
