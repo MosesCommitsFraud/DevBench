@@ -10,6 +10,7 @@ mod brief;
 mod changes;
 mod daemon;
 mod files;
+mod identity;
 mod issues;
 mod lanes;
 mod machines;

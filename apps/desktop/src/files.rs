@@ -124,6 +124,8 @@ struct System {
     unavailable: Option<String>,
     dot: u32,
     guest: bool,
+    /// Its colour key (empty: follows the label); None for this PC.
+    color: Option<String>,
 }
 
 /// What Ctrl+C or Ctrl+X took.
@@ -248,6 +250,7 @@ impl FilesView {
             unavailable: None,
             dot: p.done,
             guest: false,
+            color: None,
         }];
         for m in &machines.config.machines {
             let live = machines.live.get(&m.id);
@@ -259,6 +262,7 @@ impl FilesView {
                 unavailable: (!up && state != State::Checking).then(|| format!("{} is off.", m.name)),
                 dot: if up { p.done } else { p.ended },
                 guest: false,
+                color: Some(m.color.clone()),
             });
             for vm in &m.vms {
                 let running = live
@@ -278,6 +282,7 @@ impl FilesView {
                     unavailable,
                     dot: if running { p.done } else { p.ended },
                     guest: true,
+                    color: Some(vm.color.clone()),
                 });
             }
         }
@@ -735,6 +740,17 @@ impl FilesView {
                     .when(!on, |d| d.hover(|d| d.bg(color(p.hover))))
                     .when(blocked.is_some(), |d| d.text_color(color(p.muted)))
                     .child(div().size(px(6.)).flex_shrink_0().rounded_full().bg(color(s.dot)))
+                    .child(match &s.color {
+                        Some(c) => crate::identity::tile(&s.label, c, 18., p).into_any_element(),
+                        None => div()
+                            .size(px(18.))
+                            .flex_shrink_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(Icon::new(gpui_kit::assets::IconName::Monitor).size_3p5().text_color(color(p.muted)))
+                            .into_any_element(),
+                    })
                     .child(div().flex_1().min_w_0().truncate().child(s.label))
                     .drag_over::<DraggedFiles>(|style, _, _, cx| style.bg(color(Look::get(cx).palette.active)))
                     .on_drop(cx.listener(move |this, files: &DraggedFiles, window, cx| {

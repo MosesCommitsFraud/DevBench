@@ -8,7 +8,74 @@
 use std::borrow::Cow;
 
 use gpui_kit::component::{Theme as KitTheme, ThemeMode};
-use gpui_kit::{App, Global, Hsla, Pixels, Rgba, SharedString, WindowAppearance, px, rgb};
+use gpui_kit::{App, Global, Hsla, Pixels, Rgba, SharedString, Window, WindowAppearance, px, rgb};
+use serde::{Deserialize, Serialize};
+
+/// Light, dark, or whatever the system uses.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Choice {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+struct Chosen(Choice);
+
+impl Global for Chosen {}
+
+pub fn dark_for(choice: Choice, appearance: WindowAppearance) -> bool {
+    match choice {
+        Choice::Light => false,
+        Choice::Dark => true,
+        Choice::System => matches!(appearance, WindowAppearance::Dark | WindowAppearance::VibrantDark),
+    }
+}
+
+/// The app's own settings (not the servers'): `<config dir>/app-settings.json`.
+fn settings_path() -> Option<std::path::PathBuf> {
+    devbench_core::config::config_dir().ok().map(|d| d.join("app-settings.json"))
+}
+
+/// The theme in a settings file's text; anything unreadable means "system".
+pub fn choice_in(text: &str) -> Choice {
+    serde_json::from_str::<serde_json::Value>(text)
+        .ok()
+        .and_then(|v| v.get("theme").cloned())
+        .and_then(|t| serde_json::from_value(t).ok())
+        .unwrap_or_default()
+}
+
+/// The settings file's text with the theme set, other entries kept.
+pub fn with_choice(text: &str, choice: Choice) -> String {
+    let mut v = serde_json::from_str::<serde_json::Value>(text)
+        .ok()
+        .filter(|v| v.is_object())
+        .unwrap_or_else(|| serde_json::json!({}));
+    v["theme"] = serde_json::to_value(choice).unwrap_or_default();
+    serde_json::to_string_pretty(&v).unwrap_or_default()
+}
+
+pub fn choice(cx: &App) -> Choice {
+    cx.try_global::<Chosen>().map(|c| c.0).unwrap_or_default()
+}
+
+/// Sets and keeps the theme, and redraws the window in it.
+pub fn choose(choice: Choice, window: &mut Window, cx: &mut App) {
+    if let Some(path) = settings_path() {
+        let old = std::fs::read_to_string(&path).unwrap_or_default();
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).ok();
+        }
+        if let Err(e) = std::fs::write(&path, with_choice(&old, choice)) {
+            log::warn!("keeping the theme: {e}");
+        }
+    }
+    cx.set_global(Chosen(choice));
+    apply(window.appearance(), cx);
+    window.refresh();
+}
 
 /// The 16 ANSI colours a terminal program can ask for, then foreground, background, cursor and
 /// selection.
@@ -195,7 +262,17 @@ pub fn color(hex: u32) -> Hsla {
 /// menus and scrollbars look like the rest of the app. Call again when the system switches
 /// between light and dark.
 pub fn apply(appearance: WindowAppearance, cx: &mut App) {
-    let dark = matches!(appearance, WindowAppearance::Dark | WindowAppearance::VibrantDark);
+    let choice = match cx.try_global::<Chosen>() {
+        Some(c) => c.0,
+        None => {
+            let c = settings_path()
+                .and_then(|p| std::fs::read_to_string(p).ok())
+                .map_or_else(Choice::default, |t| choice_in(&t));
+            cx.set_global(Chosen(c));
+            c
+        }
+    };
+    let dark = dark_for(choice, appearance);
     let palette = if dark { DARK } else { LIGHT };
     let fonts = match cx.try_global::<Look>() {
         Some(look) => look.fonts.clone(),
@@ -256,6 +333,20 @@ pub fn apply(appearance: WindowAppearance, cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_theme_choice_is_kept_with_the_other_settings() {
+        assert_eq!(choice_in(""), Choice::System);
+        assert_eq!(choice_in("{\"theme\":\"dark\"}"), Choice::Dark);
+        assert_eq!(choice_in("{\"theme\":\"purple\"}"), Choice::System);
+        let text = with_choice("{\"other\":1}", Choice::Light);
+        assert_eq!(choice_in(&text), Choice::Light);
+        assert!(text.contains("\"other\": 1"));
+        assert_eq!(choice_in(&with_choice("not json", Choice::Dark)), Choice::Dark);
+        assert!(dark_for(Choice::System, WindowAppearance::Dark));
+        assert!(!dark_for(Choice::Light, WindowAppearance::Dark));
+        assert!(dark_for(Choice::Dark, WindowAppearance::Light));
+    }
 
     #[test]
     fn picks_the_first_installed_font() {
