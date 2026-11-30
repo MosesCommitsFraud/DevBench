@@ -17,7 +17,18 @@ post = true           # Ergebnis als Kommentar ins Issue der Lane (Standard)
 wait = 10             # Minuten, die eine Lane auf ein belegtes Ziel wartet (Standard)
 ```
 
-Bisher gibt es das Ziel `local`: den Bildschirm dieses PCs, alle Monitore. VMs und der Desktop des Servers folgen. Ihre Rollen löst jeder Rechner selbst auf, damit die Datei keine Maschine nennt.
+Die Datei nennt nur eine Rolle, nie eine Maschine. Wohin eine Rolle zeigt, legt jeder Rechner selbst fest (siehe unten), damit dieselbe Datei für alle im Team passt.
+
+## Wohin eine Rolle zeigt (auf deinem Rechner)
+
+Eine Rolle zeigt auf eines von drei Zielen:
+- **dieser PC:** der ganze Bildschirm, alle Monitore. `local` zeigt ohne Einstellung hierher.
+- **eine VM:** ihr Bildschirm über das VNC, das DevBench schon für die VM nutzt (durch SSH).
+- **der Desktop einer Maschine:** über deren Desktop-VNC aus den Einstellungen.
+
+Die Zuordnung speichert `devbenchd` lokal, nicht im Repo (`proof.places`, `proof.place.set`, `proof.place.remove`). Zeigt eine Rolle noch nirgendwohin, sagt der Agent das, und du wählst einmal in DevBench.
+
+**Jeder Proof vom selben Stand:** Eine VM kann vor jedem Proof zu ihrem Snapshot `devbench-clean` zurückkehren (`reset` in der Zuordnung). Den Snapshot legst du einmal an, wenn die VM im gewünschten Zustand ist (`proof.snapshot`, mit `virsh snapshot-create-as`). Danach geht bei jedem Proof alles verloren, was sich in der VM seither geändert hat.
 
 ## Was der Agent tut
 
@@ -52,7 +63,8 @@ Die Bilder werden nicht automatisch geschwärzt. Der Agent soll vor jedem Bild p
 ## English summary
 
 A lane proves its change works with pictures:
-- **Setup:** `.devbench/project.toml` names a target role in `[proof] target`. So far there is `local`, this PC's screen; VMs and the server desktop follow.
+- **Setup:** `.devbench/project.toml` names a target role in `[proof] target`. Each machine maps a role to this PC, a VM or a machine's desktop (over DevBench's VNC), kept locally (`proof.place.set`). `local` means this PC unless mapped otherwise.
+- **Same state each time:** a VM can be reverted to its snapshot `devbench-clean` before each proof (`reset`; take the snapshot with `proof.snapshot`).
 - **Agent tools:** `proof_begin`, `proof_shot`, `proof_add` and `proof_end`. devbenchd takes the screenshots and keeps them in full size in DevBench.
 - **Issue:** gets a comment with verdict, role, picture count, time, branch and note. There are no pictures, paths or machine names in it.
 - **Pull request:** gets the same as a "Proof" section.

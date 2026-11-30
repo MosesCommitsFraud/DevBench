@@ -41,7 +41,7 @@ pub use pr::{
     PrTask, ReviewComment, ReviewDecision,
 };
 pub use project::{App, Cargo, Prewarm, Project, Proof, RepoId, RepoInfo, Sandbox, Ticket, TicketWhen};
-pub use proof::{ProofId, ProofImage, ProofInfo, ProofLease, ProofShot, Verdict};
+pub use proof::{ProofAt, ProofId, ProofImage, ProofInfo, ProofLease, ProofPlace, ProofShot, Verdict};
 pub use sandbox::{Refusal, RefusalKind, SandboxInfo};
 pub use vcs::{ChangeKind, CommitRequest, Diff, DiffScope, FileChange, FileDiff, VcsState};
 
@@ -325,6 +325,20 @@ pub enum Request {
     /// The user frees a target another lane holds, to prove there now. Answer: [`Response::Done`].
     #[serde(rename = "proof.release")]
     ProofRelease { target: String },
+    /// Where each proof role points on this machine. Answer: [`Response::ProofPlaces`].
+    #[serde(rename = "proof.places")]
+    ProofPlaces,
+    /// Points a proof role at this PC, a VM or a machine's desktop (replacing what it pointed
+    /// at). Answer: [`Response::ProofPlaces`].
+    #[serde(rename = "proof.place.set")]
+    ProofPlaceSet { place: ProofPlace },
+    /// Forgets where a role points. Answer: [`Response::ProofPlaces`].
+    #[serde(rename = "proof.place.remove")]
+    ProofPlaceRemove { role: String },
+    /// Takes the VM's snapshot `devbench-clean` (replacing an older one), which proofs with
+    /// `reset` return to. Answer: [`Response::Message`].
+    #[serde(rename = "proof.snapshot")]
+    ProofSnapshot { machine: String, vm: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -363,6 +377,7 @@ pub enum Response {
     Proofs(Vec<ProofInfo>),
     ProofImage(Box<ProofImage>),
     ProofLeases(Vec<ProofLease>),
+    ProofPlaces(Vec<ProofPlace>),
     IssueList(IssueList),
     Issue(Box<IssueDetail>),
     /// A sentence for the agent.

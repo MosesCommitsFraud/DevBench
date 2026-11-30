@@ -33,6 +33,55 @@ pub struct ProofInfo {
     /// Told in the lane's issue.
     #[serde(default)]
     pub posted: bool,
+    /// The target's key for its lease: `local`, `vm:<machine>/<vm>` or `desktop:<machine>`.
+    #[serde(default)]
+    pub lease: String,
+}
+
+/// Where a project's proof role points on this machine: the user's choice, kept by devbenchd,
+/// never in the repository.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProofPlace {
+    /// The role, as projects name it: `windows-desktop`, `linux-desktop`, `local`.
+    pub role: String,
+    pub at: ProofAt,
+    /// Before each proof, revert the VM to its snapshot `devbench-clean`, so every proof starts
+    /// from the same state.
+    #[serde(default)]
+    pub reset: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ProofAt {
+    /// This PC's screen.
+    Local,
+    /// A VM's screen over VNC; ids as in DevBench's settings.
+    Vm { machine: String, vm: String },
+    /// A machine's own desktop over VNC.
+    Desktop { machine: String },
+}
+
+impl ProofAt {
+    /// The key of the target's lease: two roles on the same screen share it.
+    pub fn key(&self) -> String {
+        match self {
+            ProofAt::Local => "local".into(),
+            ProofAt::Vm { machine, vm } => format!("vm:{machine}/{vm}"),
+            ProofAt::Desktop { machine } => format!("desktop:{machine}"),
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<ProofAt> {
+        if key == "local" {
+            return Some(ProofAt::Local);
+        }
+        if let Some(rest) = key.strip_prefix("vm:") {
+            let (machine, vm) = rest.split_once('/')?;
+            return Some(ProofAt::Vm { machine: machine.into(), vm: vm.into() });
+        }
+        key.strip_prefix("desktop:").map(|m| ProofAt::Desktop { machine: m.into() })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

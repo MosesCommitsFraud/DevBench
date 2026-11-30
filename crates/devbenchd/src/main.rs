@@ -48,6 +48,7 @@ mod project;
 mod proofs;
 mod prs;
 mod pulls;
+mod remote;
 mod repos;
 mod sandbox;
 mod screen;
