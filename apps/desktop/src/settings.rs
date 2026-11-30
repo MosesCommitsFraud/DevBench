@@ -29,6 +29,18 @@ pub fn machine_from_ssh(h: &SshHostEntry) -> Machine {
     Machine { name: h.alias.clone(), ssh_host: h.alias.clone(), ..Default::default() }
 }
 
+/// A VM as the form adds it. Its screen comes from QEMU's own VNC display on the server, which
+/// works without SSH into the guest; VNC inside the guest needs a guest user first.
+pub fn new_vm(libvirt_name: &str, uri: &str) -> Vm {
+    Vm {
+        name: libvirt_name.to_string(),
+        libvirt_name: libvirt_name.to_string(),
+        libvirt_uri: if uri.trim().is_empty() { "qemu:///system".into() } else { uri.to_string() },
+        vnc_mode: VncMode::Host,
+        ..Default::default()
+    }
+}
+
 /// Which hosts of `~/.ssh/config` are not set up as servers yet.
 pub fn importable<'a>(hosts: &'a [SshHostEntry], machines: &[Machine]) -> Vec<&'a SshHostEntry> {
     hosts.iter().filter(|h| !machines.iter().any(|m| m.ssh_host.eq_ignore_ascii_case(&h.alias))).collect()
@@ -252,13 +264,7 @@ impl ServerForm {
                             );
                         }
                         for name in fresh {
-                            let vm = Vm {
-                                name: name.clone(),
-                                libvirt_name: name,
-                                libvirt_uri: uri.clone(),
-                                ..Default::default()
-                            };
-                            this.vms.push(VmDraft::new(vm, true, window, cx));
+                            this.vms.push(VmDraft::new(new_vm(&name, &uri), true, window, cx));
                         }
                     }
                     Err(e) => this.error = Some(format!("{e:#}")),
@@ -510,7 +516,7 @@ impl Render for ServerForm {
                             })
                             .child(Button::new("add-vm").xsmall().ghost().label("Add VM").on_click(cx.listener(
                                 |this, _, window, cx| {
-                                    this.vms.push(VmDraft::new(Vm::default(), true, window, cx));
+                                    this.vms.push(VmDraft::new(new_vm("", ""), true, window, cx));
                                     cx.notify();
                                 },
                             ))),
@@ -673,9 +679,19 @@ pub fn general(machines: Entity<Machines>, window: &mut Window, cx: &mut App) {
 
 #[cfg(test)]
 mod tests {
-    use super::{importable, machine_from_ssh, parse_port};
+    use super::{importable, machine_from_ssh, new_vm, parse_port};
     use devbench_core::config::Machine;
     use devbench_core::sshconf::SshHostEntry;
+
+    #[test]
+    fn a_new_vm_can_be_saved_without_a_guest_user() {
+        let mut config = devbench_core::config::Config {
+            machines: vec![Machine { ssh_host: "lab".into(), vms: vec![new_vm("win11", "")], ..Default::default() }],
+        };
+        config.normalize().expect("saves");
+        let vm = &config.machines[0].vms[0];
+        assert_eq!((vm.name.as_str(), vm.libvirt_uri.as_str()), ("win11", "qemu:///system"));
+    }
 
     #[test]
     fn ports_in_fields() {
