@@ -18,12 +18,24 @@ pub async fn handle<S>(daemon: Arc<Daemon>, stream: S)
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    if let Err(e) = serve(daemon, stream).await {
+    if let Err(e) = serve(daemon, stream, None).await {
         log::debug!("connection closed: {e:#}");
     }
 }
 
-async fn serve<S>(daemon: Arc<Daemon>, stream: S) -> Result<()>
+/// A connection through an isolated session's door (door.rs): only that session's own requests,
+/// no events about others, no typing into terminals.
+#[cfg_attr(not(unix), allow(dead_code))]
+pub async fn handle_door<S>(daemon: Arc<Daemon>, stream: S, session: SessionId)
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    if let Err(e) = serve(daemon, stream, Some(session)).await {
+        log::debug!("door of session {session} closed: {e:#}");
+    }
+}
+
+async fn serve<S>(daemon: Arc<Daemon>, stream: S, door: Option<SessionId>) -> Result<()>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
@@ -65,6 +77,9 @@ where
     let mut events = daemon.subscribe();
     let etx = tx.clone();
     let event_task = tokio::spawn(async move {
+        if door.is_some() {
+            return;
+        }
         loop {
             match events.recv().await {
                 Ok(event) => {
@@ -79,7 +94,7 @@ where
         }
     });
 
-    let mut conn = Conn { daemon, tx, attached: HashMap::new() };
+    let mut conn = Conn { daemon, tx, attached: HashMap::new(), door };
     while let Some(msg) = source.next().await {
         match msg? {
             Message::Text(t) => conn.text(&t),
@@ -102,6 +117,8 @@ struct Conn {
     daemon: Arc<Daemon>,
     tx: mpsc::UnboundedSender<Message>,
     attached: HashMap<SessionId, JoinHandle<()>>,
+    /// The isolated session whose door this connection came through.
+    door: Option<SessionId>,
 }
 
 impl Conn {
@@ -135,6 +152,9 @@ impl Conn {
 
     fn request(&mut self, id: u64, request: Request) -> Result<Option<Response>> {
         let d = &self.daemon;
+        if let Some(session) = self.door {
+            d.door_permits(session, &request)?;
+        }
         Ok(Some(match request {
             Request::Create(req) => Response::Session(d.create(req)?),
             Request::List => Response::Sessions(d.list()),
@@ -246,6 +266,9 @@ impl Conn {
     }
 
     fn binary(&self, bytes: &[u8]) {
+        if self.door.is_some() {
+            return log::warn!("input through an isolated session's door, ignored");
+        }
         match Frame::decode(bytes) {
             Ok(Frame::Input { session, data }) => {
                 if let Err(e) = self.daemon.live(session).and_then(|l| l.input(data)) {
