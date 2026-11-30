@@ -28,7 +28,10 @@ pub mod project;
 
 pub use frame::{Frame, FrameError};
 pub use issue::{IssueComment, IssueDetail, IssueEdit, IssueInfo, IssueList, IssuePr, IssueRef, IssueStates, NewIssue};
-pub use lane::{AppPort, Brief, Checks, Cleanup, CreateLane, LaneFrom, LaneId, LaneInfo, LanePr, LaneState, PrState};
+pub use lane::{
+    AppPort, Brief, CheckReport, CheckResult, CheckRun, Checks, Cleanup, CreateLane, LaneFrom, LaneId, LaneInfo,
+    LanePr, LaneState, PrState, ShipReport,
+};
 pub use project::{App, Cargo, Prewarm, Project, Proof, RepoId, RepoInfo, Sandbox, Ticket, TicketWhen};
 
 /// Bumped whenever a message changes in a way an older peer would misread.
@@ -154,6 +157,15 @@ pub enum Request {
     /// [`Response::Lane`].
     #[serde(rename = "lane.attach")]
     LaneAttach { lane: LaneId, issue: u64 },
+    /// Runs the project's checks in the lane's worktree, one line after the other until one
+    /// fails. Answer: [`Response::Checks`].
+    #[serde(rename = "lane.check")]
+    LaneCheck { lane: LaneId },
+    /// Ships the lane: everything committed, a ticket, the checks passing; then devbenchd pushes
+    /// the branch and opens a draft pull request that closes the issue (or only pushes, when it
+    /// has one). Refused with the reason when something is missing. Answer: [`Response::Ship`].
+    #[serde(rename = "lane.ship")]
+    LaneShip { lane: LaneId },
     /// Issues of one repository, or of all with a GitHub remote. Kept for 60 s; `refresh` asks
     /// GitHub now. Answer: [`Response::IssueList`].
     #[serde(rename = "issue.list")]
@@ -231,6 +243,8 @@ pub enum Response {
     Lane(LaneInfo),
     Lanes(Vec<LaneState>),
     Cleanup(Vec<Cleanup>),
+    Checks(CheckReport),
+    Ship(Box<ShipReport>),
     IssueList(IssueList),
     Issue(Box<IssueDetail>),
     /// A sentence for the agent.

@@ -35,6 +35,8 @@ impl Daemon {
                 self.refresh_prs()?;
                 Response::Lanes(self.lane_list()?)
             }
+            Request::LaneCheck { lane } => Response::Checks(self.lane_check(lane)?),
+            Request::LaneShip { lane } => Response::Ship(Box::new(self.lane_ship(lane)?)),
             Request::LaneAttach { lane, issue } => Response::Lane(self.lane_attach(lane, issue)?),
             Request::LaneOfSession { session } => Response::Lane(self.lane_of_session(session)?),
             Request::LaneTicket { session, brief } => Response::Message(self.lane_ticket(session, brief)?),
@@ -375,8 +377,9 @@ fn instructions(lane: &LaneInfo, project: &Project, repo: &Repo) -> String {
         );
     }
     t.push_str(
-        "The devbench-lane tools tell you about this lane (lane_info: branch, issue, ports, checks) and file its \
-         ticket (ticket_create).\n",
+        "The devbench-lane tools tell you about this lane (lane_info: branch, issue, ports, checks), file its \
+         ticket (ticket_create), run its checks (lane_check) and ship it (lane_ship: DevBench pushes the branch \
+         and opens the draft pull request, once everything is committed and the checks pass).\n",
     );
     t.push_str("\nRules:\n- Stay in this folder.\n");
     if !project.link.is_empty() {
@@ -394,13 +397,13 @@ fn instructions(lane: &LaneInfo, project: &Project, repo: &Repo) -> String {
     }
     if !project.checks.is_empty() {
         t.push_str(&format!(
-            "- Before you say the work is done, run the project's checks and fix what fails: {}.\n",
+            "- Before you say the work is done, run the project's checks with lane_check and fix what fails: {}.\n",
             project.checks.join("; ")
         ));
     }
     t.push_str(&format!(
-        "- When the work is done and checked, commit it, push the branch and open a draft pull request into {}. \
-         Never merge it, never mark it ready for review, never push to {}.\n\
+        "- When the work is done and checked, commit it and call lane_ship: it pushes the branch and opens a draft \
+         pull request into {}. Never merge it, never mark it ready for review, never push to {}.\n\
          - Never skip hooks (--no-verify) and never name yourself or any AI as an author of a commit or pull request.\n",
         project.base, project.base
     ));

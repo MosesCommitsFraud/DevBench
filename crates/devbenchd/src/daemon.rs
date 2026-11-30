@@ -226,6 +226,15 @@ impl Daemon {
                 return Ok(Some(HookVerdict::Deny { reason }));
             }
         }
+        // No agent merges, marks ready, or pushes to the base branch (merge_lock.rs).
+        if let HookEvent::PreToolUse { tool, input, cwd } = &hook
+            && matches!(info.kind, SessionKind::Claude { .. })
+            && let Some(reason) = self.merge_lock(&info, tool, input, cwd.as_deref())
+        {
+            log::info!("session {id}: refused {tool}: {reason}");
+            record_refusal(&info, tool, input, &reason);
+            return Ok(Some(HookVerdict::Deny { reason }));
+        }
         // In a lane: no push or pull request without the lane's issue (tickets.rs).
         if let HookEvent::PreToolUse { tool, input, .. } = &hook
             && info.lane.is_some()
@@ -239,6 +248,35 @@ impl Daemon {
             self.set_status(id, next)?;
         }
         Ok(None)
+    }
+
+    fn merge_lock(
+        &self,
+        info: &SessionInfo,
+        tool: &str,
+        input: &serde_json::Value,
+        cwd: Option<&str>,
+    ) -> Option<String> {
+        if !matches!(tool, "Bash" | "PowerShell") {
+            return None;
+        }
+        let command = input.get("command").and_then(serde_json::Value::as_str)?;
+        if let Some(reason) = crate::merge_lock::refuse(command, None, None) {
+            return Some(reason);
+        }
+        if !command.contains("push") {
+            return None;
+        }
+        let dir = PathBuf::from(cwd.unwrap_or(&info.cwd));
+        let (current, found) = crate::merge_lock::branches(&dir);
+        // A lane's base is its project's.
+        let base = info
+            .lane
+            .and_then(|l| self.store.lanes().ok()?.into_iter().find(|x| x.id == l))
+            .and_then(|l| self.repo_project(l.repo).ok())
+            .map(|p| p.base)
+            .or(found);
+        crate::merge_lock::refuse(command, current.as_deref(), base.as_deref())
     }
 
     pub fn resize(&self, id: SessionId, cols: u16, rows: u16) -> Result<()> {

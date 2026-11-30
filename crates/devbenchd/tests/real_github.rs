@@ -1,9 +1,10 @@
 //! A probe run against real GitHub, in a repository you name: a lane made from a description
 //! files its ticket as an issue under your account, its branch gets the number, a commit loses
-//! an agent's attribution line, the pull request is held back until it names the issue, and
-//! devbenchd sees the draft pull request with its checks. Through the issue tracker it then makes,
-//! comments, closes and reopens an issue, and reads it back from GitHub. Everything it makes on GitHub is
-//! labelled `devbench-test` and closed again (issue, pull request, branch), also when it fails.
+//! an agent's attribution line, the agent's own pull request is held back until it names the
+//! issue and it may not merge, and shipping (checks, push, draft pull request) goes through
+//! devbenchd. Through the issue tracker it then makes, comments, closes and reopens an issue, and
+//! reads it back from GitHub. Everything it makes on GitHub is labelled `devbench-test` and closed
+//! again (issues, pull request, branch), also when it fails.
 //!
 //! Uses `gh` and git as you are signed in, so it is not part of CI:
 //! `DEVBENCH_PROBE_REPO=owner/name cargo test -p devbenchd --test real_github -- --ignored --nocapture`
@@ -144,7 +145,10 @@ async fn a_probe_run_on_github() {
     eprintln!("cloned {} to {}", slug, repo.path);
     let local = data.join("config/repos").join(format!("{}.toml", repo.name));
     std::fs::create_dir_all(local.parent().unwrap()).unwrap();
-    std::fs::write(&local, "[ticket]\ncreate = \"now\"\nreview = false\nlabels = [\"devbench-test\"]\n").unwrap();
+    // A quick check instead of the repository's own (a full build).
+    let settings =
+        "checks = [\"git --version\"]\n[ticket]\ncreate = \"now\"\nreview = false\nlabels = [\"devbench-test\"]\n";
+    std::fs::write(&local, settings).unwrap();
 
     let create = CreateLane {
         repo: repo.id,
@@ -201,38 +205,46 @@ async fn a_probe_run_on_github() {
     git(&lane.path, &["commit", "-q", "-m", "Probe commit\n\nCo-Authored-By: Claude <noreply@anthropic.com>"]);
     let message = git(&lane.path, &["log", "-1", "--format=%B"]);
     assert!(!message.contains("Co-Authored-By"), "{message}");
-    git(&lane.path, &["push", "-q", "-u", "origin", "HEAD"]);
-
-    // The pull request must name the issue.
-    let create_pr = |body: &str| {
-        format!(
-            "gh pr create --draft -R {slug} --head {} --title \"Probe run: lane flow\" --body \"{body}\" --label devbench-test",
-            lane.branch
-        )
-    };
+    // An agent's own pull request must name the issue.
+    let create_pr = |body: &str| format!("gh pr create --draft --title \"Probe run\" --body \"{body}\"");
     let Response::Hook(Some(HookVerdict::Deny { reason })) = c.request(pre(&create_pr("A probe."))).await.unwrap()
     else {
         panic!("a pull request without the issue went through")
     };
     eprintln!("refused: {reason}");
-    let body = format!("A probe run of DevBench lanes; closed again at once.\n\nCloses #{n}");
-    assert!(matches!(c.request(pre(&create_pr(&body))).await.unwrap(), Response::Hook(None)));
-    let out = Command::new("gh")
-        .args(["pr", "create", "--draft", "-R", &slug, "--head", &lane.branch, "--title", "Probe run: lane flow"])
-        .args(["--body", &body, "--label", "devbench-test"])
-        .current_dir(&lane.path)
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    let url = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    made.pr = url.rsplit('/').next().and_then(|n| n.parse().ok());
-    eprintln!("pull request: {url}");
+    assert!(matches!(c.request(pre(&create_pr(&format!("Closes #{n}")))).await.unwrap(), Response::Hook(None)));
+    // ... and it may not merge or mark ready.
+    let Response::Hook(Some(HookVerdict::Deny { .. })) = c.request(pre("gh pr merge --squash")).await.unwrap() else {
+        panic!("an agent could merge")
+    };
+
+    // Shipping: devbenchd runs the checks, pushes and opens the draft pull request.
+    let Response::Ship(shipped) = c.request(Request::LaneShip { lane: lane.id }).await.unwrap() else { panic!() };
+    eprintln!("ship: {}", shipped.message);
+    assert!(shipped.pushed && shipped.created, "{shipped:?}");
+    let pr = shipped.pr.clone().expect("a pull request");
+    made.pr = Some(pr.number);
+    assert_eq!((pr.state, pr.draft), (PrState::Open, true));
+    let _ = Command::new("gh")
+        .args(["pr", "edit", &pr.number.to_string(), "-R", &slug, "--add-label", "devbench-test"])
+        .status();
+    let on_github =
+        gh_json(&["pr", "view", &pr.number.to_string(), "-R", &slug, "--json", "author,body,isDraft,commits"]);
+    assert_eq!(on_github["author"]["login"], me.as_str());
+    assert_eq!(on_github["isDraft"], true);
+    let body = on_github["body"].as_str().unwrap();
+    assert!(body.starts_with(&format!("Closes #{n}")), "{body}");
+    for word in ["Claude", "Generated with", "Co-Authored-By"] {
+        assert!(!body.contains(word), "the pull request names an agent: {body}");
+    }
+    let message = on_github["commits"][0]["messageBody"].as_str().unwrap_or_default();
+    assert!(!message.contains("Co-Authored-By"), "{message}");
 
     // devbenchd sees it.
     let Response::Lanes(lanes) = c.request(Request::LaneRefresh).await.unwrap() else { panic!() };
-    let pr = lanes.iter().find(|l| l.lane.id == lane.id).and_then(|l| l.lane.pr.clone()).expect("the lane's PR");
-    eprintln!("devbenchd: {pr:?}");
-    assert_eq!((Some(pr.number), pr.state, pr.draft), (made.pr, PrState::Open, true));
+    let seen = lanes.iter().find(|l| l.lane.id == lane.id).and_then(|l| l.lane.pr.clone()).expect("the lane's PR");
+    eprintln!("devbenchd: {seen:?}");
+    assert_eq!((Some(seen.number), seen.state, seen.draft), (made.pr, PrState::Open, true));
 
     // The issue tracker: make, comment, close, reopen; GitHub has it the same way.
     let new = NewIssue {

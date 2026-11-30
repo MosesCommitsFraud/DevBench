@@ -105,14 +105,20 @@ pub fn settings(runner: Runner, hook_program: &Path) -> Value {
     settings
 }
 
-/// The MCP server of a lane's session: `devbenchd mcp`, with lane_info and ticket_create.
+/// The MCP server of a lane's session: `devbenchd mcp`, with lane_info, ticket_create, lane_check
+/// and lane_ship.
 pub fn lane_mcp(devbenchd: &Path) -> Value {
     json!({ "mcpServers": { "devbench-lane": { "command": devbenchd.display().to_string(), "args": ["mcp"] } } })
 }
 
 /// Lets a lane's session use the lane's tools without asking each time.
 pub fn allow_lane_tools(settings: &mut Value) {
-    let tools = ["mcp__devbench-lane__lane_info", "mcp__devbench-lane__ticket_create"];
+    let tools = [
+        "mcp__devbench-lane__lane_info",
+        "mcp__devbench-lane__ticket_create",
+        "mcp__devbench-lane__lane_check",
+        "mcp__devbench-lane__lane_ship",
+    ];
     let permissions = settings.as_object_mut().expect("an object").entry("permissions").or_insert_with(|| json!({}));
     let allow = permissions.as_object_mut().expect("an object").entry("allow").or_insert_with(|| json!([]));
     if let Some(list) = allow.as_array_mut() {

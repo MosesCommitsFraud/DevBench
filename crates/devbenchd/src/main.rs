@@ -34,12 +34,14 @@ mod lanes;
 mod listen;
 mod log_file;
 mod mcp;
+mod merge_lock;
 mod prewarm;
 mod project;
 mod prs;
 mod repos;
 mod screen;
 mod session;
+mod ship;
 mod store;
 mod tickets;
 
