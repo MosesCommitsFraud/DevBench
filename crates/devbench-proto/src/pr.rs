@@ -140,6 +140,37 @@ pub struct PrCommit {
     pub subject: String,
 }
 
+/// Work on a pull request the user hands to an agent. devbenchd finds or makes the lane on its
+/// branch, takes the lane's agent (or starts one), and writes a prepared task into the session's
+/// input; the user reads it and sends it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PrTask {
+    /// A lane on the pull request's branch, also for pull requests made elsewhere.
+    Checkout,
+    /// The failing checks with the end of their logs.
+    FixCi,
+    /// The comments of others, with file and line.
+    AddressComments,
+    /// Merge the base in and resolve the conflicts. Without conflicts devbenchd updates the
+    /// branch itself.
+    ResolveConflicts,
+    /// A new session in the pull request's worktree, with its title, description and files as
+    /// context, for a question.
+    Question,
+}
+
+/// What handing work to an agent did.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HandOff {
+    pub lane: Option<crate::LaneInfo>,
+    pub session: Option<crate::SessionId>,
+    /// The task written into the session's input, not sent.
+    pub text: Option<String>,
+    /// What happened, in a sentence for the user.
+    pub message: String,
+}
+
 /// What the user does with a pull request from the app. Agents get none of these.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
