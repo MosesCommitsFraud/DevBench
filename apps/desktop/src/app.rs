@@ -121,6 +121,14 @@ impl Workspace {
             cx.subscribe_in(&machines, window, |_, _, event: &crate::machines::GaveUp, window, cx| {
                 window.push_notification(Notification::warning(event.0.clone()), cx);
             }),
+            cx.subscribe_in(&machines, window, |_, _, event: &crate::machines::UpdateFinished, window, cx| {
+                let note = if event.ok {
+                    Notification::success(event.text.clone())
+                } else {
+                    Notification::error(event.text.clone())
+                };
+                window.push_notification(note, cx);
+            }),
             // Follow the system between light and dark.
             cx.observe_window_appearance(window, |_, window, cx| {
                 crate::theme::apply(window.appearance(), cx);
@@ -227,7 +235,7 @@ impl Workspace {
     /// Switches the main area; the servers are polled often only while their page shows.
     fn set_page(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
-        self.machines.update(cx, |m, _| m.set_watching(page == Page::Servers));
+        self.machines.update(cx, |m, cx| m.set_watching(page == Page::Servers, cx));
         cx.notify();
     }
 

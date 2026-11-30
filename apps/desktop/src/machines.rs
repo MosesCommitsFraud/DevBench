@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Result, anyhow};
 use devbench_core::config::Config;
 use devbench_core::error::HostKeyProblem;
+use devbench_core::server::ServerCheck;
 use devbench_core::status::MachineStatus;
 use devbench_core::{Core, PowerAction, VmAction};
 use gpui_kit::*;
@@ -25,6 +26,11 @@ const BOOST: Duration = Duration::from_secs(60);
 const PENDING_MAX: Duration = Duration::from_secs(120);
 /// How often the config file is checked for changes made elsewhere.
 const CONFIG_EVERY: Duration = Duration::from_secs(3);
+/// How often an online server is asked what it lacks and which updates wait.
+const CHECK_EVERY: Duration = Duration::from_secs(10 * 60);
+/// Opening the page asks again if the last answer is older than this (a setup step may have
+/// run meanwhile).
+const CHECK_ON_OPEN: Duration = Duration::from_secs(15);
 
 /// What a server is, as the page shows it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -188,6 +194,51 @@ pub struct GaveUp(pub String);
 
 impl EventEmitter<GaveUp> for Machines {}
 
+/// DevBench's update on a server ended: what to tell the user, and whether it went through.
+pub struct UpdateFinished {
+    pub text: String,
+    pub ok: bool,
+}
+
+impl EventEmitter<UpdateFinished> for Machines {}
+
+/// What DevBench needs on a server, what is there, and the waiting updates, as last asked.
+#[derive(Default)]
+pub struct Check {
+    pub result: Option<ServerCheck>,
+    pub error: Option<String>,
+    /// When the last answer came.
+    pub at: Option<Instant>,
+    pub running: bool,
+}
+
+impl Check {
+    fn due(&self, every: Duration, now: Instant) -> bool {
+        !self.running && self.at.is_none_or(|t| now.saturating_duration_since(t) > every)
+    }
+}
+
+/// How DevBench's last update on a server ended, for the notice.
+pub fn update_finished_text(server: &str, check: &ServerCheck) -> (String, bool) {
+    let Some(last) = &check.last_update else {
+        return (format!("The update on {server} ended."), true);
+    };
+    let restart = if check.reboot_required { " A restart finishes them." } else { "" };
+    match last.code {
+        Some(0) if last.upgraded == 0 => (format!("{server} is up to date.{restart}"), true),
+        Some(0) => (
+            format!(
+                "{} update{} installed on {server}.{restart}",
+                last.upgraded,
+                if last.upgraded == 1 { "" } else { "s" }
+            ),
+            true,
+        ),
+        Some(code) => (format!("The update on {server} stopped at an error (exit code {code}). See its log."), false),
+        None => (format!("The update on {server} did not finish. See its log."), false),
+    }
+}
+
 pub struct Machines {
     core: Arc<Core>,
     runtime: tokio::runtime::Handle,
@@ -204,6 +255,10 @@ pub struct Machines {
     poked: HashSet<String>,
     /// Servers whose loop runs.
     loops: HashSet<String>,
+    /// What each server lacks and which updates wait.
+    pub checks: HashMap<String, Check>,
+    /// Servers whose update just ended: the next check's answer is told.
+    update_ended: HashSet<String>,
 }
 
 impl Machines {
@@ -222,21 +277,74 @@ impl Machines {
             boost_until: HashMap::new(),
             poked: HashSet::new(),
             loops: HashSet::new(),
+            checks: HashMap::new(),
+            update_ended: HashSet::new(),
         };
         machines.start_loops(cx);
         machines.watch_config(cx);
         machines
     }
 
-    pub fn set_watching(&mut self, on: bool) {
+    pub fn set_watching(&mut self, on: bool, cx: &mut Context<Self>) {
         if on && !self.watching {
-            // Fresh figures as soon as the page opens.
+            // Fresh figures as soon as the page opens, and a fresh check of the online servers.
             let now = Instant::now();
             for t in self.next_poll.values_mut() {
                 *t = (*t).min(now);
             }
+            let online: Vec<String> = self
+                .live
+                .iter()
+                .filter(|(id, l)| l.state(now) == State::Online && self.check_due(id, CHECK_ON_OPEN, now))
+                .map(|(id, _)| id.clone())
+                .collect();
+            for id in online {
+                self.check(&id, cx);
+            }
         }
         self.watching = on;
+    }
+
+    fn check_due(&self, id: &str, every: Duration, now: Instant) -> bool {
+        self.checks.get(id).is_none_or(|c| c.due(every, now))
+    }
+
+    /// Asks the server what DevBench needs there and which updates wait.
+    pub fn check(&mut self, id: &str, cx: &mut Context<Self>) {
+        let entry = self.checks.entry(id.to_string()).or_default();
+        if entry.running {
+            return;
+        }
+        entry.running = true;
+        cx.notify();
+        let key = id.to_string();
+        let task = self.run(move |core| async move { core.server_check(&key).await }, cx);
+        let id = id.to_string();
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            this.update(cx, |m, cx| {
+                let check = m.checks.entry(id.clone()).or_default();
+                check.running = false;
+                check.at = Some(Instant::now());
+                match result {
+                    Ok(r) => {
+                        check.result = Some(r);
+                        check.error = None;
+                    }
+                    Err(e) => check.error = Some(format!("{e:#}")),
+                }
+                if m.update_ended.remove(&id)
+                    && let Some(r) = &m.checks[&id].result
+                {
+                    let name = m.config.machines.iter().find(|x| x.id == id).map_or(id.as_str(), |x| x.name.as_str());
+                    let (text, ok) = update_finished_text(name, r);
+                    cx.emit(UpdateFinished { text, ok });
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Polls the server now and every second for a while.
@@ -305,7 +413,16 @@ impl Machines {
                 let ok = this.update(cx, |m, cx| {
                     let now = Instant::now();
                     if let Some(live) = m.live.get_mut(&id) {
+                        let updating =
+                            |l: &Live| l.status.as_ref().and_then(|s| s.updating.as_ref()).is_some_and(|u| u.devbench);
+                        let was_updating = updating(live);
                         live.polled(result, now);
+                        let online = live.state(now) == State::Online;
+                        // DevBench's update ended: check again, and tell how it went.
+                        if was_updating && !updating(live) && online {
+                            m.update_ended.insert(id.clone());
+                            m.checks.entry(id.clone()).or_default().at = None;
+                        }
                         let late = std::mem::take(&mut live.gave_up);
                         let server = m.config.machines.iter().find(|x| x.id == id);
                         for (vm, goal) in late {
@@ -316,6 +433,9 @@ impl Machines {
                                     .map_or(v.as_str(), |x| x.name.as_str())
                             });
                             cx.emit(GaveUp(gave_up_text(name, vm_name, goal)));
+                        }
+                        if online && m.check_due(&id, CHECK_EVERY, now) {
+                            m.check(&id, cx);
                         }
                     }
                     // A boost while the poll ran asks for the next one at once.
@@ -612,6 +732,28 @@ mod tests {
         assert_eq!(l.host_key.as_ref().map(|k| k.fingerprint.as_str()), Some("SHA256:x"));
         l.polled(Ok(up(&[])), Instant::now());
         assert!(l.host_key.is_none());
+    }
+
+    #[test]
+    fn the_update_notice_says_how_it_ended() {
+        use super::update_finished_text;
+        use devbench_core::server::{LastUpdate, ServerCheck};
+        let done = |code, upgraded, reboot| ServerCheck {
+            last_update: Some(LastUpdate { code, upgraded, ..Default::default() }),
+            reboot_required: reboot,
+            ..Default::default()
+        };
+        assert_eq!(
+            update_finished_text("srv", &done(Some(0), 12, false)),
+            ("12 updates installed on srv.".into(), true)
+        );
+        assert_eq!(
+            update_finished_text("srv", &done(Some(0), 1, true)),
+            ("1 update installed on srv. A restart finishes them.".into(), true)
+        );
+        assert_eq!(update_finished_text("srv", &done(Some(0), 0, false)).0, "srv is up to date.");
+        assert!(!update_finished_text("srv", &done(Some(100), 0, false)).1);
+        assert!(!update_finished_text("srv", &done(None, 0, false)).1);
     }
 
     #[test]
