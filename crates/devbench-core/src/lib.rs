@@ -13,6 +13,7 @@ pub mod files;
 pub mod forward;
 pub mod guest;
 pub mod server;
+pub mod shell;
 pub mod ssh;
 pub mod sshconf;
 pub mod status;

@@ -33,7 +33,7 @@ use crate::new_session::NewSession;
 use crate::pulls::PullsView;
 use crate::servers::ServersView;
 use crate::sidebar::{self, Row};
-use crate::terminal::TerminalView;
+use crate::terminal::{RemoteTarget, TerminalView};
 use crate::theme::{Look, Palette, color, size};
 use crate::update::{self, Updates};
 
@@ -48,6 +48,16 @@ enum Page {
     Issues,
     Pulls,
     Servers,
+    /// A terminal on a server or in a guest, by its id in `shells`.
+    Shell(u64),
+}
+
+/// A terminal on a server or in a guest, listed under "Servers" until closed.
+struct ShellTab {
+    id: u64,
+    title: String,
+    target: RemoteTarget,
+    view: Entity<TerminalView>,
 }
 
 pub struct Workspace {
@@ -57,6 +67,9 @@ pub struct Workspace {
     page: Page,
     /// The servers page, made the first time it is shown.
     servers: Option<Entity<ServersView>>,
+    /// Terminals on servers and in guests, in the order they were opened.
+    shells: Vec<ShellTab>,
+    next_shell: u64,
     /// The issue tracker, made the first time it is shown and kept, with its filters.
     issues: Option<Entity<IssuesView>>,
     /// The pull requests, made the first time they are shown and kept.
@@ -108,6 +121,14 @@ impl Workspace {
             cx.subscribe_in(&machines, window, |_, _, event: &crate::machines::GaveUp, window, cx| {
                 window.push_notification(Notification::warning(event.0.clone()), cx);
             }),
+            cx.subscribe_in(&machines, window, |_, _, event: &crate::machines::UpdateFinished, window, cx| {
+                let note = if event.ok {
+                    Notification::success(event.text.clone())
+                } else {
+                    Notification::error(event.text.clone())
+                };
+                window.push_notification(note, cx);
+            }),
             // Follow the system between light and dark.
             cx.observe_window_appearance(window, |_, window, cx| {
                 crate::theme::apply(window.appearance(), cx);
@@ -132,6 +153,8 @@ impl Workspace {
             machines,
             page: Page::Session,
             servers: None,
+            shells: Vec::new(),
+            next_shell: 1,
             issues: None,
             pulls: None,
             changes: None,
@@ -173,16 +196,46 @@ impl Workspace {
 
     fn show_servers(&mut self, cx: &mut Context<Self>) {
         if self.servers.is_none() {
-            let machines = self.machines.clone();
-            self.servers = Some(cx.new(|cx| ServersView::new(machines, cx)));
+            let (machines, workspace) = (self.machines.clone(), cx.entity().downgrade());
+            self.servers = Some(cx.new(|cx| ServersView::new(machines, workspace, cx)));
         }
         self.set_page(Page::Servers, cx);
+    }
+
+    /// Opens a terminal on a server or in a guest; a shell already open there is shown instead.
+    pub fn open_shell(&mut self, target: RemoteTarget, title: String, window: &mut Window, cx: &mut Context<Self>) {
+        let open = self.shells.iter().find(|s| s.target == target && target.step.is_none() && !s.view.read(cx).ended());
+        if let Some(id) = open.map(|s| s.id) {
+            self.show_shell(id, window, cx);
+            return;
+        }
+        let id = self.next_shell;
+        self.next_shell += 1;
+        let machines = self.machines.clone();
+        let view = cx.new(|cx| TerminalView::remote(target.clone(), machines, cx));
+        self.shells.push(ShellTab { id, title, target, view });
+        self.show_shell(id, window, cx);
+    }
+
+    fn show_shell(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.shells.iter().find(|s| s.id == id) else { return };
+        window.focus(&tab.view.focus_handle(cx), cx);
+        self.set_page(Page::Shell(id), cx);
+    }
+
+    /// Closes a server's terminal, which ends its shell.
+    fn close_shell(&mut self, id: u64, cx: &mut Context<Self>) {
+        self.shells.retain(|s| s.id != id);
+        if self.page == Page::Shell(id) {
+            self.set_page(if self.servers.is_some() { Page::Servers } else { Page::Session }, cx);
+        }
+        cx.notify();
     }
 
     /// Switches the main area; the servers are polled often only while their page shows.
     fn set_page(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
-        self.machines.update(cx, |m, _| m.set_watching(page == Page::Servers));
+        self.machines.update(cx, |m, cx| m.set_watching(page == Page::Servers, cx));
         cx.notify();
     }
 
@@ -219,7 +272,7 @@ impl Workspace {
             self.changes = None;
         }
         self.selected = Some(session);
-        if let Some(view) = self.terminal.as_ref().filter(|t| t.read(cx).session == session) {
+        if let Some(view) = self.terminal.as_ref().filter(|t| t.read(cx).session() == Some(session)) {
             window.focus(&view.focus_handle(cx), cx);
             return;
         }
@@ -345,7 +398,8 @@ impl Workspace {
     fn terminal_size(&self, cx: &App) -> (u16, u16) {
         self.terminal
             .as_ref()
-            .and_then(|t| self.session(t.read(cx).session, cx))
+            .and_then(|t| t.read(cx).session())
+            .and_then(|id| self.session(id, cx))
             .map_or(DEFAULT_SIZE, |s| (s.cols, s.rows))
     }
 
@@ -599,7 +653,7 @@ impl Workspace {
 
     fn resume(&mut self, id: SessionId, window: &mut Window, cx: &mut Context<Self>) {
         // The old terminal belongs to the ended program; a new one attaches once it runs.
-        if self.terminal.as_ref().is_some_and(|t| t.read(cx).session == id) {
+        if self.terminal.as_ref().is_some_and(|t| t.read(cx).session() == Some(id)) {
             self.terminal = None;
         }
         self.selected = Some(id);
@@ -613,6 +667,7 @@ impl Workspace {
             Page::Servers => Some("Servers".to_string()),
             Page::Pulls => Some("Pull requests".to_string()),
             Page::Session => self.selected.and_then(|id| self.session(id, cx)).map(|s| s.title),
+            Page::Shell(id) => self.shells.iter().find(|s| s.id == id).map(|s| s.title.clone()),
         };
         TitleBar::new().h(size::TITLE_BAR).bg(color(p.background)).border_color(color(p.border)).child(
             h_flex()
@@ -708,6 +763,7 @@ impl Workspace {
             .child(self.nav("nav-servers", Icon::new(gpui_kit::assets::IconName::Server), "Servers", Page::Servers, p, cx, |this, _, cx| {
                 this.show_servers(cx)
             }))
+            .children(self.shells.iter().map(|tab| self.shell_row(tab, p, cx).into_any_element()).collect::<Vec<_>>())
             .children(has_github.then(|| {
                 self.nav("nav-issues", Icon::new(IconName::Inbox), "Issues", Page::Issues, p, cx, |this, window, cx| {
                     this.show_issues(cx, window)
@@ -973,6 +1029,45 @@ impl Workspace {
             })
     }
 
+    /// A terminal on a server under "Servers": shows it, or closes it with the cross.
+    fn shell_row(&self, tab: &ShellTab, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+        let (id, on, ended) = (tab.id, self.page == Page::Shell(tab.id), tab.view.read(cx).ended());
+        div().px_1p5().child(
+            h_flex()
+                .id(("shell", id))
+                .group("shell-row")
+                .h(size::ROW)
+                .pl(px(26.))
+                .pr_1()
+                .gap_2()
+                .rounded(size::RADIUS)
+                .text_sm()
+                .cursor_pointer()
+                .when(on, |d| d.bg(color(p.active)))
+                .when(!on, |d| d.hover(|d| d.bg(color(p.hover))))
+                .child(Icon::new(IconName::SquareTerminal).size_3p5().text_color(color(if ended {
+                    p.faint
+                } else {
+                    p.muted
+                })))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .when(ended, |d| d.text_color(color(p.muted)))
+                        .child(tab.title.clone()),
+                )
+                .child(Button::new(("close-shell", id)).xsmall().ghost().icon(IconName::Close).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.close_shell(id, cx);
+                    },
+                )))
+                .on_click(cx.listener(move |this, _, window, cx| this.show_shell(id, window, cx))),
+        )
+    }
+
     /// An entry at the top of the sidebar that switches the main area to a page.
     #[allow(clippy::too_many_arguments)]
     fn nav(
@@ -1004,6 +1099,11 @@ impl Workspace {
     }
 
     fn main_area(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        if let Page::Shell(id) = self.page
+            && let Some(tab) = self.shells.iter().find(|s| s.id == id)
+        {
+            return div().flex_1().min_w_0().h_full().child(tab.view.clone()).into_any_element();
+        }
         if self.page == Page::Servers
             && let Some(servers) = &self.servers
         {

@@ -3,10 +3,11 @@
 //! stop VMs, choose which start with the server.
 
 use std::collections::HashSet;
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use devbench_core::config::{Machine, Vm};
 use devbench_core::error::HostKeyProblem;
+use devbench_core::server::{self, ServerCheck};
 use devbench_core::status::{MachineStatus, VmStatus};
 use devbench_core::{PowerAction, VmAction};
 use gpui_kit::base::Disableable as _;
@@ -18,11 +19,14 @@ use gpui_kit::component::{IconName, Sizable as _, WindowExt as _, h_flex, v_flex
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::machines::{Live, Machines, State, bytes, duration, rate};
+use crate::app::Workspace;
+use crate::machines::{Check, Live, Machines, State, bytes, duration, rate};
+use crate::terminal::RemoteTarget;
 use crate::theme::{Look, Palette, color, size};
 
 pub struct ServersView {
     machines: Entity<Machines>,
+    workspace: WeakEntity<Workspace>,
     /// Actions under way, by "<machine>" or "<machine>/<vm>": their buttons are disabled.
     busy: HashSet<String>,
     _subscription: Subscription,
@@ -50,6 +54,53 @@ pub fn summary(m: &Machine, live: &Live, now: Instant) -> String {
         _ if m.mac.trim().is_empty() => "Off or out of reach".into(),
         _ => "Off or out of reach. Wake-on-LAN can start it.".into(),
     }
+}
+
+/// What a setup step is called on the page.
+pub fn part_label(id: &str) -> &str {
+    match id {
+        "libvirt" => "VMs (KVM and libvirt)",
+        "power" => "Shut down and restart from DevBench",
+        "desktop" => "Virtual desktop over VNC",
+        other => other,
+    }
+}
+
+/// The line about a server's updates: how many wait, whether a restart is needed, how the last
+/// update DevBench ran went. `now` is Unix seconds.
+pub fn updates_text(c: &ServerCheck, updating: bool, now: u64) -> String {
+    let mut parts = Vec::new();
+    match (c.updates, c.snap_updates) {
+        (0, 0) => parts.push("Up to date".to_string()),
+        (n, snaps) => {
+            let mut text = String::new();
+            if n > 0 {
+                text = format!("{n} update{}", if n == 1 { "" } else { "s" });
+                if c.security_updates > 0 {
+                    text.push_str(&format!(", {} for security", c.security_updates));
+                }
+            }
+            if snaps > 0 {
+                if !text.is_empty() {
+                    text.push_str(", ");
+                }
+                text.push_str(&format!("{snaps} snap{}", if snaps == 1 { "" } else { "s" }));
+            }
+            parts.push(text);
+        }
+    }
+    if c.reboot_required {
+        parts.push("restart needed".into());
+    }
+    if let Some(last) = c.last_update.as_ref().filter(|_| !updating) {
+        parts.push(match (last.code, last.finished) {
+            (Some(0), Some(at)) => format!("last update {} ago", duration(now.saturating_sub(at))),
+            (Some(0), None) => "last update went through".into(),
+            (Some(code), _) => format!("last update stopped at an error ({code})"),
+            (None, _) => "last update did not finish".into(),
+        });
+    }
+    parts.join(" · ")
 }
 
 /// The line about a VM: its state (or what it is about to do) and figures.
@@ -82,9 +133,181 @@ pub fn vm_line(vs: Option<&VmStatus>, pending: Option<&str>, server_up: bool) ->
 }
 
 impl ServersView {
-    pub fn new(machines: Entity<Machines>, cx: &mut Context<Self>) -> Self {
+    pub fn new(machines: Entity<Machines>, workspace: WeakEntity<Workspace>, cx: &mut Context<Self>) -> Self {
         let subscription = cx.observe(&machines, |_, _, cx| cx.notify());
-        ServersView { machines, busy: HashSet::new(), _subscription: subscription }
+        ServersView { machines, workspace, busy: HashSet::new(), _subscription: subscription }
+    }
+
+    /// Runs a setup step or the update in a terminal on the server, after showing its script.
+    /// The update log needs no question: it only reads.
+    fn run_step(&mut self, m: &Machine, step: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        let target = RemoteTarget { machine: m.id.clone(), vm: None, step: Some(step.to_string()) };
+        let name = m.name.clone();
+        let tab = match step {
+            "updates" => format!("Updates · {name}"),
+            "update-log" => format!("Update log · {name}"),
+            _ => format!("Setup · {name}"),
+        };
+        if step == "update-log" {
+            self.workspace.update(cx, |w, cx| w.open_shell(target, tab, window, cx)).ok();
+            return;
+        }
+        let Some(script) = server::script(step) else { return };
+        let (title, text) = match step {
+            "updates" => (
+                format!("Update {name}?"),
+                "Installs all package and snap updates. It runs on the server as a service of its own, so it \
+                 goes on if the terminal closes.",
+            ),
+            _ => (format!("Set up {} on {name}?", part_label(step)), "Installs and sets up what this needs."),
+        };
+        let workspace = self.workspace.clone();
+        let mono = Look::get(cx).fonts.mono.clone();
+        window.open_dialog(cx, move |dialog, _, cx| {
+            let p = Look::get(cx).palette.clone();
+            let (workspace, target, tab) = (workspace.clone(), target.clone(), tab.clone());
+            dialog.title(title.clone()).w(px(640.)).child(
+                v_flex()
+                    .gap_3()
+                    .text_sm()
+                    .child(div().text_color(color(p.muted)).child(text))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(color(p.faint))
+                            .child("It runs in a terminal on the server, where sudo asks for your password. DevBench does not see it."),
+                    )
+                    .child(
+                        div()
+                            .id("step-script")
+                            .max_h(px(300.))
+                            .overflow_y_scroll()
+                            .p_3()
+                            .rounded(size::RADIUS)
+                            .bg(color(p.raised))
+                            .font_family(mono.clone())
+                            .text_xs()
+                            .child(script.clone()),
+                    )
+                    .child(
+                        h_flex()
+                            .justify_end()
+                            .gap_2()
+                            .child(
+                                Button::new("step-cancel")
+                                    .small()
+                                    .ghost()
+                                    .label("Cancel")
+                                    .on_click(|_, window, cx| window.close_dialog(cx)),
+                            )
+                            .child(Button::new("step-run").small().primary().label("Run in terminal").on_click(
+                                move |_, window, cx| {
+                                    window.close_dialog(cx);
+                                    let (target, tab) = (target.clone(), tab.clone());
+                                    workspace.update(cx, |w, cx| w.open_shell(target, tab, window, cx)).ok();
+                                },
+                            )),
+                    ),
+            )
+        });
+    }
+
+    /// What the server lacks and which updates wait, with the steps that change it.
+    fn setup(
+        &self,
+        m: &Machine,
+        check: Option<&Check>,
+        updating: bool,
+        p: &Palette,
+        cx: &Context<Self>,
+    ) -> Option<AnyElement> {
+        let check = check?;
+        let id = m.id.clone();
+        let recheck = Button::new(SharedString::from(format!("recheck-{}", m.id)))
+            .xsmall()
+            .ghost()
+            .icon(IconName::RefreshCw)
+            .tooltip("Check again")
+            .disabled(check.running)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                let id = id.clone();
+                this.machines.update(cx, |ms, cx| ms.check(&id, cx));
+            }));
+        let line = |text: String, tone: u32| div().flex_1().min_w_0().truncate().text_color(color(tone)).child(text);
+        let row = || h_flex().h(px(24.)).pl(size::DOT + px(8.)).gap_2().text_xs();
+        let Some(r) = &check.result else {
+            let text = match &check.error {
+                Some(e) => format!("Could not check the server: {e}"),
+                None => "Checking for updates…".to_string(),
+            };
+            return Some(row().child(line(text, p.faint)).child(recheck).into_any_element());
+        };
+        if !r.apt {
+            return Some(
+                row().child(line("Setup and updates need apt (Debian, Ubuntu).".into(), p.faint)).into_any_element(),
+            );
+        }
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let waiting = r.updates > 0 || r.snap_updates > 0;
+        let (m1, m2, m3) = (m.clone(), m.clone(), m.clone());
+        let updates = row()
+            .child(line(updates_text(r, updating, now), if waiting { p.text } else { p.muted }))
+            .when(updating, |d| {
+                d.child(
+                    Button::new(SharedString::from(format!("follow-{}", m.id)))
+                        .xsmall()
+                        .label("Follow")
+                        .on_click(cx.listener(move |this, _, window, cx| this.run_step(&m1, "update-log", window, cx))),
+                )
+            })
+            .when(!updating && waiting, |d| {
+                d.child(
+                    Button::new(SharedString::from(format!("update-{}", m.id)))
+                        .xsmall()
+                        .label("Update…")
+                        .on_click(cx.listener(move |this, _, window, cx| this.run_step(&m2, "updates", window, cx))),
+                )
+            })
+            .when(!updating && r.last_update.is_some(), |d| {
+                d.child(
+                    Button::new(SharedString::from(format!("log-{}", m.id)))
+                        .xsmall()
+                        .ghost()
+                        .label("Log")
+                        .on_click(cx.listener(move |this, _, window, cx| this.run_step(&m3, "update-log", window, cx))),
+                )
+            })
+            .child(recheck);
+        let missing = r.parts.iter().filter(|part| !part.ok).map(|part| {
+            let (m, step) = (
+                m.clone(),
+                match part.id.as_str() {
+                    "libvirt" => "libvirt",
+                    "power" => "power",
+                    _ => "desktop",
+                },
+            );
+            row()
+                .child(div().flex_1().min_w_0().truncate().text_color(color(p.muted)).child(format!(
+                    "{}: {}",
+                    part_label(&part.id),
+                    part.detail
+                )))
+                .child(
+                    Button::new(SharedString::from(format!("setup-{}-{}", m.id, part.id)))
+                        .xsmall()
+                        .label("Set up…")
+                        .on_click(cx.listener(move |this, _, window, cx| this.run_step(&m, step, window, cx))),
+                )
+        });
+        Some(v_flex().children(missing).child(updates).into_any_element())
+    }
+
+    /// Opens a terminal on the server, or in one of its guests.
+    fn terminal(&mut self, machine: &str, vm: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
+        let target = RemoteTarget { machine: machine.to_string(), vm: vm.map(str::to_string), step: None };
+        let title = self.machines.read(cx).target_title(&target);
+        self.workspace.update(cx, |w, cx| w.open_shell(target, title, window, cx)).ok();
     }
 
     /// Runs an action, keeps its buttons disabled meanwhile, and says how it went.
@@ -245,7 +468,16 @@ impl ServersView {
                 )
             })
             .when(online, |d| {
+                let id = m.id.clone();
                 d.child(
+                    Button::new(SharedString::from(format!("terminal-{}", m.id)))
+                        .small()
+                        .ghost()
+                        .icon(IconName::SquareTerminal)
+                        .tooltip("Terminal")
+                        .on_click(cx.listener(move |this, _, window, cx| this.terminal(&id, None, window, cx))),
+                )
+                .child(
                     Button::new(SharedString::from(format!("power-{}", m.id)))
                         .small()
                         .ghost()
@@ -335,6 +567,15 @@ impl ServersView {
             )
             .children(figures)
             .children(updating)
+            .children(
+                online
+                    .then(|| {
+                        let updating =
+                            live.status.as_ref().and_then(|s| s.updating.as_ref()).is_some_and(|u| u.devbench);
+                        self.setup(m, self.machines.read(cx).checks.get(&m.id), updating, p, cx)
+                    })
+                    .flatten(),
+            )
             .children(trouble)
             .when(!vms.is_empty(), |d| d.child(v_flex().gap_px().children(vms)))
     }
@@ -443,6 +684,19 @@ impl ServersView {
                     cx.listener(move |this, _, window, cx| this.vm_action(&m, vm.clone(), VmAction::Start, window, cx)),
                 ))
             })
+            .when(can_act && running && !vm.guest_ssh_user.trim().is_empty(), |d| {
+                let (machine, guest) = (m.id.clone(), vm.id.clone());
+                d.child(
+                    Button::new(id("vm-terminal"))
+                        .xsmall()
+                        .ghost()
+                        .icon(IconName::SquareTerminal)
+                        .tooltip("Terminal in the guest")
+                        .on_click(
+                            cx.listener(move |this, _, window, cx| this.terminal(&machine, Some(&guest), window, cx)),
+                        ),
+                )
+            })
             .when(can_act && running, |d| {
                 d.child(
                     Button::new(id("vm-menu")).xsmall().ghost().icon(IconName::Ellipsis).disabled(busy).dropdown_menu(
@@ -513,10 +767,11 @@ impl Render for ServersView {
 
 #[cfg(test)]
 mod tests {
-    use super::{summary, vm_line};
+    use super::{summary, updates_text, vm_line};
     use crate::machines::{Goal, Live, Pending};
     use anyhow::anyhow;
     use devbench_core::config::Machine;
+    use devbench_core::server::{LastUpdate, ServerCheck};
     use devbench_core::status::{MachineStatus, VmStatus};
     use std::time::Instant;
 
@@ -544,6 +799,28 @@ mod tests {
         assert_eq!(summary(&m, &off, now), "Off or out of reach");
         m.mac = "aa:bb:cc:dd:ee:ff".into();
         assert!(summary(&m, &off, now).contains("Wake-on-LAN"));
+    }
+
+    #[test]
+    fn the_updates_line_says_what_waits_and_how_the_last_went() {
+        let mut c = ServerCheck { apt: true, ..Default::default() };
+        assert_eq!(updates_text(&c, false, 0), "Up to date");
+        c.updates = 12;
+        c.security_updates = 3;
+        c.snap_updates = 1;
+        c.reboot_required = true;
+        assert_eq!(updates_text(&c, false, 0), "12 updates, 3 for security, 1 snap · restart needed");
+        c = ServerCheck { snap_updates: 2, ..Default::default() };
+        assert_eq!(updates_text(&c, false, 0), "2 snaps");
+        c.snap_updates = 0;
+        c.last_update = Some(LastUpdate { finished: Some(1000), code: Some(0), ..Default::default() });
+        assert_eq!(updates_text(&c, false, 1000 + 2 * 3600), "Up to date · last update 2h 0m ago");
+        // While it runs, the last one is not news.
+        assert_eq!(updates_text(&c, true, 1000), "Up to date");
+        c.last_update = Some(LastUpdate { code: Some(100), ..Default::default() });
+        assert_eq!(updates_text(&c, false, 0), "Up to date · last update stopped at an error (100)");
+        c.last_update = Some(LastUpdate { started: Some(5), ..Default::default() });
+        assert_eq!(updates_text(&c, false, 0), "Up to date · last update did not finish");
     }
 
     #[test]

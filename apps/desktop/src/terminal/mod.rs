@@ -1,9 +1,10 @@
-//! A devbenchd session's terminal: the daemon's output goes through a terminal emulator
-//! (`alacritty_terminal`) here, and the app draws its screen. Keys, pasted text and the
-//! emulator's answers to the program's queries go back to the daemon as input.
+//! A terminal: the program's output goes through a terminal emulator (`alacritty_terminal`)
+//! here, and the app draws its screen. Keys, pasted text and the emulator's answers to the
+//! program's queries go back to the program as input.
 //!
-//! Closing the view only detaches: the program keeps running in the daemon, and opening it
-//! again shows the screen as it is.
+//! The program is a devbenchd session or a shell on a server (or in a guest) over SSH. Closing
+//! a session's view only detaches: the program keeps running in the daemon, and opening it
+//! again shows the screen as it is. Closing a server's terminal ends its shell.
 
 mod colors;
 mod element;
@@ -16,6 +17,7 @@ mod scrollbar;
 use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -26,10 +28,13 @@ use alacritty_terminal::selection::{Selection, SelectionType};
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::vte::ansi::Processor;
+use devbench_core::shell::{ShellInput, ShellOutput};
 use devbench_proto::{Frame, Request, SessionId};
 use gpui_kit::*;
+use tokio::sync::mpsc::UnboundedSender;
 
 use crate::daemon::Daemon;
+use crate::machines::Machines;
 use element::{Layout, TerminalElement};
 
 /// Lines kept above the screen, as many as the daemon keeps.
@@ -90,11 +95,32 @@ enum Attach {
     Pending,
     Attached,
     Failed(String),
+    /// The program ended (a server's shell); the screen stays.
+    Ended(String),
 }
 
+/// What a server's terminal runs, and where.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemoteTarget {
+    pub machine: String,
+    pub vm: Option<String>,
+    /// A setup step instead of the login shell.
+    pub step: Option<String>,
+}
+
+/// Where the program runs.
+enum Source {
+    Session { id: SessionId, daemon: Entity<Daemon> },
+    Remote { target: RemoteTarget, machines: Entity<Machines>, input: Option<UnboundedSender<ShellInput>> },
+}
+
+/// Ids for server terminals' elements, apart from session ids.
+static NEXT_REMOTE: AtomicU64 = AtomicU64::new(1);
+
 pub struct TerminalView {
-    pub session: SessionId,
-    daemon: Entity<Daemon>,
+    source: Source,
+    /// Tells this terminal's element apart from others.
+    element_id: ElementId,
     term: Term<Listener>,
     parser: Processor,
     listener: Listener,
@@ -124,20 +150,32 @@ fn new_term(cols: u16, rows: u16, listener: Listener) -> Term<Listener> {
 
 impl TerminalView {
     pub fn new(session: SessionId, daemon: Entity<Daemon>, cx: &mut Context<Self>) -> Self {
-        let listener = Listener::default();
         let weak = cx.entity().downgrade();
         daemon.update(cx, |d, _| d.register(session, weak));
         cx.on_release(|this: &mut Self, cx| {
-            let session = this.session;
-            this.daemon.update(cx, |d, cx| {
-                d.unregister(session);
-                d.request(Request::Detach { session }, cx).detach();
-            });
+            if let Source::Session { id, daemon } = &this.source {
+                let session = *id;
+                daemon.update(cx, |d, cx| {
+                    d.unregister(session);
+                    d.request(Request::Detach { session }, cx).detach();
+                });
+            }
         })
         .detach();
+        Self::with_source(Source::Session { id: session, daemon }, ("terminal", session).into(), cx)
+    }
+
+    /// A shell (or a setup step) on a server or in a guest; it opens once the view has a size.
+    pub fn remote(target: RemoteTarget, machines: Entity<Machines>, cx: &mut Context<Self>) -> Self {
+        let id = NEXT_REMOTE.fetch_add(1, Ordering::Relaxed);
+        Self::with_source(Source::Remote { target, machines, input: None }, ("remote-terminal", id).into(), cx)
+    }
+
+    fn with_source(source: Source, element_id: ElementId, cx: &mut Context<Self>) -> Self {
+        let listener = Listener::default();
         TerminalView {
-            session,
-            daemon,
+            source,
+            element_id,
             term: new_term(80, 24, listener.clone()),
             parser: Processor::new(),
             listener,
@@ -153,6 +191,19 @@ impl TerminalView {
             pressed: None,
             reported_cell: None,
         }
+    }
+
+    /// The devbenchd session shown, if it is one.
+    pub fn session(&self) -> Option<SessionId> {
+        match &self.source {
+            Source::Session { id, .. } => Some(*id),
+            Source::Remote { .. } => None,
+        }
+    }
+
+    /// Whether the program ended (a server's shell).
+    pub fn ended(&self) -> bool {
+        matches!(self.attach, Attach::Ended(_) | Attach::Failed(_))
     }
 
     /// Whether the scrollbar shows: while scrolled up, and a moment after each scroll.
@@ -201,7 +252,20 @@ impl TerminalView {
     }
 
     fn send(&self, bytes: &[u8], cx: &mut Context<Self>) {
-        self.daemon.read(cx).input(self.session, bytes);
+        match &self.source {
+            Source::Session { id, daemon } => daemon.read(cx).input(*id, bytes),
+            Source::Remote { input: Some(input), .. } => {
+                input.send(ShellInput::Data(bytes.to_vec())).ok();
+            }
+            Source::Remote { input: None, .. } => {}
+        }
+    }
+
+    /// What a server's shell wrote.
+    fn output(&mut self, bytes: &[u8], cx: &mut Context<Self>) {
+        self.parser.advance(&mut self.term, bytes);
+        self.after_output(cx);
+        cx.notify();
     }
 
     /// The daemon's connection was made again: attach anew.
@@ -228,19 +292,33 @@ impl TerminalView {
         self.term.resize(Size { cols: cols as usize, rows: rows as usize });
         match self.attach {
             Attach::NotYet => self.start_attach(cx),
-            Attach::Attached | Attach::Pending => {
-                let session = self.session;
-                self.daemon.update(cx, |d, cx| d.request(Request::Resize { session, cols, rows }, cx).detach());
-            }
-            Attach::Failed(_) => {}
+            Attach::Attached | Attach::Pending => match &self.source {
+                Source::Session { id, daemon } => {
+                    let session = *id;
+                    daemon.update(cx, |d, cx| d.request(Request::Resize { session, cols, rows }, cx).detach());
+                }
+                Source::Remote { input, .. } => {
+                    if let Some(input) = input {
+                        input.send(ShellInput::Resize { cols: cols.into(), rows: rows.into() }).ok();
+                    }
+                }
+            },
+            Attach::Failed(_) | Attach::Ended(_) => {}
         }
     }
 
     fn start_attach(&mut self, cx: &mut Context<Self>) {
         let Some((cols, rows)) = self.grid else { return };
         self.attach = Attach::Pending;
-        let session = self.session;
-        let (resize, attach) = self.daemon.update(cx, |d, cx| {
+        let (session, daemon) = match &self.source {
+            Source::Session { id, daemon } => (*id, daemon.clone()),
+            Source::Remote { target, machines, .. } => {
+                let task = machines.update(cx, |m, cx| m.open_shell(target, cols, rows, cx));
+                self.serve_remote(task, cx);
+                return;
+            }
+        };
+        let (resize, attach) = daemon.update(cx, |d, cx| {
             (d.request(Request::Resize { session, cols, rows }, cx), d.request(Request::Attach { session }, cx))
         });
         cx.spawn(async move |this, cx| {
@@ -258,6 +336,65 @@ impl TerminalView {
             })
         })
         .detach();
+    }
+
+    /// Waits for the server's shell to open, then passes its output to the screen until it ends.
+    fn serve_remote(&mut self, task: Task<anyhow::Result<devbench_core::shell::Shell>>, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let mut shell = match task.await {
+                Ok(shell) => shell,
+                Err(e) => {
+                    this.update(cx, |this, cx| {
+                        this.attach = Attach::Failed(format!("{e:#}"));
+                        cx.notify();
+                    })
+                    .ok();
+                    return;
+                }
+            };
+            let input = shell.input.clone();
+            let opened = this.update(cx, |this, cx| {
+                if let Source::Remote { input: slot, .. } = &mut this.source {
+                    *slot = Some(input);
+                }
+                this.attach = Attach::Attached;
+                // The size may have changed while it opened.
+                if let Some((cols, rows)) = this.grid {
+                    this.set_grid_now(cols, rows);
+                }
+                cx.notify();
+            });
+            if opened.is_err() {
+                return;
+            }
+            while let Some(msg) = shell.output.recv().await {
+                let alive = this.update(cx, |this, cx| match msg {
+                    ShellOutput::Data(bytes) => this.output(&bytes, cx),
+                    ShellOutput::Ended { status, error } => {
+                        this.attach = Attach::Ended(match (error, status) {
+                            (Some(e), _) => e,
+                            (None, Some(0)) | (None, None) => "Ended.".into(),
+                            (None, Some(code)) => format!("Ended with exit code {code}."),
+                        });
+                        if let Source::Remote { input, .. } = &mut this.source {
+                            *input = None;
+                        }
+                        cx.notify();
+                    }
+                });
+                if alive.is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Tells a server's shell the size it has now.
+    fn set_grid_now(&self, cols: u16, rows: u16) {
+        if let Source::Remote { input: Some(input), .. } = &self.source {
+            input.send(ShellInput::Resize { cols: cols.into(), rows: rows.into() }).ok();
+        }
     }
 
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -595,13 +732,17 @@ impl Render for TerminalView {
         let look = crate::theme::Look::get(cx);
         let palette = &look.palette;
         let problem = match &self.attach {
-            Attach::Failed(message) => Some(message.clone()),
+            Attach::Failed(message) => Some((message.clone(), palette.danger)),
+            Attach::Ended(message) => Some((message.clone(), palette.muted)),
+            Attach::NotYet | Attach::Pending if matches!(self.source, Source::Remote { .. }) => {
+                Some(("Connecting…".to_string(), palette.muted))
+            }
             _ => None,
         };
         let focused = self.focus.is_focused(window);
         let pointer = if self.link.is_some() { CursorStyle::PointingHand } else { CursorStyle::IBeam };
         div()
-            .id(("terminal", self.session))
+            .id(self.element_id.clone())
             .track_focus(&self.focus)
             .key_context("Terminal")
             .relative()
@@ -619,13 +760,13 @@ impl Render for TerminalView {
             .on_mouse_up(MouseButton::Right, cx.listener(Self::mouse_up))
             .on_scroll(cx.listener(Self::scroll))
             .child(TerminalElement::new(cx.entity(), self.layout.clone(), self.focus.clone(), focused))
-            .children(problem.map(|message| {
+            .children(problem.map(|(message, tone)| {
                 div()
                     .absolute()
                     .bottom(crate::theme::size::TERMINAL_PADDING)
                     .left(crate::theme::size::TERMINAL_PADDING)
                     .text_xs()
-                    .text_color(crate::theme::color(palette.danger))
+                    .text_color(crate::theme::color(tone))
                     .child(message)
             }))
     }
