@@ -60,6 +60,7 @@ mod session;
 mod ship;
 mod store;
 mod tickets;
+mod usage;
 mod vcs;
 mod watch;
 

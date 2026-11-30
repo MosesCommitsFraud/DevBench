@@ -80,7 +80,10 @@ fn a_claude_code_answer_becomes_one_record_placeholders_and_other_lines_none() {
 #[test]
 fn codex_bills_each_request_once_and_takes_the_cached_part_out_of_the_input() {
     let mut state = CodexScanState::default();
-    parse_codex_line(&codex_line("session_meta", "2026-03-01T10:00:00Z", json!({ "id": "thread-1" })), &mut state);
+    parse_codex_line(
+        &codex_line("session_meta", "2026-03-01T10:00:00Z", json!({ "id": "thread-1", "cwd": "/work/app" })),
+        &mut state,
+    );
     parse_codex_line(&codex_line("turn_context", "2026-03-01T10:00:01Z", json!({ "model": "gpt-test" })), &mut state);
     let first = codex_line(
         "event_msg",
@@ -89,6 +92,7 @@ fn codex_bills_each_request_once_and_takes_the_cached_part_out_of_the_input() {
     );
     let records = parse_codex_line(&first, &mut state);
     assert_eq!(records.len(), 1);
+    assert_eq!(records[0].folder, "/work/app");
     assert_eq!(
         (records[0].provider, records[0].model.as_str(), records[0].session_id.as_str()),
         (UsageProvider::Codex, "gpt-test", "thread-1")
@@ -362,6 +366,11 @@ fn this_hosts_usage() {
             "{:?}: {:?}, {} files, {} sessions {:?}",
             s.provider, s.status, s.scanned_files, s.sessions, s.message
         );
+    }
+    let with_folder = first.sessions.iter().filter(|s| !s.folder.is_empty()).count();
+    eprintln!("{} sessions, {with_folder} with a folder; the three most expensive:", first.sessions.len());
+    for s in first.sessions.iter().take(3) {
+        eprintln!("  {:?} {}: {} requests, ${:.2}", s.provider, s.folder, s.records, s.cost_usd);
     }
     eprintln!("pricing {:?}; first read {} ms, second {} ms", first.pricing.status, first.scan_ms, second.scan_ms);
 }

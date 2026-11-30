@@ -278,11 +278,9 @@ impl Conn {
                         | Request::ProofPlaceSet { .. }
                         | Request::ProofPlaceRemove { .. }
                         | Request::ProofSnapshot { .. } => d.proof_request(request),
-                        Request::UsageSummary { window } => d
-                            .usage
-                            .summary(&window)
-                            .map(|summary| Response::Usage(Box::new(summary)))
-                            .map_err(anyhow::Error::msg),
+                        Request::UsageSummary { window } => {
+                            d.usage_summary(&window).map(|summary| Response::Usage(Box::new(summary)))
+                        }
                         Request::Providers { fresh } => Ok(Response::Providers(d.programs.list(fresh))),
                         Request::ProviderUpdate { provider } => d.update_programs(provider).map(Response::Providers),
                         _ => d.lane_request(request),

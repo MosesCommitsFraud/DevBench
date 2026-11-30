@@ -49,8 +49,8 @@ pub use provider::{
 };
 pub use sandbox::{Refusal, RefusalKind, SandboxInfo};
 pub use usage::{
-    PricingStatus, UsageBucket, UsageCategoryCost, UsagePricing, UsageProvider, UsageResolution, UsageSource,
-    UsageSourceStatus, UsageSummary, UsageTokens, UsageWindow,
+    PricingStatus, UsageBucket, UsageCategoryCost, UsagePricing, UsageProvider, UsageResolution, UsageSessionTotal,
+    UsageSource, UsageSourceStatus, UsageSummary, UsageTokens, UsageWindow,
 };
 pub use vcs::{ChangeKind, CommitRequest, Diff, DiffScope, FileChange, FileDiff, VcsState};
 

@@ -4,6 +4,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::{LaneId, RepoId, SessionId};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UsageProvider {
@@ -158,8 +160,38 @@ pub struct UsageSummary {
     pub read_at: u64,
     /// By day (and hour), provider and model.
     pub buckets: Vec<UsageBucket>,
+    /// By agent session, all models together, the most expensive first: for usage by repo and
+    /// by session.
+    #[serde(default)]
+    pub sessions: Vec<UsageSessionTotal>,
     pub sources: Vec<UsageSource>,
     pub pricing: UsagePricing,
     /// How long reading took; a second read of unchanged files is quick.
     pub scan_ms: u64,
+}
+
+/// One agent session's use in the window, all its models together.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct UsageSessionTotal {
+    pub provider: UsageProvider,
+    /// The agent's own session id; empty when its transcript names none.
+    pub session: String,
+    /// The folder it ran in, as the agent wrote it (the first one, if it moved).
+    pub folder: String,
+    pub tokens: UsageTokens,
+    pub cost_usd: f64,
+    pub records: u64,
+    pub unpriced_records: u64,
+    /// Seconds since 1970 (UTC) of its first and last request in the window.
+    pub first: u64,
+    pub last: u64,
+    /// The repository the folder belongs to (its checkout or one of its lanes), as devbenchd knows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo: Option<RepoId>,
+    /// The lane whose folder it is, while the lane is there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lane: Option<LaneId>,
+    /// The DevBench session that ran it, when DevBench started it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub devbench_session: Option<SessionId>,
 }

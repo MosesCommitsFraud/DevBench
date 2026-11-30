@@ -490,6 +490,7 @@ mod tests {
             timestamp_ms: 0,
             model: model.into(),
             session_id: String::new(),
+            folder: String::new(),
             totals,
             cache_creation_1h_tokens: 0,
             reported_cost_usd: reported,

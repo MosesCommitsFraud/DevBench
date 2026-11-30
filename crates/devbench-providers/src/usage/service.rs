@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use devbench_proto::{
-    UsageBucket, UsageCategoryCost, UsageProvider, UsageResolution, UsageSource, UsageSourceStatus, UsageSummary,
-    UsageTokens, UsageWindow,
+    UsageBucket, UsageCategoryCost, UsageProvider, UsageResolution, UsageSessionTotal, UsageSource, UsageSourceStatus,
+    UsageSummary, UsageTokens, UsageWindow,
 };
 use jiff::tz::TimeZone;
 
@@ -190,6 +190,14 @@ pub fn merge_usage_copies(held: &UsageRecord, copy: &UsageRecord) -> UsageRecord
     }
 }
 
+fn add_tokens(sum: &mut UsageTokens, add: &UsageTokens) {
+    sum.uncached_input += add.uncached_input;
+    sum.cache_read += add.cache_read;
+    sum.cache_write += add.cache_write;
+    sum.output += add.output;
+    sum.reasoning += add.reasoning;
+}
+
 fn round_usd(value: f64) -> f64 {
     (value * 1e6).round() / 1e6
 }
@@ -209,6 +217,8 @@ pub struct UsageAggregator {
     seen: Vec<(UsageRecord, Option<usize>)>,
     days: DayFormatter,
     hourly: Option<(i64, i64)>,
+    /// By provider and agent session.
+    sessions: HashMap<(UsageProvider, String), UsageSessionTotal>,
 }
 
 impl UsageAggregator {
@@ -228,6 +238,7 @@ impl UsageAggregator {
             seen: Vec::new(),
             days,
             hourly,
+            sessions: HashMap::new(),
         }
     }
 
@@ -289,6 +300,30 @@ impl UsageAggregator {
         let rate = self.rate(&record.model);
         let priced = price_usage(rate.as_deref(), record);
         let savings = cache_savings_usd(rate.as_deref(), record);
+        let session =
+            self.sessions.entry((record.provider, record.session_id.clone())).or_insert_with(|| UsageSessionTotal {
+                provider: record.provider,
+                session: record.session_id.clone(),
+                folder: record.folder.clone(),
+                tokens: UsageTokens::default(),
+                cost_usd: 0.0,
+                records: 0,
+                unpriced_records: 0,
+                first: secs(record.timestamp_ms),
+                last: secs(record.timestamp_ms),
+                repo: None,
+                lane: None,
+                devbench_session: None,
+            });
+        add_tokens(&mut session.tokens, &record.totals);
+        session.cost_usd += priced.cost_usd;
+        session.records += 1;
+        session.unpriced_records += u64::from(priced.cost_source == CostSource::Unpriced);
+        session.first = session.first.min(secs(record.timestamp_ms));
+        session.last = session.last.max(secs(record.timestamp_ms));
+        if session.folder.is_empty() {
+            session.folder = record.folder.clone();
+        }
         let bucket = &mut self.buckets[index].1;
         let totals = &mut bucket.totals;
         totals.uncached_input += record.totals.uncached_input;
@@ -325,7 +360,8 @@ impl UsageAggregator {
         }
     }
 
-    pub fn finish(mut self) -> Vec<UsageBucket> {
+    /// The buckets by day (or hour), provider and model, and the totals by agent session.
+    pub fn finish(mut self) -> (Vec<UsageBucket>, Vec<UsageSessionTotal>) {
         for (record, bucket) in std::mem::take(&mut self.seen) {
             if let Some(bucket) = bucket {
                 self.accumulate(bucket, &record);
@@ -365,7 +401,18 @@ impl UsageAggregator {
                 .then_with(|| a.provider.as_str().cmp(b.provider.as_str()))
                 .then_with(|| a.model.cmp(&b.model))
         });
-        buckets
+        let mut sessions: Vec<UsageSessionTotal> = self
+            .sessions
+            .into_values()
+            .map(|session| UsageSessionTotal { cost_usd: round_usd(session.cost_usd), ..session })
+            .collect();
+        sessions.sort_by(|a, b| {
+            b.cost_usd
+                .total_cmp(&a.cost_usd)
+                .then_with(|| b.tokens.total().cmp(&a.tokens.total()))
+                .then_with(|| a.session.cmp(&b.session))
+        });
+        (buckets, sessions)
     }
 }
 
@@ -527,10 +574,12 @@ impl UsageService {
             });
         }
 
+        let (buckets, sessions) = aggregator.finish();
         Ok(UsageSummary {
             window: window.clone(),
             read_at: secs(now_ms()),
-            buckets: aggregator.finish(),
+            buckets,
+            sessions,
             sources,
             pricing: rates.pricing,
             scan_ms: started.elapsed().as_millis() as u64,
