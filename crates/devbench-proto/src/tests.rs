@@ -24,6 +24,7 @@ fn info(status: Status) -> SessionInfo {
         cols: 120,
         rows: 40,
         created: 1_800_000_000,
+        lane: None,
     }
 }
 

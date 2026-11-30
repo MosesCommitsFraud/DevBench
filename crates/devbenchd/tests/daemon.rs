@@ -36,6 +36,13 @@ impl Daemon {
         } else {
             data.join("d.sock").display().to_string()
         };
+        // One open issue in the in-memory GitHub.
+        std::fs::create_dir_all(&data).unwrap();
+        let issue = serde_json::json!([{
+            "number": 7, "title": "Fix the Lögin – für alle", "body": "The login fails with umlauts.",
+            "url": "https://github.com/octo/devbench-test/issues/7", "state": "OPEN", "labels": [], "assignees": []
+        }]);
+        std::fs::write(data.join("issues.json"), issue.to_string()).unwrap();
         let child = spawn(&endpoint, &data);
         Daemon { child, endpoint, data }
     }
@@ -48,7 +55,8 @@ fn spawn(endpoint: &str, data: &std::path::Path) -> Child {
         .env("DEVBENCHD_LOG", "warn")
         // The activity log goes here, not into the user's own DevBench folder.
         .env("DEVBENCH_CONFIG_DIR", data.join("config"))
-        .env("DEVBENCHD_FAKE_GITHUB", "1")
+        .env("DEVBENCHD_FAKE_GITHUB", data.join("issues.json"))
+        .env("DEVBENCHD_OFFLINE", "1")
         .env("DEVBENCHD_SANDBOX", data.join("sandbox"))
         // A stand-in for Claude Code that keeps running and ignores its arguments.
         .env("DEVBENCHD_CLAUDE", fake_claude(data))
@@ -444,7 +452,7 @@ async fn repositories_are_added_once_and_read_with_their_project() {
     let Outcome::Ok(Response::Issues(issues)) = request(&mut a, 4, Request::RepoIssues { repo: info.id }).await else {
         panic!()
     };
-    assert!(issues.is_empty());
+    assert_eq!(issues.iter().map(|i| i.number).collect::<Vec<_>>(), [7], "the one issue the test GitHub holds");
 
     let wrong = request(&mut a, 5, Request::RepoAdd { source: "not a folder or slug".into() }).await;
     assert!(matches!(wrong, Outcome::Err(_)), "{wrong:?}");
@@ -452,5 +460,130 @@ async fn repositories_are_added_once_and_read_with_their_project() {
     assert!(matches!(request(&mut a, 6, Request::RepoRemove { repo: info.id }).await, Outcome::Ok(Response::Done)));
     let Outcome::Ok(Response::Repos(list)) = request(&mut a, 7, Request::RepoList).await else { panic!() };
     assert!(list.is_empty());
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// A repository with one commit on master, an origin on GitHub that is never contacted (the
+/// daemon runs offline) and a project file: a web app on port 3000, a linked local file and a
+/// setup line.
+fn lane_repo(name: &str) -> std::path::PathBuf {
+    let repo = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name} {}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&repo);
+    std::fs::create_dir_all(repo.join(".devbench")).unwrap();
+    let git = |args: &[&str]| {
+        assert!(Command::new("git").current_dir(&repo).args(args).status().unwrap().success(), "{args:?}")
+    };
+    git(&["init", "--quiet", "-b", "master"]);
+    git(&["config", "user.name", "Test"]);
+    git(&["config", "user.email", "test@example.com"]);
+    std::fs::write(
+        repo.join(".devbench/project.toml"),
+        "link = [\".env.local\"]\nsetup = [\"echo setup-ran\"]\n\n[[app]]\nname = \"web\"\nport = 3000\ndev = \"npm run dev -- --port {port}\"\n",
+    )
+    .unwrap();
+    std::fs::write(repo.join(".gitignore"), ".env.local\n").unwrap();
+    git(&["add", "."]);
+    git(&["commit", "--quiet", "-m", "first"]);
+    git(&["remote", "add", "origin", "https://github.com/octo/devbench-test.git"]);
+    git(&["update-ref", "refs/remotes/origin/master", "HEAD"]);
+    std::fs::write(repo.join(".env.local"), "SECRET=shared\n").unwrap();
+    repo
+}
+
+#[tokio::test]
+async fn lanes_from_an_issue_and_a_name() {
+    let d = Daemon::start();
+    let repo = lane_repo("lane repo");
+    let mut a = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Repo(info)) =
+        request(&mut a, 1, Request::RepoAdd { source: repo.display().to_string() }).await
+    else {
+        panic!()
+    };
+    let create = |from| {
+        Request::LaneCreate(devbench_proto::CreateLane {
+            repo: info.id,
+            from,
+            agent: Some(Runner::ClaudeSandbox),
+            confirmed_direct: false,
+            cols: 80,
+            rows: 24,
+        })
+    };
+
+    // From an issue: branch with its number, worktree under the sandbox root, the agent with its task.
+    let started = std::time::Instant::now();
+    let Outcome::Ok(Response::Lane(lane)) =
+        request(&mut a, 2, create(devbench_proto::LaneFrom::Issue { number: 7 })).await
+    else {
+        panic!("no lane")
+    };
+    assert!(started.elapsed() < Duration::from_secs(30));
+    assert_eq!(lane.branch, "7-fix-the-loegin-fuer-alle");
+    let path = std::path::PathBuf::from(&lane.path);
+    assert!(path.starts_with(d.data.join("sandbox")), "{}", lane.path);
+    assert!(path.join(".devbench/project.toml").is_file());
+    assert_eq!(
+        std::fs::read_to_string(path.join(".env.local")).unwrap(),
+        "SECRET=shared\n",
+        "linked from the main checkout"
+    );
+    assert_eq!(lane.ports, [devbench_proto::AppPort { app: "web".into(), port: 3010 }]);
+    let agent = lane.session.expect("an agent");
+    let rules = std::fs::read_to_string(d.data.join(format!("sessions/{agent}/system.md"))).unwrap();
+    assert!(rules.contains("Closes #7") && rules.contains("web on port 3010"), "{rules}");
+    assert!(lane.setup_session.is_some(), "the project has a setup line");
+    let Outcome::Ok(Response::Sessions(sessions)) = request(&mut a, 3, Request::List).await else { panic!() };
+    assert!(sessions.iter().any(|s| s.id == agent && s.lane == Some(lane.id) && s.cwd == lane.path));
+
+    // The same issue again: the lane it has.
+    let Outcome::Ok(Response::Lane(again)) =
+        request(&mut a, 4, create(devbench_proto::LaneFrom::Issue { number: 7 })).await
+    else {
+        panic!()
+    };
+    assert_eq!(again.id, lane.id);
+
+    // A free lane next to it: its own branch and the next ports.
+    let free = Request::LaneCreate(devbench_proto::CreateLane {
+        repo: info.id,
+        from: devbench_proto::LaneFrom::Free { name: "Try things".into() },
+        agent: None,
+        confirmed_direct: false,
+        cols: 80,
+        rows: 24,
+    });
+    let Outcome::Ok(Response::Lane(other)) = request(&mut a, 5, free).await else { panic!() };
+    assert_eq!(other.branch, "try-things");
+    assert_eq!(other.ports[0].port, 3020);
+    assert!(other.session.is_none());
+
+    // An agent's attribution line is dropped from commits by the hook.
+    let git = |dir: &std::path::Path, args: &[&str]| {
+        let out = Command::new("git").current_dir(dir).args(args).output().unwrap();
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    std::fs::write(path.join("fix.txt"), "fixed\n").unwrap();
+    git(&path, &["add", "fix.txt"]);
+    git(&path, &["commit", "--quiet", "-m", "Fix it", "-m", "Co-Authored-By: Claude <noreply@anthropic.com>"]);
+    let message = git(&path, &["log", "-1", "--format=%B"]);
+    assert!(message.contains("Fix it") && !message.to_lowercase().contains("co-authored"), "{message:?}");
+
+    // Both lanes in the list; the first one is ahead with a commit on no remote.
+    let Outcome::Ok(Response::Lanes(lanes)) = request(&mut a, 6, Request::LaneList).await else { panic!() };
+    let first = lanes.iter().find(|l| l.lane.id == lane.id).unwrap();
+    assert_eq!((first.ahead, first.unpushed), (1, 1));
+
+    // A lane that would lose work is kept; a clean one goes with its branch.
+    let refused = request(&mut a, 7, Request::LaneRemove { lane: lane.id, force: false }).await;
+    let Outcome::Err(e) = refused else { panic!("{refused:?}") };
+    assert!(e.message.contains("commits that are on no remote"), "{}", e.message);
+    assert!(matches!(request(&mut a, 8, Request::LaneRemove { lane: other.id, force: false }).await, Outcome::Ok(_)));
+    assert!(!std::path::Path::new(&other.path).exists());
+    assert!(git(&repo, &["branch", "--list", "try-things"]).trim().is_empty(), "its branch is gone");
+    let forced = request(&mut a, 9, Request::LaneRemove { lane: lane.id, force: true }).await;
+    assert!(matches!(forced, Outcome::Ok(_)), "{forced:?}");
+    assert!(!git(&repo, &["branch", "--list", &lane.branch]).trim().is_empty(), "unpushed commits stay on the branch");
     let _ = std::fs::remove_dir_all(&repo);
 }

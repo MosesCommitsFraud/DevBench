@@ -168,11 +168,17 @@ impl Conn {
             | Request::RepoList
             | Request::RepoRemove { .. }
             | Request::RepoIssues { .. }
-            | Request::RepoProject { .. }) => {
+            | Request::RepoProject { .. }
+            | Request::LaneCreate(_)
+            | Request::LaneList
+            | Request::LaneRemove { .. }) => {
                 // These wait for git or GitHub: answered from a blocking thread, later.
                 let (d, tx) = (self.daemon.clone(), self.tx.clone());
                 tokio::spawn(async move {
-                    let outcome = match tokio::task::spawn_blocking(move || d.repo_request(request)).await {
+                    let lane =
+                        matches!(request, Request::LaneCreate(_) | Request::LaneList | Request::LaneRemove { .. });
+                    let work = move || if lane { d.lane_request(request) } else { d.repo_request(request) };
+                    let outcome = match tokio::task::spawn_blocking(work).await {
                         Ok(Ok(r)) => Outcome::Ok(r),
                         Ok(Err(e)) => Outcome::Err(ErrorInfo { message: format!("{e:#}") }),
                         Err(e) => Outcome::Err(ErrorInfo { message: format!("the request failed: {e}") }),

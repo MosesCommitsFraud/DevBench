@@ -22,13 +22,15 @@ use serde::{Deserialize, Serialize};
 
 pub mod endpoint;
 mod frame;
+pub mod lane;
 pub mod project;
 
 pub use frame::{Frame, FrameError};
+pub use lane::{AppPort, CreateLane, LaneFrom, LaneId, LaneInfo, LaneState};
 pub use project::{App, IssueInfo, Project, Proof, RepoId, RepoInfo, Sandbox, Ticket, TicketWhen};
 
 /// Bumped whenever a message changes in a way an older peer would misread.
-/// 1: sessions. 2: repositories, their issues and project settings.
+/// 1: sessions. 2: repositories, their issues and project settings, lanes.
 pub const PROTOCOL_VERSION: u32 = 2;
 
 /// A session's number, unique for the lifetime of the daemon's database.
@@ -122,6 +124,21 @@ pub enum Request {
     /// The project settings in effect. Answer: [`Response::Project`].
     #[serde(rename = "repo.project")]
     RepoProject { repo: RepoId },
+    /// Makes a lane: worktree, branch, linked files, setup, ports, and the agent. Answer:
+    /// [`Response::Lane`].
+    #[serde(rename = "lane.create")]
+    LaneCreate(CreateLane),
+    /// Every lane with its worktree's state. Answer: [`Response::Lanes`].
+    #[serde(rename = "lane.list")]
+    LaneList,
+    /// Removes a lane's worktree and branch. Refused while it holds anything that would be
+    /// lost (changes, commits on no remote), unless `force`. Answer: [`Response::Done`].
+    #[serde(rename = "lane.remove")]
+    LaneRemove {
+        lane: LaneId,
+        #[serde(default)]
+        force: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -143,6 +160,8 @@ pub enum Response {
     Repos(Vec<RepoInfo>),
     Issues(Vec<IssueInfo>),
     Project(Box<Project>),
+    Lane(LaneInfo),
+    Lanes(Vec<LaneState>),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -165,6 +184,12 @@ pub enum Event {
     RepoAdded(RepoInfo),
     #[serde(rename = "repo.removed")]
     RepoRemoved { repo: RepoId },
+    #[serde(rename = "lane.created")]
+    LaneCreated(LaneInfo),
+    #[serde(rename = "lane.updated")]
+    LaneUpdated(LaneInfo),
+    #[serde(rename = "lane.removed")]
+    LaneRemoved { lane: LaneId },
 }
 
 /// What to start.
@@ -244,6 +269,9 @@ pub struct SessionInfo {
     pub rows: u16,
     /// Seconds since 1970 (UTC).
     pub created: u64,
+    /// The lane this session works in, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lane: Option<LaneId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

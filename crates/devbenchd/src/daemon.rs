@@ -8,7 +8,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, anyhow, bail};
 use devbench_proto::{
-    CreateSession, Event, HookEvent, HookVerdict, NewSessionKind, Runner, SessionId, SessionInfo, SessionKind, Status,
+    CreateSession, Event, HookEvent, HookVerdict, LaneId, NewSessionKind, Runner, SessionId, SessionInfo, SessionKind,
+    Status,
 };
 use tokio::sync::broadcast;
 
@@ -80,6 +81,11 @@ impl Daemon {
     }
 
     pub fn create(self: &Arc<Self>, req: CreateSession) -> Result<SessionInfo> {
+        self.create_in(req, None)
+    }
+
+    /// A session, in a lane when `lane` names one and the instructions Claude gets there.
+    pub fn create_in(self: &Arc<Self>, req: CreateSession, lane: Option<(LaneId, &str)>) -> Result<SessionInfo> {
         req.validate().map_err(|e| anyhow!(e))?;
         if !Path::new(&req.cwd).is_dir() {
             bail!("The folder {} does not exist.", req.cwd);
@@ -92,8 +98,8 @@ impl Daemon {
             }
             NewSessionKind::Claude { prompt } => {
                 let claude_session = claude::new_session_id();
-                let argv =
-                    self.claude_argv(id, req.runner, &claude_session, Start::New { prompt: prompt.as_deref() })?;
+                let start = Start::New { prompt: prompt.as_deref() };
+                let argv = self.claude_argv(id, req.runner, &claude_session, start, lane.map(|(_, s)| s))?;
                 (SessionKind::Claude { claude_session }, argv)
             }
         };
@@ -108,6 +114,7 @@ impl Daemon {
             cols: req.cols,
             rows: req.rows,
             created: now(),
+            lane: lane.map(|(l, _)| l),
         };
         self.store.save(&info)?;
         self.infos.lock().unwrap().insert(id, info.clone());
@@ -124,12 +131,21 @@ impl Daemon {
         if self.live.lock().unwrap().contains_key(&id) {
             bail!("Session {id} is running already.");
         }
-        let argv = self.claude_argv(id, info.runner, claude_session, Start::Resume)?;
+        let argv = self.claude_argv(id, info.runner, claude_session, Start::Resume, None)?;
         let info = self.update(id, |i| i.status = Status::Starting)?;
         self.launch(&info, argv)
     }
 
-    fn claude_argv(&self, id: SessionId, runner: Runner, claude_session: &str, start: Start) -> Result<Vec<String>> {
+    /// Claude's command line. `system` (a lane's instructions) is kept with the session, so a
+    /// resumed session gets it again.
+    fn claude_argv(
+        &self,
+        id: SessionId,
+        runner: Runner,
+        claude_session: &str,
+        start: Start,
+        system: Option<&str>,
+    ) -> Result<Vec<String>> {
         let program = claude::program()?;
         let dir = self.data.join("sessions").join(id.to_string());
         std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
@@ -137,7 +153,12 @@ impl Daemon {
         let hook_program = std::env::current_exe().context("finding devbenchd's own program")?;
         let settings = claude::settings(runner, &hook_program);
         std::fs::write(&settings_path, serde_json::to_vec_pretty(&settings)?)?;
-        Ok(claude::argv(&program, &settings_path, claude_session, start))
+        let system_path = dir.join("system.md");
+        if let Some(text) = system {
+            std::fs::write(&system_path, text)?;
+        }
+        let system = std::fs::read_to_string(&system_path).ok();
+        Ok(claude::argv(&program, &settings_path, claude_session, start, system.as_deref()))
     }
 
     fn launch(self: &Arc<Self>, info: &SessionInfo, argv: Vec<String>) -> Result<SessionInfo> {
