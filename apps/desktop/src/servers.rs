@@ -303,6 +303,13 @@ impl ServersView {
         Some(v_flex().children(missing).child(updates).into_any_element())
     }
 
+    /// Opens the server's desktop, or a VM's screen.
+    fn screen(&mut self, machine: &str, vm: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
+        let target = RemoteTarget { machine: machine.to_string(), vm: vm.map(str::to_string), step: None };
+        let title = self.machines.read(cx).target_title(&target);
+        self.workspace.update(cx, |w, cx| w.open_screen(target, title, window, cx)).ok();
+    }
+
     /// Opens a terminal on the server, or in one of its guests.
     fn terminal(&mut self, machine: &str, vm: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
         let target = RemoteTarget { machine: machine.to_string(), vm: vm.map(str::to_string), step: None };
@@ -465,6 +472,17 @@ impl ServersView {
                         .label("Wake")
                         .disabled(busy || live.pending.is_some())
                         .on_click(cx.listener(move |this, _, window, cx| this.wake(&m, window, cx))),
+                )
+            })
+            .when(online && m.desktop_vnc_port != 0, |d| {
+                let id = m.id.clone();
+                d.child(
+                    Button::new(SharedString::from(format!("desktop-{}", m.id)))
+                        .small()
+                        .ghost()
+                        .icon(gpui_kit::assets::IconName::Monitor)
+                        .tooltip("Desktop")
+                        .on_click(cx.listener(move |this, _, window, cx| this.screen(&id, None, window, cx))),
                 )
             })
             .when(online, |d| {
@@ -683,6 +701,19 @@ impl ServersView {
                 d.child(Button::new(id("start")).xsmall().label("Start").disabled(busy).on_click(
                     cx.listener(move |this, _, window, cx| this.vm_action(&m, vm.clone(), VmAction::Start, window, cx)),
                 ))
+            })
+            .when(can_act && running && vm.vnc_mode != devbench_core::config::VncMode::None, |d| {
+                let (machine, guest) = (m.id.clone(), vm.id.clone());
+                d.child(
+                    Button::new(id("vm-screen"))
+                        .xsmall()
+                        .ghost()
+                        .icon(gpui_kit::assets::IconName::Monitor)
+                        .tooltip("Screen")
+                        .on_click(
+                            cx.listener(move |this, _, window, cx| this.screen(&machine, Some(&guest), window, cx)),
+                        ),
+                )
             })
             .when(can_act && running && !vm.guest_ssh_user.trim().is_empty(), |d| {
                 let (machine, guest) = (m.id.clone(), vm.id.clone());

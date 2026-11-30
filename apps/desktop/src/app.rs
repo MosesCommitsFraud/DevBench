@@ -31,6 +31,7 @@ use crate::lanes::{AddRepo, NewLane};
 use crate::machines::Machines;
 use crate::new_session::NewSession;
 use crate::pulls::PullsView;
+use crate::screen::ScreenView;
 use crate::servers::ServersView;
 use crate::sidebar::{self, Row};
 use crate::terminal::{RemoteTarget, TerminalView};
@@ -48,16 +49,52 @@ enum Page {
     Issues,
     Pulls,
     Servers,
-    /// A terminal on a server or in a guest, by its id in `shells`.
+    /// A terminal or a screen on a server or in a guest, by its id in `shells`.
     Shell(u64),
 }
 
-/// A terminal on a server or in a guest, listed under "Servers" until closed.
+/// A terminal or a screen on a server or in a guest, listed under "Servers" until closed.
 struct ShellTab {
     id: u64,
     title: String,
     target: RemoteTarget,
-    view: Entity<TerminalView>,
+    view: RemoteView,
+}
+
+#[derive(Clone)]
+enum RemoteView {
+    Terminal(Entity<TerminalView>),
+    Screen(Entity<ScreenView>),
+}
+
+impl RemoteView {
+    fn ended(&self, cx: &App) -> bool {
+        match self {
+            RemoteView::Terminal(v) => v.read(cx).ended(),
+            RemoteView::Screen(v) => v.read(cx).ended(),
+        }
+    }
+
+    fn focus(&self, cx: &App) -> FocusHandle {
+        match self {
+            RemoteView::Terminal(v) => v.focus_handle(cx),
+            RemoteView::Screen(v) => v.focus_handle(cx),
+        }
+    }
+
+    fn element(&self) -> AnyElement {
+        match self {
+            RemoteView::Terminal(v) => v.clone().into_any_element(),
+            RemoteView::Screen(v) => v.clone().into_any_element(),
+        }
+    }
+
+    fn icon(&self) -> Icon {
+        match self {
+            RemoteView::Terminal(_) => Icon::new(IconName::SquareTerminal),
+            RemoteView::Screen(_) => Icon::new(gpui_kit::assets::IconName::Monitor),
+        }
+    }
 }
 
 pub struct Workspace {
@@ -204,7 +241,12 @@ impl Workspace {
 
     /// Opens a terminal on a server or in a guest; a shell already open there is shown instead.
     pub fn open_shell(&mut self, target: RemoteTarget, title: String, window: &mut Window, cx: &mut Context<Self>) {
-        let open = self.shells.iter().find(|s| s.target == target && target.step.is_none() && !s.view.read(cx).ended());
+        let open = self.shells.iter().find(|s| {
+            matches!(s.view, RemoteView::Terminal(_))
+                && s.target == target
+                && target.step.is_none()
+                && !s.view.ended(cx)
+        });
         if let Some(id) = open.map(|s| s.id) {
             self.show_shell(id, window, cx);
             return;
@@ -212,14 +254,29 @@ impl Workspace {
         let id = self.next_shell;
         self.next_shell += 1;
         let machines = self.machines.clone();
-        let view = cx.new(|cx| TerminalView::remote(target.clone(), machines, cx));
+        let view = RemoteView::Terminal(cx.new(|cx| TerminalView::remote(target.clone(), machines, cx)));
+        self.shells.push(ShellTab { id, title, target, view });
+        self.show_shell(id, window, cx);
+    }
+
+    /// Opens a server's desktop or a VM's screen; one already open there is shown instead.
+    pub fn open_screen(&mut self, target: RemoteTarget, title: String, window: &mut Window, cx: &mut Context<Self>) {
+        let open = self.shells.iter().find(|s| matches!(s.view, RemoteView::Screen(_)) && s.target == target);
+        if let Some(id) = open.map(|s| s.id) {
+            self.show_shell(id, window, cx);
+            return;
+        }
+        let id = self.next_shell;
+        self.next_shell += 1;
+        let machines = self.machines.clone();
+        let view = RemoteView::Screen(cx.new(|cx| ScreenView::new(target.clone(), machines, window, cx)));
         self.shells.push(ShellTab { id, title, target, view });
         self.show_shell(id, window, cx);
     }
 
     fn show_shell(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.shells.iter().find(|s| s.id == id) else { return };
-        window.focus(&tab.view.focus_handle(cx), cx);
+        window.focus(&tab.view.focus(cx), cx);
         self.set_page(Page::Shell(id), cx);
     }
 
@@ -1031,7 +1088,7 @@ impl Workspace {
 
     /// A terminal on a server under "Servers": shows it, or closes it with the cross.
     fn shell_row(&self, tab: &ShellTab, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
-        let (id, on, ended) = (tab.id, self.page == Page::Shell(tab.id), tab.view.read(cx).ended());
+        let (id, on, ended) = (tab.id, self.page == Page::Shell(tab.id), tab.view.ended(cx));
         div().px_1p5().child(
             h_flex()
                 .id(("shell", id))
@@ -1045,11 +1102,7 @@ impl Workspace {
                 .cursor_pointer()
                 .when(on, |d| d.bg(color(p.active)))
                 .when(!on, |d| d.hover(|d| d.bg(color(p.hover))))
-                .child(Icon::new(IconName::SquareTerminal).size_3p5().text_color(color(if ended {
-                    p.faint
-                } else {
-                    p.muted
-                })))
+                .child(tab.view.icon().size_3p5().text_color(color(if ended { p.faint } else { p.muted })))
                 .child(
                     div()
                         .flex_1()
@@ -1102,7 +1155,7 @@ impl Workspace {
         if let Page::Shell(id) = self.page
             && let Some(tab) = self.shells.iter().find(|s| s.id == id)
         {
-            return div().flex_1().min_w_0().h_full().child(tab.view.clone()).into_any_element();
+            return div().flex_1().min_w_0().h_full().child(tab.view.element()).into_any_element();
         }
         if self.page == Page::Servers
             && let Some(servers) = &self.servers

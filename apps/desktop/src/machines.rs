@@ -579,6 +579,49 @@ impl Machines {
         )
     }
 
+    /// Connects to a server's desktop (`vm` None) or a VM's screen over VNC, and starts passing
+    /// the view's mouse and keys on, in order, on the I/O runtime.
+    pub fn open_screen(
+        &self,
+        target: &crate::terminal::RemoteTarget,
+        cx: &App,
+    ) -> Task<
+        Result<(Arc<devbench_core::vncclient::Screen>, tokio::sync::mpsc::UnboundedSender<crate::screen::ScreenInput>)>,
+    > {
+        use crate::screen::ScreenInput;
+        let (machine, vm) = (target.machine.clone(), target.vm.clone());
+        let password = vm
+            .as_ref()
+            .and_then(|v| self.config.machines.iter().find(|m| m.id == machine)?.vms.iter().find(|x| x.id == *v))
+            .map(|v| v.vnc_password.clone())
+            .unwrap_or_default();
+        self.run(
+            move |core| async move {
+                let (conn, channel, _) = match &vm {
+                    Some(vm) => core.vnc_channel(&machine, vm).await?,
+                    None => core.machine_vnc_channel(&machine).await?,
+                };
+                let screen = Arc::new(devbench_core::vncclient::Screen::connect(conn, channel, password).await?);
+                screen.set_refresh(Duration::from_millis(16));
+                let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<ScreenInput>();
+                let s = screen.clone();
+                tokio::spawn(async move {
+                    while let Some(input) = rx.recv().await {
+                        let sent = match input {
+                            ScreenInput::Pointer { x, y, buttons } => s.pointer_at(x, y, buttons).await,
+                            ScreenInput::Key { sym, down } => s.key_sym(sym, down).await,
+                        };
+                        if sent.is_err() {
+                            return;
+                        }
+                    }
+                });
+                Ok((screen, tx))
+            },
+            cx,
+        )
+    }
+
     /// The name a terminal on a server or in a guest goes by: "Devbench", "Windows · Devbench".
     pub fn target_title(&self, target: &crate::terminal::RemoteTarget) -> String {
         let Some(m) = self.config.machines.iter().find(|m| m.id == target.machine) else {

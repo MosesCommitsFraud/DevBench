@@ -20,6 +20,8 @@ anyhow.workspace = true
 # Signed updates: reads latest-app.json, checks the download, installs it per platform.
 cargo-packager-updater = "0.2.3"
 env_logger = "0.11"
+# Frames of the VNC view, handed to GPUI as images (the version GPUI uses).
+image = { version = "0.25", default-features = false }
 gpui-kit = "0.11.0"
 log.workspace = true
 semver = "1"
