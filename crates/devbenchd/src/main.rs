@@ -58,6 +58,7 @@ mod sandbox;
 mod screen;
 mod session;
 mod ship;
+mod statusline;
 mod store;
 mod tickets;
 mod usage;
@@ -105,13 +106,14 @@ fn main() -> ExitCode {
             }
         },
         Some("hook") => hook::run(args.get(1).map(String::as_str).unwrap_or("")),
+        Some("statusline") => statusline::run(),
         Some("--endpoint") => {
             println!("{}", devbench_proto::endpoint::default());
             ExitCode::SUCCESS
         }
         Some(other) => {
             eprintln!(
-                "devbenchd: unknown argument {other:?}\n\nUsage:\n  devbenchd                run the daemon\n  devbenchd --install      start this program at every login of this user\n  devbenchd --uninstall    stop starting it at login\n  devbenchd lanes          list the lanes (rm --merged, rm <id> [--force])\n  devbenchd hook <event>   report an agent hook (Claude Code runs this)\n  devbenchd --endpoint     print where it listens\n  devbenchd --version"
+                "devbenchd: unknown argument {other:?}\n\nUsage:\n  devbenchd                run the daemon\n  devbenchd --install      start this program at every login of this user\n  devbenchd --uninstall    stop starting it at login\n  devbenchd lanes          list the lanes (rm --merged, rm <id> [--force])\n  devbenchd hook <event>   report an agent hook (Claude Code runs this)\n  devbenchd statusline     a session's status line: reports the plan's limits\n  devbenchd --endpoint     print where it listens\n  devbenchd --version"
             );
             ExitCode::from(2)
         }

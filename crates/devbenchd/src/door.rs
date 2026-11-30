@@ -25,7 +25,8 @@ impl Daemon {
             | Request::ProofBegin { session: s }
             | Request::ProofShot { session: s, .. }
             | Request::ProofAdd { session: s, .. }
-            | Request::ProofEnd { session: s, .. } => *s == session,
+            | Request::ProofEnd { session: s, .. }
+            | Request::SessionLimits { session: s, .. } => *s == session,
             Request::RepoProject { repo } => Some(*repo) == lane_repo,
             Request::LaneCheck { lane: l } | Request::LaneShip { lane: l } => Some(*l) == lane,
             _ => false,

@@ -1956,3 +1956,73 @@ async fn the_agent_programs_show_their_sign_in_and_one_updates_through_its_insta
     assert_eq!(done.version.as_deref(), Some("9.2.0"));
     assert!(lines.iter().any(|l| l == "resolving packages"), "{lines:?}");
 }
+
+#[tokio::test]
+async fn a_sessions_status_line_reports_claudes_limits_and_shows_the_users_own() {
+    use devbench_proto::{LimitKind, UsageProvider};
+    let mut d = Daemon::start();
+    let mut ws = connect(&d.endpoint).await;
+    let create = CreateSession {
+        cwd: std::env::temp_dir().display().to_string(),
+        kind: NewSessionKind::Claude { prompt: None },
+        runner: Runner::ClaudeSandbox,
+        title: None,
+        cols: 80,
+        rows: 24,
+        confirmed_direct: false,
+    };
+    let Outcome::Ok(Response::Session(agent)) = request(&mut ws, 1, Request::Create(create)).await else {
+        panic!("no session")
+    };
+    let settings: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(d.data.join("sessions").join(agent.id.to_string()).join("settings.json")).unwrap(),
+    )
+    .unwrap();
+    assert!(settings["statusLine"]["command"].as_str().unwrap().ends_with("statusline"), "{settings}");
+
+    // nothing reported yet: no number, a reason
+    let Outcome::Ok(Response::Limits(before)) = request(&mut ws, 2, Request::UsageLimits).await else { panic!() };
+    assert_eq!(before.iter().map(|l| l.provider).collect::<Vec<_>>(), [UsageProvider::Claude, UsageProvider::Codex]);
+    assert!(before.iter().all(|l| l.windows.is_empty() && l.unavailable.is_some()), "{before:?}");
+
+    // Claude Code runs the status line with the session's state, as it does after each answer
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let state = serde_json::json!({
+        "model": { "display_name": "Test" },
+        "rate_limits": {
+            "five_hour": { "used_percentage": 23.5, "resets_at": now + 3600 },
+            "seven_day": { "used_percentage": 41.2, "resets_at": now + 86400 },
+        },
+    });
+    let mut line = Command::new(env!("CARGO_BIN_EXE_devbenchd"))
+        .arg("statusline")
+        .env("DEVBENCH_SESSION", agent.id.to_string())
+        .env("DEVBENCHD_ENDPOINT", &d.endpoint)
+        .env("DEVBENCH_STATUSLINE", "echo line-from-the-user")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    {
+        use std::io::Write;
+        line.stdin.take().unwrap().write_all(state.to_string().as_bytes()).unwrap();
+    }
+    let out = line.wait_with_output().unwrap();
+    assert!(out.status.success());
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "line-from-the-user");
+
+    let claude_windows = |all: &[devbench_proto::ProviderLimits]| -> Vec<(LimitKind, f64)> {
+        all[0].windows.iter().map(|w| (w.kind, w.used_percent)).collect()
+    };
+    let Outcome::Ok(Response::Limits(after)) = request(&mut ws, 3, Request::UsageLimits).await else { panic!() };
+    assert_eq!(claude_windows(&after), [(LimitKind::Session, 23.5), (LimitKind::Weekly, 41.2)]);
+    assert_eq!(after[0].windows[0].resets_at, Some(now + 3600));
+    assert!(after[1].unavailable.as_deref().unwrap().contains("not installed"), "{:?}", after[1]);
+
+    // the latest report outlives a restart
+    drop(ws);
+    d.restart(serde_json::json!([]));
+    let mut ws = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Limits(again)) = request(&mut ws, 4, Request::UsageLimits).await else { panic!() };
+    assert_eq!(claude_windows(&again), [(LimitKind::Session, 23.5), (LimitKind::Weekly, 41.2)]);
+}

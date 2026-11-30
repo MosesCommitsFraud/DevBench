@@ -195,3 +195,48 @@ pub struct UsageSessionTotal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub devbench_session: Option<SessionId>,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LimitKind {
+    /// The 5-hour window.
+    Session,
+    Weekly,
+    Monthly,
+    Other,
+}
+
+/// One allowance of a subscription: the 5-hour session, the week, a month.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LimitWindow {
+    /// As the provider names it: `five_hour`, `seven_day`, `primary`.
+    pub id: String,
+    pub kind: LimitKind,
+    /// For people: "Session", "Weekly".
+    pub label: String,
+    /// 0 to 100.
+    pub used_percent: f64,
+    /// Seconds since 1970 (UTC).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resets_at: Option<u64>,
+    /// How long the window is, for the pace: used against time gone by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_mins: Option<u64>,
+}
+
+/// How much of a provider's subscription limits is used, as the provider reports it itself.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProviderLimits {
+    pub provider: UsageProvider,
+    /// When the provider said it, seconds since 1970 (UTC); none when it never did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checked_at: Option<u64>,
+    /// The subscription, as the provider names it: "max", "plus", "free".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
+    pub windows: Vec<LimitWindow>,
+    /// Why there are no windows, for people: not signed in, an API key (no plan limits), no
+    /// source yet. Never an estimate instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unavailable: Option<String>,
+}

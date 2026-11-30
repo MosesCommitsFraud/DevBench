@@ -239,7 +239,9 @@ impl Conn {
             | Request::ProofSnapshot { .. }
             | Request::UsageSummary { .. }
             | Request::Providers { .. }
-            | Request::ProviderUpdate { .. }) => {
+            | Request::ProviderUpdate { .. }
+            | Request::UsageLimits
+            | Request::SessionLimits { .. }) => {
                 // These may wait for git or GitHub (a hook may file a lane's ticket): answered from
                 // a blocking thread, later.
                 let (d, tx) = (self.daemon.clone(), self.tx.clone());
@@ -283,6 +285,10 @@ impl Conn {
                         }
                         Request::Providers { fresh } => Ok(Response::Providers(d.programs.list(fresh))),
                         Request::ProviderUpdate { provider } => d.update_programs(provider).map(Response::Providers),
+                        Request::UsageLimits => Ok(Response::Limits(d.limits())),
+                        Request::SessionLimits { session, rate_limits } => {
+                            d.session_limits(session, &rate_limits).map(|_| Response::Done)
+                        }
                         _ => d.lane_request(request),
                     };
                     let outcome = match tokio::task::spawn_blocking(work).await {
