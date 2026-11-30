@@ -145,7 +145,8 @@ impl Workspace {
     fn show_pulls(&mut self, cx: &mut Context<Self>, window: &mut Window) {
         if self.pulls.is_none() {
             let daemon = self.daemon.clone();
-            self.pulls = Some(cx.new(|cx| PullsView::new(daemon, window, cx)));
+            let workspace = cx.entity().downgrade();
+            self.pulls = Some(cx.new(|cx| PullsView::new(daemon, workspace, window, cx)));
         }
         self.page = Page::Pulls;
         cx.notify();
