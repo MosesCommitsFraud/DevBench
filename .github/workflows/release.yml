@@ -1,7 +1,8 @@
 # Builds DevBench for Windows, Linux and macOS and attaches the installers, the signed
-# update bundles and latest.json to a DRAFT GitHub release. Nothing is published
-# automatically: only once the draft is published by hand does
-# releases/latest/download/latest.json hand the update to installed copies.
+# update bundles and latest.json to a DRAFT GitHub release. The native app (apps/desktop,
+# "DevBench Preview") goes into the same release for Windows and Linux, with its own
+# latest-app.json. Nothing is published automatically: only once the draft is published by
+# hand does releases/latest/download/… hand the update to installed copies.
 #
 # master is protected, so the workflow never commits. A release starts with a pull request
 # "Version x.y.z" made with `npm run set-version x.y.z`. Once it is merged, this workflow
@@ -158,3 +159,113 @@ jobs:
           prerelease: false
           includeUpdaterJson: true
           args: ${{ matrix.args }}
+
+  # The native app (apps/desktop, "DevBench Preview" until it replaces the Tauri app): built
+  # after the Tauri app, attached to the same draft, signed with the same key, with its own
+  # latest-app.json, so the Tauri app's latest.json stays as it is.
+  native:
+    needs: [prepare, build]
+    if: ${{ !cancelled() && needs.prepare.outputs.build == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows-x86_64
+            formats: nsis
+          - os: ubuntu-22.04
+            platform: linux-x86_64
+            formats: appimage
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev libvulkan-dev libfontconfig-dev libfreetype-dev libfuse2 file
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          key: native
+
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --version 0.11.8 --locked
+
+      - name: Clean up the signing key
+        shell: bash
+        env:
+          RAW_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          key=$(printf '%s' "$RAW_KEY" | sed $'s/\xEF\xBB\xBF//g' | tr -d '\r\n\t ')
+          if [ -z "$key" ]; then
+            echo "::error::Secret TAURI_SIGNING_PRIVATE_KEY is missing"
+            exit 1
+          fi
+          echo "::add-mask::$key"
+          echo "CARGO_PACKAGER_SIGN_PRIVATE_KEY=$key" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: cargo build --release --locked -p devbench-app -p devbenchd
+
+      - name: Package and sign
+        shell: bash
+        env:
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # linuxdeploy and appimagetool are AppImages themselves; there is no FUSE on the runner.
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          NO_STRIP: "1"
+        run: cargo packager -p devbench-app --release --formats ${{ matrix.formats }}
+
+      - name: Upload to the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ needs.prepare.outputs.tag }}"
+          version="${tag#v}"
+          node .github/scripts/app-release.mjs collect --dir target/release --platform "${{ matrix.platform }}" \
+            --version "$version" --tag "$tag" --repo "${{ github.repository }}" --out upload
+          # The Tauri build opens the draft; should it have failed, open one here.
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --draft --verify-tag --title "DevBench $tag"
+          # The platform entry only feeds latest-app.json; it is not for download.
+          find upload -type f ! -name '*.platform.json' -print0 | xargs -0 gh release upload "$tag" --clobber
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.platform }}
+          path: upload/*.platform.json
+          if-no-files-found: ignore
+
+  # Puts the platforms the native app built for into latest-app.json and attaches it.
+  native-manifest:
+    needs: [prepare, native]
+    if: ${{ !cancelled() && needs.prepare.outputs.build == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          path: parts
+          merge-multiple: true
+
+      - name: Write and attach latest-app.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ needs.prepare.outputs.tag }}"
+          gh release view "$tag" --json body --jq .body > notes.md
+          node .github/scripts/app-release.mjs manifest --version "${tag#v}" --notes notes.md --parts parts --out latest-app.json
+          cat latest-app.json
+          gh release upload "$tag" latest-app.json --clobber

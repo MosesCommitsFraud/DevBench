@@ -16,10 +16,42 @@ devbench-client.workspace = true
 devbench-proto.workspace = true
 alacritty_terminal.workspace = true
 anyhow.workspace = true
+# Signed updates: reads latest-app.json, checks the download, installs it per platform.
+cargo-packager-updater = "0.2.3"
 env_logger = "0.11"
 gpui-kit = "0.11.0"
 log.workspace = true
+semver = "1"
 tokio.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
 
 [build-dependencies]
 embed-resource = "3"
+
+# Installers and update bundles, made by cargo-packager in the release workflow (see
+# docs/releasing.md): NSIS per user on Windows, AppImage on Linux. devbenchd ships in the
+# same folder; the app starts its own copy of it from there.
+#
+# Until the native app replaces the Tauri app (phase 8), it installs as "DevBench Preview",
+# so the two do not share an installation folder or an uninstall entry.
+[package.metadata.packager]
+product-name = "DevBench Preview"
+# Also the app's identity towards the system (main.rs APP_ID): notifications and the Start
+# menu shortcut use it.
+identifier = "io.github.devbench.app"
+publisher = "DevBench"
+category = "DeveloperTool"
+icons = [
+    "resources/app-icon/32x32.png",
+    "resources/app-icon/128x128.png",
+    "resources/app-icon/256x256.png",
+    "resources/app-icon.ico",
+]
+binaries = [{ path = "devbench-app", main = true }, { path = "devbenchd" }]
+
+[package.metadata.packager.nsis]
+# Per user: no admin prompt, so updates install without one too.
+installer-icon = "resources/app-icon.ico"
+languages = ["English", "German"]
