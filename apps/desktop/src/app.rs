@@ -28,8 +28,10 @@ use crate::changes::ChangesView;
 use crate::daemon::{Daemon, State};
 use crate::issues::IssuesView;
 use crate::lanes::{AddRepo, NewLane};
+use crate::machines::Machines;
 use crate::new_session::NewSession;
 use crate::pulls::PullsView;
+use crate::servers::ServersView;
 use crate::sidebar::{self, Row};
 use crate::terminal::TerminalView;
 use crate::theme::{Look, Palette, color, size};
@@ -45,11 +47,16 @@ enum Page {
     Session,
     Issues,
     Pulls,
+    Servers,
 }
 
 pub struct Workspace {
     daemon: Entity<Daemon>,
+    /// The servers and VMs from DevBench's config, polled by the app itself.
+    machines: Entity<Machines>,
     page: Page,
+    /// The servers page, made the first time it is shown.
+    servers: Option<Entity<ServersView>>,
     /// The issue tracker, made the first time it is shown and kept, with its filters.
     issues: Option<Entity<IssuesView>>,
     /// The pull requests, made the first time they are shown and kept.
@@ -73,7 +80,12 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    pub fn new(daemon: Entity<Daemon>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        daemon: Entity<Daemon>,
+        machines: Entity<Machines>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let updates = cx.new(Updates::new);
         let subscriptions = vec![
             cx.observe_in(&daemon, window, |this, _, window, cx| this.sessions_changed(window, cx)),
@@ -113,7 +125,9 @@ impl Workspace {
         });
         Workspace {
             daemon,
+            machines,
             page: Page::Session,
+            servers: None,
             issues: None,
             pulls: None,
             changes: None,
@@ -141,8 +155,7 @@ impl Workspace {
             let (daemon, workspace) = (self.daemon.clone(), cx.entity().downgrade());
             self.issues = Some(cx.new(|cx| IssuesView::new(daemon, workspace, window, cx)));
         }
-        self.page = Page::Issues;
-        cx.notify();
+        self.set_page(Page::Issues, cx);
     }
 
     fn show_pulls(&mut self, cx: &mut Context<Self>, window: &mut Window) {
@@ -151,7 +164,21 @@ impl Workspace {
             let workspace = cx.entity().downgrade();
             self.pulls = Some(cx.new(|cx| PullsView::new(daemon, workspace, window, cx)));
         }
-        self.page = Page::Pulls;
+        self.set_page(Page::Pulls, cx);
+    }
+
+    fn show_servers(&mut self, cx: &mut Context<Self>) {
+        if self.servers.is_none() {
+            let machines = self.machines.clone();
+            self.servers = Some(cx.new(|cx| ServersView::new(machines, cx)));
+        }
+        self.set_page(Page::Servers, cx);
+    }
+
+    /// Switches the main area; the servers are polled often only while their page shows.
+    fn set_page(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.page = page;
+        self.machines.update(cx, |m, _| m.set_watching(page == Page::Servers));
         cx.notify();
     }
 
@@ -183,7 +210,7 @@ impl Workspace {
     }
 
     pub fn open(&mut self, session: SessionId, window: &mut Window, cx: &mut Context<Self>) {
-        self.page = Page::Session;
+        self.set_page(Page::Session, cx);
         if self.selected != Some(session) {
             self.changes = None;
         }
@@ -579,6 +606,7 @@ impl Workspace {
     fn title_bar(&self, p: &Palette, cx: &App) -> impl IntoElement {
         let title = match self.page {
             Page::Issues => Some("Issues".to_string()),
+            Page::Servers => Some("Servers".to_string()),
             Page::Pulls => Some("Pull requests".to_string()),
             Page::Session => self.selected.and_then(|id| self.session(id, cx)).map(|s| s.title),
         };
@@ -673,41 +701,18 @@ impl Workspace {
                         )
                     }),
             )
-            .children(has_github.then(|| {
-                let on = self.page == Page::Issues;
-                div().px_1p5().child(
-                    h_flex()
-                        .id("nav-issues")
-                        .h(size::ROW)
-                        .px_1p5()
-                        .gap_2()
-                        .rounded(size::RADIUS)
-                        .text_sm()
-                        .cursor_pointer()
-                        .when(on, |d| d.bg(color(p.active)))
-                        .when(!on, |d| d.hover(|d| d.bg(color(p.hover))))
-                        .child(Icon::new(IconName::Inbox).size_4().text_color(color(p.muted)))
-                        .child("Issues")
-                        .on_click(cx.listener(|this, _, window, cx| this.show_issues(cx, window))),
-                )
+            .child(self.nav("nav-servers", Icon::new(gpui_kit::assets::IconName::Server), "Servers", Page::Servers, p, cx, |this, _, cx| {
+                this.show_servers(cx)
             }))
             .children(has_github.then(|| {
-                let on = self.page == Page::Pulls;
-                div().px_1p5().child(
-                    h_flex()
-                        .id("nav-pulls")
-                        .h(size::ROW)
-                        .px_1p5()
-                        .gap_2()
-                        .rounded(size::RADIUS)
-                        .text_sm()
-                        .cursor_pointer()
-                        .when(on, |d| d.bg(color(p.active)))
-                        .when(!on, |d| d.hover(|d| d.bg(color(p.hover))))
-                        .child(Icon::new(IconName::Github).size_4().text_color(color(p.muted)))
-                        .child("Pull requests")
-                        .on_click(cx.listener(|this, _, window, cx| this.show_pulls(cx, window))),
-                )
+                self.nav("nav-issues", Icon::new(IconName::Inbox), "Issues", Page::Issues, p, cx, |this, window, cx| {
+                    this.show_issues(cx, window)
+                })
+            }))
+            .children(has_github.then(|| {
+                self.nav("nav-pulls", Icon::new(IconName::Github), "Pull requests", Page::Pulls, p, cx, |this, window, cx| {
+                    this.show_pulls(cx, window)
+                })
             }))
             .child(
                 v_flex()
@@ -964,7 +969,42 @@ impl Workspace {
             })
     }
 
+    /// An entry at the top of the sidebar that switches the main area to a page.
+    #[allow(clippy::too_many_arguments)]
+    fn nav(
+        &self,
+        id: &'static str,
+        icon: Icon,
+        label: &'static str,
+        page: Page,
+        p: &Palette,
+        cx: &mut Context<Self>,
+        show: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> impl IntoElement {
+        let on = self.page == page;
+        div().px_1p5().child(
+            h_flex()
+                .id(id)
+                .h(size::ROW)
+                .px_1p5()
+                .gap_2()
+                .rounded(size::RADIUS)
+                .text_sm()
+                .cursor_pointer()
+                .when(on, |d| d.bg(color(p.active)))
+                .when(!on, |d| d.hover(|d| d.bg(color(p.hover))))
+                .child(icon.size_4().text_color(color(p.muted)))
+                .child(label)
+                .on_click(cx.listener(move |this, _, window, cx| show(this, window, cx))),
+        )
+    }
+
     fn main_area(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        if self.page == Page::Servers
+            && let Some(servers) = &self.servers
+        {
+            return div().flex_1().min_w_0().h_full().child(servers.clone()).into_any_element();
+        }
         if self.page == Page::Issues
             && let Some(issues) = &self.issues
         {

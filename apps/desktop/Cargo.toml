@@ -13,6 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 devbench-client.workspace = true
+devbench-core.workspace = true
 devbench-proto.workspace = true
 alacritty_terminal.workspace = true
 anyhow.workspace = true
