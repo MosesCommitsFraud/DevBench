@@ -106,8 +106,18 @@ pub fn settings(runner: Runner, hook_program: &Path) -> Value {
 }
 
 /// The command line: a new session with an optional first prompt, or one that continues.
-pub fn argv(program: &Path, settings: &Path, claude_session: &str, start: Start<'_>) -> Vec<String> {
+/// `system` is added to Claude's system prompt (a lane's instructions), each time it starts.
+pub fn argv(
+    program: &Path,
+    settings: &Path,
+    claude_session: &str,
+    start: Start<'_>,
+    system: Option<&str>,
+) -> Vec<String> {
     let mut argv = vec![program.display().to_string()];
+    if let Some(s) = system.filter(|s| !s.trim().is_empty()) {
+        argv.extend(["--append-system-prompt".to_string(), s.to_string()]);
+    }
     match start {
         Start::New { prompt } => {
             argv.extend(["--session-id".into(), claude_session.to_string()]);
@@ -167,10 +177,10 @@ mod tests {
         let p = Path::new("claude");
         let st = Path::new("s.json");
         assert_eq!(
-            argv(p, st, "abc", Start::New { prompt: Some("fix the bug") }),
+            argv(p, st, "abc", Start::New { prompt: Some("fix the bug") }, None),
             ["claude", "--session-id", "abc", "--settings", "s.json", "fix the bug"]
         );
-        assert_eq!(argv(p, st, "abc", Start::New { prompt: Some("  ") }).len(), 5);
-        assert_eq!(argv(p, st, "abc", Start::Resume), ["claude", "--resume", "abc", "--settings", "s.json"]);
+        assert_eq!(argv(p, st, "abc", Start::New { prompt: Some("  ") }, None).len(), 5);
+        assert_eq!(argv(p, st, "abc", Start::Resume, None), ["claude", "--resume", "abc", "--settings", "s.json"]);
     }
 }

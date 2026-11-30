@@ -10,7 +10,9 @@
 //! - `DEVBENCHD_LOG`: `error`, `warn`, `info` (default), `debug`.
 //! - `DEVBENCHD_SANDBOX`: the sandbox root, where lanes' worktrees and repositories cloned for
 //!   DevBench go (default: `sandbox` in the data folder).
-//! - `DEVBENCHD_FAKE_GITHUB=1`: issues and pull requests in memory instead of GitHub (tests).
+//! - `DEVBENCHD_FAKE_GITHUB`: issues and pull requests in memory instead of GitHub (tests); the
+//!   value may name a JSON file of issues to start with.
+//! - `DEVBENCHD_OFFLINE=1`: no `git fetch` before a lane is made (tests).
 //!
 //! On Windows it is a program without a console window, so starting it at login or from the app
 //! opens none. Run from a terminal, it attaches to that terminal's console to print there.
@@ -26,6 +28,7 @@ mod daemon;
 mod environment;
 mod guard;
 mod hook;
+mod lanes;
 mod listen;
 mod log_file;
 mod project;
@@ -128,12 +131,16 @@ fn run() -> Result<()> {
     rt.block_on(async {
         let listener = listen::bind(&endpoint).await?;
         let store = store::Store::open(&data.join("sessions.db"))?;
-        let github: std::sync::Arc<dyn devbench_git::github::GitHub> =
-            if std::env::var_os("DEVBENCHD_FAKE_GITHUB").is_some() {
-                std::sync::Arc::new(devbench_git::github::Fake::default())
-            } else {
-                std::sync::Arc::new(devbench_git::github::Gh)
-            };
+        let github: std::sync::Arc<dyn devbench_git::github::GitHub> = match std::env::var_os("DEVBENCHD_FAKE_GITHUB") {
+            Some(fake) => {
+                // A JSON file of issues to start with, or anything else for none.
+                let issues = std::fs::read_to_string(&fake).ok().and_then(|t| serde_json::from_str(&t).ok());
+                let fake = devbench_git::github::Fake::default();
+                *fake.issues.lock().unwrap() = issues.unwrap_or_default();
+                std::sync::Arc::new(fake)
+            }
+            None => std::sync::Arc::new(devbench_git::github::Gh),
+        };
         let sandbox_root = match std::env::var_os("DEVBENCHD_SANDBOX") {
             Some(d) if !d.is_empty() => PathBuf::from(d),
             _ => data.join("sandbox"),

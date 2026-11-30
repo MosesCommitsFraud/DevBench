@@ -1,0 +1,370 @@
+//! Lanes: a worktree on its own branch under the sandbox root, made from an issue or a free name,
+//! with the main checkout's local files linked in, its own ports, the project's setup in a
+//! terminal of its own, and Claude started with the issue as its task and the lane's rules.
+//!
+//! A lane is only removed when nothing would be lost: no changed or untracked files and no
+//! commit that is on no remote, unless the user says otherwise.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use anyhow::{Context, Result, anyhow, bail};
+use devbench_git::{Repo, names};
+use devbench_proto::{
+    AppPort, CreateLane, CreateSession, Event, LaneFrom, LaneId, LaneInfo, LaneState, NewSessionKind, Project, Request,
+    Response, Runner,
+};
+
+use crate::daemon::{Daemon, now};
+
+/// Marks the commit-msg hook DevBench writes, so it is never mistaken for the repository's own.
+const HOOK_MARK: &str = "# devbench: removes AI agent attribution";
+
+impl Daemon {
+    /// The lane requests, which wait for git: run them off the async threads (see conn.rs).
+    pub fn lane_request(self: &Arc<Self>, request: Request) -> Result<Response> {
+        Ok(match request {
+            Request::LaneCreate(req) => Response::Lane(self.lane_create(req)?),
+            Request::LaneList => Response::Lanes(self.lane_list()?),
+            Request::LaneRemove { lane, force } => {
+                self.lane_remove(lane, force)?;
+                Response::Done
+            }
+            other => bail!("not a lane request: {other:?}"),
+        })
+    }
+
+    fn lane_create(self: &Arc<Self>, req: CreateLane) -> Result<LaneInfo> {
+        let (info, repo) = self.repo(req.repo)?;
+        let project = self.repo_project(req.repo)?;
+        let (issue, title, task) = match &req.from {
+            LaneFrom::Issue { number } => {
+                if let Some(existing) =
+                    self.store.lanes()?.into_iter().find(|l| l.repo == req.repo && l.issue == Some(*number))
+                {
+                    return Ok(existing);
+                }
+                let slug = info.github.as_deref().ok_or_else(|| anyhow!("{} has no GitHub remote.", info.name))?;
+                let issue = self.github.issue(slug, *number)?;
+                let body: String = issue.body.chars().take(6000).collect();
+                let task = format!("Work on issue #{}: {}\n\n{}", issue.number, issue.title, body);
+                (Some(*number), issue.title, Some(task))
+            }
+            LaneFrom::Free { name } => {
+                if name.trim().is_empty() {
+                    bail!("A lane without an issue needs a name.");
+                }
+                (None, name.trim().to_string(), None)
+            }
+        };
+        let branch = names::branch(issue, &title);
+        if repo.git(&["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")]).is_ok() {
+            bail!("The branch {branch} exists already. Remove it, or give the lane another name.");
+        }
+        if std::env::var_os("DEVBENCHD_OFFLINE").is_none()
+            && let Err(e) = repo.fetch()
+        {
+            log::warn!("fetching {}: {e:#}", info.name);
+        }
+        let start = if repo
+            .git(&["rev-parse", "--verify", "--quiet", &format!("refs/remotes/origin/{}", project.base)])
+            .is_ok()
+        {
+            format!("origin/{}", project.base)
+        } else {
+            project.base.clone()
+        };
+        let path = self.sandbox_root.join(safe(&info.name)).join(&branch);
+        std::fs::create_dir_all(path.parent().expect("has a parent"))?;
+        repo.add_worktree(&path, &branch, &start)?;
+        link_files(&repo.root, &path, &project.link);
+        if let Err(e) = install_attribution_hook(&repo) {
+            log::warn!("{}: {e:#}", info.name);
+        }
+
+        let slot = self.free_slot(req.repo)?;
+        let ports = project.apps.iter().map(|a| AppPort { app: a.name.clone(), port: a.port + 10 * slot }).collect();
+        let mut lane = self.store.add_lane(LaneInfo {
+            id: 0,
+            repo: req.repo,
+            branch: branch.clone(),
+            path: path.display().to_string(),
+            issue,
+            title,
+            slot,
+            ports,
+            session: None,
+            setup_session: None,
+            created: now(),
+        })?;
+        let _ = self.events.send(Event::LaneCreated(lane.clone()));
+        log::info!("lane {} ({branch}) made at {}", lane.id, path.display());
+
+        let cwd = lane.path.clone();
+        if !project.setup.is_empty() {
+            let setup = CreateSession {
+                cwd: cwd.clone(),
+                kind: NewSessionKind::Shell { argv: setup_argv(&project.setup) },
+                runner: Runner::Direct,
+                title: Some(format!("setup: {branch}")),
+                cols: req.cols,
+                rows: req.rows,
+                confirmed_direct: false,
+            };
+            match self.create_in(setup, Some((lane.id, ""))) {
+                Ok(s) => lane.setup_session = Some(s.id),
+                Err(e) => log::warn!("lane {}: setup did not start: {e:#}", lane.id),
+            }
+        }
+        if let Some(runner) = req.agent {
+            let agent = CreateSession {
+                cwd,
+                kind: NewSessionKind::Claude { prompt: task },
+                runner,
+                title: Some(branch.clone()),
+                cols: req.cols,
+                rows: req.rows,
+                confirmed_direct: req.confirmed_direct,
+            };
+            let rules = instructions(&lane, &project, &repo);
+            lane.session = Some(self.create_in(agent, Some((lane.id, &rules)))?.id);
+        }
+        self.store.save_lane(&lane)?;
+        let _ = self.events.send(Event::LaneUpdated(lane.clone()));
+        Ok(lane)
+    }
+
+    fn lane_list(&self) -> Result<Vec<LaneState>> {
+        let mut out = Vec::new();
+        for lane in self.store.lanes()? {
+            let base = self.repo_project(lane.repo).map(|p| p.base).unwrap_or_else(|_| "main".into());
+            let st = devbench_git::status(Path::new(&lane.path), &format!("origin/{base}")).unwrap_or_default();
+            out.push(LaneState {
+                lane,
+                changed: st.changed,
+                untracked: st.untracked,
+                ahead: st.ahead,
+                behind: st.behind,
+                unpushed: st.unpushed,
+            });
+        }
+        Ok(out)
+    }
+
+    fn lane_remove(&self, id: LaneId, force: bool) -> Result<()> {
+        let lane =
+            self.store.lanes()?.into_iter().find(|l| l.id == id).ok_or_else(|| anyhow!("There is no lane {id}."))?;
+        let path = PathBuf::from(&lane.path);
+        let (_, repo) = self.repo(lane.repo)?;
+        let st = if path.exists() { devbench_git::status(&path, "HEAD")? } else { Default::default() };
+        if !st.is_clean() && !force {
+            let mut what = Vec::new();
+            if st.changed > 0 {
+                what.push(format!("{} changed files", st.changed));
+            }
+            if st.untracked > 0 {
+                what.push(format!("{} new files", st.untracked));
+            }
+            if st.unpushed > 0 {
+                what.push(format!("{} commits that are on no remote", st.unpushed));
+            }
+            bail!(
+                "The lane {} still holds {}. Commit and push them first, or remove it anyway.",
+                lane.branch,
+                what.join(", ")
+            );
+        }
+        for s in [lane.session, lane.setup_session].into_iter().flatten() {
+            let _ = self.kill(s);
+        }
+        if path.exists() {
+            // A program that just ended may still hold files for a moment (Windows).
+            let mut result = repo.remove_worktree(&path, force);
+            for _ in 0..10 {
+                if result.is_ok() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                result = repo.remove_worktree(&path, force);
+            }
+            result.with_context(|| format!("removing the worktree {}", path.display()))?;
+        }
+        let _ = repo.git(&["worktree", "prune"]);
+        // Commits that are on no remote stay on the branch, even when the worktree goes.
+        if st.unpushed == 0 {
+            let _ = repo.delete_branch(&lane.branch, true);
+        }
+        self.store.remove_lane(id)?;
+        let _ = self.events.send(Event::LaneRemoved { lane: id });
+        Ok(())
+    }
+
+    /// The smallest slot no lane of the repository uses; 0 belongs to the main checkout.
+    fn free_slot(&self, repo: devbench_proto::RepoId) -> Result<u16> {
+        let used: Vec<u16> = self.store.lanes()?.iter().filter(|l| l.repo == repo).map(|l| l.slot).collect();
+        Ok(free_slot(&used))
+    }
+}
+
+pub fn free_slot(used: &[u16]) -> u16 {
+    (1..).find(|s| !used.contains(s)).expect("a free slot")
+}
+
+/// A folder name from a repository's name.
+fn safe(name: &str) -> String {
+    let s: String = name.chars().map(|c| if c.is_alphanumeric() || "-_.".contains(c) { c } else { '-' }).collect();
+    if s.is_empty() { "repo".into() } else { s }
+}
+
+/// The setup lines as one command line for the system's shell, stopping at the first failure.
+fn setup_argv(lines: &[String]) -> Vec<String> {
+    let joined = lines.join(" && ");
+    if cfg!(windows) {
+        vec!["cmd.exe".into(), "/d".into(), "/c".into(), joined]
+    } else {
+        vec!["sh".into(), "-c".into(), joined]
+    }
+}
+
+/// Links the main checkout's local files (git-ignored secrets and settings) into the lane, so every
+/// lane uses the same ones. A symbolic link where the system allows it (Windows: with developer
+/// mode), else a hard link; a file that does not exist is skipped.
+fn link_files(main: &Path, lane: &Path, files: &[String]) {
+    for f in files {
+        let (src, dst) = (main.join(f), lane.join(f));
+        if !src.is_file() || dst.exists() {
+            continue;
+        }
+        if let Some(parent) = dst.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        #[cfg(windows)]
+        let linked = std::os::windows::fs::symlink_file(&src, &dst).or_else(|_| std::fs::hard_link(&src, &dst));
+        #[cfg(not(windows))]
+        let linked = std::os::unix::fs::symlink(&src, &dst);
+        if let Err(e) = linked {
+            log::warn!("linking {f} into the lane: {e}");
+        }
+    }
+}
+
+/// A commit-msg hook that drops AI agent attribution lines, in the repository's hooks folder (its
+/// worktrees share it). Only where the repository has no commit-msg hook and no hooks folder of
+/// its own; a hook DevBench wrote earlier is replaced.
+fn install_attribution_hook(repo: &Repo) -> Result<()> {
+    if repo.git(&["config", "--get", "core.hooksPath"]).is_ok() {
+        return Ok(()); // the repository manages its hooks itself (husky and the like)
+    }
+    let common = repo.git(&["rev-parse", "--path-format=absolute", "--git-common-dir"])?;
+    let hook = PathBuf::from(common.trim()).join("hooks").join("commit-msg");
+    if hook.exists() && !std::fs::read_to_string(&hook).unwrap_or_default().contains(HOOK_MARK) {
+        return Ok(()); // the repository's own hook stays
+    }
+    std::fs::create_dir_all(hook.parent().expect("has a parent"))?;
+    let agents = "claude|anthropic|copilot|openai|chatgpt|codex|cursor|gemini|aider|devin|windsurf|codeium|tabnine";
+    let script = format!(
+        "#!/bin/sh\n{HOOK_MARK} (only the person who commits is its author).\n\
+         f=\"$1\"\n\
+         grep -viE '^[[:space:]]*co-authored-by:.*({agents})|^[[:space:]]*claude-session:|generated (with|by) .*(claude|copilot|chatgpt|codex|cursor|gemini|aider)|claude\\.ai/code/session' \"$f\" > \"$f.devbench\"\n\
+         mv \"$f.devbench\" \"$f\"\n"
+    );
+    std::fs::write(&hook, script)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(())
+}
+
+/// What Claude is told about the lane, on top of its system prompt.
+fn instructions(lane: &LaneInfo, project: &Project, repo: &Repo) -> String {
+    let mut t = format!(
+        "You work in a DevBench lane: the git worktree {} on branch {}, made from {} for this one piece of work.\n",
+        lane.path,
+        lane.branch,
+        repo.root.display()
+    );
+    if let Some(n) = lane.issue {
+        t.push_str(&format!("The lane belongs to issue #{n}. The pull request you open says \"Closes #{n}\".\n"));
+    }
+    t.push_str("\nRules:\n- Stay in this folder.\n");
+    if !project.link.is_empty() {
+        t.push_str(&format!(
+            "- Do not edit {}: they are linked from the main checkout and shared by every lane.\n",
+            project.link.join(", ")
+        ));
+    }
+    if !lane.ports.is_empty() {
+        let ports: Vec<String> = lane.ports.iter().map(|p| format!("{} on port {}", p.app, p.port)).collect();
+        t.push_str(&format!(
+            "- This lane runs its apps on its own ports: {}. Never use the main checkout's ports.\n",
+            ports.join(", ")
+        ));
+    }
+    if !project.checks.is_empty() {
+        t.push_str(&format!(
+            "- Before you say the work is done, run the project's checks and fix what fails: {}.\n",
+            project.checks.join("; ")
+        ));
+    }
+    t.push_str(&format!(
+        "- When the work is done and checked, commit it, push the branch and open a draft pull request into {}. \
+         Never merge it, never mark it ready for review, never push to {}.\n\
+         - Never skip hooks (--no-verify) and never name yourself or any AI as an author of a commit or pull request.\n",
+        project.base, project.base
+    ));
+    t
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slots_fill_gaps_from_one() {
+        assert_eq!(free_slot(&[]), 1);
+        assert_eq!(free_slot(&[1, 2, 4]), 3);
+        assert_eq!(free_slot(&[2]), 1);
+    }
+
+    #[test]
+    fn setup_lines_stop_at_the_first_failure() {
+        let argv = setup_argv(&["npm ci".into(), "npm run build".into()]);
+        assert_eq!(argv.last().unwrap(), "npm ci && npm run build");
+    }
+
+    #[test]
+    fn the_rules_name_ports_checks_and_the_issue() {
+        let lane = LaneInfo {
+            id: 1,
+            repo: 1,
+            branch: "12-fix-login".into(),
+            path: "/sandbox/app/12-fix-login".into(),
+            issue: Some(12),
+            title: "Fix login".into(),
+            slot: 2,
+            ports: vec![AppPort { app: "web".into(), port: 3020 }],
+            session: None,
+            setup_session: None,
+            created: 0,
+        };
+        let project = Project {
+            base: "main".into(),
+            link: vec![".env.local".into()],
+            checks: vec!["cargo test".into()],
+            ..Project::default()
+        };
+        let t = instructions(&lane, &project, &Repo { root: "/work/app".into() });
+        for needle in [
+            "Closes #12",
+            "web on port 3020",
+            ".env.local",
+            "cargo test",
+            "draft pull request into main",
+            "--no-verify",
+        ] {
+            assert!(t.contains(needle), "{needle} missing in:\n{t}");
+        }
+    }
+}
