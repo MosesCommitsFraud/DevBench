@@ -160,6 +160,8 @@ pub enum LaneFrom {
     Issue { number: u64 },
     /// No ticket: a name for the branch. The agent starts without a task.
     Free { name: String },
+    /// A pull request's branch, also one made elsewhere: the lane works on that pull request.
+    PullRequest { number: u64 },
     /// What the user wants, in their words. The agent writes the ticket for it
     /// ([`Brief`]); when it becomes a GitHub issue follows the project's ticket rule.
     Describe { text: String },

@@ -11,11 +11,16 @@ use crate::{Connection, Incoming};
 
 /// Connects to the user's devbenchd as `name`, starting it when it does not run yet. Then
 /// points devbenchd's login entry, if there is one, at this version's copy.
+///
+/// With `DEVBENCHD_ENDPOINT` set (a second daemon, for trying things out) it only starts one
+/// when `DEVBENCHD_DATA` gives that daemon a folder of its own, and leaves the login entry alone.
 pub async fn connect_or_start(name: &str) -> Result<(Arc<Connection>, tokio::sync::mpsc::UnboundedReceiver<Incoming>)> {
     let endpoint = devbench_proto::endpoint::default();
+    let overridden = env_set(devbench_proto::endpoint::ENV_OVERRIDE);
     let made = match Connection::connect(&endpoint, name).await {
         Ok(c) => c,
         Err(first) => {
+            may_start(overridden, env_set("DEVBENCHD_DATA")).map_err(|why| anyhow!("{first:#}. {why}"))?;
             start().with_context(|| format!("{first:#}"))?;
             let mut last = first;
             let mut made = None;
@@ -32,8 +37,26 @@ pub async fn connect_or_start(name: &str) -> Result<(Arc<Connection>, tokio::syn
             made.ok_or_else(|| anyhow!("devbenchd did not start: {last:#}"))?
         }
     };
-    follow_autostart();
+    if !overridden {
+        follow_autostart();
+    }
     Ok(made)
+}
+
+fn env_set(name: &str) -> bool {
+    std::env::var_os(name).is_some_and(|v| !v.is_empty())
+}
+
+/// Whether the app may start a devbenchd itself. One for another endpoint without a data
+/// folder of its own would use the user's real sessions next to their real daemon.
+fn may_start(endpoint_overridden: bool, data_given: bool) -> Result<(), &'static str> {
+    if endpoint_overridden && !data_given {
+        Err(
+            "DEVBENCHD_ENDPOINT is set without DEVBENCHD_DATA: start that devbenchd yourself, or set both so it gets a data folder of its own",
+        )
+    } else {
+        Ok(())
+    }
 }
 
 /// devbenchd as shipped: next to the app's own program (in the installation and in a build
@@ -114,4 +137,16 @@ fn start() -> Result<()> {
     }
     cmd.spawn().with_context(|| format!("starting {}", program.display()))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::may_start;
+
+    #[test]
+    fn a_second_daemon_is_only_started_with_a_data_folder_of_its_own() {
+        assert!(may_start(false, false).is_ok(), "the user's own daemon");
+        assert!(may_start(true, true).is_ok(), "a second daemon with its own folder");
+        assert!(may_start(true, false).is_err(), "a second daemon on the user's folder");
+    }
 }
