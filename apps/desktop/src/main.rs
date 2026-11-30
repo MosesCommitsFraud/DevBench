@@ -16,6 +16,7 @@ mod new_session;
 mod pulls;
 mod screen;
 mod servers;
+mod settings;
 mod sidebar;
 mod terminal;
 mod theme;

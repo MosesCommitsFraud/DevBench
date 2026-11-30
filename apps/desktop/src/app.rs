@@ -1089,7 +1089,20 @@ impl Workspace {
             .border_t_1()
             .border_color(color(p.border))
             .text_xs()
-            .child(h_flex().gap_2().text_color(color(p.muted)).child(dot_of(dot)).child(text))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .text_color(color(p.muted))
+                    .child(dot_of(dot))
+                    .child(div().flex_1().min_w_0().truncate().child(text))
+                    .child(
+                        Button::new("settings").xsmall().ghost().icon(IconName::Settings).tooltip("Settings").on_click(
+                            cx.listener(|this, _, window, cx| {
+                                crate::settings::general(this.machines.clone(), window, cx)
+                            }),
+                        ),
+                    ),
+            )
             .children(match state {
                 State::Failed(message) => Some(
                     v_flex().gap_1().child(div().text_color(color(p.faint)).child(message)).child(

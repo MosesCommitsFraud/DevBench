@@ -718,6 +718,69 @@ impl Machines {
         self.core.cancel_transfer(id);
     }
 
+    /// Saves a server (a new one when its id is empty) into the config file and starts
+    /// watching it; answers with the name it was saved under.
+    pub fn save_machine(
+        &mut self,
+        machine: devbench_core::config::Machine,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<String>> {
+        let task = self.run(
+            move |core| async move {
+                let mut config = core.config();
+                let new = machine.id.is_empty();
+                match config.machines.iter_mut().find(|m| !new && m.id == machine.id) {
+                    Some(slot) => *slot = machine.clone(),
+                    None => config.machines.push(machine.clone()),
+                }
+                let saved = core.save_config(config)?;
+                let stored =
+                    if new { saved.machines.last() } else { saved.machines.iter().find(|m| m.id == machine.id) };
+                let name = stored.map_or_else(String::new, |m| m.name.clone());
+                Ok((saved, name))
+            },
+            cx,
+        );
+        cx.spawn(async move |this, cx| {
+            let (saved, name) = task.await?;
+            this.update(cx, |m, cx| {
+                m.config = saved;
+                m.config_error = None;
+                m.start_loops(cx);
+                cx.notify();
+            })?;
+            Ok(name)
+        })
+    }
+
+    /// Takes a server out of the config file.
+    pub fn remove_machine(&mut self, id: &str, cx: &mut Context<Self>) -> Task<Result<()>> {
+        let id = id.to_string();
+        let task = self.run(
+            move |core| async move {
+                let mut config = core.config();
+                config.machines.retain(|m| m.id != id);
+                core.save_config(config)
+            },
+            cx,
+        );
+        cx.spawn(async move |this, cx| {
+            let saved = task.await?;
+            this.update(cx, |m, cx| {
+                m.config = saved;
+                m.start_loops(cx);
+                cx.notify();
+            })?;
+            Ok(())
+        })
+    }
+
+    /// The VMs libvirt knows on a server.
+    pub fn list_domains(&self, id: &str, uri: &str, cx: &App) -> Task<Result<Vec<String>>> {
+        let (id, uri) = (id.to_string(), uri.to_string());
+        self.run(move |core| async move { core.list_domains(&id, &uri).await }, cx)
+    }
+
     /// The name a terminal on a server or in a guest goes by: "Devbench", "Windows · Devbench".
     pub fn target_title(&self, target: &crate::terminal::RemoteTarget) -> String {
         let Some(m) = self.config.machines.iter().find(|m| m.id == target.machine) else {
