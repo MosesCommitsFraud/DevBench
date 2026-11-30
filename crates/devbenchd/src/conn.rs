@@ -164,6 +164,24 @@ impl Conn {
             }
             Request::Resume { session } => Response::Session(d.resume(session)?),
             Request::Hook { session, hook } => Response::Hook(d.hook(session, hook)?),
+            request @ (Request::RepoAdd { .. }
+            | Request::RepoList
+            | Request::RepoRemove { .. }
+            | Request::RepoIssues { .. }
+            | Request::RepoProject { .. }) => {
+                // These wait for git or GitHub: answered from a blocking thread, later.
+                let (d, tx) = (self.daemon.clone(), self.tx.clone());
+                tokio::spawn(async move {
+                    let outcome = match tokio::task::spawn_blocking(move || d.repo_request(request)).await {
+                        Ok(Ok(r)) => Outcome::Ok(r),
+                        Ok(Err(e)) => Outcome::Err(ErrorInfo { message: format!("{e:#}") }),
+                        Err(e) => Outcome::Err(ErrorInfo { message: format!("the request failed: {e}") }),
+                    };
+                    let msg = ServerMessage::Response { id, outcome };
+                    let _ = tx.send(Message::text(serde_json::to_string(&msg).unwrap_or_default()));
+                });
+                return Ok(None);
+            }
         }))
     }
 

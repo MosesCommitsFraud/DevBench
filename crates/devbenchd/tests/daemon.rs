@@ -48,6 +48,8 @@ fn spawn(endpoint: &str, data: &std::path::Path) -> Child {
         .env("DEVBENCHD_LOG", "warn")
         // The activity log goes here, not into the user's own DevBench folder.
         .env("DEVBENCH_CONFIG_DIR", data.join("config"))
+        .env("DEVBENCHD_FAKE_GITHUB", "1")
+        .env("DEVBENCHD_SANDBOX", data.join("sandbox"))
         // A stand-in for Claude Code that keeps running and ignores its arguments.
         .env("DEVBENCHD_CLAUDE", fake_claude(data))
         .stdin(Stdio::null())
@@ -409,4 +411,46 @@ async fn a_hundred_thousand_lines() {
     let mb = memory_mb(d.child.id());
     eprintln!("100,000 lines in {:.1} s, devbenchd at {mb:.0} MB", started.elapsed().as_secs_f64());
     assert!(mb < 200.0, "{mb} MB");
+}
+
+#[tokio::test]
+async fn repositories_are_added_once_and_read_with_their_project() {
+    let d = Daemon::start();
+    // Outside the temp folder like a real project; with a GitHub origin that is never contacted.
+    let repo = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("repo test {}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&repo);
+    std::fs::create_dir_all(repo.join("src")).unwrap();
+    let git = |args: &[&str]| assert!(Command::new("git").current_dir(&repo).args(args).status().unwrap().success());
+    git(&["init", "--quiet", "-b", "main"]);
+    git(&["remote", "add", "origin", "https://github.com/octo/devbench-test.git"]);
+    std::fs::write(repo.join("Cargo.toml"), "[package]\nname = \"x\"\n").unwrap();
+
+    let mut a = connect(&d.endpoint).await;
+    let source = repo.join("src").display().to_string(); // any folder inside the repository
+    let Outcome::Ok(Response::Repo(info)) = request(&mut a, 1, Request::RepoAdd { source: source.clone() }).await
+    else {
+        panic!("not added")
+    };
+    assert_eq!(info.github.as_deref(), Some("octo/devbench-test"));
+    assert!(!info.has_project_file);
+    let Outcome::Ok(Response::Repo(again)) = request(&mut a, 2, Request::RepoAdd { source }).await else { panic!() };
+    assert_eq!(again.id, info.id, "the same repository is added once");
+
+    let Outcome::Ok(Response::Project(p)) = request(&mut a, 3, Request::RepoProject { repo: info.id }).await else {
+        panic!()
+    };
+    assert_eq!(p.base, "main");
+    assert!(p.checks.iter().any(|c| c == "cargo test"), "{:?}", p.checks);
+    let Outcome::Ok(Response::Issues(issues)) = request(&mut a, 4, Request::RepoIssues { repo: info.id }).await else {
+        panic!()
+    };
+    assert!(issues.is_empty());
+
+    let wrong = request(&mut a, 5, Request::RepoAdd { source: "not a folder or slug".into() }).await;
+    assert!(matches!(wrong, Outcome::Err(_)), "{wrong:?}");
+
+    assert!(matches!(request(&mut a, 6, Request::RepoRemove { repo: info.id }).await, Outcome::Ok(Response::Done)));
+    let Outcome::Ok(Response::Repos(list)) = request(&mut a, 7, Request::RepoList).await else { panic!() };
+    assert!(list.is_empty());
+    let _ = std::fs::remove_dir_all(&repo);
 }

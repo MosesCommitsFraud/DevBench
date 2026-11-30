@@ -375,7 +375,7 @@ Die GPUI-App baut die Tauri-Oberfläche nicht nach. Sie wird neu und deutlich sc
 **Ziel:** Aus einem Issue oder aus deiner Beschreibung wird mit einem Klick eine Lane mit Agent.
 
 **Umfang**
-- **Repos hinterlegen:** GitHub `owner/name`, wird unter die Sandbox-Wurzel geklont, oder ein lokaler Pfad, der dann dorthin verschoben oder geklont wird. `.devbench/project.toml` lesen. Fehlt sie, erkennt DevBench das Nötigste (Base-Branch, `Cargo.toml`, `package.json`) und bietet an, eine zu schreiben. Keine Repo-Adresse ist fest eingebaut, auch nicht die von DevBench.
+- **Repos hinterlegen:** ein Ordner auf diesem Rechner (das Repo bleibt, wo es ist) oder GitHub `owner/name`, das unter die Sandbox-Wurzel geklont wird, wenn es hier noch nicht liegt. Die Worktrees der Lanes liegen immer unter der Sandbox-Wurzel, das reicht für die Sandbox in Phase 6. `.devbench/project.toml` lesen, eigene Einstellungen in `repos/<name>.toml` im Config-Ordner von DevBench gehen vor. Was beide nicht sagen, erkennt DevBench (Name, Base-Branch, Checks aus `Cargo.toml` und `package.json`). Keine Repo-Adresse ist fest eingebaut, auch nicht die von DevBench.
 - **GitHub-Schreibzugriffe nur über `devbenchd`:** Issues anlegen, kommentieren, Labels setzen über das MCP-Werkzeug `ticket_create` und ähnliche. Der Agent braucht dafür kein Token.
 - **Backlog-Ansicht:** offene Issues des Repos, Filter nach Label, Zuweisung und Text, das Issue zum Lesen daneben. Markiert, welches Issue schon eine Lane hat.
 - **Lane anlegen:**
