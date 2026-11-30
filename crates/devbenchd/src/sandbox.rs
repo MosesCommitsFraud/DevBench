@@ -48,9 +48,23 @@ pub const BASE_NETWORK: &[&str] = &[
     "raw.githubusercontent.com",
 ];
 
-/// Places hidden from every isolated session, besides the home folder and devbenchd's own.
-const HIDDEN_SYSTEM: &[&str] =
-    &["/home", "/root", "/mnt", "/media", "/srv", "/run/user", "/var/run/docker.sock", "/run/docker.sock"];
+/// Places hidden from every isolated session, besides the home folder and devbenchd's own. The
+/// sockets among them would let a program act outside: the desktop's (X11, D-Bus, the user's
+/// runtime folder) and Docker's.
+const HIDDEN_SYSTEM: &[&str] = &[
+    "/home",
+    "/root",
+    "/mnt",
+    "/media",
+    "/srv",
+    "/run/user",
+    "/run/dbus",
+    "/var/run/dbus",
+    "/tmp/.X11-unix",
+    "/tmp/.ICE-unix",
+    "/var/run/docker.sock",
+    "/run/docker.sock",
+];
 
 /// What one session's sandbox is made from. Paths are absolute.
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -87,6 +101,10 @@ pub fn settings(places: &Places) -> Value {
         "network": {
             "allowedDomains": network,
             "deniedDomains": [],
+            // The door to devbenchd is a Unix socket, and srt blocks them all otherwise (on Linux
+            // it cannot allow single ones). The others a session could reach are hidden above;
+            // abstract sockets stay behind srt's network namespace.
+            "allowAllUnixSockets": true,
         },
     })
 }
@@ -219,6 +237,8 @@ impl Daemon {
         wrapped.extend(argv);
         let tmp = tmp.display().to_string();
         let env = vec![
+            // srt sets TMPDIR from this one for the program inside.
+            ("CLAUDE_CODE_TMPDIR".into(), tmp.clone()),
             ("TMPDIR".into(), tmp.clone()),
             ("TMP".into(), tmp.clone()),
             ("TEMP".into(), tmp),

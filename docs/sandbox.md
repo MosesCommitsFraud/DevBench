@@ -31,7 +31,10 @@ Die Einstellungen erzeugt `devbenchd` für jede Sitzung neu (`<data>/sessions/<i
 - dein Home-Ordner, mit SSH-Schlüsseln, `gh`-Token, Cloud-Zugängen und anderen Projekten,
 - die Daten und die `config.toml` von DevBench,
 - die Sandbox-Wurzel mit allen anderen Lanes,
-- `/home`, `/root`, `/mnt`, `/media`, `/srv`, `/run/user` und der Docker-Socket.
+- `/home`, `/root`, `/mnt`, `/media` und `/srv`,
+- die Sockets, über die ein Programm außerhalb handeln könnte: `/run/user`, D-Bus (`/run/dbus`), X11 (`/tmp/.X11-unix`) und Docker.
+
+Unix-Sockets sind sonst erlaubt, weil die Tür zu devbenchd einer ist. Unter Linux kann `srt` keine einzelnen freigeben. Abstrakte Sockets bleiben hinter dem eigenen Netz-Namensraum der Sandbox.
 
 **Lesbar**, auch wenn es darin liegt:
 - der Ordner der Sitzung,
