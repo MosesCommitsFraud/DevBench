@@ -193,6 +193,11 @@ async fn a_session_outlives_its_client() {
     assert_eq!(info.status, Status::Running);
     let id = info.id;
 
+    // A new title is kept and told to every client; an empty one is refused.
+    let renamed = request(&mut a, 10, Request::Rename { session: id, title: "  build server  ".into() }).await;
+    assert!(matches!(&renamed, Outcome::Ok(Response::Session(i)) if i.title == "build server"), "{renamed:?}");
+    assert!(matches!(request(&mut a, 11, Request::Rename { session: id, title: " ".into() }).await, Outcome::Err(_)));
+
     assert!(matches!(request(&mut a, 2, Request::Attach { session: id }).await, Outcome::Ok(Response::Session(_))));
     read_until(&mut a, id, "hello-devbench").await;
     let input = if cfg!(windows) { "echo second-line\r" } else { "second-line\n" };
@@ -204,6 +209,7 @@ async fn a_session_outlives_its_client() {
     let mut b = connect(&d.endpoint).await;
     let Outcome::Ok(Response::Sessions(list)) = request(&mut b, 1, Request::List).await else { panic!() };
     assert_eq!(list.iter().map(|s: &SessionInfo| (s.id, s.status)).collect::<Vec<_>>(), [(id, Status::Running)]);
+    assert_eq!(list[0].title, "build server");
     assert!(matches!(request(&mut b, 2, Request::Attach { session: id }).await, Outcome::Ok(_)));
     let screen = read_until(&mut b, id, "second-line").await;
     assert!(screen.contains("hello-devbench"), "{screen:?}");

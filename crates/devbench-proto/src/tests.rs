@@ -40,7 +40,20 @@ fn hello_and_welcome() {
 }
 
 #[test]
+fn titles_are_trimmed_and_checked() {
+    assert_eq!(clean_title("  Fix login  ").unwrap(), "Fix login");
+    assert!(clean_title("   ").is_err());
+    assert!(clean_title("two\nlines").is_err());
+    assert!(clean_title(&"x".repeat(MAX_TITLE + 1)).is_err());
+    assert!(clean_title(&"ü".repeat(MAX_TITLE)).is_ok());
+}
+
+#[test]
 fn requests() {
+    roundtrip(
+        &ClientMessage::Request { id: 3, request: Request::Rename { session: 7, title: "Fix login".into() } },
+        json!({"type": "request", "id": 3, "request": {"method": "session.rename", "params": {"session": 7, "title": "Fix login"}}}),
+    );
     roundtrip(
         &ClientMessage::Request { id: 1, request: Request::List },
         json!({"type": "request", "id": 1, "request": {"method": "session.list"}}),

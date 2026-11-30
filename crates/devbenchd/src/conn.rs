@@ -115,6 +115,13 @@ impl Conn {
             Ok(ClientMessage::Hello { .. }) => return,
             Err(e) => {
                 log::warn!("unreadable message: {e}");
+                // A request this daemon does not know (from a newer app) still gets an answer, so
+                // the app does not wait for one in vain.
+                if let Some(id) = unknown_request_id(text) {
+                    let message = "devbenchd does not know this request. It is older than the app: restart it.";
+                    let outcome = Outcome::Err(ErrorInfo { message: message.into() });
+                    self.send(&ServerMessage::Response { id, outcome });
+                }
                 return;
             }
         };
@@ -163,6 +170,7 @@ impl Conn {
                 Response::Done
             }
             Request::Resume { session } => Response::Session(d.resume(session)?),
+            Request::Rename { session, title } => Response::Session(d.rename(session, &title)?),
             Request::Hook { session, hook } => Response::Hook(d.hook(session, hook)?),
         }))
     }
@@ -205,5 +213,24 @@ async fn forward(
             }
             Err(broadcast::error::RecvError::Closed) => return,
         }
+    }
+}
+
+/// The id of a request whose method this daemon does not know, so it can still answer it.
+fn unknown_request_id(text: &str) -> Option<u64> {
+    let value: serde_json::Value = serde_json::from_str(text).ok()?;
+    (value.get("type")?.as_str()? == "request").then(|| value.get("id")?.as_u64()).flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unknown_request_id;
+
+    #[test]
+    fn a_request_of_an_unknown_method_keeps_its_id() {
+        let text = r#"{"type":"request","id":42,"request":{"method":"session.fly","params":{}}}"#;
+        assert_eq!(unknown_request_id(text), Some(42));
+        assert_eq!(unknown_request_id(r#"{"type":"hello"}"#), None);
+        assert_eq!(unknown_request_id("not json"), None);
     }
 }
