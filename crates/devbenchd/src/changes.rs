@@ -192,10 +192,10 @@ mod tests {
 
     #[test]
     fn build_output_and_git_files_are_not_worth_a_look() {
-        let root = Path::new("/home/me/target/w");
-        assert!(worth_a_look(root, Path::new("/home/me/target/w/src/main.rs")), "only inside the repository");
-        assert!(!worth_a_look(root, Path::new("/home/me/target/w/target/debug/x")));
-        assert!(!worth_a_look(root, Path::new("/home/me/target/w/.git/index")));
-        assert!(!worth_a_look(root, Path::new("/home/me/target/w/web/node_modules/a/b.js")));
+        let root = Path::new("/work/target/w");
+        assert!(worth_a_look(root, Path::new("/work/target/w/src/main.rs")), "only inside the repository");
+        assert!(!worth_a_look(root, Path::new("/work/target/w/target/debug/x")));
+        assert!(!worth_a_look(root, Path::new("/work/target/w/.git/index")));
+        assert!(!worth_a_look(root, Path::new("/work/target/w/web/node_modules/a/b.js")));
     }
 }
