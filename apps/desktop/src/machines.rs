@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Result, anyhow};
 use devbench_core::config::Config;
 use devbench_core::error::HostKeyProblem;
+use devbench_core::files::{Drive, Fs, Listing, Location, Progress};
 use devbench_core::server::ServerCheck;
 use devbench_core::status::MachineStatus;
 use devbench_core::{Core, PowerAction, VmAction};
@@ -620,6 +621,101 @@ impl Machines {
             },
             cx,
         )
+    }
+
+    /// Runs a file operation on the system at `loc`; after an error the SFTP session is dropped,
+    /// so the next call opens a fresh one (a server may have restarted meanwhile).
+    fn on_fs<T, F>(&self, loc: &Location, op: impl FnOnce(Arc<Fs>) -> F + Send + 'static, cx: &App) -> Task<Result<T>>
+    where
+        T: Send + 'static,
+        F: Future<Output = Result<T>> + Send + 'static,
+    {
+        let loc = loc.clone();
+        self.run(
+            move |core| async move {
+                let fs = Arc::new(core.fs(&loc).await?);
+                let result = op(fs).await;
+                if result.is_err() {
+                    core.forget_fs(&loc).await;
+                }
+                result
+            },
+            cx,
+        )
+    }
+
+    /// A folder's entries; `path` None is the home folder.
+    pub fn list(&self, loc: &Location, path: Option<String>, cx: &App) -> Task<Result<Listing>> {
+        self.on_fs(
+            loc,
+            move |fs| async move {
+                let path = match path {
+                    Some(p) => p,
+                    None => fs.home().await?,
+                };
+                fs.list(&path).await
+            },
+            cx,
+        )
+    }
+
+    /// The disks to jump to on a system.
+    pub fn drives(&self, loc: &Location, cx: &App) -> Task<Result<Vec<Drive>>> {
+        let loc = loc.clone();
+        self.run(move |core| async move { core.drives(&loc).await }, cx)
+    }
+
+    pub fn mkdir(&self, loc: &Location, path: String, cx: &App) -> Task<Result<()>> {
+        self.on_fs(loc, move |fs| async move { fs.mkdir(&path).await }, cx)
+    }
+
+    pub fn rename(&self, loc: &Location, from: String, to: String, cx: &App) -> Task<Result<()>> {
+        self.on_fs(loc, move |fs| async move { fs.rename(&from, &to).await }, cx)
+    }
+
+    /// Deletes files and folders (with what they hold).
+    pub fn remove(&self, loc: &Location, paths: Vec<String>, cx: &App) -> Task<Result<()>> {
+        self.on_fs(
+            loc,
+            move |fs| async move {
+                for p in &paths {
+                    fs.remove(p).await?;
+                }
+                Ok(())
+            },
+            cx,
+        )
+    }
+
+    /// Copies (or moves) files from one system into a folder on another (or the same); its
+    /// progress comes on the returned receiver while the task runs.
+    #[allow(clippy::too_many_arguments)]
+    pub fn copy(
+        &self,
+        id: String,
+        from: &Location,
+        sources: Vec<String>,
+        to: &Location,
+        dest: String,
+        move_files: bool,
+        cx: &App,
+    ) -> (Task<Result<()>>, tokio::sync::mpsc::UnboundedReceiver<Progress>) {
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        let (from, to) = (from.clone(), to.clone());
+        let task = self.run(
+            move |core| async move {
+                let report = move |p: &Progress| {
+                    tx.send(p.clone()).ok();
+                };
+                core.copy(id, &from, &sources, &to, &dest, move_files, &report).await
+            },
+            cx,
+        );
+        (task, rx)
+    }
+
+    pub fn cancel_transfer(&self, id: &str) {
+        self.core.cancel_transfer(id);
     }
 
     /// The name a terminal on a server or in a guest goes by: "Devbench", "Windows · Devbench".

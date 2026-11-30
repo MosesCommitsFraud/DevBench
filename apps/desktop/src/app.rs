@@ -26,6 +26,7 @@ use crate::assets::LOGO;
 use crate::brief::{self, BriefReview};
 use crate::changes::ChangesView;
 use crate::daemon::{Daemon, State};
+use crate::files::FilesView;
 use crate::issues::IssuesView;
 use crate::lanes::{AddRepo, NewLane};
 use crate::machines::Machines;
@@ -49,6 +50,7 @@ enum Page {
     Issues,
     Pulls,
     Servers,
+    Files,
     /// A terminal or a screen on a server or in a guest, by its id in `shells`.
     Shell(u64),
 }
@@ -104,6 +106,8 @@ pub struct Workspace {
     page: Page,
     /// The servers page, made the first time it is shown.
     servers: Option<Entity<ServersView>>,
+    /// The file browser, made the first time it is shown and kept, with where it was.
+    files: Option<Entity<FilesView>>,
     /// Terminals on servers and in guests, in the order they were opened.
     shells: Vec<ShellTab>,
     next_shell: u64,
@@ -190,6 +194,7 @@ impl Workspace {
             machines,
             page: Page::Session,
             servers: None,
+            files: None,
             shells: Vec::new(),
             next_shell: 1,
             issues: None,
@@ -237,6 +242,17 @@ impl Workspace {
             self.servers = Some(cx.new(|cx| ServersView::new(machines, workspace, cx)));
         }
         self.set_page(Page::Servers, cx);
+    }
+
+    fn show_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.files.is_none() {
+            let machines = self.machines.clone();
+            self.files = Some(cx.new(|cx| FilesView::new(machines, window, cx)));
+        }
+        if let Some(files) = &self.files {
+            window.focus(&files.focus_handle(cx), cx);
+        }
+        self.set_page(Page::Files, cx);
     }
 
     /// Opens a terminal on a server or in a guest; a shell already open there is shown instead.
@@ -722,6 +738,7 @@ impl Workspace {
         let title = match self.page {
             Page::Issues => Some("Issues".to_string()),
             Page::Servers => Some("Servers".to_string()),
+            Page::Files => Some("Files".to_string()),
             Page::Pulls => Some("Pull requests".to_string()),
             Page::Session => self.selected.and_then(|id| self.session(id, cx)).map(|s| s.title),
             Page::Shell(id) => self.shells.iter().find(|s| s.id == id).map(|s| s.title.clone()),
@@ -821,6 +838,9 @@ impl Workspace {
                 this.show_servers(cx)
             }))
             .children(self.shells.iter().map(|tab| self.shell_row(tab, p, cx).into_any_element()).collect::<Vec<_>>())
+            .child(self.nav("nav-files", Icon::new(IconName::Folder), "Files", Page::Files, p, cx, |this, window, cx| {
+                this.show_files(window, cx)
+            }))
             .children(has_github.then(|| {
                 self.nav("nav-issues", Icon::new(IconName::Inbox), "Issues", Page::Issues, p, cx, |this, window, cx| {
                     this.show_issues(cx, window)
@@ -1156,6 +1176,11 @@ impl Workspace {
             && let Some(tab) = self.shells.iter().find(|s| s.id == id)
         {
             return div().flex_1().min_w_0().h_full().child(tab.view.element()).into_any_element();
+        }
+        if self.page == Page::Files
+            && let Some(files) = &self.files
+        {
+            return div().flex_1().min_w_0().h_full().child(files.clone()).into_any_element();
         }
         if self.page == Page::Servers
             && let Some(servers) = &self.servers
