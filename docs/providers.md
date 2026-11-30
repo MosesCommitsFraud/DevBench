@@ -34,6 +34,25 @@ Die Ausgabe kommt Zeile für Zeile als Ereignis `provider.log`. Den Stand meldet
 - **WinGet, Chocolatey und Unbekanntes:** DevBench nennt nur den Befehl zum Ausführen von Hand. Deren Update läuft ohne Fehler durch, ändert aber nichts, wenn man es von hier startet.
 - **OpenCode 2:** Ein Update bleibt bei der installierten Hauptversion. Der Wechsel von 1 auf 2 wandelt die Daten von OpenCode um, das entscheidest du.
 
+## Agent, Modell und Effort einer Sitzung
+
+Eine neue Sitzung kann ein Agent-Programm mit Modell und Effort starten (`NewSessionKind::Agent`). Ohne Angabe nimmt das Programm seine eigene Voreinstellung.
+- **Claude Code** läuft als Claude-Sitzung, mit Hooks, Status und Fortsetzen, gestartet mit `--model` und `--effort` (low, medium, high, xhigh, max). Modell und Effort bleiben bei der Sitzung und gelten auch beim Fortsetzen.
+- **Codex** und **OpenCode** laufen als Programme im Terminal: Codex mit `-m`, Effort als `model_reasoning_effort` und dem Auftrag; OpenCode mit `-m provider/model` und `--prompt`. Der Wächter der Claude-Sandbox arbeitet über die Hooks von Claude Code und gilt für sie nicht: Sie laufen isoliert (Linux) oder ohne Sandbox nach Bestätigung.
+- Unter Windows startet DevBench das Programm selbst, nicht das Skript, das npm auf den PATH legt (`codex.cmd`), damit ein Auftrag nie als Shell-Text gelesen wird.
+
+### Ein- und ausschalten, Lieblingsmodelle, ausgeblendete Modelle
+
+`provider.settings` und `provider.settings.set` halten pro Programm fest, was du gewählt hast. Gespeichert wird das in `devbenchd`, auf diesem Rechner:
+- **An oder aus:** Ein abgeschaltetes Programm wird beim Anlegen nicht angeboten, und eine Sitzung damit wird verweigert.
+- **Favoriten:** Sie stehen zuerst in deiner Reihenfolge. Bei Claude Code kann ein Favorit auch ein voller Modellname sein, den die Liste nicht kennt.
+- **Ausgeblendet:** Diese Modelle werden nicht angeboten, und eine Sitzung damit wird verweigert.
+
+`provider.models` liefert die Modelle eines Programms mit diesen Markierungen und den Effort-Stufen, die jedes nimmt. Die Liste wird 10 Minuten gemerkt:
+- **Claude Code:** seine Aliase für die neuesten Modelle (fable, opus, sonnet, haiku). Claude Code hat keine Liste zum Abfragen.
+- **Codex:** `model/list` über `codex app-server`.
+- **OpenCode:** `opencode models`.
+
 ---
 
 ## English summary
@@ -46,3 +65,9 @@ devbenchd asks the agent programs on its host (Claude Code, Codex, OpenCode) for
 - what to run to install it or sign in.
 
 `provider.update` runs the update command of the tool that installed a program. The output comes as `provider.log` events and the state as `provider.updated`. Running sessions keep their version.
+
+A new session can start an agent program with a model and effort (`NewSessionKind::Agent`):
+- Claude Code runs as a Claude session with `--model` and `--effort`, kept for resuming.
+- Codex and OpenCode run as terminal programs, isolated or direct after confirmation.
+
+Per program, `provider.settings` keeps the user's choices on this machine: on or off, favourite models first, hidden models. A program that is off, or a hidden model, is refused. `provider.models` lists a program's models with these marks.

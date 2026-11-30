@@ -23,7 +23,8 @@ impl Store {
              CREATE TABLE IF NOT EXISTS pr_watches (session INTEGER PRIMARY KEY, info TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS session_issues (session INTEGER PRIMARY KEY, repo INTEGER NOT NULL, issue INTEGER NOT NULL);
              CREATE TABLE IF NOT EXISTS proofs (id INTEGER PRIMARY KEY AUTOINCREMENT, lane INTEGER NOT NULL, info TEXT NOT NULL);
-             CREATE TABLE IF NOT EXISTS proof_places (role TEXT PRIMARY KEY, info TEXT NOT NULL);",
+             CREATE TABLE IF NOT EXISTS proof_places (role TEXT PRIMARY KEY, info TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS provider_settings (provider TEXT PRIMARY KEY, info TEXT NOT NULL);",
         )?;
         Ok(Store { db: Mutex::new(db) })
     }
@@ -121,6 +122,21 @@ impl Store {
 
     pub fn remove_proof_place(&self, role: &str) -> Result<()> {
         self.db.lock().unwrap().execute("DELETE FROM proof_places WHERE role = ?1", params![role])?;
+        Ok(())
+    }
+
+    pub fn provider_settings(&self) -> Result<Vec<devbench_proto::ProviderSettings>> {
+        let db = self.db.lock().unwrap();
+        let mut stmt = db.prepare("SELECT info FROM provider_settings")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        Ok(rows.filter_map(|r| r.ok()).filter_map(|json| serde_json::from_str(&json).ok()).collect())
+    }
+
+    pub fn set_provider_settings(&self, settings: &devbench_proto::ProviderSettings) -> Result<()> {
+        self.db.lock().unwrap().execute(
+            "INSERT OR REPLACE INTO provider_settings (provider, info) VALUES (?1, ?2)",
+            params![settings.provider.as_str(), serde_json::to_string(settings)?],
+        )?;
         Ok(())
     }
 

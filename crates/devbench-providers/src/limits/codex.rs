@@ -1,23 +1,17 @@
-//! Codex's limits, asked of Codex itself: `codex app-server` speaks JSON-RPC, one message per
-//! line; `account/read` says how it is signed in, `account/rateLimits/read` how much is used.
-
-use std::io::{BufRead, BufReader, Write};
-use std::process::{ChildStdin, Stdio};
-use std::sync::mpsc;
-use std::time::Duration;
+//! Codex's limits, asked of Codex itself (`codex app-server`): `account/read` says how it is
+//! signed in, `account/rateLimits/read` how much is used.
 
 use devbench_proto::{LimitKind, LimitWindow, ProviderLimits, UsageProvider};
 use serde_json::{Map, Value, json};
 
 use crate::programs::Search;
-use crate::programs::run::command;
+use crate::programs::app_server::with_codex;
 use crate::time::{now_ms, secs};
 use crate::usage::val;
 
 const SESSION_MINS: u64 = 5 * 60;
 const WEEK_MINS: u64 = 7 * 24 * 60;
 const MONTH_MINS: u64 = 30 * 24 * 60;
-const ASK: Duration = Duration::from_secs(20);
 
 fn unavailable(why: &str) -> ProviderLimits {
     ProviderLimits {
@@ -39,54 +33,8 @@ pub fn codex_limits(search: &Search) -> ProviderLimits {
 }
 
 fn ask(program: &std::path::Path) -> Result<ProviderLimits, String> {
-    let mut child = command(program)
-        .arg("app-server")
-        // it reads requests from its input; what it says on stderr is not read
-        .stdin(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("it could not be started ({e})"))?;
-    let mut stdin = child.stdin.take().ok_or("no input")?;
-    let stdout = child.stdout.take().ok_or("no output")?;
-    let (tx, rx) = mpsc::channel::<Value>();
-    std::thread::spawn(move || {
-        for line in BufReader::new(stdout).lines() {
-            let Ok(line) = line else { break };
-            if let Ok(message) = serde_json::from_str::<Value>(&line)
-                && tx.send(message).is_err()
-            {
-                break;
-            }
-        }
-    });
-    let result = (|| {
-        let mut next = 0u64;
-        let mut request = |stdin: &mut ChildStdin, method: &str, params: Value| -> Result<Value, String> {
-            next += 1;
-            let mut message = json!({ "id": next, "method": method });
-            if !params.is_null() {
-                message["params"] = params;
-            }
-            writeln!(stdin, "{message}").and_then(|_| stdin.flush()).map_err(|_| "it stopped".to_string())?;
-            loop {
-                let answer = rx.recv_timeout(ASK).map_err(|_| format!("no answer to {method}"))?;
-                if answer.get("id").and_then(Value::as_u64) != Some(next) {
-                    continue; // a notification
-                }
-                if let Some(error) = answer.get("error") {
-                    let message = error.get("message").and_then(Value::as_str).unwrap_or("an error");
-                    return Err(format!("{method}: {message}"));
-                }
-                return Ok(answer.get("result").cloned().unwrap_or(Value::Null));
-            }
-        };
-        request(
-            &mut stdin,
-            "initialize",
-            json!({ "clientInfo": { "name": "devbench", "title": "DevBench", "version": env!("CARGO_PKG_VERSION") } }),
-        )?;
-        writeln!(stdin, "{}", json!({ "method": "initialized" })).map_err(|_| "it stopped".to_string())?;
-        let read = request(&mut stdin, "account/read", json!({ "refreshToken": false }))?;
+    with_codex(program, |codex| {
+        let read = codex.request("account/read", json!({ "refreshToken": false }))?;
         let Some(account) = read.get("account").filter(|a| !a.is_null()) else {
             return Ok(unavailable("Codex is not signed in."));
         };
@@ -94,20 +42,9 @@ fn ask(program: &std::path::Path) -> Result<ProviderLimits, String> {
         if account.get("type").and_then(Value::as_str) != Some("chatgpt") {
             return Ok(unavailable("Codex is signed in with an API key, which has no plan limits."));
         }
-        let answer = request(&mut stdin, "account/rateLimits/read", Value::Null)?;
+        let answer = codex.request("account/rateLimits/read", Value::Null)?;
         Ok(codex_rate_limits(&answer, secs(now_ms())))
-    })();
-    // Codex ends when its input closes; a stuck one is stopped
-    drop(stdin);
-    for _ in 0..40 {
-        if child.try_wait().ok().flatten().is_some() {
-            return result;
-        }
-        std::thread::sleep(Duration::from_millis(25));
-    }
-    let _ = child.kill();
-    let _ = child.wait();
-    result
+    })
 }
 
 fn kind_for(mins: u64) -> LimitKind {

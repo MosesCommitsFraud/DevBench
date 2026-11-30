@@ -45,7 +45,8 @@ pub use pr::{
 pub use project::{App, Cargo, Prewarm, Project, Proof, RepoId, RepoInfo, Sandbox, Ticket, TicketWhen};
 pub use proof::{ProofAt, ProofId, ProofImage, ProofInfo, ProofLease, ProofPlace, ProofShot, Verdict};
 pub use provider::{
-    Install, InstallKind, ProviderId, ProviderInfo, SetupStep, SignIn, SignInState, UpdateState, UpdateStatus,
+    Install, InstallKind, ProviderId, ProviderInfo, ProviderModel, ProviderSettings, SetupStep, SignIn, SignInState,
+    UpdateState, UpdateStatus,
 };
 pub use sandbox::{Refusal, RefusalKind, SandboxInfo};
 pub use usage::{
@@ -377,6 +378,21 @@ pub enum Request {
     /// `devbenchd statusline` sends it. Answer: [`Response::Done`].
     #[serde(rename = "session.limits")]
     SessionLimits { session: SessionId, rate_limits: serde_json::Value },
+    /// What the user chose for each program (on or off, favourite and hidden models). Answer:
+    /// [`Response::ProviderSettings`].
+    #[serde(rename = "provider.settings")]
+    ProviderSettings,
+    /// Replaces one program's settings. Answer: [`Response::ProviderSettings`].
+    #[serde(rename = "provider.settings.set")]
+    ProviderSettingsSet { settings: ProviderSettings },
+    /// The models a program offers, marked with the user's favourites and hidden ones; asked of
+    /// the program (remembered 10 minutes unless `fresh`). Answer: [`Response::Models`].
+    #[serde(rename = "provider.models")]
+    ProviderModels {
+        provider: ProviderId,
+        #[serde(default)]
+        fresh: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -419,6 +435,8 @@ pub enum Response {
     Usage(Box<UsageSummary>),
     Providers(Vec<ProviderInfo>),
     Limits(Vec<ProviderLimits>),
+    ProviderSettings(Vec<ProviderSettings>),
+    Models(Vec<ProviderModel>),
     IssueList(IssueList),
     Issue(Box<IssueDetail>),
     /// A sentence for the agent.
@@ -512,7 +530,11 @@ impl CreateSession {
             (NewSessionKind::Shell { .. }, Runner::ClaudeSandbox) => {
                 Err("The Claude sandbox is only for Claude sessions.".into())
             }
-            (NewSessionKind::Claude { .. }, Runner::Direct) if !self.confirmed_direct => {
+            (NewSessionKind::Agent { provider, .. }, Runner::ClaudeSandbox) if *provider != ProviderId::Claude => Err(
+                "The Claude sandbox works through Claude Code's hooks. Start Codex or OpenCode isolated, or without a sandbox once you confirm it."
+                    .into(),
+            ),
+            (NewSessionKind::Claude { .. } | NewSessionKind::Agent { .. }, Runner::Direct) if !self.confirmed_direct => {
                 Err("An agent without a sandbox can change anything your user can. Confirm it to start the session."
                     .into())
             }
@@ -531,6 +553,19 @@ pub enum NewSessionKind {
     },
     /// Claude Code, optionally with a first prompt.
     Claude {
+        #[serde(default)]
+        prompt: Option<String>,
+    },
+    /// An agent program with the model and effort the user chose (both optional: the program's
+    /// own default). Claude Code runs as a Claude session (hooks, status, resume); Codex and
+    /// OpenCode run as programs in the terminal. A program the user turned off, or a model they
+    /// hid, is refused.
+    Agent {
+        provider: ProviderId,
+        #[serde(default)]
+        model: Option<String>,
+        #[serde(default)]
+        effort: Option<String>,
         #[serde(default)]
         prompt: Option<String>,
     },

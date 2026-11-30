@@ -241,7 +241,10 @@ impl Conn {
             | Request::Providers { .. }
             | Request::ProviderUpdate { .. }
             | Request::UsageLimits
-            | Request::SessionLimits { .. }) => {
+            | Request::SessionLimits { .. }
+            | Request::ProviderSettings
+            | Request::ProviderSettingsSet { .. }
+            | Request::ProviderModels { .. }) => {
                 // These may wait for git or GitHub (a hook may file a lane's ticket): answered from
                 // a blocking thread, later.
                 let (d, tx) = (self.daemon.clone(), self.tx.clone());
@@ -286,6 +289,13 @@ impl Conn {
                         Request::Providers { fresh } => Ok(Response::Providers(d.programs.list(fresh))),
                         Request::ProviderUpdate { provider } => d.update_programs(provider).map(Response::Providers),
                         Request::UsageLimits => Ok(Response::Limits(d.limits())),
+                        Request::ProviderSettings => d.provider_settings().map(Response::ProviderSettings),
+                        Request::ProviderSettingsSet { settings } => {
+                            d.set_provider_settings(settings).map(Response::ProviderSettings)
+                        }
+                        Request::ProviderModels { provider, fresh } => {
+                            d.provider_models(provider, fresh).map(Response::Models)
+                        }
                         Request::SessionLimits { session, rate_limits } => {
                             d.session_limits(session, &rate_limits).map(|_| Response::Done)
                         }
