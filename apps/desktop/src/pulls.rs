@@ -310,7 +310,39 @@ impl PullsView {
 
     fn act(&mut self, action: PrAction, window: &mut Window, cx: &mut Context<Self>) {
         let Some(pr) = self.selected else { return };
-        self.change(Request::PrAction { pr, action }, |_, _, _| {}, window, cx);
+        let after: fn(&mut Self, &mut Window, &mut Context<Self>) =
+            if action == PrAction::SquashMerge { Self::offer_lane_cleanup } else { |_, _, _| {} };
+        self.change(Request::PrAction { pr, action }, after, window, cx);
+    }
+
+    /// After a merge the lane's work is on the base branch: offer to remove its worktree.
+    fn offer_lane_cleanup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(lane) = self.detail.as_ref().and_then(|d| d.pr.lane) else { return };
+        let title =
+            self.daemon.read(cx).lanes.iter().find(|l| l.id == lane).map_or_else(String::new, |l| l.title.clone());
+        let daemon = self.daemon.clone();
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let daemon = daemon.clone();
+            alert
+                .title(format!("Merged. Remove the lane “{title}”?"))
+                .description("Its worktree and branch are deleted; the merged commits are on the base branch.")
+                .confirm()
+                .ok_text("Remove lane")
+                .on_ok(move |_, window, cx| {
+                    let task = daemon.read(cx).request(Request::LaneRemove { lane, force: false }, cx);
+                    window
+                        .spawn(cx, async move |cx| {
+                            if let Err(e) = task.await {
+                                cx.update(|window, cx| {
+                                    window.push_notification(Notification::error(format!("{e:#}")), cx)
+                                })
+                                .ok();
+                            }
+                        })
+                        .detach();
+                    true
+                })
+        });
     }
 
     /// Merging and closing cannot be taken back: ask first.
