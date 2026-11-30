@@ -11,7 +11,7 @@ pub const LOGO: &str = "brand/logo.svg";
 const FILES: &[(&str, &[u8])] = &[(LOGO, include_bytes!("../../../docs/brand/logo-white.svg"))];
 
 // Icons the app uses beyond gpui-kit's default set.
-gpui_kit::assets::icon_assets!(ExtraIcons, [Server, Monitor]);
+gpui_kit::assets::icon_assets!(ExtraIcons, [Server, Monitor, ChartSpline]);
 
 pub struct Assets;
 
