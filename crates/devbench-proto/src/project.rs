@@ -22,17 +22,6 @@ pub struct RepoInfo {
     pub has_project_file: bool,
 }
 
-/// An open issue, for the backlog.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct IssueInfo {
-    pub number: u64,
-    pub title: String,
-    pub body: String,
-    pub url: String,
-    pub labels: Vec<String>,
-    pub assignees: Vec<String>,
-}
-
 /// When a lane started from a description gets its GitHub issue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

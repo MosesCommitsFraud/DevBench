@@ -80,24 +80,9 @@ impl Daemon {
         Ok(info)
     }
 
+    /// The repository's open issues (see issues.rs).
     fn repo_issues(&self, id: RepoId) -> Result<Vec<IssueInfo>> {
-        let (info, _) = self.repo(id)?;
-        let slug = info
-            .github
-            .ok_or_else(|| anyhow!("{} has no GitHub remote (origin), so it has no issues there.", info.name))?;
-        Ok(self
-            .github
-            .issues(&slug)?
-            .into_iter()
-            .map(|i| IssueInfo {
-                number: i.number,
-                title: i.title,
-                body: i.body,
-                url: i.url,
-                labels: i.labels.into_iter().map(|l| l.name).collect(),
-                assignees: i.assignees.into_iter().map(|u| u.login).collect(),
-            })
-            .collect())
+        Ok(self.issue_list(Some(id), devbench_proto::IssueStates::Open, false)?.issues)
     }
 
     pub fn repo_project(&self, id: RepoId) -> Result<Project> {

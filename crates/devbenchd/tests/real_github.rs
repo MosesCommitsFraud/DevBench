@@ -1,7 +1,8 @@
 //! A probe run against real GitHub, in a repository you name: a lane made from a description
 //! files its ticket as an issue under your account, its branch gets the number, a commit loses
 //! an agent's attribution line, the pull request is held back until it names the issue, and
-//! devbenchd sees the draft pull request with its checks. Everything it makes on GitHub is
+//! devbenchd sees the draft pull request with its checks. Through the issue tracker it then makes,
+//! comments, closes and reopens an issue, and reads it back from GitHub. Everything it makes on GitHub is
 //! labelled `devbench-test` and closed again (issue, pull request, branch), also when it fails.
 //!
 //! Uses `gh` and git as you are signed in, so it is not part of CI:
@@ -13,7 +14,8 @@ use std::time::Duration;
 
 use devbench_client::Client;
 use devbench_proto::{
-    Brief, CreateLane, HookEvent, HookVerdict, LaneFrom, PrState, Request, Response, Runner, SessionId,
+    Brief, CreateLane, HookEvent, HookVerdict, IssueRef, IssueStates, LaneFrom, NewIssue, PrState, Request, Response,
+    Runner, SessionId,
 };
 
 struct Daemon {
@@ -35,6 +37,8 @@ struct OnGitHub {
     issue: Option<u64>,
     pr: Option<u64>,
     branch: Option<String>,
+    /// Issues made through the issue tracker.
+    more: Vec<u64>,
 }
 
 impl Drop for OnGitHub {
@@ -59,6 +63,9 @@ impl Drop for OnGitHub {
             for run in runs.as_array().into_iter().flatten().filter(|r| r["status"] != "completed") {
                 gh(&["run", "cancel", "-R", &self.slug, &run["databaseId"].to_string()]);
             }
+        }
+        for n in &self.more {
+            gh(&["issue", "close", &n.to_string(), "-R", &self.slug, "--reason", "not planned"]);
         }
         if let Some(n) = self.issue {
             gh(&["issue", "close", &n.to_string(), "-R", &self.slug, "--reason", "not planned"]);
@@ -130,7 +137,7 @@ async fn a_probe_run_on_github() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     let mut c = client.expect("devbenchd answers");
-    let mut made = OnGitHub { slug: slug.clone(), issue: None, pr: None, branch: None };
+    let mut made = OnGitHub { slug: slug.clone(), issue: None, pr: None, branch: None, more: vec![] };
 
     // The repository, cloned into the sandbox; the ticket rule only for this probe.
     let Response::Repo(repo) = c.request(Request::RepoAdd { source: slug.clone() }).await.unwrap() else { panic!() };
@@ -226,6 +233,50 @@ async fn a_probe_run_on_github() {
     let pr = lanes.iter().find(|l| l.lane.id == lane.id).and_then(|l| l.lane.pr.clone()).expect("the lane's PR");
     eprintln!("devbenchd: {pr:?}");
     assert_eq!((Some(pr.number), pr.state, pr.draft), (made.pr, PrState::Open, true));
+
+    // The issue tracker: make, comment, close, reopen; GitHub has it the same way.
+    let new = NewIssue {
+        repo: repo.id,
+        title: "Probe run: issue tracker".into(),
+        body: "Made by the probe run of DevBench's issue tracker; closed again at once.".into(),
+        labels: vec!["devbench-test".into()],
+        assignees: vec![me.clone()],
+    };
+    let Response::Issue(d) = c.request(Request::IssueCreate(new)).await.unwrap() else { panic!() };
+    made.more.push(d.issue.number);
+    let issue = IssueRef { repo: repo.id, number: d.issue.number };
+    eprintln!("tracker: issue #{}", issue.number);
+    let Response::Issue(d) =
+        c.request(Request::IssueComment { issue, body: "A comment from the probe.".into() }).await.unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(d.comments.len(), 1);
+    let Response::Issue(d) = c.request(Request::IssueSetOpen { issue, open: false }).await.unwrap() else { panic!() };
+    assert!(!d.issue.open);
+    let Response::Issue(d) = c.request(Request::IssueSetOpen { issue, open: true }).await.unwrap() else { panic!() };
+    assert!(d.issue.open);
+    let on_github = gh_json(&[
+        "issue",
+        "view",
+        &issue.number.to_string(),
+        "-R",
+        &slug,
+        "--json",
+        "author,state,comments,assignees,labels",
+    ]);
+    assert_eq!(on_github["author"]["login"], me.as_str());
+    assert_eq!(on_github["state"], "OPEN");
+    assert_eq!(on_github["comments"][0]["author"]["login"], me.as_str());
+    assert_eq!(on_github["comments"][0]["body"], "A comment from the probe.");
+    assert_eq!(on_github["assignees"][0]["login"], me.as_str());
+    let Response::IssueList(list) =
+        c.request(Request::IssueList { repo: Some(repo.id), state: IssueStates::Open, refresh: false }).await.unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(list.login.as_deref(), Some(me.as_str()));
+    assert!(list.issues.iter().any(|i| i.number == issue.number), "the new issue is in the list");
 
     // The lane goes; what is on GitHub is closed when `made` drops.
     c.request(Request::LaneRemove { lane: lane.id, force: true }).await.unwrap();

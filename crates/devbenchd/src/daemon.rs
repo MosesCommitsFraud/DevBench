@@ -31,6 +31,8 @@ pub struct Daemon {
     pub(crate) github: Arc<dyn devbench_git::github::GitHub>,
     /// Where repositories cloned for DevBench and the worktrees of lanes go.
     pub(crate) sandbox_root: PathBuf,
+    /// Issues fetched from GitHub, for a while.
+    pub(crate) issues: crate::issues::IssueCache,
 }
 
 /// What a daemon is opened with besides its store.
@@ -55,6 +57,7 @@ impl Daemon {
             scrollback: options.scrollback,
             github: options.github,
             sandbox_root: options.sandbox_root,
+            issues: Default::default(),
         }))
     }
 
