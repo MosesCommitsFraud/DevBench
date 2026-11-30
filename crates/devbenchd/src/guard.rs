@@ -118,9 +118,9 @@ fn home_reference(cmd: &str) -> Option<&'static str> {
 /// the home folder (`~`), and relative ones that climb out with `..`. Switches such as `/c` of
 /// `cmd /c` and URLs are not paths.
 fn command_paths(cmd: &str) -> Vec<String> {
-    cmd.split(|c: char| c.is_whitespace() || ";|&<>()`".contains(c))
+    words(cmd)
+        .iter()
         .flat_map(|w| w.split('='))
-        .map(|w| w.trim_matches(|c| c == '"' || c == '\''))
         .filter(|w| !w.is_empty() && !w.contains("://"))
         .filter(|w| {
             let unix_abs = w.starts_with('/') && w[1..].contains('/') || w.starts_with("//");
@@ -133,6 +133,31 @@ fn command_paths(cmd: &str) -> Vec<String> {
         })
         .map(String::from)
         .collect()
+}
+
+/// The words of a command the way a shell splits them: at spaces and at `; | & < > ( )`, but
+/// not inside quotes, so `"C:\My Project\x"` stays one word (without its quotes).
+fn words(cmd: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut word = String::new();
+    let mut quote: Option<char> = None;
+    for c in cmd.chars() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => word.push(c),
+            None if c == '"' || c == '\'' => quote = Some(c),
+            None if c.is_whitespace() || ";|&<>()".contains(c) => {
+                if !word.is_empty() {
+                    out.push(std::mem::take(&mut word));
+                }
+            }
+            None => word.push(c),
+        }
+    }
+    if !word.is_empty() {
+        out.push(word);
+    }
+    out
 }
 
 /// Git Bash's own folders on Windows (Claude runs its shell commands there): `/dev/null`,
@@ -235,13 +260,13 @@ mod tests {
             // Under the build folder, not the temp folder, which is allowed anyway.
             let base = lexical(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/guard-test").join(name));
             let _ = std::fs::remove_dir_all(&base);
-            std::fs::create_dir_all(base.join("project/src")).unwrap();
-            std::fs::create_dir_all(base.join("other")).unwrap();
-            let guard = Guard::new(&base.join("project"));
+            std::fs::create_dir_all(base.join("my project/src")).unwrap();
+            std::fs::create_dir_all(base.join("other dir")).unwrap();
+            let guard = Guard::new(&base.join("my project"));
             Fixture { dir: base, guard }
         }
         fn project(&self) -> PathBuf {
-            self.dir.join("project")
+            self.dir.join("my project")
         }
         fn file(&self, path: &str) -> Option<String> {
             self.guard.check("Edit", &json!({ "file_path": path }), &self.project())
@@ -272,14 +297,14 @@ mod tests {
         let f = Fixture::new("climb");
         assert!(f.file("../other/x.txt").is_some());
         assert!(f.file("src/../../other/x.txt").is_some());
-        assert!(f.bash("rm -rf ../other").is_some());
+        assert!(f.bash(r#"rm -rf "../other dir""#).is_some());
         assert!(f.bash("cp src/main.rs ../../x").is_some());
     }
 
     #[test]
     fn absolute_paths_outside_are_refused() {
         let f = Fixture::new("absolute");
-        let other = f.dir.join("other").join("x.txt").display().to_string();
+        let other = f.dir.join("other dir").join("x.txt").display().to_string();
         assert!(f.file(&other).is_some());
         assert!(f.bash(&format!("rm \"{other}\"")).is_some());
         assert!(f.guard.check("Read", &json!({ "file_path": other }), &f.project()).is_some());
@@ -324,7 +349,7 @@ mod tests {
         // The same folder through Git Bash's spelling and in another case is still inside.
         let p = f.project().display().to_string();
         let bash_style = format!("/{}/{}", p[..1].to_lowercase(), p[3..].replace('\\', "/"));
-        assert_eq!(f.bash(&format!("ls {bash_style}/src")), None, "{bash_style}");
+        assert_eq!(f.bash(&format!("ls '{bash_style}/src'")), None, "{bash_style}");
         assert_eq!(f.file(&p.to_uppercase()), None);
         // The system's own folders may be read.
         let hosts = format!("{}\\System32\\drivers\\etc\\hosts", std::env::var("SystemRoot").unwrap());
@@ -335,9 +360,33 @@ mod tests {
     #[test]
     fn a_symlink_out_of_the_folder_is_seen_through() {
         let f = Fixture::new("symlink");
-        std::os::unix::fs::symlink(f.dir.join("other"), f.project().join("link")).unwrap();
+        std::os::unix::fs::symlink(f.dir.join("other dir"), f.project().join("link")).unwrap();
         assert!(f.file("link/x.txt").is_some());
         assert_eq!(f.guard.check("Read", &json!({ "file_path": "/usr/include/stdio.h" }), &f.project()), None);
+    }
+
+    #[test]
+    fn words_keep_quoted_spaces() {
+        assert_eq!(words(r#"rm -rf "C:\My Project\x" 'a b'; ls"#), [r"rm", "-rf", r"C:\My Project\x", "a b", "ls"]);
+        assert_eq!(words("a|b&&c>out.txt (d)"), ["a", "b", "c", "out.txt", "d"]);
+        assert_eq!(words(r#"say "it's""#), ["say", "it's"]);
+    }
+
+    /// A session folder with a space in its name (`my project`): the path must not be cut at the
+    /// space, neither into something outside (refusing what is inside) nor the other way round.
+    #[test]
+    fn quoted_paths_with_spaces() {
+        let f = Fixture::new("spaces");
+        let inside = f.project().join("sub dir").display().to_string();
+        assert_eq!(f.bash(&format!("rm -rf \"{inside}\"")), None);
+        assert_eq!(f.bash(&format!("Remove-Item -Recurse -Force '{inside}'")), None);
+        let ps = format!(
+            "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory('{inside}', 'OnlyErrorDialogs', 'SendToRecycleBin')"
+        );
+        assert_eq!(f.bash(&ps), None);
+        let outside = f.dir.join("other dir").join("x").display().to_string();
+        let refused = f.bash(&format!("Remove-Item -Recurse \"{outside}\"")).expect("refused");
+        assert!(refused.starts_with(&outside), "{refused}");
     }
 
     #[test]
