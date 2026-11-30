@@ -17,14 +17,27 @@
 //!
 //! What it does not protect is in docs/sandbox.md.
 
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use anyhow::{Context, Result, bail};
-use devbench_proto::SessionInfo;
+use anyhow::{Context, Result, anyhow, bail};
+use devbench_proto::{Event, Refusal, RefusalKind, SandboxInfo, SessionId, SessionInfo};
 use serde_json::{Value, json};
 
 use crate::daemon::Daemon;
+
+/// How many refusals a session keeps for the app.
+const KEEP_REFUSED: usize = 100;
+
+/// An isolated session's sandbox while devbenchd knows the session.
+pub struct Isolation {
+    pub places: Places,
+    /// The door and the network proxy, while the session runs.
+    tasks: Vec<tokio::task::AbortHandle>,
+    door: PathBuf,
+    refused: VecDeque<Refusal>,
+}
 
 /// Addresses every isolated session may reach: the agent's API and sign-in, and reading public
 /// packages and repositories. A project adds its own in `[sandbox] network`.
@@ -76,6 +89,8 @@ pub struct Places {
     /// Not writable even inside `write` (and not readable when hidden).
     pub locked: Vec<PathBuf>,
     pub network: Vec<String>,
+    /// devbenchd's proxy for the session's HTTP and HTTPS traffic (egress.rs).
+    pub http_proxy: Option<u16>,
 }
 
 /// srt's settings file for `places`.
@@ -91,7 +106,7 @@ pub fn settings(places: &Places) -> Value {
     read.extend(places.write.iter().cloned());
     let mut network: Vec<String> = places.network.clone();
     network.dedup();
-    json!({
+    let mut s = json!({
         "filesystem": {
             "denyRead": list(&places.hidden),
             "allowRead": list(&read),
@@ -106,7 +121,11 @@ pub fn settings(places: &Places) -> Value {
             // abstract sockets stay behind srt's network namespace.
             "allowAllUnixSockets": true,
         },
-    })
+    });
+    if let Some(port) = places.http_proxy {
+        s["network"]["httpProxyPort"] = json!(port);
+    }
+    s
 }
 
 /// Variables that carry credentials, which an isolated session does not get. The agent's own
@@ -167,7 +186,8 @@ impl Daemon {
         let tmp = dir.join("tmp");
         std::fs::create_dir_all(&tmp).with_context(|| format!("creating {}", tmp.display()))?;
         let door = dir.join("door.sock");
-        self.open_door(info.id, &door)?;
+        self.end_isolation(info.id);
+        let mut tasks = vec![self.open_door(info.id, &door)?];
 
         let env: Vec<(String, String)> = crate::environment::for_session();
         let var = |k: &str| env.iter().find(|(n, _)| n == k).map(|(_, v)| PathBuf::from(v)).filter(|p| p.is_absolute());
@@ -230,6 +250,20 @@ impl Daemon {
         p.hidden.retain(|h| h.exists());
         p.read.retain(|r| r.exists());
 
+        // HTTP and HTTPS go through devbenchd, which reports what it refuses.
+        let (listener, port) = crate::egress::bind()?;
+        let runtime = tokio::runtime::Handle::try_current().context("devbenchd's runtime")?;
+        let me = Arc::downgrade(self);
+        let id = info.id;
+        let on_refused: crate::egress::OnRefused = Arc::new(move |what| {
+            if let Some(d) = me.upgrade() {
+                d.refused(id, RefusalKind::Network, what);
+            }
+        });
+        let list = Arc::new(p.network.clone());
+        tasks.push(runtime.spawn(crate::egress::serve(listener, list, on_refused)).abort_handle());
+        p.http_proxy = Some(port);
+
         let file = dir.join("srt.json");
         std::fs::write(&file, serde_json::to_vec_pretty(&settings(&p))?)
             .with_context(|| format!("writing {}", file.display()))?;
@@ -247,7 +281,66 @@ impl Daemon {
             // The hooks and the lane's tools reach devbenchd through the door alone.
             (devbench_proto::endpoint::ENV_OVERRIDE.into(), door.display().to_string()),
         ];
+        let mut all = self.isolations.lock().unwrap();
+        let refused = all.remove(&info.id).map(|i| i.refused).unwrap_or_default();
+        all.insert(info.id, Isolation { places: p, tasks, door, refused });
         Ok(IsolatedStart { argv: wrapped, env })
+    }
+
+    /// Closes an isolated session's door and proxy once it ended; its limits and refusals stay
+    /// for the app.
+    pub(crate) fn end_isolation(&self, session: SessionId) {
+        if let Some(i) = self.isolations.lock().unwrap().get_mut(&session) {
+            for t in i.tasks.drain(..) {
+                t.abort();
+            }
+            let _ = std::fs::remove_file(&i.door);
+        }
+    }
+
+    /// The sandbox refused `what`: kept for the app, told to it, and written to the activity log.
+    pub(crate) fn refused(&self, session: SessionId, kind: RefusalKind, what: String) {
+        let refusal = Refusal { time: crate::daemon::now(), kind, what };
+        if let Some(i) = self.isolations.lock().unwrap().get_mut(&session) {
+            i.refused.push_back(refusal.clone());
+            while i.refused.len() > KEEP_REFUSED {
+                i.refused.pop_front();
+            }
+        }
+        let title = self.info(session).map(|i| i.title).unwrap_or_default();
+        log::info!("session {session}: sandbox refused {}", refusal.what);
+        let entry = devbench_core::activity::Entry {
+            time: devbench_core::activity::now(),
+            tool: "sandbox: network".into(),
+            machine: "this PC".into(),
+            vm: String::new(),
+            summary: format!("session {session} ({title}): {}", refusal.what),
+            ok: false,
+            error: "not on the session's list of addresses".into(),
+        };
+        if let Err(e) = devbench_core::activity::append(&entry) {
+            log::warn!("writing the activity log: {e:#}");
+        }
+        let _ = self.events.send(Event::Refused { session, refusal });
+    }
+
+    /// What `session`'s sandbox lets it do and what it refused.
+    pub(crate) fn sandbox_info(&self, session: SessionId) -> Result<SandboxInfo> {
+        let info = self.info(session)?;
+        let all = self.isolations.lock().unwrap();
+        let i = all.get(&session).ok_or_else(|| {
+            anyhow!("Session {session} ({}) runs without the isolated runner: it has no sandbox to show.", info.title)
+        })?;
+        let strings = |v: &[PathBuf]| v.iter().map(|p| p.display().to_string()).collect();
+        Ok(SandboxInfo {
+            session,
+            hidden: strings(&i.places.hidden),
+            read: strings(&i.places.read),
+            write: strings(&i.places.write),
+            locked: strings(&i.places.locked),
+            network: i.places.network.clone(),
+            refused: i.refused.iter().cloned().collect(),
+        })
     }
 }
 
@@ -332,6 +425,7 @@ mod tests {
             write: vec!["/w".into(), "/h/.claude".into()],
             locked: vec!["/w/.git/hooks".into()],
             network: vec!["example.org".into()],
+            http_proxy: Some(4000),
         };
         let s = settings(&p);
         assert_eq!(s["filesystem"]["denyRead"], json!(["/h"]));
@@ -339,6 +433,7 @@ mod tests {
         assert_eq!(s["filesystem"]["allowWrite"], json!(["/h/.claude", "/w"]));
         assert_eq!(s["filesystem"]["denyWrite"], json!(["/w/.git/hooks"]));
         assert_eq!(s["network"]["allowedDomains"], json!(["example.org"]));
+        assert_eq!(s["network"]["httpProxyPort"], json!(4000));
     }
 
     #[cfg(unix)]

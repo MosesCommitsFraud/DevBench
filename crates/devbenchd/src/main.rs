@@ -30,6 +30,7 @@ mod conn;
 mod daemon;
 mod data_lock;
 mod door;
+mod egress;
 mod environment;
 mod guard;
 mod handoff;

@@ -191,6 +191,7 @@ impl Conn {
             }
             Request::Resume { session } => Response::Session(d.resume(session)?),
             Request::Rename { session, title } => Response::Session(d.rename(session, &title)?),
+            Request::SessionSandbox { session } => Response::Sandbox(Box::new(d.sandbox_info(session)?)),
             request @ (Request::RepoAdd { .. }
             | Request::RepoList
             | Request::RepoRemove { .. }

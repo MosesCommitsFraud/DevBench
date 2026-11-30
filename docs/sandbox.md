@@ -49,7 +49,7 @@ Unix-Sockets sind sonst erlaubt, weil die Tür zu devbenchd einer ist. Unter Lin
 
 Nie schreibbar sind `~/.cargo/credentials*`.
 
-**Netz:** nur über den Proxy von `srt`. Erlaubt sind die API und Anmeldung von Claude, crates.io, npm, PyPI und das Lesen von GitHub. Dazu kommt, was das Repo in `.devbench/project.toml` unter `[sandbox] network` nennt. Alles andere wird abgelehnt.
+**Netz:** HTTP und HTTPS gehen über einen kleinen Proxy, den `devbenchd` für jede Sitzung öffnet (`crates/devbenchd/src/egress.rs`). Er reicht Verbindungen zu erlaubten Adressen durch, ohne hineinzuschauen, und lehnt alle anderen mit 403 ab. Jede Ablehnung steht im Aktivitätslog, geht als Event an die App und ist über `session.sandbox` abrufbar, zusammen mit den Grenzen der Sitzung. Anderer Verkehr geht über den SOCKS-Proxy von `srt`, mit derselben Liste, aber ohne Protokoll. Erlaubt sind die API und Anmeldung von Claude, crates.io, npm, PyPI und das Lesen von GitHub. Dazu kommt, was das Repo in `.devbench/project.toml` unter `[sandbox] network` nennt. Alles andere wird abgelehnt.
 
 **Umgebung:** Variablen mit Zugangsdaten kommen nicht in die Sandbox, zum Beispiel `GH_TOKEN`, `GITHUB_TOKEN`, `SSH_AUTH_SOCK`, `AWS_*` und alles auf `_TOKEN`, `_SECRET` oder `_PASSWORD`. Die Variablen von Claude selbst (`ANTHROPIC_*`, `CLAUDE_*`) bleiben. Git fragt nach keinem Passwort (`GIT_TERMINAL_PROMPT=0`).
 
@@ -66,7 +66,7 @@ Alles andere lehnt `devbenchd` ab: andere Sitzungen sehen, starten oder in sie t
 - **Orte außerhalb der versteckten Liste** sind lesbar, zum Beispiel `/tmp` anderer Programme, `/opt` oder ein Projekt unter `/data`. Projekte gehören in den Home-Ordner oder unter die Sandbox-Wurzel.
 - **Der Git-Ordner des Repos** ist schreibbar. Ein Agent kann dort Branches und Refs ändern, auch die des Haupt-Checkouts. Der Merge-Lock, die Lane-Werkzeuge und dein Review fangen das ab, die Sandbox nicht.
 - **Erlaubte Adressen** sind erlaubt: Was ein Agent an GitHub oder npm schicken kann, ohne Zugangsdaten zu brauchen, kann er schicken.
-- **Abgelehnte Zugriffe** sieht die Sitzung als Fehler („Operation not permitted“, HTTP 403 vom Proxy). Im Aktivitätslog von DevBench stehen sie noch nicht.
+- **Abgelehnte Dateizugriffe** sieht nur die Sitzung, als Fehler („Operation not permitted“ oder eine fehlende Datei). Das Betriebssystem meldet sie nicht nach außen. Im Aktivitätslog stehen nur abgelehnte Adressen über HTTP und HTTPS.
 - **Die eigene Sandbox von Claude Code** ist in einer isolierten Sitzung aus. Ob sie verschachtelt zusätzlich laufen kann, wird mit der WSL-Distribution geprüft.
 - **Fehler in `srt`, bubblewrap oder dem Kernel.** Die Ausbruchstests prüfen das Verhalten, nicht den Code dahinter.
 
@@ -101,7 +101,7 @@ Not covered yet:
 - places outside the hidden list,
 - refs in the shared git folder,
 - data sent to allowed hosts,
-- logging refused access,
+- logging refused file access (refused HTTP and HTTPS addresses are logged by devbenchd's own proxy per session),
 - Claude Code's own nested sandbox,
 - Windows (it will come with a WSL2 distribution).
 
