@@ -436,3 +436,87 @@ async fn a_watched_pull_request_wakes_real_claude() {
     drop(daemon);
     let _ = std::fs::remove_dir_all(&repo);
 }
+
+/// "Question about the pull request" with a real Claude: a new session in the pull request's lane
+/// gets the context in its input once it is ready, and nothing is sent (no turn starts).
+/// `cargo test -p devbenchd --test real_claude -- --ignored --nocapture a_question`
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn a_question_about_a_pull_request_waits_in_real_claudes_input() {
+    let tag = format!("ask-{}", std::process::id());
+    let data = std::env::temp_dir().join(format!("devbenchd-{tag}"));
+    let _ = std::fs::remove_dir_all(&data);
+    std::fs::create_dir_all(&data).unwrap();
+    let github = data.join("github.json");
+    fake_github(&github, "SUCCESS");
+    let endpoint_text =
+        if cfg!(windows) { format!(r"\\.\pipe\devbenchd-{tag}") } else { data.join("d.sock").display().to_string() };
+    let endpoint = devbench_proto::endpoint::parse(&endpoint_text);
+    let env = [
+        ("DEVBENCHD_FAKE_GITHUB", github.clone().into_os_string()),
+        ("DEVBENCHD_OFFLINE", "1".into()),
+        ("DEVBENCHD_SANDBOX", data.join("sandbox").into_os_string()),
+    ];
+    let daemon = start_with(&endpoint_text, &data, &env);
+
+    // The pull request's branch "probe", on the remote only.
+    let repo = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(&tag);
+    let _ = std::fs::remove_dir_all(&repo);
+    std::fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init", "-q", "-b", "master"]);
+    git(&repo, &["config", "user.name", "Test"]);
+    git(&repo, &["config", "user.email", "test@example.com"]);
+    git(&repo, &["remote", "add", "origin", "https://github.com/octo/devbench-test.git"]);
+    std::fs::write(repo.join("README.md"), "A probe.\n").unwrap();
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-q", "-m", "first"]);
+    git(&repo, &["update-ref", "refs/remotes/origin/master", "HEAD"]);
+    git(&repo, &["update-ref", "refs/remotes/origin/probe", "HEAD"]);
+
+    let (conn, incoming) = connect(&endpoint).await;
+    let Response::Repo(repo_info) =
+        conn.request(Request::RepoAdd { source: repo.display().to_string() }).await.unwrap()
+    else {
+        panic!()
+    };
+    let pr = devbench_proto::PrRef { repo: repo_info.id, number: 9 };
+    let Response::HandOff(out) = conn
+        .request(Request::PrHand { pr, task: devbench_proto::PrTask::Question, runner: Some(Runner::ClaudeSandbox) })
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    let session = out.session.unwrap();
+    conn.request(Request::Attach { session }).await.unwrap();
+    let mut w = Watch {
+        conn,
+        incoming,
+        id: session,
+        screen: String::new(),
+        status: Status::Starting,
+        started: Instant::now(),
+        log: vec![],
+        on_yes: false,
+        woke: None,
+    };
+    let ready = w.until(Status::Done, Duration::from_secs(90)).await;
+    eprintln!("Claude ready after {ready:.1} s");
+    // The text appears in the input (Claude Code folds a long paste into "[Pasted text #1 +n
+    // lines]"; sending sends all of it); no turn starts.
+    let since = Instant::now();
+    let in_input = |s: &str| s.contains("My question:") || s.contains("[Pasted text");
+    while !(in_input(&plain(&w.screen)) || in_input(&w.screen)) {
+        assert!(since.elapsed() < Duration::from_secs(15), "the question is not in the input:\n{}", plain(&w.screen));
+        w.pump(Duration::from_millis(200)).await;
+    }
+    eprintln!("context in the input after {:.1} s", since.elapsed().as_secs_f64());
+    w.pump(Duration::from_secs(5)).await;
+    assert!(!w.log.iter().any(|(_, s)| *s == Status::Working), "it was sent: {:?}", w.log);
+    eprintln!("screen:\n{}", plain(&w.screen));
+    w.conn.request(Request::Kill { session }).await.unwrap();
+    w.pump(Duration::from_secs(2)).await;
+    drop(w);
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&repo);
+}

@@ -40,11 +40,12 @@ pub struct PrCache {
 }
 
 impl Daemon {
-    pub fn pr_request(&self, request: Request) -> Result<Response> {
+    pub fn pr_request(self: &Arc<Self>, request: Request) -> Result<Response> {
         Ok(match request {
             Request::PrList { repo, refresh } => Response::Prs(self.pr_list(repo, refresh)?),
             Request::PrView { pr } => Response::Pr(Box::new(self.pr_view(pr)?)),
             Request::PrAction { pr, action } => Response::Pr(Box::new(self.pr_action(pr, action)?)),
+            Request::PrHand { pr, task, runner } => Response::HandOff(Box::new(self.pr_hand(pr, task, runner)?)),
             Request::PrWatch { session, on, pr } => Response::Message(self.pr_watch(session, on, pr)?),
             Request::PrComment { pr, body, reply_to } => {
                 if body.trim().is_empty() {
@@ -244,6 +245,17 @@ impl Daemon {
         let _ = self.fetch_prs(pr.repo, &slug);
         self.pr_view(pr)
     }
+}
+
+/// A pull request as a lane keeps it.
+pub fn lane_pr_of(p: &PrSummary) -> devbench_proto::LanePr {
+    let info = to_info(0, p, &[], &[]);
+    let state = match p.state.as_str() {
+        "MERGED" => devbench_proto::PrState::Merged,
+        "CLOSED" => devbench_proto::PrState::Closed,
+        _ => devbench_proto::PrState::Open,
+    };
+    devbench_proto::LanePr { number: p.number, url: p.url.clone(), state, draft: p.draft, checks: info.checks }
 }
 
 fn check_state(o: Outcome) -> CheckState {

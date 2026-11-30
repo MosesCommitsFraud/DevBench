@@ -35,8 +35,8 @@ pub use lane::{
     LanePr, LaneState, PrState, ShipReport,
 };
 pub use pr::{
-    CheckState, Mergeable, PrAction, PrCheck, PrComment, PrCommit, PrDetail, PrInfo, PrList, PrRef, PrReview,
-    ReviewComment, ReviewDecision,
+    CheckState, HandOff, Mergeable, PrAction, PrCheck, PrComment, PrCommit, PrDetail, PrInfo, PrList, PrRef, PrReview,
+    PrTask, ReviewComment, ReviewDecision,
 };
 pub use project::{App, Cargo, Prewarm, Project, Proof, RepoId, RepoInfo, Sandbox, Ticket, TicketWhen};
 pub use vcs::{ChangeKind, CommitRequest, Diff, DiffScope, FileChange, FileDiff, VcsState};
@@ -218,6 +218,15 @@ pub enum Request {
         #[serde(default)]
         reply_to: Option<u64>,
     },
+    /// Hands work on a pull request to an agent (see [`PrTask`]). Answer: [`Response::HandOff`].
+    #[serde(rename = "pr.hand")]
+    PrHand {
+        pr: PrRef,
+        task: PrTask,
+        /// How to start an agent if the lane has none; `claude_sandbox` when missing.
+        #[serde(default)]
+        runner: Option<Runner>,
+    },
     /// Watches a pull request for a Claude session (`on`), or stops: devbenchd wakes the session
     /// with a prepared task when checks fail, the pull request conflicts with its base, or others
     /// comment. Without `pr`, the session's lane's pull request. Answer: [`Response::Message`].
@@ -311,6 +320,7 @@ pub enum Response {
     Diff(Diff),
     Prs(PrList),
     Pr(Box<PrDetail>),
+    HandOff(Box<HandOff>),
     IssueList(IssueList),
     Issue(Box<IssueDetail>),
     /// A sentence for the agent.

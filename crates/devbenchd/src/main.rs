@@ -31,6 +31,7 @@ mod daemon;
 mod data_lock;
 mod environment;
 mod guard;
+mod handoff;
 mod hook;
 mod issues;
 mod lanes;
