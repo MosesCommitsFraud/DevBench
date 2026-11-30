@@ -15,6 +15,12 @@ use gpui_kit::*;
 
 use crate::terminal::TerminalView;
 
+/// Something for the open terminals.
+enum Delivery {
+    Frame(Entity<TerminalView>, Vec<u8>),
+    Lost(Vec<Entity<TerminalView>>),
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum State {
     Connecting,
@@ -58,7 +64,7 @@ impl Daemon {
                 let conn = conn.clone();
                 runtime.spawn(async move { conn.request(Request::List).await }).await
             };
-            this.update(cx, |d, cx| {
+            let open = this.update(cx, |d, cx| {
                 d.state = State::Connected { server: conn.server.clone() };
                 d.conn = Some(conn);
                 match list.map_err(|e| anyhow!(e)).and_then(|r| r) {
@@ -66,11 +72,13 @@ impl Daemon {
                     Ok(other) => log::warn!("devbenchd answered the session list with {other:?}"),
                     Err(e) => log::warn!("listing sessions: {e:#}"),
                 }
-                for view in d.terminals.values().filter_map(|v| v.upgrade()) {
-                    view.update(cx, |v, cx| v.reattach(cx));
-                }
                 cx.notify();
+                d.terminals.values().filter_map(|v| v.upgrade()).collect::<Vec<_>>()
             })?;
+            // The terminals talk to the daemon entity, so they hear from it outside its update.
+            for view in open {
+                view.update(cx, |v, cx| v.reattach(cx));
+            }
             // Whatever has arrived goes to GPUI in one update, not one per frame.
             while let Some(first) = incoming.recv().await {
                 let mut batch = vec![first];
@@ -79,18 +87,28 @@ impl Daemon {
                 {
                     batch.push(next);
                 }
-                this.update(cx, |d, cx| {
-                    for message in batch {
-                        d.handle(message, cx);
-                    }
+                let deliveries = this.update(cx, |d, cx| {
+                    batch.into_iter().filter_map(|message| d.handle(message, cx)).collect::<Vec<_>>()
                 })?;
+                for delivery in deliveries {
+                    match delivery {
+                        Delivery::Frame(view, bytes) => view.update(cx, |v, cx| v.frame(&bytes, cx)),
+                        Delivery::Lost(views) => {
+                            for view in views {
+                                view.update(cx, |v, cx| v.lost(cx));
+                            }
+                        }
+                    }
+                }
             }
             Ok(())
         })
         .detach();
     }
 
-    fn handle(&mut self, message: Incoming, cx: &mut Context<Self>) {
+    /// Takes in what the daemon sent. What is for a terminal comes back, to be handed over once
+    /// this entity's update is done.
+    fn handle(&mut self, message: Incoming, cx: &mut Context<Self>) -> Option<Delivery> {
         match message {
             Incoming::Event(Event::Created(info)) => {
                 self.sessions.retain(|s| s.id != info.id);
@@ -109,19 +127,16 @@ impl Daemon {
                 cx.notify();
             }
             Incoming::Frame { session, bytes } => {
-                if let Some(view) = self.terminals.get(&session).and_then(|v| v.upgrade()) {
-                    view.update(cx, |v, cx| v.frame(&bytes, cx));
-                }
+                return self.terminals.get(&session).and_then(|v| v.upgrade()).map(|v| Delivery::Frame(v, bytes));
             }
             Incoming::Closed => {
                 self.conn = None;
                 self.state = State::Failed("devbenchd stopped".into());
-                for view in self.terminals.values().filter_map(|v| v.upgrade()) {
-                    view.update(cx, |v, cx| v.lost(cx));
-                }
                 cx.notify();
+                return Some(Delivery::Lost(self.terminals.values().filter_map(|v| v.upgrade()).collect()));
             }
         }
+        None
     }
 
     pub fn register(&mut self, session: SessionId, view: WeakEntity<TerminalView>) {
