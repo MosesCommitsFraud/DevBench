@@ -31,11 +31,13 @@ mod hook;
 mod lanes;
 mod listen;
 mod log_file;
+mod mcp;
 mod project;
 mod repos;
 mod screen;
 mod session;
 mod store;
+mod tickets;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -63,6 +65,13 @@ fn main() -> ExitCode {
             println!("devbenchd {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
+        Some("mcp") => match mcp::run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("devbenchd mcp: {e:#}");
+                ExitCode::FAILURE
+            }
+        },
         Some("hook") => hook::run(args.get(1).map(String::as_str).unwrap_or("")),
         Some("--endpoint") => {
             println!("{}", devbench_proto::endpoint::default());

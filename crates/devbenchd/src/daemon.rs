@@ -150,15 +150,25 @@ impl Daemon {
         let dir = self.data.join("sessions").join(id.to_string());
         std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
         let settings_path = dir.join("settings.json");
-        let hook_program = std::env::current_exe().context("finding devbenchd's own program")?;
-        let settings = claude::settings(runner, &hook_program);
-        std::fs::write(&settings_path, serde_json::to_vec_pretty(&settings)?)?;
+        let me = std::env::current_exe().context("finding devbenchd's own program")?;
+        let mut settings = claude::settings(runner, &me);
         let system_path = dir.join("system.md");
         if let Some(text) = system {
             std::fs::write(&system_path, text)?;
         }
         let system = std::fs::read_to_string(&system_path).ok();
-        Ok(claude::argv(&program, &settings_path, claude_session, start, system.as_deref()))
+        // A session in a lane (it has the lane's instructions) gets the lane's tools.
+        let mcp = match &system {
+            Some(_) => {
+                let path = dir.join("mcp.json");
+                std::fs::write(&path, serde_json::to_vec_pretty(&claude::lane_mcp(&me))?)?;
+                claude::allow_lane_tools(&mut settings);
+                Some(path)
+            }
+            None => None,
+        };
+        std::fs::write(&settings_path, serde_json::to_vec_pretty(&settings)?)?;
+        Ok(claude::argv(&program, &settings_path, claude_session, start, system.as_deref(), mcp.as_deref()))
     }
 
     fn launch(self: &Arc<Self>, info: &SessionInfo, argv: Vec<String>) -> Result<SessionInfo> {
@@ -209,6 +219,14 @@ impl Daemon {
                 record_refusal(&info, tool, input, &reason);
                 return Ok(Some(HookVerdict::Deny { reason }));
             }
+        }
+        // In a lane: no push or pull request without the lane's issue (tickets.rs).
+        if let HookEvent::PreToolUse { tool, input, .. } = &hook
+            && info.lane.is_some()
+            && let Some(reason) = self.lane_tool_check(id, tool, input)
+        {
+            log::info!("session {id}: held back {tool}: {reason}");
+            return Ok(Some(HookVerdict::Deny { reason }));
         }
         let next = info.status.after_hook(&hook);
         if next != info.status {
