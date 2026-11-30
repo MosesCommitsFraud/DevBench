@@ -7,7 +7,7 @@
 //! through the system's notifications while the window is in the background.
 
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use devbench_proto::lane::LaneInfo;
@@ -23,6 +23,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::assets::LOGO;
+use crate::brief::{self, BriefReview};
 use crate::changes::ChangesView;
 use crate::daemon::{Daemon, State};
 use crate::issues::IssuesView;
@@ -64,6 +65,8 @@ pub struct Workspace {
     last_folder: String,
     /// Each session's status as last seen, to notice when one starts waiting.
     statuses: HashMap<SessionId, Status>,
+    /// Lanes whose ticket waits for review, as last seen.
+    briefs: HashSet<u64>,
     /// A session to open as soon as the daemon lists it (`--session <id>`).
     open_when_listed: Option<SessionId>,
     _subscriptions: Vec<Subscription>,
@@ -119,6 +122,7 @@ impl Workspace {
             terminal: None,
             last_folder: String::new(),
             statuses: HashMap::new(),
+            briefs: HashSet::new(),
             open_when_listed: session_from_args(std::env::args()),
             _subscriptions: subscriptions,
         }
@@ -223,6 +227,22 @@ impl Workspace {
         }
         self.statuses = sessions.iter().map(|s| (s.id, s.status)).collect();
 
+        // A ticket the agent just wrote and the user is to review.
+        let lanes = self.daemon.read(cx).lanes.clone();
+        let waiting: HashSet<u64> =
+            lanes.iter().filter(|l| brief::waiting(l.brief.as_ref(), l.brief_approved)).map(|l| l.id).collect();
+        for lane in lanes.iter().filter(|l| waiting.contains(&l.id) && !self.briefs.contains(&l.id)) {
+            let (id, this) = (lane.id, cx.entity().downgrade());
+            let note = Notification::new()
+                .title("A ticket to review")
+                .message(lane.brief.as_ref().map_or_else(String::new, |b| b.title.clone()))
+                .on_click(move |_, window, cx| {
+                    this.update(cx, |w, cx| w.review_brief(id, window, cx)).ok();
+                });
+            window.push_notification(note, cx);
+        }
+        self.briefs = waiting;
+
         let connected = matches!(self.daemon.read(cx).state, State::Connected { .. });
         if let Some(id) = self.selected {
             match sessions.iter().find(|s| s.id == id) {
@@ -325,6 +345,18 @@ impl Workspace {
 
     fn lane(&self, id: u64, cx: &App) -> Option<LaneInfo> {
         self.daemon.read(cx).lanes.iter().find(|l| l.id == id).cloned()
+    }
+
+    /// Shows the ticket the lane's agent wrote, to accept (perhaps changed) or drop.
+    fn review_brief(&mut self, lane: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(info) = self.lane(lane, cx) else { return };
+        let Some(b) = info.brief.clone() else {
+            window.push_notification(Notification::new().message("This lane has no ticket to review."), cx);
+            return;
+        };
+        let daemon = self.daemon.clone();
+        let form = cx.new(|cx| BriefReview::new(daemon, lane, &b, window, cx));
+        window.open_dialog(cx, move |dialog, _, _| dialog.title("The lane's ticket").w(px(600.)).child(form.clone()));
     }
 
     /// Runs the project's checks in the lane and says how they went.
@@ -861,6 +893,8 @@ impl Workspace {
             .when(selected, |d| d.bg(color(p.active)))
             .when(!selected, |d| d.hover(|d| d.bg(color(p.hover))))
             .child(match session {
+                // A ticket to review needs the user, like a waiting agent.
+                _ if brief::waiting(lane.brief.as_ref(), lane.brief_approved) => dot_of(p.waiting).into_any_element(),
                 Some(s) => status_dot(s.status, p).into_any_element(),
                 None => dot_of(p.ended).into_any_element(),
             })
@@ -889,7 +923,8 @@ impl Workspace {
                         this.update(cx, |w, cx| f(w, id, window, cx)).ok();
                     })
                 };
-                menu.item(item("Run checks", Workspace::check_lane))
+                menu.item(item("Review the ticket…", Workspace::review_brief))
+                    .item(item("Run checks", Workspace::check_lane))
                     .item(item("Ship…", Workspace::ship_lane))
                     .separator()
                     .item(item("Remove lane…", Workspace::remove_lane))
@@ -1006,8 +1041,45 @@ impl Workspace {
                     ),
             )
         });
-        v_flex().flex_1().min_w_0().h_full().children(tabs).child(div().flex_1().min_h_0().child(body)).children(
-            ended.map(|(id, status, text)| {
+        let ticket = info.as_ref().and_then(|s| {
+            let lane = self.daemon.read(cx).lanes.iter().find(|l| l.session == Some(s.id))?.clone();
+            let b = lane.brief.as_ref().filter(|_| brief::waiting(lane.brief.as_ref(), lane.brief_approved))?;
+            let id = lane.id;
+            Some(
+                h_flex()
+                    .flex_shrink_0()
+                    .px_3()
+                    .py_1p5()
+                    .gap_3()
+                    .border_b_1()
+                    .border_color(color(p.border))
+                    .text_sm()
+                    .child(dot_of(p.waiting))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_color(color(p.muted))
+                            .child(format!("The agent wrote the ticket “{}”.", b.title)),
+                    )
+                    .child(
+                        Button::new("review-ticket")
+                            .small()
+                            .primary()
+                            .label("Review…")
+                            .on_click(cx.listener(move |this, _, window, cx| this.review_brief(id, window, cx))),
+                    ),
+            )
+        });
+        v_flex()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .children(ticket)
+            .children(tabs)
+            .child(div().flex_1().min_h_0().child(body))
+            .children(ended.map(|(id, status, text)| {
                 h_flex()
                     .flex_shrink_0()
                     .h(px(44.))
@@ -1041,14 +1113,18 @@ impl Workspace {
                             )
                         },
                     )))
-            }),
-        )
+            }))
     }
 }
 
 /// What a lane's row shows on its right: its pull request or issue, and how many files changed.
 fn lane_note(lane: &LaneInfo, vcs: Option<&devbench_proto::vcs::VcsState>) -> Option<String> {
+    if brief::waiting(lane.brief.as_ref(), lane.brief_approved) {
+        return Some("ticket to review".into());
+    }
     let reference = match (&lane.pr, lane.issue) {
+        (Some(pr), _) if pr.checks.failed > 0 => Some(format!("PR #{} · {} failed", pr.number, pr.checks.failed)),
+        (Some(pr), _) if pr.checks.pending > 0 => Some(format!("PR #{} · running", pr.number)),
         (Some(pr), _) => Some(format!("PR #{}", pr.number)),
         (None, Some(issue)) => Some(format!("#{issue}")),
         (None, None) => None,

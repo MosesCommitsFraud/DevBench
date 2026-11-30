@@ -5,6 +5,7 @@
 
 mod app;
 mod assets;
+mod brief;
 mod changes;
 mod daemon;
 mod issues;

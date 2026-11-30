@@ -567,6 +567,13 @@ impl IssuesView {
             .filter(|s| s.status.is_live() && s.lane.is_none() && !issue.sessions.contains(&s.id))
             .map(|s| (s.id, s.title.clone()))
             .collect();
+        let lanes: Vec<(u64, String, Option<SessionId>)> = issue
+            .lanes
+            .iter()
+            .filter_map(|id| {
+                self.daemon.read(cx).lanes.iter().find(|l| l.id == *id).map(|l| (l.id, l.title.clone(), l.session))
+            })
+            .collect();
         let working: Vec<(SessionId, String)> = issue
             .sessions
             .iter()
@@ -655,12 +662,27 @@ impl IssuesView {
                             .on_click(move |_, _, cx| cx.open_url(&url)),
                     ),
             )
-            .when(!working.is_empty() || !detail.prs.is_empty(), |d| {
+            .when(!working.is_empty() || !detail.prs.is_empty() || !lanes.is_empty(), |d| {
                 let workspace = self.workspace.clone();
+                let lane_workspace = self.workspace.clone();
                 d.child(
                     v_flex()
                         .gap_1()
                         .text_sm()
+                        .children(lanes.into_iter().map(move |(id, title, session)| {
+                            let workspace = lane_workspace.clone();
+                            h_flex()
+                                .id(("issue-lane", id))
+                                .gap_2()
+                                .cursor_pointer()
+                                .child(div().size(size::DOT).rounded_full().bg(color(p.working)))
+                                .child(div().text_color(color(p.muted)).child(format!("Lane “{title}” works on it")))
+                                .on_click(move |_, window, cx| {
+                                    if let Some(session) = session {
+                                        workspace.update(cx, |w, cx| w.open(session, window, cx)).ok();
+                                    }
+                                })
+                        }))
                         .children(working.into_iter().map(|(id, title)| {
                             let workspace = workspace.clone();
                             h_flex()
