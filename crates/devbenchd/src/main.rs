@@ -29,6 +29,7 @@ mod conn;
 mod daemon;
 mod environment;
 mod guard;
+mod handoff;
 mod hook;
 mod issues;
 mod lanes;
