@@ -188,7 +188,7 @@ impl Connection {
             self.pending.lock().unwrap().remove(&id);
             bail!("devbenchd closed the connection");
         }
-        match tokio::time::timeout(Duration::from_secs(30), answer).await {
+        match tokio::time::timeout(std::time::Duration::from_secs(30), answer).await {
             Ok(Ok(Outcome::Ok(r))) => Ok(r),
             Ok(Ok(Outcome::Err(e))) => Err(anyhow!(e.message)),
             Ok(Err(_)) => bail!("devbenchd closed the connection"),
