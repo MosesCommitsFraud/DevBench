@@ -309,6 +309,11 @@ impl Daemon {
         Ok(())
     }
 
+    pub fn rename(&self, id: SessionId, title: &str) -> Result<SessionInfo> {
+        let title = devbench_proto::clean_title(title).map_err(|e| anyhow!(e))?;
+        self.update(id, |i| i.title = title)
+    }
+
     pub fn kill(&self, id: SessionId) -> Result<()> {
         self.live(id)?.kill()
     }

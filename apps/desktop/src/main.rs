@@ -6,11 +6,15 @@
 mod app;
 mod assets;
 mod daemon;
+mod new_session;
 mod terminal;
 mod theme;
 
 use gpui_kit::component::TitleBar;
 use gpui_kit::*;
+
+/// The app's identity towards the system (on Windows its AppUserModelID).
+const APP_ID: &str = "io.github.devbench.app";
 
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("devbench_app=info,warn")).init();
@@ -25,6 +29,8 @@ fn main() {
     let handle = runtime.handle().clone();
 
     gpui_kit::application().with_assets(assets::Assets).run(move |cx| {
+        // Before any window: the system shows notifications and the taskbar entry as DevBench.
+        cx.set_app_identity(APP_ID, "DevBench");
         gpui_kit::init(cx);
         theme::load_fonts(cx);
         theme::apply(cx.window_appearance(), cx);

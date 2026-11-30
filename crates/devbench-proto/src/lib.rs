@@ -116,6 +116,9 @@ pub enum Request {
     /// Forgets an ended session. Answer: [`Response::Done`].
     #[serde(rename = "session.remove")]
     Remove { session: SessionId },
+    /// Gives a session another title. Answer: [`Response::Session`].
+    #[serde(rename = "session.rename")]
+    Rename { session: SessionId, title: String },
     /// Sent by `devbenchd hook` from inside an agent session when the agent reports an event.
     /// Answer: [`Response::Hook`].
     #[serde(rename = "hook.report")]
@@ -525,6 +528,24 @@ pub enum HookEvent {
 pub enum HookVerdict {
     /// The tool must not run; `reason` is shown to the agent.
     Deny { reason: String },
+}
+
+/// The longest title a session may have, in characters.
+pub const MAX_TITLE: usize = 120;
+
+/// A title as the user typed it, trimmed, or why it cannot be one.
+pub fn clean_title(title: &str) -> Result<String, String> {
+    let title = title.trim();
+    if title.is_empty() {
+        return Err("A session needs a title.".into());
+    }
+    if title.chars().any(char::is_control) {
+        return Err("A title cannot hold line breaks or control characters.".into());
+    }
+    if title.chars().count() > MAX_TITLE {
+        return Err(format!("A title can have at most {MAX_TITLE} characters."));
+    }
+    Ok(title.to_string())
 }
 
 /// The daemon's answer to [`ClientMessage::Hello`].
