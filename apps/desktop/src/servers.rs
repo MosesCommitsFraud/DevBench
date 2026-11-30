@@ -18,11 +18,14 @@ use gpui_kit::component::{IconName, Sizable as _, WindowExt as _, h_flex, v_flex
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use crate::app::Workspace;
 use crate::machines::{Live, Machines, State, bytes, duration, rate};
+use crate::terminal::RemoteTarget;
 use crate::theme::{Look, Palette, color, size};
 
 pub struct ServersView {
     machines: Entity<Machines>,
+    workspace: WeakEntity<Workspace>,
     /// Actions under way, by "<machine>" or "<machine>/<vm>": their buttons are disabled.
     busy: HashSet<String>,
     _subscription: Subscription,
@@ -82,9 +85,16 @@ pub fn vm_line(vs: Option<&VmStatus>, pending: Option<&str>, server_up: bool) ->
 }
 
 impl ServersView {
-    pub fn new(machines: Entity<Machines>, cx: &mut Context<Self>) -> Self {
+    pub fn new(machines: Entity<Machines>, workspace: WeakEntity<Workspace>, cx: &mut Context<Self>) -> Self {
         let subscription = cx.observe(&machines, |_, _, cx| cx.notify());
-        ServersView { machines, busy: HashSet::new(), _subscription: subscription }
+        ServersView { machines, workspace, busy: HashSet::new(), _subscription: subscription }
+    }
+
+    /// Opens a terminal on the server, or in one of its guests.
+    fn terminal(&mut self, machine: &str, vm: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
+        let target = RemoteTarget { machine: machine.to_string(), vm: vm.map(str::to_string), step: None };
+        let title = self.machines.read(cx).target_title(&target);
+        self.workspace.update(cx, |w, cx| w.open_shell(target, title, window, cx)).ok();
     }
 
     /// Runs an action, keeps its buttons disabled meanwhile, and says how it went.
@@ -245,7 +255,16 @@ impl ServersView {
                 )
             })
             .when(online, |d| {
+                let id = m.id.clone();
                 d.child(
+                    Button::new(SharedString::from(format!("terminal-{}", m.id)))
+                        .small()
+                        .ghost()
+                        .icon(IconName::SquareTerminal)
+                        .tooltip("Terminal")
+                        .on_click(cx.listener(move |this, _, window, cx| this.terminal(&id, None, window, cx))),
+                )
+                .child(
                     Button::new(SharedString::from(format!("power-{}", m.id)))
                         .small()
                         .ghost()
@@ -442,6 +461,19 @@ impl ServersView {
                 d.child(Button::new(id("start")).xsmall().label("Start").disabled(busy).on_click(
                     cx.listener(move |this, _, window, cx| this.vm_action(&m, vm.clone(), VmAction::Start, window, cx)),
                 ))
+            })
+            .when(can_act && running && !vm.guest_ssh_user.trim().is_empty(), |d| {
+                let (machine, guest) = (m.id.clone(), vm.id.clone());
+                d.child(
+                    Button::new(id("vm-terminal"))
+                        .xsmall()
+                        .ghost()
+                        .icon(IconName::SquareTerminal)
+                        .tooltip("Terminal in the guest")
+                        .on_click(
+                            cx.listener(move |this, _, window, cx| this.terminal(&machine, Some(&guest), window, cx)),
+                        ),
+                )
             })
             .when(can_act && running, |d| {
                 d.child(

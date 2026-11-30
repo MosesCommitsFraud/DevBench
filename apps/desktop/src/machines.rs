@@ -442,6 +442,34 @@ impl Machines {
         })
     }
 
+    /// Opens a terminal on a server or in a guest, at the given size.
+    pub fn open_shell(
+        &self,
+        target: &crate::terminal::RemoteTarget,
+        cols: u16,
+        rows: u16,
+        cx: &App,
+    ) -> Task<Result<devbench_core::shell::Shell>> {
+        let (machine, vm, step) = (target.machine.clone(), target.vm.clone(), target.step.clone());
+        self.run(
+            move |core| async move {
+                core.shell(&machine, vm.as_deref(), cols.into(), rows.into(), step.as_deref()).await
+            },
+            cx,
+        )
+    }
+
+    /// The name a terminal on a server or in a guest goes by: "Devbench", "Windows · Devbench".
+    pub fn target_title(&self, target: &crate::terminal::RemoteTarget) -> String {
+        let Some(m) = self.config.machines.iter().find(|m| m.id == target.machine) else {
+            return target.machine.clone();
+        };
+        match target.vm.as_ref().and_then(|v| m.vms.iter().find(|x| x.id == *v)) {
+            Some(vm) => format!("{} · {}", vm.name, m.name),
+            None => m.name.clone(),
+        }
+    }
+
     /// Trusts a server's new host key and polls it again.
     pub fn trust(&mut self, id: &str, key: &HostKeyProblem) -> Result<()> {
         self.core.trust_host_key(&key.host, key.port, &key.key)?;

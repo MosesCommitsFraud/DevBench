@@ -564,6 +564,25 @@ impl Core {
         Err(anyhow!(last.expect("set in the loop")).context("opening a shell"))
     }
 
+    /// A terminal on the machine (or in a guest) for an app that draws it itself. With `step`,
+    /// it runs that setup step (see `server::terminal_command`) instead of the login shell.
+    pub async fn shell(
+        &self,
+        machine: &str,
+        vm: Option<&str>,
+        cols: u32,
+        rows: u32,
+        step: Option<&str>,
+    ) -> Result<crate::shell::Shell> {
+        let command = match step {
+            None => None,
+            Some(_) if vm.is_some() => bail!("setup steps run on machines, not in guests"),
+            Some(s) => Some(server::terminal_command(s).ok_or_else(|| anyhow!("unknown setup step '{s}'"))?),
+        };
+        let (conn, channel, title) = self.shell_channel(machine, vm, cols, rows, command.as_deref()).await?;
+        Ok(crate::shell::serve(conn, channel, title))
+    }
+
     /// A forwarded TCP connection to the desktop of the machine itself (a VNC server on it).
     pub async fn machine_vnc_channel(&self, machine: &str) -> Result<(Arc<Conn>, Channel<Msg>, String)> {
         let (m, ep) = self.machine(machine)?;
