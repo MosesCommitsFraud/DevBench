@@ -402,7 +402,7 @@ pub fn monotone(points: &[(f32, f32)]) -> Vec<[(f32, f32); 3]> {
         .collect()
 }
 
-fn provider_name(p: UsageProvider) -> &'static str {
+pub(crate) fn provider_name(p: UsageProvider) -> &'static str {
     match p {
         UsageProvider::Claude => "Claude Code",
         UsageProvider::Codex => "Codex",
@@ -435,10 +435,13 @@ pub struct UsageView {
     hover: Option<usize>,
     /// Where the chart was drawn, to find the slot under the mouse.
     plot: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// The limits live with the daemon connection; a new report redraws the page.
+    _observe: Subscription,
 }
 
 impl UsageView {
     pub fn new(daemon: Entity<Daemon>, cx: &mut Context<Self>) -> Self {
+        let observe = cx.observe(&daemon, |_, _, cx| cx.notify());
         let mut view = UsageView {
             daemon,
             range: Range::Days(30),
@@ -450,6 +453,7 @@ impl UsageView {
             asked: 0,
             hover: None,
             plot: Rc::new(Cell::new(None)),
+            _observe: observe,
         };
         view.load(cx);
         view
@@ -467,6 +471,7 @@ impl UsageView {
         self.asked += 1;
         let asked = self.asked;
         cx.notify();
+        self.daemon.update(cx, |d, cx| d.load_limits(cx));
         let task = self.daemon.read(cx).request(Request::UsageSummary { window }, cx);
         cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -957,6 +962,7 @@ impl Render for UsageView {
             (Some(summary), error) => {
                 let summary = summary.clone();
                 let all = total(&summary.buckets);
+                let limits = self.daemon.read(cx).limits.clone();
                 let sessions = summary.sources.iter().map(|s| s.sessions).sum();
                 let section = |title: &'static str| {
                     div()
@@ -977,6 +983,13 @@ impl Render for UsageView {
                     .gap_4()
                     .children(error.clone().map(|e| div().text_xs().text_color(color(p.danger)).child(e)))
                     .child(self.figures(&all, sessions, &p))
+                    .when(!limits.is_empty(), |d| {
+                        d.child(
+                            v_flex()
+                                .child(section("Limits"))
+                                .child(crate::limits::section(&limits, crate::issues::now(), &p)),
+                        )
+                    })
                     .child(div().text_xs().text_color(color(p.faint)).child(
                         "Costs are what the same tokens cost at API prices. With a subscription they are only a comparison.",
                     ))

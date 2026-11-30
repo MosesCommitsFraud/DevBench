@@ -1285,13 +1285,28 @@ impl Workspace {
             State::Connected { server } => (p.done, format!("devbenchd {server}")),
             State::Failed(_) => (p.danger, "devbenchd is not reachable".to_string()),
         };
+        let now = crate::issues::now();
+        let limit = crate::limits::session_window(&self.daemon.read(cx).limits, now).cloned().map(|w| {
+            let left = w.resets_at.map(|r| format!(" · {}", crate::limits::left_text(r, now))).unwrap_or_default();
+            h_flex()
+                .id("limit-5h")
+                .gap_2()
+                .cursor_pointer()
+                .text_color(color(p.muted))
+                .hover(|d| d.text_color(color(p.text)))
+                .child(div().w(px(18.)).flex_shrink_0().text_color(color(p.faint)).child("5h"))
+                .child(crate::limits::bar(w.used_percent, crate::limits::elapsed_share(&w, now), None, p))
+                .child(div().flex_shrink_0().child(format!("{:.0}%{left}", w.used_percent)))
+                .on_click(cx.listener(|this, _, _, cx| this.show_usage(cx)))
+        });
         v_flex()
             .px_3()
             .py_2()
-            .gap_1()
+            .gap_1p5()
             .border_t_1()
             .border_color(color(p.border))
             .text_xs()
+            .children(limit)
             .child(
                 h_flex()
                     .gap_2()
