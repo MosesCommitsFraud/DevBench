@@ -5,6 +5,8 @@
 //! typeface for the interface and one for terminals, figures and paths. Colour appears only
 //! where it means something: a session's status, errors, and what programs print in a terminal.
 
+use std::borrow::Cow;
+
 use gpui_kit::component::{Theme as KitTheme, ThemeMode};
 use gpui_kit::{App, Global, Hsla, Pixels, Rgba, SharedString, WindowAppearance, px, rgb};
 
@@ -43,6 +45,8 @@ pub struct Palette {
     pub waiting: u32,
     pub done: u32,
     pub ended: u32,
+    /// The terminal's scrollbar thumb.
+    pub scrollbar: u32,
     pub terminal: TerminalColors,
 }
 
@@ -63,6 +67,7 @@ pub const DARK: Palette = Palette {
     waiting: 0xf2c94c,
     done: 0x4cb782,
     ended: 0x4a4a50,
+    scrollbar: 0x3a3a40,
     terminal: TerminalColors {
         ansi: [
             0x2a2a2e, 0xeb6f6f, 0x7cc48f, 0xe2c27a, 0x7aa7f0, 0xc49bea, 0x6cc7c7, 0xc9cbd0, // normal
@@ -92,6 +97,7 @@ pub const LIGHT: Palette = Palette {
     waiting: 0xc78b00,
     done: 0x2f9a62,
     ended: 0xc4c4ca,
+    scrollbar: 0xc8c8ce,
     terminal: TerminalColors {
         ansi: [
             0x1f2023, 0xc4383f, 0x2f7d4a, 0x8f6a00, 0x2f5fc4, 0x8a45b8, 0x18797f, 0x6b6e76, // normal
@@ -121,7 +127,27 @@ pub mod size {
     pub const TERMINAL_LINE: f32 = 1.35;
 }
 
-/// The typefaces in use, picked at start from what the system has.
+/// Inter for the interface and JetBrains Mono for terminals ship with the app (SIL Open Font
+/// License, see assets/fonts), so the app looks the same on every system.
+const BUNDLED_FONTS: &[&[u8]] = &[
+    include_bytes!("../assets/fonts/Inter-Regular.ttf"),
+    include_bytes!("../assets/fonts/Inter-Medium.ttf"),
+    include_bytes!("../assets/fonts/Inter-SemiBold.ttf"),
+    include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf"),
+    include_bytes!("../assets/fonts/JetBrainsMono-Bold.ttf"),
+    include_bytes!("../assets/fonts/JetBrainsMono-Italic.ttf"),
+    include_bytes!("../assets/fonts/JetBrainsMono-BoldItalic.ttf"),
+];
+
+/// Hands the bundled fonts to GPUI. Call once at start, before [`apply`].
+pub fn load_fonts(cx: &mut App) {
+    let fonts = BUNDLED_FONTS.iter().map(|bytes| Cow::Borrowed(*bytes)).collect();
+    if let Err(e) = cx.text_system().add_fonts(fonts) {
+        log::warn!("loading the bundled fonts: {e:#}; using the system's");
+    }
+}
+
+/// The typefaces in use: the bundled ones, or the system's if those could not be loaded.
 #[derive(Clone, Debug)]
 pub struct Fonts {
     pub ui: SharedString,

@@ -205,6 +205,8 @@ Not built yet, planned:
 - [xterm.js](https://xtermjs.org/): the terminal.
 - [GPUI](https://www.gpui.rs/) through [gpui-kit](https://crates.io/crates/gpui-kit), and
   [alacritty_terminal](https://crates.io/crates/alacritty_terminal): the coming native app and its terminal.
+- [Inter](https://rsms.me/inter/) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/) (SIL Open Font
+  License, see `apps/desktop/assets/fonts`): the native app's typefaces, shipped with it.
 
 ## License
 
