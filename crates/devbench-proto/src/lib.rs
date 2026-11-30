@@ -215,6 +215,16 @@ pub enum Request {
         #[serde(default)]
         reply_to: Option<u64>,
     },
+    /// Watches a pull request for a Claude session (`on`), or stops: devbenchd wakes the session
+    /// with a prepared task when checks fail, the pull request conflicts with its base, or others
+    /// comment. Without `pr`, the session's lane's pull request. Answer: [`Response::Message`].
+    #[serde(rename = "pr.watch")]
+    PrWatch {
+        session: SessionId,
+        on: bool,
+        #[serde(default)]
+        pr: Option<PrRef>,
+    },
     /// Issues of one repository, or of all with a GitHub remote. Kept for 60 s; `refresh` asks
     /// GitHub now. Answer: [`Response::IssueList`].
     #[serde(rename = "issue.list")]
@@ -342,6 +352,9 @@ pub enum Event {
     /// A pull request is no longer open (merged or closed).
     #[serde(rename = "pr.closed")]
     PrClosed { pr: PrRef },
+    /// devbenchd woke a session watching a pull request, with the reason.
+    #[serde(rename = "pr.woke")]
+    PrWoke { session: SessionId, pr: PrRef, reason: String },
 }
 
 /// What to start.

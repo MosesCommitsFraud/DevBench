@@ -126,6 +126,27 @@ impl LaneTools {
         })
     }
 
+    /// Watches this lane's pull request: DevBench wakes you with a task when a check fails, it
+    /// conflicts with its base, or someone comments. Call it after lane_ship opened the pull request.
+    #[tool]
+    async fn pr_watch(&self) -> Result<CallToolResult, ErrorData> {
+        Ok(match self.ask(Request::PrWatch { session: self.session, on: true, pr: None }).await {
+            Ok(Response::Message(m)) => text(m),
+            Ok(other) => failure(anyhow!("devbenchd answered {other:?}")),
+            Err(e) => failure(e),
+        })
+    }
+
+    /// Stops watching the pull request.
+    #[tool]
+    async fn pr_unwatch(&self) -> Result<CallToolResult, ErrorData> {
+        Ok(match self.ask(Request::PrWatch { session: self.session, on: false, pr: None }).await {
+            Ok(Response::Message(m)) => text(m),
+            Ok(other) => failure(anyhow!("devbenchd answered {other:?}")),
+            Err(e) => failure(e),
+        })
+    }
+
     /// Files this lane's ticket. DevBench turns it into a GitHub issue when the project's rule says
     /// (at once, before the first push, or before the pull request), after the user's review if the
     /// project asks for one, and answers what happened.
@@ -148,7 +169,8 @@ impl ServerHandler for LaneTools {
             .with_instructions(
                 "You work in a DevBench lane. lane_info tells you its branch, issue, ports and checks. A lane without \
                  an issue needs its ticket before you push or open a pull request: write it with ticket_create. \
-                 lane_check runs the project's checks; lane_ship pushes and opens the draft pull request.",
+                 lane_check runs the project's checks; lane_ship pushes and opens the draft pull request; \
+                 pr_watch has DevBench wake you when its checks fail, it conflicts, or someone comments.",
             )
     }
 }

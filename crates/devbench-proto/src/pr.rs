@@ -40,6 +40,9 @@ pub struct PrInfo {
     pub updated: String,
     /// The lane working on its branch, if any.
     pub lane: Option<LaneId>,
+    /// Sessions that are woken when its checks fail, it conflicts, or comments come in.
+    #[serde(default)]
+    pub watchers: Vec<crate::SessionId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -45,6 +45,7 @@ impl Daemon {
             Request::PrList { repo, refresh } => Response::Prs(self.pr_list(repo, refresh)?),
             Request::PrView { pr } => Response::Pr(Box::new(self.pr_view(pr)?)),
             Request::PrAction { pr, action } => Response::Pr(Box::new(self.pr_action(pr, action)?)),
+            Request::PrWatch { session, on, pr } => Response::Message(self.pr_watch(session, on, pr)?),
             Request::PrComment { pr, body, reply_to } => {
                 if body.trim().is_empty() {
                     bail!("The comment is empty.");
@@ -78,7 +79,7 @@ impl Daemon {
             .expect("a thread");
     }
 
-    fn github_slug(&self, repo: RepoId) -> Result<String> {
+    pub(crate) fn github_slug(&self, repo: RepoId) -> Result<String> {
         let (info, _) = self.repo(repo)?;
         info.github.ok_or_else(|| anyhow!("{} has no GitHub remote.", info.name))
     }
@@ -98,18 +99,24 @@ impl Daemon {
             }
         };
         let lanes = self.store.lanes().unwrap_or_default();
+        let watches = self.watches();
         for pr in &prs {
             if !entry.prs.contains(pr) {
-                let _ = self.events.send(Event::PrUpdated(Box::new(to_info(repo, pr, &lanes))));
+                let _ = self.events.send(Event::PrUpdated(Box::new(to_info(repo, pr, &lanes, &watches))));
             }
         }
         for gone in entry.prs.iter().filter(|old| !prs.iter().any(|p| p.number == old.number)) {
             let _ = self.events.send(Event::PrClosed { pr: PrRef { repo, number: gone.number } });
         }
         let running = prs.iter().any(|p| p.checks.iter().any(|c| c.outcome() == Outcome::Pending));
-        entry.next = Instant::now() + if running { BUSY } else { QUIET };
+        let watched = self.watches().iter().any(|w| w.repo == repo);
+        entry.next = Instant::now() + if running || watched { BUSY } else { QUIET };
         entry.wait_after_error = BUSY;
         entry.prs = prs.clone();
+        drop(repos);
+        if watched {
+            self.check_watches(repo, slug, &prs);
+        }
         Ok(prs)
     }
 
@@ -119,6 +126,7 @@ impl Daemon {
             None => self.store.repos()?.into_iter().filter(|r| r.github.is_some()).collect(),
         };
         let lanes = self.store.lanes()?;
+        let watches = self.watches();
         let (mut prs, mut failed) = (Vec::new(), Vec::new());
         for info in repos {
             let Some(slug) = info.github.as_deref() else {
@@ -128,7 +136,7 @@ impl Daemon {
             let cached =
                 (!refresh).then(|| self.pulls.repos.lock().unwrap().get(&info.id).map(|r| r.prs.clone())).flatten();
             match cached.map(Ok).unwrap_or_else(|| self.fetch_prs(info.id, slug)) {
-                Ok(list) => prs.extend(list.iter().map(|p| to_info(info.id, p, &lanes))),
+                Ok(list) => prs.extend(list.iter().map(|p| to_info(info.id, p, &lanes, &watches))),
                 Err(e) => failed.push((info.id, format!("{e:#}"))),
             }
         }
@@ -147,9 +155,10 @@ impl Daemon {
         let lines = self.github.pr_line_comments(&slug, pr.number)?;
         let diff = self.github.pr_diff(&slug, pr.number)?;
         let lanes = self.store.lanes()?;
+        let watches = self.watches();
         let login = |u: &Option<devbench_git::github::User>| u.as_ref().map(|u| u.login.clone()).unwrap_or_default();
         Ok(PrDetail {
-            pr: to_info(pr.repo, &t.summary, &lanes),
+            pr: to_info(pr.repo, &t.summary, &lanes, &watches),
             body: t.body,
             comments: t
                 .comments
@@ -209,7 +218,7 @@ impl Daemon {
             PrAction::SquashMerge => {
                 // Only what is green and ready: asked of GitHub now, not of the list.
                 let now = self.github.pr_thread(&slug, pr.number)?.summary;
-                let info = to_info(pr.repo, &now, &[]);
+                let info = to_info(pr.repo, &now, &[], &[]);
                 if now.state != "OPEN" {
                     bail!("Pull request #{} is not open.", pr.number);
                 }
@@ -246,7 +255,7 @@ fn check_state(o: Outcome) -> CheckState {
     }
 }
 
-fn to_info(repo: RepoId, p: &PrSummary, lanes: &[LaneInfo]) -> PrInfo {
+fn to_info(repo: RepoId, p: &PrSummary, lanes: &[LaneInfo], watches: &[crate::watch::Watch]) -> PrInfo {
     let mut checks = Checks::default();
     for c in &p.checks {
         match c.outcome() {
@@ -284,5 +293,6 @@ fn to_info(repo: RepoId, p: &PrSummary, lanes: &[LaneInfo]) -> PrInfo {
         review_requests: p.review_requests.iter().map(|r| r.label()).collect(),
         updated: p.updated.clone(),
         lane: lanes.iter().find(|l| l.repo == repo && l.branch == p.head).map(|l| l.id),
+        watchers: watches.iter().filter(|w| w.repo == repo && w.number == p.number).map(|w| w.session).collect(),
     }
 }

@@ -1317,3 +1317,101 @@ async fn pull_requests_list_view_comment_and_merge_only_when_green() {
     assert_eq!(list.prs.iter().map(|p| p.number).collect::<Vec<_>>(), [6], "the merged one is gone");
     let _ = std::fs::remove_dir_all(&repo);
 }
+
+/// The next `pr.woke` within three seconds, if one comes.
+async fn woke(ws: &mut Ws) -> Option<String> {
+    loop {
+        match tokio::time::timeout(Duration::from_secs(3), next_text(ws)).await {
+            Ok(ServerMessage::Event { event: Event::PrWoke { reason, .. } }) => return Some(reason),
+            Ok(_) => continue,
+            Err(_) => return None,
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_watched_pull_request_wakes_its_agent() {
+    use devbench_proto::{HookEvent, PrRef};
+    let d = Daemon::start();
+    let repo = lane_repo("watch");
+    let mut a = connect(&d.endpoint).await;
+    let mut events = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Repo(info)) =
+        request(&mut a, 1, Request::RepoAdd { source: repo.display().to_string() }).await
+    else {
+        panic!()
+    };
+    let Outcome::Ok(Response::Lane(lane)) = request(&mut a, 2, issue_lane(info.id, Some(Runner::ClaudeSandbox))).await
+    else {
+        panic!()
+    };
+    let agent = lane.session.unwrap();
+    let hook = |hook| Request::Hook { session: agent, hook };
+    request(&mut a, 3, hook(HookEvent::Stop)).await;
+
+    // GitHub's side, changed while devbenchd runs.
+    let github = |check: (&str, &str), more: serde_json::Value, lines: serde_json::Value| {
+        let mut pr = pull(9, "devbench-tester", &lane.branch, true, check, more);
+        pr["statusCheckRollup"][0]["detailsUrl"] = "https://github.com/octo/devbench-test/actions/runs/7/job/8".into();
+        seed(&d.data, serde_json::json!({ "pulls": [pr], "line_comments": lines }));
+    };
+    let refresh = || Request::PrList { repo: Some(info.id), refresh: true };
+    github(("IN_PROGRESS", ""), serde_json::json!({}), serde_json::json!([]));
+
+    let no_pr = request(&mut a, 4, Request::PrWatch { session: agent, on: true, pr: None }).await;
+    assert!(matches!(&no_pr, Outcome::Err(e) if e.message.contains("no pull request yet")), "{no_pr:?}");
+    let nine = PrRef { repo: info.id, number: 9 };
+    let Outcome::Ok(Response::Message(m)) =
+        request(&mut a, 5, Request::PrWatch { session: agent, on: true, pr: Some(nine) }).await
+    else {
+        panic!()
+    };
+    assert!(m.starts_with("Watching pull request #9"), "{m}");
+    let Outcome::Ok(Response::Prs(list)) = request(&mut a, 6, refresh()).await else { panic!() };
+    assert_eq!(list.prs[0].watchers, [agent]);
+
+    // A check fails: the agent is woken, with the log.
+    github(("COMPLETED", "FAILURE"), serde_json::json!({}), serde_json::json!([]));
+    request(&mut a, 7, refresh()).await;
+    assert_eq!(woke(&mut events).await.as_deref(), Some("a check failed"));
+
+    // Comments by others wake it three times in a row, not a fourth.
+    let comment = |n: u64| {
+        serde_json::json!({ "pr": 9, "comment": {
+        "id": n, "body": format!("Point {n}"), "path": "src/lib.rs", "line": n, "user": { "login": "a-bot" } } })
+    };
+    let mut lines = Vec::new();
+    for n in 1..=4u64 {
+        lines.push(comment(n));
+        github(("COMPLETED", "FAILURE"), serde_json::json!({}), serde_json::json!(lines));
+        request(&mut a, 10 + n, refresh()).await;
+        let got = woke(&mut events).await;
+        assert_eq!(got.as_deref(), (n <= 3).then_some("new comments"), "comment {n}");
+    }
+    // The user writes in the session: comments may wake it again.
+    request(&mut a, 20, hook(HookEvent::UserPromptSubmit)).await; // the last task devbenchd typed in
+    request(&mut a, 21, hook(HookEvent::UserPromptSubmit)).await; // the user's own
+    request(&mut a, 22, hook(HookEvent::Stop)).await;
+    lines.push(comment(5));
+    github(("COMPLETED", "FAILURE"), serde_json::json!({}), serde_json::json!(lines));
+    request(&mut a, 23, refresh()).await;
+    assert_eq!(woke(&mut events).await.as_deref(), Some("new comments"));
+
+    // While the agent works, a conflict waits for the end of its turn.
+    request(&mut a, 24, hook(HookEvent::UserPromptSubmit)).await;
+    request(&mut a, 25, hook(HookEvent::UserPromptSubmit)).await;
+    github(("COMPLETED", "FAILURE"), serde_json::json!({ "mergeable": "CONFLICTING" }), serde_json::json!(lines));
+    request(&mut a, 26, refresh()).await;
+    assert_eq!(woke(&mut events).await, None, "not while it works");
+    request(&mut a, 27, hook(HookEvent::Stop)).await;
+    assert_eq!(woke(&mut events).await.as_deref(), Some("a conflict with the base"));
+
+    // Merged: the watch ends.
+    github(("COMPLETED", "SUCCESS"), serde_json::json!({ "state": "MERGED" }), serde_json::json!(lines));
+    let Outcome::Ok(Response::Prs(list)) = request(&mut a, 28, refresh()).await else { panic!() };
+    assert!(list.prs.is_empty());
+    github(("COMPLETED", "FAILURE"), serde_json::json!({}), serde_json::json!(lines));
+    let Outcome::Ok(Response::Prs(list)) = request(&mut a, 29, refresh()).await else { panic!() };
+    assert!(list.prs[0].watchers.is_empty(), "no longer watched");
+    let _ = std::fs::remove_dir_all(&repo);
+}
