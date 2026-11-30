@@ -205,6 +205,11 @@ guide = ".devbench/proof.md"       # wie man in der App an die richtigen Stellen
 [sandbox]
 network = ["crates.io", "static.crates.io", "index.crates.io", "registry.npmjs.org"]  # zusätzlich zu den Grundadressen
 
+[cargo]                            # nur für Rust-Projekte
+prewarm = "clone"                  # clone (nur Copy-on-Write) | copy (echte Kopie) | off
+sccache = true                     # wenn installiert und kein eigenes RUSTC_WRAPPER gesetzt ist
+sccache_size = "20G"
+
 [ship]
 draft = true                       # immer, ein Agent kann es nicht abschalten
 title = "{title}"
@@ -402,8 +407,8 @@ Die GPUI-App baut die Tauri-Oberfläche nicht nach. Sie wird neu und deutlich sc
 - **Lane-Übersicht:** eine Zeile pro Lane mit Ticket, Agent-Status, nicht committeten Änderungen, Commits vor/hinter Base, PR und Checks, letztem Proof.
 - **Aufräumen:** Lane entfernen nur, wenn nichts verloren geht. `devbenchd lanes rm --merged` entfernt Lanes mit gemergtem PR, Rest bleibt mit Grund. Commits, die im gemergten PR stecken, gelten als gesichert, auch wenn GitHub den Branch danach gelöscht hat.
 - **Cargo und Worktrees:** Jede Lane hat ihr **eigenes `target/`**. Ein geteiltes `CARGO_TARGET_DIR` ist keine gute Wahl, weil Cargo den Ordner sperrt: Zwei Lanes, die gleichzeitig bauen, warten aufeinander („Blocking waiting for file lock“) und machen sich mit unterschiedlichen Features gegenseitig den Cache kaputt. Damit es trotzdem schnell und sparsam bleibt:
-  - **Vorwärmen:** Beim Anlegen einer Lane wird das `target/` des Haupt-Checkouts kopiert, wo möglich als Copy-on-Write: Block Cloning auf einem Windows-Dev-Drive (ReFS), `cp --reflink` auf btrfs/XFS. Ohne CoW nur auf Wunsch, weil es dann echten Platz kostet. Der erste Build in der Lane baut dann nur, was sich geändert hat.
-  - **`sccache`** als gemeinsamer Compiler-Cache für alle Lanes, mit Größengrenze (Standard 20 GB). Hilft bei Abhängigkeiten, die in jeder Lane gleich sind. Inkrementelle Builds cacht es nicht, das übernimmt das eigene `target/`.
+  - **Vorwärmen:** Beim Anlegen einer Lane wird das `target/` des Haupt-Checkouts kopiert, wo möglich als Copy-on-Write: Block Cloning auf einem Windows-Dev-Drive (ReFS, ab Windows 11 24H2, Haupt-Checkout und Sandbox-Wurzel auf demselben Laufwerk), `cp --reflink` auf btrfs/XFS, `cp -c` auf APFS. Ohne CoW nur auf Wunsch (`prewarm = "copy"`), weil es dann echten Platz kostet. Der erste Build in der Lane nimmt die Abhängigkeiten aus der Kopie; die Crates des Workspace baut Cargo neu, weil ihr Pfad im Fingerprint steckt.
+  - **`sccache`** als gemeinsamer Compiler-Cache für alle Lanes, mit Größengrenze (Standard 20 GB). Die Sitzungen einer Lane bekommen `RUSTC_WRAPPER`, wenn sccache installiert ist und du kein eigenes `RUSTC_WRAPPER` gesetzt hast. Hilft bei Abhängigkeiten, die in jeder Lane gleich sind. Inkrementelle Builds cacht es nicht, das übernimmt das eigene `target/`.
   - **Aufräumen:** `lane rm` löscht das `target/` mit. Die Lane-Übersicht zeigt den Platz pro Lane.
   - **Hinweis in der Einrichtung:** Unter Windows die Sandbox-Wurzel auf ein Dev Drive legen. Microsoft empfiehlt das für Builds, und es macht das Vorwärmen nahezu kostenlos.
 

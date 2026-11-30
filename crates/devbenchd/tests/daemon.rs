@@ -860,3 +860,42 @@ async fn merged_lanes_go_unless_something_would_be_lost_and_a_lane_can_take_an_i
     assert!(matches!(&again, Outcome::Err(e) if e.message.contains("has a lane already")), "{again:?}");
     let _ = std::fs::remove_dir_all(&repo);
 }
+
+#[tokio::test]
+async fn a_rust_lane_starts_with_the_main_checkouts_target() {
+    let d = Daemon::start();
+    let repo = lane_repo_with("prewarm", "\n[cargo]\nprewarm = \"copy\"\n");
+    std::fs::write(repo.join("Cargo.toml"), "[package]\nname = \"x\"\n").unwrap();
+    std::fs::write(repo.join(".gitignore"), ".env.local\ntarget/\n").unwrap();
+    git_in(&repo.display().to_string(), &["add", "."]);
+    git_in(&repo.display().to_string(), &["commit", "--quiet", "-m", "a Rust project"]);
+    git_in(&repo.display().to_string(), &["update-ref", "refs/remotes/origin/master", "HEAD"]);
+    std::fs::create_dir_all(repo.join("target/debug/deps")).unwrap();
+    std::fs::write(repo.join("target/debug/deps/libdep.rlib"), "built once").unwrap();
+    let mut a = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Repo(info)) =
+        request(&mut a, 1, Request::RepoAdd { source: repo.display().to_string() }).await
+    else {
+        panic!()
+    };
+    let create = devbench_proto::CreateLane {
+        repo: info.id,
+        from: devbench_proto::LaneFrom::Free { name: "Warm".into() },
+        agent: None,
+        confirmed_direct: false,
+        cols: 80,
+        rows: 24,
+    };
+    let Outcome::Ok(Response::Lane(lane)) = request(&mut a, 2, Request::LaneCreate(create)).await else { panic!() };
+    let copied = std::path::Path::new(&lane.path).join("target/debug/deps/libdep.rlib");
+    assert_eq!(std::fs::read_to_string(copied).unwrap(), "built once");
+    let Outcome::Ok(Response::Project(p)) = request(&mut a, 3, Request::RepoProject { repo: info.id }).await else {
+        panic!()
+    };
+    assert_eq!((p.cargo.prewarm, p.cargo.sccache), (devbench_proto::Prewarm::Copy, true));
+    // Removing the lane takes its target/ along.
+    let removed = request(&mut a, 4, Request::LaneRemove { lane: lane.id, force: false }).await;
+    assert!(matches!(removed, Outcome::Ok(Response::Done)), "{removed:?}");
+    assert!(!std::path::Path::new(&lane.path).exists());
+    let _ = std::fs::remove_dir_all(&repo);
+}

@@ -33,6 +33,7 @@ mod lanes;
 mod listen;
 mod log_file;
 mod mcp;
+mod prewarm;
 mod project;
 mod prs;
 mod repos;
