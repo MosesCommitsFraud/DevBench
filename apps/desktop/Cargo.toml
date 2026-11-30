@@ -21,5 +21,8 @@ gpui-kit = "0.11.0"
 log.workspace = true
 tokio.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_System_SystemInformation", "Win32_System_Threading"] }
+
 [build-dependencies]
 embed-resource = "3"

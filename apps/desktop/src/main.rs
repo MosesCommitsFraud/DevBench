@@ -9,6 +9,7 @@ mod daemon;
 mod new_session;
 mod terminal;
 mod theme;
+mod timing;
 
 use gpui_kit::component::TitleBar;
 use gpui_kit::*;
@@ -17,6 +18,7 @@ use gpui_kit::*;
 const APP_ID: &str = "io.github.devbench.app";
 
 fn main() {
+    timing::start();
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("devbench_app=info,warn")).init();
 
     // devbench-client runs on tokio; a small runtime of its own, alive as long as the app.
@@ -38,12 +40,25 @@ fn main() {
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1200.), px(780.)), cx))),
             window_min_size: Some(size(px(640.), px(400.))),
-            // The app draws its own title bar (see `app::Workspace::title_bar`).
+            // The app draws its own title bar (see `app::Workspace::title_bar`); the title is
+            // what the taskbar and Alt+Tab show.
+            titlebar: Some(TitlebarOptions { title: Some("DevBench".into()), ..TitleBar::title_bar_options() }),
             ..TitleBar::window_options()
         };
         let daemon = cx.new(|cx| daemon::Daemon::new(handle.clone(), cx));
-        gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| app::Workspace::new(daemon, window, cx)))
-            .expect("failed to open the main window");
+        gpui_kit::open_window(options, cx, |window, cx| {
+            if timing::enabled() {
+                // Runs once the first frame is on screen.
+                window.on_next_frame(|_, _| {
+                    log::info!(
+                        "first frame {:.0} ms after the process started",
+                        timing::since_launch().as_secs_f64() * 1000.
+                    )
+                });
+            }
+            cx.new(|cx| app::Workspace::new(daemon, window, cx))
+        })
+        .expect("failed to open the main window");
         // The app is its window: closing it quits. Sessions go on in devbenchd.
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {

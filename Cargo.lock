@@ -1927,6 +1927,7 @@ dependencies = [
  "gpui-kit",
  "log",
  "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
