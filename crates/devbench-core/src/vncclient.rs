@@ -95,7 +95,18 @@ pub struct Shot {
 }
 
 impl Screen {
+    /// Connects and waits for the first full picture, as a screenshot needs it.
     pub async fn connect(conn: Arc<Conn>, channel: Channel<Msg>, password: String) -> Result<Self> {
+        Self::open(conn, channel, password, true).await
+    }
+
+    /// Connects and returns as soon as the first part of the picture arrived: a person looking
+    /// at the screen sees the rest come in.
+    pub async fn connect_live(conn: Arc<Conn>, channel: Channel<Msg>, password: String) -> Result<Self> {
+        Self::open(conn, channel, password, false).await
+    }
+
+    async fn open(conn: Arc<Conn>, channel: Channel<Msg>, password: String, full: bool) -> Result<Self> {
         let stream = channel.into_stream();
         let client = VncConnector::new(stream)
             .set_auth_method(
@@ -133,6 +144,9 @@ impl Screen {
             tokio::time::sleep(Duration::from_millis(100)).await;
             let f = screen.frame.lock().await;
             if f.updates > 0 {
+                if !full {
+                    break;
+                }
                 let since = *first.get_or_insert_with(Instant::now);
                 if f.last_update.elapsed() > Duration::from_millis(400) || since.elapsed() > Duration::from_secs(3) {
                     break;

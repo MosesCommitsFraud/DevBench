@@ -601,7 +601,7 @@ impl Machines {
                     Some(vm) => core.vnc_channel(&machine, vm).await?,
                     None => core.machine_vnc_channel(&machine).await?,
                 };
-                let screen = Arc::new(devbench_core::vncclient::Screen::connect(conn, channel, password).await?);
+                let screen = Arc::new(devbench_core::vncclient::Screen::connect_live(conn, channel, password).await?);
                 screen.set_refresh(Duration::from_millis(16));
                 let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<ScreenInput>();
                 let s = screen.clone();
