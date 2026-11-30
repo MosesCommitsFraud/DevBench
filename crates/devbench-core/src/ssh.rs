@@ -205,6 +205,25 @@ impl Pool {
     }
 }
 
+impl Pool {
+    /// Opens a connection from `ep` to a Unix socket there (like `ssh -L` to a socket path), for
+    /// a service that listens on no network port. The returned connection must be kept alive as
+    /// long as the channel is used.
+    pub async fn forward_socket(&self, ep: &Endpoint, path: &str) -> Result<(Arc<Conn>, Channel<Msg>)> {
+        let conn = self.get(ep).await?;
+        match conn.handle.channel_open_direct_streamlocal(path).await {
+            Ok(ch) => Ok((conn, ch)),
+            Err(_) if conn.handle.is_closed() => {
+                self.evict(ep);
+                let conn = self.get(ep).await?;
+                let ch = conn.handle.channel_open_direct_streamlocal(path).await?;
+                Ok((conn, ch))
+            }
+            Err(e) => Err(anyhow!(e).context(format!("{} cannot open {path}", ep.host))),
+        }
+    }
+}
+
 /// A Linux shell script that the server itself stops after `secs` (killed 3 s later if it does
 /// not stop), so a command that hangs there (apt-check, virsh on a busy libvirt) cannot pile up
 /// when DevBench gives up waiting and asks again.

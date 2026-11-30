@@ -583,6 +583,31 @@ impl Core {
         Ok(crate::shell::serve(conn, channel, title))
     }
 
+    /// A connection to the devbenchd of a machine, through SSH straight to its socket: the
+    /// daemon there listens on no network port, and whoever may log in as that user over SSH
+    /// may talk to it. Speak devbench-client's protocol over it.
+    pub async fn daemon_link(&self, machine: &str) -> Result<DaemonLink> {
+        let (m, ep) = self.machine(machine)?;
+        // where devbenchd listens for that user (devbench_proto::endpoint): in the user's runtime
+        // folder, which a systemd user service has as well
+        let out = self
+            .pool
+            .exec(&ep, r#"printf '%s' "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}""#, Duration::from_secs(15))
+            .await
+            .with_context(|| format!("asking {} where devbenchd listens", m.name))?;
+        let runtime = out.stdout.trim();
+        if out.code != Some(0) || !runtime.starts_with('/') {
+            bail!("{} did not say where its runtime folder is: {}", m.name, out.stderr.trim());
+        }
+        let path = format!("{runtime}/devbench/devbenchd.sock");
+        let (conn, channel) = self
+            .pool
+            .forward_socket(&ep, &path)
+            .await
+            .with_context(|| format!("devbenchd on {} does not answer (is it installed and running?)", m.name))?;
+        Ok(DaemonLink { _conn: conn, stream: channel.into_stream() })
+    }
+
     /// A forwarded TCP connection to the desktop of the machine itself (a VNC server on it).
     pub async fn machine_vnc_channel(&self, machine: &str) -> Result<(Arc<Conn>, Channel<Msg>, String)> {
         let (m, ep) = self.machine(machine)?;
@@ -615,5 +640,46 @@ impl Core {
             }
         };
         Ok((conn, ch, title))
+    }
+}
+
+/// A byte stream to a machine's devbenchd (see [`Core::daemon_link`]); it holds the SSH
+/// connection open as long as it lives.
+pub struct DaemonLink {
+    _conn: Arc<Conn>,
+    stream: russh::ChannelStream<Msg>,
+}
+
+impl tokio::io::AsyncRead for DaemonLink {
+    fn poll_read(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &mut tokio::io::ReadBuf<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.stream).poll_read(cx, buf)
+    }
+}
+
+impl tokio::io::AsyncWrite for DaemonLink {
+    fn poll_write(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &[u8],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        std::pin::Pin::new(&mut self.stream).poll_write(cx, buf)
+    }
+
+    fn poll_flush(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.stream).poll_flush(cx)
+    }
+
+    fn poll_shutdown(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.stream).poll_shutdown(cx)
     }
 }
