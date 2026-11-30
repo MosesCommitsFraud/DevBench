@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, anyhow, bail};
 use devbench_proto::{
@@ -37,6 +37,8 @@ pub struct Daemon {
     pub(crate) vcs: crate::changes::VcsTracker,
     /// The open pull requests of every repository, as last fetched.
     pub(crate) pulls: crate::pulls::PrCache,
+    /// Prepared tasks waiting for their session to take input.
+    pub(crate) prefills: crate::handoff::Prefills,
 }
 
 /// What a daemon is opened with besides its store.
@@ -64,6 +66,7 @@ impl Daemon {
             issues: Default::default(),
             vcs: Default::default(),
             pulls: Default::default(),
+            prefills: Default::default(),
         }))
     }
 
@@ -265,6 +268,9 @@ impl Daemon {
         }
         // A session watching a pull request: tasks that waited for the end of its turn.
         self.watch_hook(id, &hook);
+        // A prepared task for the user to send, once the session takes input.
+        let settle = if hook == HookEvent::SessionStart { Duration::from_millis(1500) } else { Duration::ZERO };
+        self.prefill_if_ready(id, settle);
         Ok(None)
     }
 
