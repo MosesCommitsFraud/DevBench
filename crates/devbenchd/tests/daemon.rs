@@ -1712,6 +1712,31 @@ async fn a_proof_role_points_where_the_user_says() {
 async fn usage_counts_the_agents_transcripts_once_and_prices_them() {
     use devbench_proto::{UsageProvider, UsageResolution, UsageSourceStatus, UsageWindow};
     let d = Daemon::start();
+    let mut ws = connect(&d.endpoint).await;
+    // a repository DevBench knows: Claude worked in its checkout, Codex in a lane of it that is gone
+    let source = lane_repo("usage");
+    let Outcome::Ok(Response::Repo(repo)) =
+        request(&mut ws, 10, Request::RepoAdd { source: source.display().to_string() }).await
+    else {
+        panic!("no repository")
+    };
+    let safe: String =
+        repo.name.chars().map(|c| if c.is_alphanumeric() || "-_.".contains(c) { c } else { '-' }).collect();
+    let old_lane = d.data.join("sandbox").join(safe).join("7-gone");
+    // and DevBench started that Claude session
+    let create = CreateSession {
+        cwd: source.display().to_string(),
+        kind: NewSessionKind::Claude { prompt: None },
+        runner: Runner::ClaudeSandbox,
+        title: None,
+        cols: 80,
+        rows: 24,
+        confirmed_direct: false,
+    };
+    let Outcome::Ok(Response::Session(agent)) = request(&mut ws, 11, Request::Create(create)).await else {
+        panic!("no session")
+    };
+    let devbench_proto::SessionKind::Claude { claude_session } = agent.kind.clone() else { panic!("not Claude") };
     let home = d.data.join("home");
     let claude = home.join(".claude").join("projects").join("some-project");
     let codex = home.join(".codex").join("sessions").join("2026").join("03").join("01");
@@ -1719,7 +1744,8 @@ async fn usage_counts_the_agents_transcripts_once_and_prices_them() {
     std::fs::create_dir_all(&codex).unwrap();
     let answer = |id: &str, at: &str, output: u64| {
         serde_json::json!({
-            "type": "assistant", "timestamp": at, "sessionId": "s1", "requestId": format!("req-{id}"),
+            "type": "assistant", "timestamp": at, "sessionId": claude_session, "requestId": format!("req-{id}"),
+            "cwd": source.join("src").display().to_string(),
             "message": { "id": id, "model": "claude-test", "usage": { "input_tokens": 100, "cache_read_input_tokens": 1000, "output_tokens": output } }
         })
         .to_string()
@@ -1740,7 +1766,7 @@ async fn usage_counts_the_agents_transcripts_once_and_prices_them() {
     )
     .unwrap();
     let rollout = [
-        serde_json::json!({ "type": "session_meta", "timestamp": "2026-03-01T11:00:00Z", "payload": { "id": "thread-1" } }),
+        serde_json::json!({ "type": "session_meta", "timestamp": "2026-03-01T11:00:00Z", "payload": { "id": "thread-1", "cwd": old_lane.display().to_string() } }),
         serde_json::json!({ "type": "turn_context", "timestamp": "2026-03-01T11:00:01Z", "payload": { "model": "gpt-test" } }),
         serde_json::json!({ "type": "event_msg", "timestamp": "2026-03-01T11:00:05Z", "payload": { "type": "token_count", "info": {
             "last_token_usage": { "input_tokens": 30, "cached_input_tokens": 10, "output_tokens": 3, "total_tokens": 33 },
@@ -1763,7 +1789,6 @@ async fn usage_counts_the_agents_transcripts_once_and_prices_them() {
     } });
     std::fs::write(d.data.join("usage-rates.json"), table.to_string()).unwrap();
 
-    let mut ws = connect(&d.endpoint).await;
     let window = UsageWindow {
         since_day: "2026-03-01".into(),
         until_day: "2026-03-01".into(),
@@ -1797,6 +1822,22 @@ async fn usage_counts_the_agents_transcripts_once_and_prices_them() {
         status,
         [(UsageProvider::Claude, UsageSourceStatus::Ok, 1), (UsageProvider::Codex, UsageSourceStatus::Ok, 1)]
     );
+
+    // by session, the most expensive first, each tied to the repository its folder belongs to
+    let sessions: Vec<_> = usage
+        .sessions
+        .iter()
+        .map(|s| (s.provider, s.session.as_str(), s.records, s.repo, s.lane, s.devbench_session))
+        .collect();
+    assert_eq!(
+        sessions,
+        [
+            (UsageProvider::Claude, claude_session.as_str(), 1, Some(repo.id), None, Some(agent.id)),
+            (UsageProvider::Codex, "thread-1", 1, Some(repo.id), None, None),
+        ]
+    );
+    assert_eq!(usage.sessions[0].tokens.output, 50);
+    assert!((usage.sessions[0].cost_usd - 0.0003).abs() < 1e-9);
 
     // again: the same numbers, from what was kept
     let Outcome::Ok(Response::Usage(again)) =

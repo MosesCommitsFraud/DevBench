@@ -22,6 +22,8 @@ pub struct UsageRecord {
     pub timestamp_ms: i64,
     pub model: String,
     pub session_id: String,
+    /// The folder the session ran in, as the agent wrote it.
+    pub folder: String,
     pub totals: UsageTokens,
     /// The part of `totals.cache_creation_tokens` written with a 1-hour TTL.
     pub cache_creation_1h_tokens: u64,
@@ -166,6 +168,7 @@ pub fn parse_claude_line(line: &str) -> Vec<UsageRecord> {
         timestamp_ms,
         model: model.to_string(),
         session_id: val::string(record.get("sessionId")).unwrap_or("").to_string(),
+        folder: val::string(record.get("cwd")).unwrap_or("").to_string(),
         totals: claude_totals(usage),
         cache_creation_1h_tokens: cache_creation_1h(usage),
         reported_cost_usd: val::number(record.get("costUSD")),
@@ -191,6 +194,7 @@ pub fn parse_claude_line(line: &str) -> Vec<UsageRecord> {
                 timestamp_ms,
                 model: advisor_model.to_string(),
                 session_id: records[0].session_id.clone(),
+                folder: records[0].folder.clone(),
                 totals: claude_totals(advisor),
                 cache_creation_1h_tokens: cache_creation_1h(advisor),
                 reported_cost_usd: None,
@@ -302,6 +306,8 @@ pub struct CodexScanState {
     pub model: String,
     pub speed: UsageSpeed,
     pub session_id: String,
+    /// From the session's first meta line.
+    pub folder: String,
     last_usage_signature: Option<CodexTokenUsage>,
     last_cumulative_usage: Option<CodexTokenUsage>,
     sequence_start_signature: Option<(i64, CodexTokenUsage)>,
@@ -355,6 +361,7 @@ impl CodexScanState {
             timestamp_ms: attribution.timestamp_ms,
             model: attribution.model.clone(),
             session_id: self.session_id.clone(),
+            folder: self.folder.clone(),
             totals: UsageTokens {
                 // Codex reports `input_tokens` including the cached part.
                 uncached_input: (usage.input_tokens - usage.cached_input_tokens - usage.cache_write_input_tokens)
@@ -459,6 +466,9 @@ pub fn parse_codex_line(line: &str, state: &mut CodexScanState) -> Vec<UsageReco
         };
         if let Some(id) = val::string(id) {
             state.session_id = id.to_string();
+        }
+        if let Some(cwd) = val::string(payload.get("cwd")) {
+            state.folder = cwd.to_string();
         }
         if let Some(meta_ms) = timestamp_ms(record.get("timestamp"))
             && is_forked_session_meta(payload)

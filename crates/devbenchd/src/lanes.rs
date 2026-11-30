@@ -323,7 +323,7 @@ pub fn free_slot(used: &[u16]) -> u16 {
 }
 
 /// A folder name from a repository's name.
-fn safe(name: &str) -> String {
+pub(crate) fn safe(name: &str) -> String {
     let s: String = name.chars().map(|c| if c.is_alphanumeric() || "-_.".contains(c) { c } else { '-' }).collect();
     if s.is_empty() { "repo".into() } else { s }
 }

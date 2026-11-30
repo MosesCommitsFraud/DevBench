@@ -49,7 +49,16 @@ Die Antwort zählt nach Tag (oder Stunde), Agent und Modell:
 
 Dazu pro Ordner, wie viele Dateien und Sitzungen gelesen wurden und was fehlte. Außerdem der Stand der Preisliste.
 
-Noch nicht dabei: Verbrauch nach Repo und nach Sitzung, die Limits (5 Stunden, Woche) und die Provider-Seite (Version, Anmeldung, Updates).
+## Nach Repo und nach Sitzung
+
+`sessions` in der Antwort zählt pro Sitzung eines Agenten: Tokens, Kosten, Anfragen, erste und letzte Anfrage im Zeitraum und der Ordner, in dem sie lief. Die teuerste Sitzung steht zuerst. `devbenchd` ordnet jede Sitzung zu, soweit es kann:
+- **Repo:** Der Ordner liegt im Checkout eines hinterlegten Repos oder im Ordner seiner Lanes (`<sandbox>/<repo>/…`). Das gilt auch noch, wenn die Lane aufgeräumt ist.
+- **Lane:** Der Ordner ist der einer Lane, solange es die Lane gibt.
+- **DevBench-Sitzung:** DevBench hat die Claude-Sitzung gestartet.
+
+Die App zählt daraus nach Repo zusammen. Sitzungen außerhalb aller Repos bleiben ohne Repo.
+
+Noch nicht dabei: die Limits (5 Stunden, Woche).
 
 ---
 
@@ -61,3 +70,4 @@ devbenchd counts the tokens Claude Code and Codex used on its host, from their o
 - **Speed:** a file's result is kept, so unchanged files are skipped and grown ones are read on.
 - **Cost:** priced with LiteLLM's public table, cached for a day. Unknown models are "unpriced", not free.
 - **Request:** `usage.summary` takes a day range (or up to 48 hours by the hour) and a time zone. It returns buckets by day or hour, provider and model.
+- **By session and repo:** `sessions` totals each agent session with its folder. devbenchd ties a session to the repository whose checkout or lane folder it ran in, to the lane, and to the DevBench session that started it.
