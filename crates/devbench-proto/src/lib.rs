@@ -25,6 +25,7 @@ mod frame;
 pub mod issue;
 pub mod lane;
 pub mod project;
+pub mod vcs;
 
 pub use frame::{Frame, FrameError};
 pub use issue::{IssueComment, IssueDetail, IssueEdit, IssueInfo, IssueList, IssuePr, IssueRef, IssueStates, NewIssue};
@@ -33,6 +34,7 @@ pub use lane::{
     LanePr, LaneState, PrState, ShipReport,
 };
 pub use project::{App, Cargo, Prewarm, Project, Proof, RepoId, RepoInfo, Sandbox, Ticket, TicketWhen};
+pub use vcs::{ChangeKind, CommitRequest, Diff, DiffScope, FileChange, FileDiff, VcsState};
 
 /// Bumped whenever a message changes in a way an older peer would misread.
 /// 1: sessions. 2: repositories, their issues and project settings, lanes.
@@ -166,6 +168,22 @@ pub enum Request {
     /// has one). Refused with the reason when something is missing. Answer: [`Response::Ship`].
     #[serde(rename = "lane.ship")]
     LaneShip { lane: LaneId },
+    /// The session's git folder now (computed afresh). Answer: [`Response::Vcs`], `None` when
+    /// the session is not in a git folder.
+    #[serde(rename = "vcs.state")]
+    VcsState { session: SessionId },
+    /// A diff of the session's git folder. Answer: [`Response::Diff`].
+    #[serde(rename = "vcs.diff")]
+    VcsDiff {
+        session: SessionId,
+        scope: DiffScope,
+        #[serde(default)]
+        ignore_whitespace: bool,
+    },
+    /// Commits the named files (and optionally pushes) for a session outside a lane; in a lane
+    /// the agent commits and ship pushes. Answer: [`Response::Vcs`].
+    #[serde(rename = "vcs.commit")]
+    VcsCommit(CommitRequest),
     /// Issues of one repository, or of all with a GitHub remote. Kept for 60 s; `refresh` asks
     /// GitHub now. Answer: [`Response::IssueList`].
     #[serde(rename = "issue.list")]
@@ -245,6 +263,8 @@ pub enum Response {
     Cleanup(Vec<Cleanup>),
     Checks(CheckReport),
     Ship(Box<ShipReport>),
+    Vcs(Option<Box<VcsState>>),
+    Diff(Diff),
     IssueList(IssueList),
     Issue(Box<IssueDetail>),
     /// A sentence for the agent.
@@ -280,6 +300,9 @@ pub enum Event {
     /// An issue changed through devbenchd, or who works on it.
     #[serde(rename = "issue.updated")]
     IssueUpdated(IssueInfo),
+    /// A session's git folder changed: branch, files, commits, pull request.
+    #[serde(rename = "vcs.updated")]
+    VcsUpdated(Box<VcsState>),
 }
 
 /// What to start.

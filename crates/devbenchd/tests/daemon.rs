@@ -1111,3 +1111,86 @@ async fn a_failing_check_stops_shipping_and_agents_cannot_merge() {
     let _ = std::fs::remove_dir_all(&repo);
     let _ = std::fs::remove_dir_all(&remote);
 }
+
+#[tokio::test]
+async fn sessions_show_their_changes_and_what_a_prompt_changed() {
+    use devbench_proto::{ChangeKind, CommitRequest, DiffScope, HookEvent};
+    let d = Daemon::start();
+    let repo = lane_repo("changes");
+    let mut a = connect(&d.endpoint).await;
+    let free = CreateSession {
+        cwd: repo.display().to_string(),
+        kind: shell(&["cmd.exe", "/k", "echo hi"], &["sh", "-c", "echo hi; exec cat"]),
+        runner: Runner::Direct,
+        title: None,
+        cols: 80,
+        rows: 24,
+        confirmed_direct: false,
+    };
+    let Outcome::Ok(Response::Session(free)) = request(&mut a, 1, Request::Create(free)).await else { panic!() };
+    let Outcome::Ok(Response::Vcs(Some(st))) = request(&mut a, 2, Request::VcsState { session: free.id }).await else {
+        panic!()
+    };
+    assert_eq!((st.branch.as_deref(), st.base.as_deref(), st.files.len()), (Some("master"), Some("master"), 0));
+
+    // A file changes: the watcher notices, and clients hear of it.
+    std::fs::write(repo.join("notes.md"), "one\ntwo\n").unwrap();
+    let mut seen = None;
+    for _ in 0..20 {
+        if let ServerMessage::Event { event: Event::VcsUpdated(s) } = next_text(&mut a).await
+            && s.session == free.id
+            && !s.files.is_empty()
+        {
+            seen = Some(s);
+            break;
+        }
+    }
+    let seen = seen.expect("vcs.updated after a file changed");
+    let f = &seen.files[0];
+    assert_eq!((f.path.as_str(), f.kind, f.added), ("notes.md", ChangeKind::Untracked, Some(2)));
+
+    // A prompt in a Claude session takes a snapshot; "last prompt" shows only what came after.
+    let claude = CreateSession {
+        cwd: repo.display().to_string(),
+        kind: NewSessionKind::Claude { prompt: None },
+        runner: Runner::ClaudeSandbox,
+        title: None,
+        cols: 80,
+        rows: 24,
+        confirmed_direct: false,
+    };
+    let Outcome::Ok(Response::Session(agent)) = request(&mut a, 3, Request::Create(claude)).await else { panic!() };
+    let hook = |hook| Request::Hook { session: agent.id, hook };
+    request(&mut a, 4, hook(HookEvent::UserPromptSubmit)).await;
+    std::fs::write(repo.join("agent.rs"), "fn main() {}\n").unwrap();
+    request(&mut a, 5, hook(HookEvent::Stop)).await;
+    let Outcome::Ok(Response::Diff(last)) = request(&mut a, 6, diff_of(agent.id, DiffScope::LastPrompt)).await else {
+        panic!()
+    };
+    assert_eq!(last.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["agent.rs"]);
+    assert!(last.files[0].patch.contains("+fn main() {}"));
+    let Outcome::Ok(Response::Diff(all)) = request(&mut a, 7, diff_of(agent.id, DiffScope::Uncommitted)).await else {
+        panic!()
+    };
+    assert_eq!(all.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["agent.rs", "notes.md"]);
+
+    // A commit from the app takes only the chosen file.
+    let commit =
+        CommitRequest { session: free.id, paths: vec!["notes.md".into()], message: "Add notes".into(), push: false };
+    let Outcome::Ok(Response::Vcs(Some(after))) = request(&mut a, 8, Request::VcsCommit(commit)).await else {
+        panic!()
+    };
+    assert_eq!(after.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["agent.rs"]);
+    assert_eq!(after.ahead_base, 1);
+    let log = Command::new("git").current_dir(&repo).args(["log", "-1", "--format=%s"]).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&log.stdout).trim(), "Add notes");
+
+    for (n, s) in [(9, free.id), (10, agent.id)] {
+        request(&mut a, n, Request::Kill { session: s }).await;
+    }
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+fn diff_of(session: SessionId, scope: devbench_proto::DiffScope) -> Request {
+    Request::VcsDiff { session, scope, ignore_whitespace: false }
+}

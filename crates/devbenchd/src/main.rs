@@ -22,6 +22,7 @@
 // No console window of its own on Windows (see attach_console for running it in a terminal).
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod changes;
 mod claude;
 mod cli;
 mod conn;
@@ -44,6 +45,7 @@ mod session;
 mod ship;
 mod store;
 mod tickets;
+mod vcs;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
