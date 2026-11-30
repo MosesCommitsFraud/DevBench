@@ -203,6 +203,11 @@ fn remote_name(path: &str) -> String {
     path.trim_end_matches('/').rsplit('/').next().unwrap_or(path).to_string()
 }
 
+/// Where a download from a server goes on this PC: the Downloads folder, else the home folder.
+pub fn local_downloads() -> Option<String> {
+    dirs::download_dir().filter(|d| d.is_dir()).or_else(dirs::home_dir).map(|d| d.display().to_string())
+}
+
 fn local_places() -> Vec<String> {
     let mut v = Vec::new();
     if let Some(h) = dirs::home_dir() {

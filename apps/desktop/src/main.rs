@@ -8,6 +8,7 @@ mod assets;
 mod brief;
 mod changes;
 mod daemon;
+mod files;
 mod issues;
 mod lanes;
 mod machines;
