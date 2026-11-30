@@ -36,9 +36,40 @@ impl Daemon {
         } else {
             data.join("d.sock").display().to_string()
         };
+        std::fs::create_dir_all(&data).unwrap();
+        seed(&data, serde_json::json!({}));
         let child = spawn(&endpoint, &data);
         Daemon { child, endpoint, data }
     }
+
+    /// Stops the daemon and starts it again on the same data, with these pull requests on GitHub.
+    fn restart(&mut self, prs: serde_json::Value) {
+        self.restart_with(serde_json::json!({ "prs": prs }));
+    }
+
+    /// Stops the daemon and starts it again on the same data, with more on the in-memory GitHub
+    /// (`prs`, `pulls`, `line_comments`, see devbenchd's main.rs).
+    fn restart_with(&mut self, more: serde_json::Value) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        seed(&self.data, more);
+        self.child = spawn(&self.endpoint, &self.data);
+    }
+}
+
+/// The in-memory GitHub: one open issue, and what `more` adds.
+fn seed(data: &std::path::Path, more: serde_json::Value) {
+    let issue = serde_json::json!({
+        "number": 7, "title": "Fix the Lögin – für alle", "body": "The login fails with umlauts.",
+        "url": "https://github.com/octo/devbench-test/issues/7", "state": "OPEN", "labels": [], "assignees": []
+    });
+    let mut all = serde_json::json!({ "issues": [issue] });
+    if let Some(more) = more.as_object() {
+        for (k, v) in more {
+            all[k] = v.clone();
+        }
+    }
+    std::fs::write(data.join("issues.json"), all.to_string()).unwrap();
 }
 
 fn spawn(endpoint: &str, data: &std::path::Path) -> Child {
@@ -48,6 +79,9 @@ fn spawn(endpoint: &str, data: &std::path::Path) -> Child {
         .env("DEVBENCHD_LOG", "warn")
         // The activity log goes here, not into the user's own DevBench folder.
         .env("DEVBENCH_CONFIG_DIR", data.join("config"))
+        .env("DEVBENCHD_FAKE_GITHUB", data.join("issues.json"))
+        .env("DEVBENCHD_OFFLINE", "1")
+        .env("DEVBENCHD_SANDBOX", data.join("sandbox"))
         // A stand-in for Claude Code that keeps running and ignores its arguments.
         .env("DEVBENCHD_CLAUDE", fake_claude(data))
         .stdin(Stdio::null())
@@ -97,9 +131,9 @@ async fn send(ws: &mut Ws, msg: &ClientMessage) {
     ws.send(Message::text(serde_json::to_string(msg).unwrap())).await.unwrap();
 }
 
-/// The next message, text or binary, within five seconds.
+/// The next message, text or binary, within 30 seconds (CI runners can be slow under the load of many tests).
 async fn next(ws: &mut Ws) -> Message {
-    tokio::time::timeout(Duration::from_secs(5), ws.next()).await.expect("an answer in time").unwrap().unwrap()
+    tokio::time::timeout(Duration::from_secs(30), ws.next()).await.expect("an answer in time").unwrap().unwrap()
 }
 
 async fn next_text(ws: &mut Ws) -> ServerMessage {
@@ -267,15 +301,19 @@ fn fake_claude(data: &std::path::Path) -> std::path::PathBuf {
     path
 }
 
+/// Waits up to 20 seconds for the session's status, asking the daemon: its event may have come
+/// before the answer to the request that caused it, and been skipped.
 async fn wait_for_status(ws: &mut Ws, id: SessionId, want: Status) {
-    loop {
-        if let ServerMessage::Event { event: Event::Updated(i) } = next_text(ws).await
-            && i.id == id
-            && i.status == want
-        {
+    let mut last = None;
+    for n in 0..400 {
+        let Outcome::Ok(Response::Sessions(all)) = request(ws, 1_000_000 + n, Request::List).await else { panic!() };
+        last = all.into_iter().find(|s| s.id == id).map(|s| s.status);
+        if last == Some(want) {
             return;
         }
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
+    panic!("session {id} is {last:?}, not {want:?}");
 }
 
 #[tokio::test]
@@ -415,4 +453,971 @@ async fn a_hundred_thousand_lines() {
     let mb = memory_mb(d.child.id());
     eprintln!("100,000 lines in {:.1} s, devbenchd at {mb:.0} MB", started.elapsed().as_secs_f64());
     assert!(mb < 200.0, "{mb} MB");
+}
+
+#[tokio::test]
+async fn repositories_are_added_once_and_read_with_their_project() {
+    let d = Daemon::start();
+    // Outside the temp folder like a real project; with a GitHub origin that is never contacted.
+    let repo = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("repo test {}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&repo);
+    std::fs::create_dir_all(repo.join("src")).unwrap();
+    let git = |args: &[&str]| assert!(Command::new("git").current_dir(&repo).args(args).status().unwrap().success());
+    git(&["init", "--quiet", "-b", "main"]);
+    git(&["remote", "add", "origin", "https://github.com/octo/devbench-test.git"]);
+    std::fs::write(repo.join("Cargo.toml"), "[package]\nname = \"x\"\n").unwrap();
+
+    let mut a = connect(&d.endpoint).await;
+    let source = repo.join("src").display().to_string(); // any folder inside the repository
+    let Outcome::Ok(Response::Repo(info)) = request(&mut a, 1, Request::RepoAdd { source: source.clone() }).await
+    else {
+        panic!("not added")
+    };
+    assert_eq!(info.github.as_deref(), Some("octo/devbench-test"));
+    assert!(!info.has_project_file);
+    let Outcome::Ok(Response::Repo(again)) = request(&mut a, 2, Request::RepoAdd { source }).await else { panic!() };
+    assert_eq!(again.id, info.id, "the same repository is added once");
+
+    let Outcome::Ok(Response::Project(p)) = request(&mut a, 3, Request::RepoProject { repo: info.id }).await else {
+        panic!()
+    };
+    assert_eq!(p.base, "main");
+    assert!(p.checks.iter().any(|c| c == "cargo test"), "{:?}", p.checks);
+    let Outcome::Ok(Response::Issues(issues)) = request(&mut a, 4, Request::RepoIssues { repo: info.id }).await else {
+        panic!()
+    };
+    assert_eq!(issues.iter().map(|i| i.number).collect::<Vec<_>>(), [7], "the one issue the test GitHub holds");
+
+    let wrong = request(&mut a, 5, Request::RepoAdd { source: "not a folder or slug".into() }).await;
+    assert!(matches!(wrong, Outcome::Err(_)), "{wrong:?}");
+
+    assert!(matches!(request(&mut a, 6, Request::RepoRemove { repo: info.id }).await, Outcome::Ok(Response::Done)));
+    let Outcome::Ok(Response::Repos(list)) = request(&mut a, 7, Request::RepoList).await else { panic!() };
+    assert!(list.is_empty());
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// A repository with one commit on master, an origin on GitHub that is never contacted (the
+/// daemon runs offline) and a project file: a web app on port 3000, a linked local file and a
+/// setup line.
+fn lane_repo(name: &str) -> std::path::PathBuf {
+    lane_repo_with(name, "")
+}
+
+/// [`lane_repo`] with more lines for its project file.
+fn lane_repo_with(name: &str, more: &str) -> std::path::PathBuf {
+    let repo = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name} {}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&repo);
+    std::fs::create_dir_all(repo.join(".devbench")).unwrap();
+    let git = |args: &[&str]| {
+        assert!(Command::new("git").current_dir(&repo).args(args).status().unwrap().success(), "{args:?}")
+    };
+    git(&["init", "--quiet", "-b", "master"]);
+    git(&["config", "user.name", "Test"]);
+    git(&["config", "user.email", "test@example.com"]);
+    std::fs::write(
+        repo.join(".devbench/project.toml"),
+        format!(
+            "link = [\".env.local\"]\nsetup = [\"echo setup-ran\"]\n{more}\n[[app]]\nname = \"web\"\nport = 3000\ndev = \"npm run dev -- --port {{port}}\"\n"
+        ),
+    )
+    .unwrap();
+    std::fs::write(repo.join(".gitignore"), ".env.local\n").unwrap();
+    git(&["add", "."]);
+    git(&["commit", "--quiet", "-m", "first"]);
+    git(&["remote", "add", "origin", "https://github.com/octo/devbench-test.git"]);
+    git(&["update-ref", "refs/remotes/origin/master", "HEAD"]);
+    std::fs::write(repo.join(".env.local"), "SECRET=shared\n").unwrap();
+    repo
+}
+
+#[tokio::test]
+async fn lanes_from_an_issue_and_a_name() {
+    let d = Daemon::start();
+    let repo = lane_repo("lane repo");
+    let mut a = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Repo(info)) =
+        request(&mut a, 1, Request::RepoAdd { source: repo.display().to_string() }).await
+    else {
+        panic!()
+    };
+    let create = |from| {
+        Request::LaneCreate(devbench_proto::CreateLane {
+            repo: info.id,
+            from,
+            agent: Some(Runner::ClaudeSandbox),
+            confirmed_direct: false,
+            cols: 80,
+            rows: 24,
+        })
+    };
+
+    // From an issue: branch with its number, worktree under the sandbox root, the agent with its task.
+    let started = std::time::Instant::now();
+    let Outcome::Ok(Response::Lane(lane)) =
+        request(&mut a, 2, create(devbench_proto::LaneFrom::Issue { number: 7 })).await
+    else {
+        panic!("no lane")
+    };
+    assert!(started.elapsed() < Duration::from_secs(30));
+    assert_eq!(lane.branch, "7-fix-the-loegin-fuer-alle");
+    let path = std::path::PathBuf::from(&lane.path);
+    assert!(path.starts_with(d.data.join("sandbox")), "{}", lane.path);
+    assert!(path.join(".devbench/project.toml").is_file());
+    assert_eq!(
+        std::fs::read_to_string(path.join(".env.local")).unwrap(),
+        "SECRET=shared\n",
+        "linked from the main checkout"
+    );
+    assert_eq!(lane.ports, [devbench_proto::AppPort { app: "web".into(), port: 3010 }]);
+    let agent = lane.session.expect("an agent");
+    let rules = std::fs::read_to_string(d.data.join(format!("sessions/{agent}/system.md"))).unwrap();
+    assert!(rules.contains("Closes #7") && rules.contains("web on port 3010"), "{rules}");
+    assert!(lane.setup_session.is_some(), "the project has a setup line");
+    let Outcome::Ok(Response::Sessions(sessions)) = request(&mut a, 3, Request::List).await else { panic!() };
+    assert!(sessions.iter().any(|s| s.id == agent && s.lane == Some(lane.id) && s.cwd == lane.path));
+
+    // The same issue again: the lane it has.
+    let Outcome::Ok(Response::Lane(again)) =
+        request(&mut a, 4, create(devbench_proto::LaneFrom::Issue { number: 7 })).await
+    else {
+        panic!()
+    };
+    assert_eq!(again.id, lane.id);
+
+    // A free lane next to it: its own branch and the next ports.
+    let free = Request::LaneCreate(devbench_proto::CreateLane {
+        repo: info.id,
+        from: devbench_proto::LaneFrom::Free { name: "Try things".into() },
+        agent: None,
+        confirmed_direct: false,
+        cols: 80,
+        rows: 24,
+    });
+    let Outcome::Ok(Response::Lane(other)) = request(&mut a, 5, free).await else { panic!() };
+    assert_eq!(other.branch, "try-things");
+    assert_eq!(other.ports[0].port, 3020);
+    assert!(other.session.is_none());
+
+    // An agent's attribution line is dropped from commits by the hook.
+    let git = |dir: &std::path::Path, args: &[&str]| {
+        let out = Command::new("git").current_dir(dir).args(args).output().unwrap();
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    std::fs::write(path.join("fix.txt"), "fixed\n").unwrap();
+    git(&path, &["add", "fix.txt"]);
+    git(&path, &["commit", "--quiet", "-m", "Fix it", "-m", "Co-Authored-By: Claude <noreply@anthropic.com>"]);
+    let message = git(&path, &["log", "-1", "--format=%B"]);
+    assert!(message.contains("Fix it") && !message.to_lowercase().contains("co-authored"), "{message:?}");
+
+    // Both lanes in the list; the first one is ahead with a commit on no remote.
+    let Outcome::Ok(Response::Lanes(lanes)) = request(&mut a, 6, Request::LaneList).await else { panic!() };
+    let first = lanes.iter().find(|l| l.lane.id == lane.id).unwrap();
+    assert_eq!((first.ahead, first.unpushed), (1, 1));
+
+    // A lane that would lose work is kept; a clean one goes with its branch.
+    let refused = request(&mut a, 7, Request::LaneRemove { lane: lane.id, force: false }).await;
+    let Outcome::Err(e) = refused else { panic!("{refused:?}") };
+    assert!(e.message.contains("commits that are on no remote"), "{}", e.message);
+    assert!(matches!(request(&mut a, 8, Request::LaneRemove { lane: other.id, force: false }).await, Outcome::Ok(_)));
+    assert!(!std::path::Path::new(&other.path).exists());
+    assert!(git(&repo, &["branch", "--list", "try-things"]).trim().is_empty(), "its branch is gone");
+    let forced = request(&mut a, 9, Request::LaneRemove { lane: lane.id, force: true }).await;
+    assert!(matches!(forced, Outcome::Ok(_)), "{forced:?}");
+    assert!(!git(&repo, &["branch", "--list", &lane.branch]).trim().is_empty(), "unpushed commits stay on the branch");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// Calls tools of `devbenchd mcp` as Claude would, for the session `session`; returns each
+/// answer's text.
+fn mcp_calls(d: &Daemon, session: SessionId, calls: &[(&str, serde_json::Value)]) -> Vec<String> {
+    use std::io::{BufRead, BufReader, Write};
+    let mut child = Command::new(env!("CARGO_BIN_EXE_devbenchd"))
+        .arg("mcp")
+        .env("DEVBENCHD_ENDPOINT", &d.endpoint)
+        .env("DEVBENCH_SESSION", session.to_string())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let mut send = |v: serde_json::Value| writeln!(stdin, "{v}").unwrap();
+    send(serde_json::json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
+        "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}}}));
+    let _ = lines.next();
+    send(serde_json::json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
+    let mut answers = Vec::new();
+    for (i, (name, args)) in calls.iter().enumerate() {
+        send(
+            serde_json::json!({"jsonrpc": "2.0", "id": i + 1, "method": "tools/call", "params": {"name": name, "arguments": args}}),
+        );
+        let line = lines.next().expect("an answer").unwrap();
+        let v: serde_json::Value = serde_json::from_str(&line).unwrap();
+        answers.push(v["result"]["content"][0]["text"].as_str().unwrap_or(&line).to_string());
+    }
+    drop(send);
+    let _ = child.kill();
+    let _ = child.wait();
+    answers
+}
+
+fn describe(repo: devbench_proto::RepoId, text: &str) -> Request {
+    Request::LaneCreate(devbench_proto::CreateLane {
+        repo,
+        from: devbench_proto::LaneFrom::Describe { text: text.into() },
+        agent: Some(Runner::ClaudeSandbox),
+        confirmed_direct: false,
+        cols: 80,
+        rows: 24,
+    })
+}
+
+#[tokio::test]
+async fn a_described_lane_files_its_ticket_at_once_through_the_agents_tool() {
+    let d = Daemon::start();
+    let repo =
+        lane_repo_with("ticket now", "\n[ticket]\ncreate = \"now\"\nreview = false\nlabels = [\"devbench-test\"]\n");
+    let mut a = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Repo(info)) =
+        request(&mut a, 1, Request::RepoAdd { source: repo.display().to_string() }).await
+    else {
+        panic!()
+    };
+    let text = "Make the export remember its folder\nIt forgets it after a restart.";
+    let Outcome::Ok(Response::Lane(lane)) = request(&mut a, 2, describe(info.id, text)).await else { panic!() };
+    assert_eq!((lane.branch.as_str(), lane.issue), ("make-the-export-remember-its-folder", None));
+    let agent = lane.session.unwrap();
+    let mcp = std::fs::read_to_string(d.data.join(format!("sessions/{agent}/mcp.json"))).unwrap();
+    assert!(mcp.contains("devbench-lane"), "{mcp}");
+
+    let ticket = serde_json::json!({
+        "title": "Remember the export folder", "goal": "The export dialog opens in the folder used last time.",
+        "done_when": ["The folder survives a restart", "A test covers it"] });
+    let answers = mcp_calls(&d, agent, &[("lane_info", serde_json::json!({})), ("ticket_create", ticket)]);
+    assert!(answers[0].contains("make-the-export-remember-its-folder"), "{}", answers[0]);
+    assert!(answers[1].starts_with("Filed as issue #2"), "{}", answers[1]);
+
+    let Outcome::Ok(Response::Lanes(lanes)) = request(&mut a, 3, Request::LaneList).await else { panic!() };
+    let filed = &lanes.iter().find(|l| l.lane.id == lane.id).unwrap().lane;
+    assert_eq!(filed.issue, Some(2));
+    assert_eq!(filed.branch, "2-make-the-export-remember-its-folder");
+    assert_eq!(filed.title, "Remember the export folder");
+    let branch = Command::new("git").current_dir(&lane.path).args(["branch", "--show-current"]).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&branch.stdout).trim(), "2-make-the-export-remember-its-folder");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+#[tokio::test]
+async fn a_reviewed_ticket_becomes_an_issue_before_the_pull_request() {
+    let d = Daemon::start();
+    let repo = lane_repo_with("ticket pr", "\n[ticket]\ncreate = \"pr\"\nreview = true\n");
+    let mut a = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Repo(info)) =
+        request(&mut a, 1, Request::RepoAdd { source: repo.display().to_string() }).await
+    else {
+        panic!()
+    };
+    let Outcome::Ok(Response::Lane(lane)) = request(&mut a, 2, describe(info.id, "Tidy up the logs")).await else {
+        panic!()
+    };
+    let s = lane.session.unwrap();
+    let bash = |command: &str| Request::Hook {
+        session: s,
+        hook: devbench_proto::HookEvent::PreToolUse {
+            tool: "Bash".into(),
+            input: serde_json::json!({ "command": command }),
+            cwd: None,
+        },
+    };
+    let deny = |o: Outcome| match o {
+        Outcome::Ok(Response::Hook(Some(devbench_proto::HookVerdict::Deny { reason }))) => reason,
+        other => panic!("not refused: {other:?}"),
+    };
+
+    // No ticket: no pull request.
+    assert!(deny(request(&mut a, 3, bash("gh pr create --fill")).await).contains("no ticket yet"));
+
+    let brief = devbench_proto::Brief {
+        title: "Tidy logs".into(),
+        goal: "Fewer lines.".into(),
+        done_when: vec!["Quiet".into()],
+    };
+    let Outcome::Ok(Response::Message(m)) = request(&mut a, 4, Request::LaneTicket { session: s, brief }).await else {
+        panic!()
+    };
+    assert!(m.contains("waits for the user's review"), "{m}");
+    // Pushing is fine before the ticket under the "pr" rule; the pull request waits for the review.
+    assert!(matches!(request(&mut a, 5, bash("git push -u origin HEAD")).await, Outcome::Ok(Response::Hook(None))));
+    assert!(deny(request(&mut a, 6, bash("gh pr create --fill")).await).contains("review"));
+
+    let edited = devbench_proto::Brief {
+        title: "Tidy up the logs".into(),
+        goal: "Fewer lines.".into(),
+        done_when: vec!["Quiet".into()],
+    };
+    let review = Request::LaneReview { lane: lane.id, approve: true, brief: Some(edited) };
+    let Outcome::Ok(Response::Lane(accepted)) = request(&mut a, 7, review).await else { panic!() };
+    assert!(accepted.brief_approved && accepted.issue.is_none());
+
+    // Now the pull request files the issue, and the agent is told to name it.
+    let reason = deny(request(&mut a, 8, bash("gh pr create --fill")).await);
+    assert!(reason.contains("is now issue #2") && reason.contains("Closes #2"), "{reason}");
+    assert!(matches!(
+        request(&mut a, 9, bash("gh pr create --title 'Tidy up the logs' --body 'Closes #2'")).await,
+        Outcome::Ok(Response::Hook(None))
+    ));
+    let Outcome::Ok(Response::Lanes(lanes)) = request(&mut a, 10, Request::LaneList).await else { panic!() };
+    let filed = &lanes[0].lane;
+    assert_eq!((filed.issue, filed.title.as_str()), (Some(2), "Tidy up the logs"));
+    assert!(filed.branch.starts_with("2-"), "{}", filed.branch);
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+fn git_in(dir: &str, args: &[&str]) -> String {
+    let out = Command::new("git").current_dir(dir).args(args).output().unwrap();
+    assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+fn pr(branch: &str, number: u64, state: &str, head: &str) -> serde_json::Value {
+    serde_json::json!({ "branch": branch, "pr": {
+        "number": number, "url": format!("https://github.com/octo/devbench-test/pull/{number}"), "title": branch,
+        "state": state, "isDraft": false, "headRefOid": head,
+        "statusCheckRollup": [{ "name": "build", "status": "COMPLETED", "conclusion": "SUCCESS" },
+                              { "name": "lint", "status": "IN_PROGRESS" }] } })
+}
+
+#[tokio::test]
+async fn merged_lanes_go_unless_something_would_be_lost_and_a_lane_can_take_an_issue() {
+    let mut d = Daemon::start();
+    let repo = lane_repo("merged lanes");
+    let mut a = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Repo(info)) =
+        request(&mut a, 1, Request::RepoAdd { source: repo.display().to_string() }).await
+    else {
+        panic!()
+    };
+    let mut lanes = Vec::new();
+    for (i, from) in [
+        devbench_proto::LaneFrom::Issue { number: 7 },
+        devbench_proto::LaneFrom::Free { name: "Keep me".into() },
+        devbench_proto::LaneFrom::Free { name: "Not merged".into() },
+        devbench_proto::LaneFrom::Free { name: "Later work".into() },
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let create = devbench_proto::CreateLane {
+            repo: info.id,
+            from,
+            agent: None,
+            confirmed_direct: false,
+            cols: 80,
+            rows: 24,
+        };
+        let Outcome::Ok(Response::Lane(l)) = request(&mut a, 10 + i as u64, Request::LaneCreate(create)).await else {
+            panic!()
+        };
+        lanes.push(l);
+    }
+    let [done, keep, open, later] = &lanes[..] else { panic!() };
+    // Merged with its one commit; GitHub deleted the remote branch, as it does.
+    git_in(&done.path, &["commit", "--quiet", "--allow-empty", "-m", "the fix"]);
+    let done_head = git_in(&done.path, &["rev-parse", "HEAD"]);
+    std::fs::write(std::path::Path::new(&keep.path).join("notes.txt"), "not committed").unwrap();
+    let keep_head = git_in(&keep.path, &["rev-parse", "HEAD"]);
+    // Merged, but a commit came after the pull request.
+    git_in(&later.path, &["commit", "--quiet", "--allow-empty", "-m", "merged part"]);
+    let later_head = git_in(&later.path, &["rev-parse", "HEAD"]);
+    git_in(&later.path, &["commit", "--quiet", "--allow-empty", "-m", "after the merge"]);
+    drop(a);
+
+    d.restart(serde_json::json!([
+        pr(&done.branch, 40, "MERGED", &done_head),
+        pr(&keep.branch, 41, "MERGED", &keep_head),
+        pr(&open.branch, 42, "OPEN", "0000000000000000000000000000000000000000"),
+        pr(&later.branch, 43, "MERGED", &later_head),
+    ]));
+    let mut a = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Cleanup(cleanup)) = request(&mut a, 20, Request::LaneRemoveMerged).await else {
+        panic!()
+    };
+    let kept = |id| cleanup.iter().find(|c| c.lane == id).map(|c| c.kept.clone());
+    assert_eq!(kept(done.id), Some(None), "{cleanup:?}");
+    assert!(kept(keep.id).flatten().unwrap().contains("1 new files"), "{cleanup:?}");
+    assert!(kept(later.id).flatten().unwrap().contains("1 commits"), "{cleanup:?}");
+    assert_eq!(kept(open.id), None, "an open pull request is not touched");
+    assert!(!std::path::Path::new(&done.path).exists());
+    assert_eq!(git_in(&repo.display().to_string(), &["branch", "--list", &done.branch]), "");
+
+    // The overview has each lane's pull request and checks.
+    let Outcome::Ok(Response::Lanes(left)) = request(&mut a, 21, Request::LaneList).await else { panic!() };
+    assert_eq!(left.iter().map(|l| l.lane.id).collect::<Vec<_>>(), [keep.id, open.id, later.id]);
+    let open_pr = left[1].lane.pr.clone().unwrap();
+    assert_eq!((open_pr.number, open_pr.state), (42, devbench_proto::PrState::Open));
+    assert_eq!(open_pr.checks, devbench_proto::Checks { passed: 1, failed: 0, pending: 1 });
+    let cli = Command::new(env!("CARGO_BIN_EXE_devbenchd"))
+        .arg("lanes")
+        .env("DEVBENCHD_ENDPOINT", &d.endpoint)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&cli.stdout);
+    assert!(text.contains("not-merged") && text.contains("PR #42 open, checks 1 passed 0 failed 1 running"), "{text}");
+
+    // Issue 7 is free again: the lane without an issue takes it.
+    let attach = Request::LaneAttach { lane: open.id, issue: 7 };
+    let Outcome::Ok(Response::Lane(attached)) = request(&mut a, 22, attach).await else { panic!() };
+    assert_eq!((attached.issue, attached.branch.as_str()), (Some(7), "7-not-merged"));
+    assert_eq!(attached.title, "Fix the Lögin – für alle");
+    assert_eq!(git_in(&attached.path, &["branch", "--show-current"]), "7-not-merged");
+    let again = request(&mut a, 23, Request::LaneAttach { lane: keep.id, issue: 7 }).await;
+    assert!(matches!(&again, Outcome::Err(e) if e.message.contains("has a lane already")), "{again:?}");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+#[tokio::test]
+async fn a_rust_lane_starts_with_the_main_checkouts_target() {
+    let d = Daemon::start();
+    let repo = lane_repo_with("prewarm", "\n[cargo]\nprewarm = \"copy\"\n");
+    std::fs::write(repo.join("Cargo.toml"), "[package]\nname = \"x\"\n").unwrap();
+    std::fs::write(repo.join(".gitignore"), ".env.local\ntarget/\n").unwrap();
+    git_in(&repo.display().to_string(), &["add", "."]);
+    git_in(&repo.display().to_string(), &["commit", "--quiet", "-m", "a Rust project"]);
+    git_in(&repo.display().to_string(), &["update-ref", "refs/remotes/origin/master", "HEAD"]);
+    std::fs::create_dir_all(repo.join("target/debug/deps")).unwrap();
+    std::fs::write(repo.join("target/debug/deps/libdep.rlib"), "built once").unwrap();
+    let mut a = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Repo(info)) =
+        request(&mut a, 1, Request::RepoAdd { source: repo.display().to_string() }).await
+    else {
+        panic!()
+    };
+    let create = devbench_proto::CreateLane {
+        repo: info.id,
+        from: devbench_proto::LaneFrom::Free { name: "Warm".into() },
+        agent: None,
+        confirmed_direct: false,
+        cols: 80,
+        rows: 24,
+    };
+    let Outcome::Ok(Response::Lane(lane)) = request(&mut a, 2, Request::LaneCreate(create)).await else { panic!() };
+    let copied = std::path::Path::new(&lane.path).join("target/debug/deps/libdep.rlib");
+    assert_eq!(std::fs::read_to_string(copied).unwrap(), "built once");
+    let Outcome::Ok(Response::Project(p)) = request(&mut a, 3, Request::RepoProject { repo: info.id }).await else {
+        panic!()
+    };
+    assert_eq!((p.cargo.prewarm, p.cargo.sccache), (devbench_proto::Prewarm::Copy, true));
+    // Removing the lane takes its target/ along.
+    let removed = request(&mut a, 4, Request::LaneRemove { lane: lane.id, force: false }).await;
+    assert!(matches!(removed, Outcome::Ok(Response::Done)), "{removed:?}");
+    assert!(!std::path::Path::new(&lane.path).exists());
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+#[tokio::test]
+async fn the_issue_tracker_lists_changes_and_links_issues() {
+    use devbench_proto::{IssueDetail, IssueEdit, IssueRef, IssueStates, NewIssue};
+    let d = Daemon::start();
+    let repo = lane_repo("issue tracker");
+    let mut a = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Repo(info)) =
+        request(&mut a, 1, Request::RepoAdd { source: repo.display().to_string() }).await
+    else {
+        panic!()
+    };
+    let list = |state| Request::IssueList { repo: None, state, refresh: false };
+    let Outcome::Ok(Response::IssueList(open)) = request(&mut a, 2, list(IssueStates::Open)).await else { panic!() };
+    assert_eq!(open.issues.iter().map(|i| i.number).collect::<Vec<_>>(), [7]);
+    assert_eq!(open.login.as_deref(), Some("devbench-tester"));
+    assert_eq!(open.issues[0].repo, info.id);
+
+    let detail = |o: Outcome| match o {
+        Outcome::Ok(Response::Issue(d)) => *d,
+        other => panic!("{other:?}"),
+    };
+    let new = NewIssue {
+        repo: info.id,
+        title: "Export forgets its folder".into(),
+        body: "Every time.".into(),
+        labels: vec!["bug".into()],
+        assignees: vec!["someone".into()],
+    };
+    let made: IssueDetail = detail(request(&mut a, 3, Request::IssueCreate(new)).await);
+    let issue = IssueRef { repo: info.id, number: made.issue.number };
+    assert!(made.issue.open);
+    assert_eq!(
+        (made.issue.author.as_str(), made.issue.assignees.as_slice()),
+        ("devbench-tester", &["someone".to_string()][..])
+    );
+
+    let commented = detail(request(&mut a, 4, Request::IssueComment { issue, body: "Seen it too.".into() }).await);
+    assert_eq!(commented.comments.len(), 1);
+    assert_eq!(commented.comments[0].author, "devbench-tester");
+    let edit = IssueEdit { add_labels: vec!["ui".into()], remove_labels: vec!["bug".into()], ..Default::default() };
+    let edited = detail(request(&mut a, 5, Request::IssueEdit { issue, edit }).await);
+    assert_eq!(edited.issue.labels, ["ui"]);
+
+    // Closed, it leaves the open list at once (the list was kept, but the change forgets it).
+    let closed = detail(request(&mut a, 6, Request::IssueSetOpen { issue, open: false }).await);
+    assert!(!closed.issue.open);
+    let Outcome::Ok(Response::IssueList(open)) = request(&mut a, 7, list(IssueStates::Open)).await else { panic!() };
+    assert_eq!(open.issues.iter().map(|i| i.number).collect::<Vec<_>>(), [7]);
+    let Outcome::Ok(Response::IssueList(all)) = request(&mut a, 8, list(IssueStates::All)).await else { panic!() };
+    assert_eq!(all.issues[0].number, issue.number, "last changed first");
+    detail(request(&mut a, 9, Request::IssueSetOpen { issue, open: true }).await);
+
+    // Who works on issue 7: its lane with the lane's agent, and a session it was attached to.
+    let create = devbench_proto::CreateLane {
+        repo: info.id,
+        from: devbench_proto::LaneFrom::Issue { number: 7 },
+        agent: Some(Runner::ClaudeSandbox),
+        confirmed_direct: false,
+        cols: 80,
+        rows: 24,
+    };
+    let Outcome::Ok(Response::Lane(lane)) = request(&mut a, 10, Request::LaneCreate(create)).await else { panic!() };
+    let shell_session = CreateSession {
+        cwd: std::env::temp_dir().display().to_string(),
+        kind: shell(&["cmd.exe", "/k", "echo hi"], &["sh", "-c", "echo hi; exec cat"]),
+        runner: Runner::Direct,
+        title: None,
+        cols: 80,
+        rows: 24,
+        confirmed_direct: false,
+    };
+    let Outcome::Ok(Response::Session(free)) = request(&mut a, 11, Request::Create(shell_session)).await else {
+        panic!()
+    };
+    let seven = IssueRef { repo: info.id, number: 7 };
+    let attach = |issue| Request::SessionIssue { session: free.id, issue };
+    assert!(matches!(request(&mut a, 12, attach(Some(seven))).await, Outcome::Ok(Response::Done)));
+    let view = detail(request(&mut a, 13, Request::IssueView { issue: seven, refresh: false }).await);
+    assert_eq!(view.issue.lanes, [lane.id]);
+    let mut want = vec![lane.session.unwrap(), free.id];
+    want.sort_unstable();
+    assert_eq!(view.issue.sessions, want);
+    request(&mut a, 14, attach(None)).await;
+    let view = detail(request(&mut a, 15, Request::IssueView { issue: seven, refresh: false }).await);
+    assert_eq!(view.issue.sessions, [lane.session.unwrap()]);
+    request(&mut a, 16, Request::Kill { session: free.id }).await;
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// A lane repository whose pushes go to a bare repository next to it instead of GitHub.
+fn ship_repo(name: &str, checks: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    let repo = lane_repo_with(name, &format!("checks = {checks}\n"));
+    let remote = repo.with_extension("remote.git");
+    let _ = std::fs::remove_dir_all(&remote);
+    git_in(&repo.display().to_string(), &["init", "--quiet", "--bare", &remote.display().to_string()]);
+    git_in(&repo.display().to_string(), &["remote", "set-url", "--push", "origin", &remote.display().to_string()]);
+    (repo, remote)
+}
+
+fn issue_lane(repo: devbench_proto::RepoId, agent: Option<Runner>) -> Request {
+    Request::LaneCreate(devbench_proto::CreateLane {
+        repo,
+        from: devbench_proto::LaneFrom::Issue { number: 7 },
+        agent,
+        confirmed_direct: false,
+        cols: 80,
+        rows: 24,
+    })
+}
+
+#[tokio::test]
+async fn shipping_pushes_and_opens_a_draft_pull_request_once() {
+    use devbench_proto::CheckResult;
+    let d = Daemon::start();
+    let (repo, remote) = ship_repo("ship", "[\"echo checked\"]");
+    let mut a = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Repo(info)) =
+        request(&mut a, 1, Request::RepoAdd { source: repo.display().to_string() }).await
+    else {
+        panic!()
+    };
+    let Outcome::Ok(Response::Lane(lane)) = request(&mut a, 2, issue_lane(info.id, None)).await else { panic!() };
+    let ship = Request::LaneShip { lane: lane.id };
+    let refused = |o: Outcome| match o {
+        Outcome::Err(e) => e.message,
+        other => panic!("not refused: {other:?}"),
+    };
+    assert!(refused(request(&mut a, 3, ship.clone()).await).contains("nothing to ship"));
+
+    std::fs::write(std::path::Path::new(&lane.path).join("fix.txt"), "fixed\n").unwrap();
+    git_in(&lane.path, &["add", "fix.txt"]);
+    git_in(&lane.path, &["commit", "-q", "-m", "Fix the login"]);
+    std::fs::write(std::path::Path::new(&lane.path).join("fix.txt"), "changed again\n").unwrap();
+    assert!(refused(request(&mut a, 4, ship.clone()).await).contains("not committed"));
+    git_in(&lane.path, &["checkout", "--", "fix.txt"]);
+
+    let Outcome::Ok(Response::Ship(first)) = request(&mut a, 5, ship.clone()).await else { panic!() };
+    assert!(first.pushed && first.created, "{first:?}");
+    assert_eq!(first.checks.checks[0].result, CheckResult::Passed);
+    let pr = first.pr.clone().unwrap();
+    assert!(pr.draft && pr.number == 100, "{pr:?}");
+    assert!(first.message.contains("draft pull request #100 for issue #7"), "{}", first.message);
+    let pushed = git_in(&remote.display().to_string(), &["log", "-1", "--format=%s", &lane.branch]);
+    assert_eq!(pushed, "Fix the login");
+
+    // Again with one more commit: pushed, the same pull request.
+    git_in(&lane.path, &["commit", "-q", "--allow-empty", "-m", "Add a test"]);
+    let Outcome::Ok(Response::Ship(second)) = request(&mut a, 6, ship.clone()).await else { panic!() };
+    assert!(second.pushed && !second.created, "{second:?}");
+    assert_eq!(second.pr.map(|p| p.number), Some(100));
+    assert_eq!(git_in(&remote.display().to_string(), &["log", "-1", "--format=%s", &lane.branch]), "Add a test");
+    let Outcome::Ok(Response::Lanes(lanes)) = request(&mut a, 7, Request::LaneList).await else { panic!() };
+    assert_eq!(lanes[0].lane.pr.as_ref().map(|p| p.number), Some(100));
+    let _ = std::fs::remove_dir_all(&repo);
+    let _ = std::fs::remove_dir_all(&remote);
+}
+
+#[tokio::test]
+async fn a_failing_check_stops_shipping_and_agents_cannot_merge() {
+    use devbench_proto::{CheckResult, HookEvent, HookVerdict};
+    let d = Daemon::start();
+    let (repo, remote) = ship_repo("ship fails", "[\"echo first\", \"echo broken && exit 3\", \"echo never\"]");
+    let mut a = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Repo(info)) =
+        request(&mut a, 1, Request::RepoAdd { source: repo.display().to_string() }).await
+    else {
+        panic!()
+    };
+    let Outcome::Ok(Response::Lane(lane)) = request(&mut a, 2, issue_lane(info.id, Some(Runner::ClaudeSandbox))).await
+    else {
+        panic!()
+    };
+    let Outcome::Ok(Response::Checks(report)) = request(&mut a, 3, Request::LaneCheck { lane: lane.id }).await else {
+        panic!()
+    };
+    let results: Vec<_> = report.checks.iter().map(|c| c.result).collect();
+    assert_eq!(results, [CheckResult::Passed, CheckResult::Failed { code: Some(3) }, CheckResult::NotRun]);
+    assert!(!report.passed && report.checks[1].output.contains("broken"));
+
+    git_in(&lane.path, &["commit", "-q", "--allow-empty", "-m", "Work"]);
+    let Outcome::Ok(Response::Ship(shipped)) = request(&mut a, 4, Request::LaneShip { lane: lane.id }).await else {
+        panic!()
+    };
+    assert!(!shipped.pushed && shipped.pr.is_none());
+    assert!(shipped.message.contains("echo broken && exit 3"), "{}", shipped.message);
+    let branches = git_in(&remote.display().to_string(), &["branch", "--list"]);
+    assert_eq!(branches, "", "nothing pushed");
+
+    // The agent may push its branch, but not merge, mark ready or push to the base.
+    let s = lane.session.unwrap();
+    let bash = |command: &str| Request::Hook {
+        session: s,
+        hook: HookEvent::PreToolUse {
+            tool: "Bash".into(),
+            input: serde_json::json!({ "command": command }),
+            cwd: Some(lane.path.clone()),
+        },
+    };
+    for (n, command) in
+        ["gh pr merge 100 --squash", "gh pr ready 100", "git push origin master", "git push origin HEAD:master"]
+            .into_iter()
+            .enumerate()
+    {
+        let answer = request(&mut a, 10 + n as u64, bash(command)).await;
+        assert!(matches!(answer, Outcome::Ok(Response::Hook(Some(HookVerdict::Deny { .. })))), "{command}: {answer:?}");
+    }
+    let own = request(&mut a, 20, bash("git push -u origin HEAD")).await;
+    assert!(matches!(own, Outcome::Ok(Response::Hook(None))), "{own:?}");
+    let _ = std::fs::remove_dir_all(&repo);
+    let _ = std::fs::remove_dir_all(&remote);
+}
+
+#[tokio::test]
+async fn sessions_show_their_changes_and_what_a_prompt_changed() {
+    use devbench_proto::{ChangeKind, CommitRequest, DiffScope, HookEvent};
+    let d = Daemon::start();
+    let repo = lane_repo("changes");
+    let mut a = connect(&d.endpoint).await;
+    let free = CreateSession {
+        cwd: repo.display().to_string(),
+        kind: shell(&["cmd.exe", "/k", "echo hi"], &["sh", "-c", "echo hi; exec cat"]),
+        runner: Runner::Direct,
+        title: None,
+        cols: 80,
+        rows: 24,
+        confirmed_direct: false,
+    };
+    let Outcome::Ok(Response::Session(free)) = request(&mut a, 1, Request::Create(free)).await else { panic!() };
+    let Outcome::Ok(Response::Vcs(Some(st))) = request(&mut a, 2, Request::VcsState { session: free.id }).await else {
+        panic!()
+    };
+    assert_eq!((st.branch.as_deref(), st.base.as_deref(), st.files.len()), (Some("master"), Some("master"), 0));
+
+    // A file changes: the watcher notices, and clients hear of it.
+    std::fs::write(repo.join("notes.md"), "one\ntwo\n").unwrap();
+    let mut seen = None;
+    for _ in 0..20 {
+        if let ServerMessage::Event { event: Event::VcsUpdated(s) } = next_text(&mut a).await
+            && s.session == free.id
+            && !s.files.is_empty()
+        {
+            seen = Some(s);
+            break;
+        }
+    }
+    let seen = seen.expect("vcs.updated after a file changed");
+    let f = &seen.files[0];
+    assert_eq!((f.path.as_str(), f.kind, f.added), ("notes.md", ChangeKind::Untracked, Some(2)));
+
+    // A prompt in a Claude session takes a snapshot; "last prompt" shows only what came after.
+    let claude = CreateSession {
+        cwd: repo.display().to_string(),
+        kind: NewSessionKind::Claude { prompt: None },
+        runner: Runner::ClaudeSandbox,
+        title: None,
+        cols: 80,
+        rows: 24,
+        confirmed_direct: false,
+    };
+    let Outcome::Ok(Response::Session(agent)) = request(&mut a, 3, Request::Create(claude)).await else { panic!() };
+    let hook = |hook| Request::Hook { session: agent.id, hook };
+    request(&mut a, 4, hook(HookEvent::UserPromptSubmit)).await;
+    std::fs::write(repo.join("agent.rs"), "fn main() {}\n").unwrap();
+    request(&mut a, 5, hook(HookEvent::Stop)).await;
+    let Outcome::Ok(Response::Diff(last)) = request(&mut a, 6, diff_of(agent.id, DiffScope::LastPrompt)).await else {
+        panic!()
+    };
+    assert_eq!(last.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["agent.rs"]);
+    assert!(last.files[0].patch.contains("+fn main() {}"));
+    let Outcome::Ok(Response::Diff(all)) = request(&mut a, 7, diff_of(agent.id, DiffScope::Uncommitted)).await else {
+        panic!()
+    };
+    assert_eq!(all.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["agent.rs", "notes.md"]);
+
+    // A commit from the app takes only the chosen file.
+    let commit =
+        CommitRequest { session: free.id, paths: vec!["notes.md".into()], message: "Add notes".into(), push: false };
+    let Outcome::Ok(Response::Vcs(Some(after))) = request(&mut a, 8, Request::VcsCommit(commit)).await else {
+        panic!()
+    };
+    assert_eq!(after.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["agent.rs"]);
+    assert_eq!(after.ahead_base, 1);
+    let log = Command::new("git").current_dir(&repo).args(["log", "-1", "--format=%s"]).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&log.stdout).trim(), "Add notes");
+
+    for (n, s) in [(9, free.id), (10, agent.id)] {
+        request(&mut a, n, Request::Kill { session: s }).await;
+    }
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+fn diff_of(session: SessionId, scope: devbench_proto::DiffScope) -> Request {
+    Request::VcsDiff { session, scope, ignore_whitespace: false }
+}
+
+/// A pull request as `gh pr view --json` gives it, for the in-memory GitHub.
+fn pull(
+    number: u64,
+    author: &str,
+    head: &str,
+    draft: bool,
+    check: (&str, &str),
+    more: serde_json::Value,
+) -> serde_json::Value {
+    let mut p = serde_json::json!({
+        "number": number, "title": format!("Pull request {number}"),
+        "url": format!("https://github.com/octo/devbench-test/pull/{number}"),
+        "author": { "login": author }, "isDraft": draft, "reviewDecision": "", "mergeable": "MERGEABLE",
+        "mergeStateStatus": "CLEAN", "headRefName": head, "baseRefName": "master", "additions": 3, "deletions": 1,
+        "updatedAt": format!("2026-11-30T10:00:{number:02}Z"), "reviewRequests": [], "labels": [], "state": "OPEN",
+        "statusCheckRollup": [{ "name": "build", "status": check.0, "conclusion": check.1,
+                                "detailsUrl": "https://github.com/octo/devbench-test/actions/runs/1" }],
+        "body": "What it does.", "comments": [], "reviews": [],
+        "commits": [{ "oid": "abc123", "messageHeadline": "Do the thing" }]
+    });
+    for (k, v) in more.as_object().unwrap() {
+        p[k] = v.clone();
+    }
+    p
+}
+
+#[tokio::test]
+async fn pull_requests_list_view_comment_and_merge_only_when_green() {
+    use devbench_proto::{CheckState, Mergeable, PrAction, PrRef};
+    let mut d = Daemon::start();
+    let repo = lane_repo("pull requests");
+    let mut a = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Repo(info)) =
+        request(&mut a, 1, Request::RepoAdd { source: repo.display().to_string() }).await
+    else {
+        panic!()
+    };
+    let free = devbench_proto::CreateLane {
+        repo: info.id,
+        from: devbench_proto::LaneFrom::Free { name: "Try things".into() },
+        agent: None,
+        confirmed_direct: false,
+        cols: 80,
+        rows: 24,
+    };
+    let Outcome::Ok(Response::Lane(lane)) = request(&mut a, 2, Request::LaneCreate(free)).await else { panic!() };
+    drop(a);
+    d.restart_with(serde_json::json!({
+        "pulls": [
+            pull(5, "devbench-tester", "try-things", true, ("COMPLETED", "SUCCESS"), serde_json::json!({})),
+            pull(6, "someone-else", "their-branch", false, ("IN_PROGRESS", ""), serde_json::json!({
+                "mergeable": "CONFLICTING", "mergeStateStatus": "BEHIND",
+                "reviewRequests": [{ "login": "devbench-tester" }] })),
+        ],
+        "line_comments": [{ "pr": 5, "comment": {
+            "id": 1, "body": "Why this way?", "path": "README.md", "line": 1, "user": { "login": "someone-else" } } }],
+    }));
+    let mut a = connect(&d.endpoint).await;
+
+    let Outcome::Ok(Response::Prs(list)) = request(&mut a, 3, Request::PrList { repo: None, refresh: false }).await
+    else {
+        panic!()
+    };
+    assert_eq!(list.login.as_deref(), Some("devbench-tester"));
+    assert_eq!(list.prs.iter().map(|p| p.number).collect::<Vec<_>>(), [6, 5], "last changed first");
+    let (theirs, mine) = (&list.prs[0], &list.prs[1]);
+    assert_eq!((mine.lane, mine.draft, mine.checks.passed), (Some(lane.id), true, 1));
+    assert_eq!((theirs.mergeable, theirs.behind, theirs.checks.pending), (Mergeable::Conflicting, true, 1));
+    assert_eq!(theirs.review_requests, ["devbench-tester"]);
+
+    let five = PrRef { repo: info.id, number: 5 };
+    let detail = |o: Outcome| match o {
+        Outcome::Ok(Response::Pr(d)) => *d,
+        other => panic!("{other:?}"),
+    };
+    let view = detail(request(&mut a, 4, Request::PrView { pr: five }).await);
+    assert_eq!((view.body.as_str(), view.commits[0].subject.as_str()), ("What it does.", "Do the thing"));
+    assert_eq!(view.checks[0].result, CheckState::Passed);
+    assert_eq!(
+        view.files.iter().map(|f| (f.path.as_str(), f.added, f.removed)).collect::<Vec<_>>(),
+        [("README.md", 1, 1)]
+    );
+    assert_eq!(view.review_comments[0].body, "Why this way?");
+
+    let reply = Request::PrComment { pr: five, body: "It is simpler.".into(), reply_to: Some(1) };
+    let view = detail(request(&mut a, 5, reply).await);
+    assert_eq!(view.review_comments.iter().map(|c| c.reply_to).collect::<Vec<_>>(), [None, Some(1)]);
+    let view =
+        detail(request(&mut a, 6, Request::PrComment { pr: five, body: "Ready soon.".into(), reply_to: None }).await);
+    assert_eq!(view.comments[0].body, "Ready soon.");
+
+    // Merging: not a draft, not with checks running or conflicts.
+    let merge = |pr| Request::PrAction { pr, action: PrAction::SquashMerge };
+    let refused = |o: Outcome| match o {
+        Outcome::Err(e) => e.message,
+        other => panic!("not refused: {other:?}"),
+    };
+    assert!(refused(request(&mut a, 7, merge(five)).await).contains("draft"));
+    let six = PrRef { repo: info.id, number: 6 };
+    assert!(refused(request(&mut a, 8, merge(six)).await).contains("1 still running"));
+    let ready = detail(request(&mut a, 9, Request::PrAction { pr: five, action: PrAction::Ready }).await);
+    assert!(!ready.pr.draft);
+    detail(request(&mut a, 10, merge(five)).await);
+    let Outcome::Ok(Response::Prs(list)) =
+        request(&mut a, 11, Request::PrList { repo: Some(info.id), refresh: false }).await
+    else {
+        panic!()
+    };
+    assert_eq!(list.prs.iter().map(|p| p.number).collect::<Vec<_>>(), [6], "the merged one is gone");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// The next `pr.woke` within three seconds, if one comes.
+async fn woke(ws: &mut Ws) -> Option<String> {
+    loop {
+        match tokio::time::timeout(Duration::from_secs(3), next_text(ws)).await {
+            Ok(ServerMessage::Event { event: Event::PrWoke { reason, .. } }) => return Some(reason),
+            Ok(_) => continue,
+            Err(_) => return None,
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_watched_pull_request_wakes_its_agent() {
+    use devbench_proto::{HookEvent, PrRef};
+    let d = Daemon::start();
+    let repo = lane_repo("watch");
+    let mut a = connect(&d.endpoint).await;
+    let mut events = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Repo(info)) =
+        request(&mut a, 1, Request::RepoAdd { source: repo.display().to_string() }).await
+    else {
+        panic!()
+    };
+    let Outcome::Ok(Response::Lane(lane)) = request(&mut a, 2, issue_lane(info.id, Some(Runner::ClaudeSandbox))).await
+    else {
+        panic!()
+    };
+    let agent = lane.session.unwrap();
+    let hook = |hook| Request::Hook { session: agent, hook };
+    request(&mut a, 3, hook(HookEvent::Stop)).await;
+
+    // GitHub's side, changed while devbenchd runs.
+    let github = |check: (&str, &str), more: serde_json::Value, lines: serde_json::Value| {
+        let mut pr = pull(9, "devbench-tester", &lane.branch, true, check, more);
+        pr["statusCheckRollup"][0]["detailsUrl"] = "https://github.com/octo/devbench-test/actions/runs/7/job/8".into();
+        seed(&d.data, serde_json::json!({ "pulls": [pr], "line_comments": lines }));
+    };
+    let refresh = || Request::PrList { repo: Some(info.id), refresh: true };
+    github(("IN_PROGRESS", ""), serde_json::json!({}), serde_json::json!([]));
+
+    let no_pr = request(&mut a, 4, Request::PrWatch { session: agent, on: true, pr: None }).await;
+    assert!(matches!(&no_pr, Outcome::Err(e) if e.message.contains("no pull request yet")), "{no_pr:?}");
+    let nine = PrRef { repo: info.id, number: 9 };
+    let Outcome::Ok(Response::Message(m)) =
+        request(&mut a, 5, Request::PrWatch { session: agent, on: true, pr: Some(nine) }).await
+    else {
+        panic!()
+    };
+    assert!(m.starts_with("Watching pull request #9"), "{m}");
+    let Outcome::Ok(Response::Prs(list)) = request(&mut a, 6, refresh()).await else { panic!() };
+    assert_eq!(list.prs[0].watchers, [agent]);
+
+    // A check fails: the agent is woken, with the log.
+    github(("COMPLETED", "FAILURE"), serde_json::json!({}), serde_json::json!([]));
+    request(&mut a, 7, refresh()).await;
+    assert_eq!(woke(&mut events).await.as_deref(), Some("a check failed"));
+
+    // Comments by others wake it three times in a row, not a fourth.
+    let comment = |n: u64| {
+        serde_json::json!({ "pr": 9, "comment": {
+        "id": n, "body": format!("Point {n}"), "path": "src/lib.rs", "line": n, "user": { "login": "a-bot" } } })
+    };
+    let mut lines = Vec::new();
+    for n in 1..=4u64 {
+        lines.push(comment(n));
+        github(("COMPLETED", "FAILURE"), serde_json::json!({}), serde_json::json!(lines));
+        request(&mut a, 10 + n, refresh()).await;
+        let got = woke(&mut events).await;
+        assert_eq!(got.as_deref(), (n <= 3).then_some("new comments"), "comment {n}");
+    }
+    // The user writes in the session: comments may wake it again.
+    request(&mut a, 20, hook(HookEvent::UserPromptSubmit)).await; // the last task devbenchd typed in
+    request(&mut a, 21, hook(HookEvent::UserPromptSubmit)).await; // the user's own
+    request(&mut a, 22, hook(HookEvent::Stop)).await;
+    lines.push(comment(5));
+    github(("COMPLETED", "FAILURE"), serde_json::json!({}), serde_json::json!(lines));
+    request(&mut a, 23, refresh()).await;
+    assert_eq!(woke(&mut events).await.as_deref(), Some("new comments"));
+
+    // While the agent works, a conflict waits for the end of its turn.
+    request(&mut a, 24, hook(HookEvent::UserPromptSubmit)).await;
+    request(&mut a, 25, hook(HookEvent::UserPromptSubmit)).await;
+    github(("COMPLETED", "FAILURE"), serde_json::json!({ "mergeable": "CONFLICTING" }), serde_json::json!(lines));
+    request(&mut a, 26, refresh()).await;
+    assert_eq!(woke(&mut events).await, None, "not while it works");
+    request(&mut a, 27, hook(HookEvent::Stop)).await;
+    assert_eq!(woke(&mut events).await.as_deref(), Some("a conflict with the base"));
+
+    // Merged: the watch ends.
+    github(("COMPLETED", "SUCCESS"), serde_json::json!({ "state": "MERGED" }), serde_json::json!(lines));
+    let Outcome::Ok(Response::Prs(list)) = request(&mut a, 28, refresh()).await else { panic!() };
+    assert!(list.prs.is_empty());
+    github(("COMPLETED", "FAILURE"), serde_json::json!({}), serde_json::json!(lines));
+    let Outcome::Ok(Response::Prs(list)) = request(&mut a, 29, refresh()).await else { panic!() };
+    assert!(list.prs[0].watchers.is_empty(), "no longer watched");
+    let _ = std::fs::remove_dir_all(&repo);
 }

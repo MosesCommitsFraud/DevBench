@@ -106,6 +106,8 @@ impl Client {
 
 /// What arrives on a [`Connection`] besides answers.
 #[derive(Debug)]
+// Passed on once, as it arrives: the size of its largest event does not matter.
+#[allow(clippy::large_enum_variant)]
 pub enum Incoming {
     Event(devbench_proto::Event),
     /// A terminal frame as the daemon sent it (see [`devbench_proto::Frame`]), with its session.

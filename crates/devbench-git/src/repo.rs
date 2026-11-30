@@ -76,7 +76,8 @@ impl Repo {
         git(&self.root, args)
     }
 
-    /// The branch lanes start from: what `origin/HEAD` points at, else `main` or `master`.
+    /// The branch lanes start from: what `origin/HEAD` points at, else `main` or `master`, else
+    /// the branch the main checkout is on.
     pub fn default_branch(&self) -> Result<String> {
         if let Ok(r) = self.git(&["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"])
             && let Some(b) = r.trim().strip_prefix("origin/")
@@ -89,7 +90,10 @@ impl Repo {
                 return Ok(b.to_string());
             }
         }
-        bail!("{} has neither origin/HEAD nor a main or master branch", self.root.display())
+        if let Ok(b) = self.git(&["symbolic-ref", "--quiet", "--short", "HEAD"]) {
+            return Ok(b.trim().to_string());
+        }
+        bail!("{} has neither origin/HEAD, a main or master branch, nor a branch checked out", self.root.display())
     }
 
     /// `owner/name` of the `origin` remote on GitHub, if it is there.

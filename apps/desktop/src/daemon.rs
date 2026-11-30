@@ -126,6 +126,8 @@ impl Daemon {
                 self.sessions.retain(|s| s.id != session);
                 cx.notify();
             }
+            // Repositories, lanes, issues, changes and pull requests: not shown in the app yet.
+            Incoming::Event(_) => {}
             Incoming::Frame { session, bytes } => {
                 return self.terminals.get(&session).and_then(|v| v.upgrade()).map(|v| Delivery::Frame(v, bytes));
             }
