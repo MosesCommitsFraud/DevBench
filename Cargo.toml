@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/devbench-core", "crates/devbench-mcp", "crates/devbench-client", "crates/devbench-git", "crates/devbench-proto", "crates/devbenchd", "apps/desktop", "src-tauri"]
+members = ["crates/devbench-core", "crates/devbench-mcp", "crates/devbench-client", "crates/devbench-git", "crates/devbench-proto", "crates/devbench-providers", "crates/devbenchd", "apps/desktop", "src-tauri"]
 
 [workspace.package]
 version = "0.4.2"
@@ -16,6 +16,7 @@ devbench-mcp = { path = "crates/devbench-mcp" }
 devbench-proto = { path = "crates/devbench-proto" }
 devbench-client = { path = "crates/devbench-client" }
 devbench-git = { path = "crates/devbench-git" }
+devbench-providers = { path = "crates/devbench-providers" }
 alacritty_terminal = "0.26.0"
 anyhow = "1.0.105"
 base64 = "0.23.1"

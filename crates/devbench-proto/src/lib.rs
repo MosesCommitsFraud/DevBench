@@ -28,6 +28,7 @@ pub mod pr;
 pub mod project;
 pub mod proof;
 pub mod sandbox;
+pub mod usage;
 pub mod vcs;
 
 pub use frame::{Frame, FrameError};
@@ -43,6 +44,10 @@ pub use pr::{
 pub use project::{App, Cargo, Prewarm, Project, Proof, RepoId, RepoInfo, Sandbox, Ticket, TicketWhen};
 pub use proof::{ProofAt, ProofId, ProofImage, ProofInfo, ProofLease, ProofPlace, ProofShot, Verdict};
 pub use sandbox::{Refusal, RefusalKind, SandboxInfo};
+pub use usage::{
+    PricingStatus, UsageBucket, UsageCategoryCost, UsagePricing, UsageProvider, UsageResolution, UsageSource,
+    UsageSourceStatus, UsageSummary, UsageTokens, UsageWindow,
+};
 pub use vcs::{ChangeKind, CommitRequest, Diff, DiffScope, FileChange, FileDiff, VcsState};
 
 /// Bumped whenever a message changes in a way an older peer would misread.
@@ -339,6 +344,10 @@ pub enum Request {
     /// `reset` return to. Answer: [`Response::Message`].
     #[serde(rename = "proof.snapshot")]
     ProofSnapshot { machine: String, vm: String },
+    /// The tokens Claude Code and Codex used on this host in a window, priced. Reads the agents'
+    /// transcripts; a second read of unchanged files is quick. Answer: [`Response::Usage`].
+    #[serde(rename = "usage.summary")]
+    UsageSummary { window: UsageWindow },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -378,6 +387,7 @@ pub enum Response {
     ProofImage(Box<ProofImage>),
     ProofLeases(Vec<ProofLease>),
     ProofPlaces(Vec<ProofPlace>),
+    Usage(Box<UsageSummary>),
     IssueList(IssueList),
     Issue(Box<IssueDetail>),
     /// A sentence for the agent.

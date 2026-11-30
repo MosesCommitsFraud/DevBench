@@ -1,0 +1,165 @@
+//! Usage: the tokens Claude Code and Codex used on a host, what that would cost at API prices,
+//! summed by day (or hour), provider and model. devbenchd reads the agents' own transcripts on its
+//! host, all sessions there, not only DevBench's; the app shows the result.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UsageProvider {
+    Claude,
+    Codex,
+}
+
+impl UsageProvider {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            UsageProvider::Claude => "claude",
+            UsageProvider::Codex => "codex",
+        }
+    }
+}
+
+/// Input is uncached + cache reads + cache writes; reasoning is already part of output.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct UsageTokens {
+    pub uncached_input: u64,
+    pub cache_read: u64,
+    pub cache_write: u64,
+    pub output: u64,
+    pub reasoning: u64,
+}
+
+impl UsageTokens {
+    /// Everything billed: input of all kinds and output.
+    pub fn total(&self) -> u64 {
+        self.uncached_input + self.cache_read + self.cache_write + self.output
+    }
+}
+
+/// Cost split by kind of token, in US dollars.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct UsageCategoryCost {
+    pub input: f64,
+    pub cache_read: f64,
+    pub cache_write: f64,
+    pub output: f64,
+}
+
+/// One provider's use of one model in one day, or in one hour of an hourly window.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct UsageBucket {
+    /// YYYY-MM-DD in the window's time zone.
+    pub day: String,
+    /// Start of the hour, seconds since 1970 (UTC); only in an hourly window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hour_start: Option<u64>,
+    pub provider: UsageProvider,
+    pub model: String,
+    pub tokens: UsageTokens,
+    /// At API prices; records without a known price add nothing here (see `unpriced_records`).
+    pub cost_usd: f64,
+    /// What the cache reads cost less than plain input would have.
+    pub cache_savings_usd: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category_cost_usd: Option<UsageCategoryCost>,
+    /// The cost of requests in a faster tier, and what that tier added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fast_cost_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ultrafast_cost_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed_premium_usd: Option<f64>,
+    /// Requests counted.
+    pub records: u64,
+    /// Requests of a model no price is known for: their cost is unknown, not zero.
+    pub unpriced_records: u64,
+    pub unpriced_tokens: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UsageSourceStatus {
+    Ok,
+    /// The folder is not there: the agent is not used on this host, or keeps its files elsewhere.
+    Missing,
+    /// Some files or lines could not be read; `message` says which.
+    Partial,
+}
+
+/// One folder of transcripts.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct UsageSource {
+    pub provider: UsageProvider,
+    /// The folder on the host.
+    pub path: String,
+    pub status: UsageSourceStatus,
+    pub scanned_files: u64,
+    pub skipped_files: u64,
+    pub malformed_records: u64,
+    /// Distinct sessions with usage in the window; buckets cannot be summed for this.
+    pub sessions: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PricingStatus {
+    /// The price table is less than a day old.
+    Fresh,
+    /// An older table, because a new one could not be fetched.
+    Cached,
+    /// No table: there are tokens but no cost.
+    Unavailable,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct UsagePricing {
+    pub status: PricingStatus,
+    /// Seconds since 1970 (UTC).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fetched_at: Option<u64>,
+    pub known_models: u64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UsageResolution {
+    #[default]
+    Day,
+    Hour,
+}
+
+/// The days (or hours) asked for.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct UsageWindow {
+    /// YYYY-MM-DD, both included.
+    pub since_day: String,
+    pub until_day: String,
+    /// IANA zone the days are counted in, like `Europe/Berlin`; empty for the host's own zone.
+    /// An unknown zone counts in UTC.
+    #[serde(default)]
+    pub time_zone: String,
+    #[serde(default)]
+    pub resolution: UsageResolution,
+    /// Exact bounds in seconds since 1970 (UTC), at most 48 hours apart; needed for hours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct UsageSummary {
+    /// The window as counted: the zone filled in.
+    pub window: UsageWindow,
+    /// Seconds since 1970 (UTC).
+    pub read_at: u64,
+    /// By day (and hour), provider and model.
+    pub buckets: Vec<UsageBucket>,
+    pub sources: Vec<UsageSource>,
+    pub pricing: UsagePricing,
+    /// How long reading took; a second read of unchanged files is quick.
+    pub scan_ms: u64,
+}

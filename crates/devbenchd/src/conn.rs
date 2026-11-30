@@ -236,7 +236,8 @@ impl Conn {
             | Request::ProofPlaces
             | Request::ProofPlaceSet { .. }
             | Request::ProofPlaceRemove { .. }
-            | Request::ProofSnapshot { .. }) => {
+            | Request::ProofSnapshot { .. }
+            | Request::UsageSummary { .. }) => {
                 // These may wait for git or GitHub (a hook may file a lane's ticket): answered from
                 // a blocking thread, later.
                 let (d, tx) = (self.daemon.clone(), self.tx.clone());
@@ -275,6 +276,11 @@ impl Conn {
                         | Request::ProofPlaceSet { .. }
                         | Request::ProofPlaceRemove { .. }
                         | Request::ProofSnapshot { .. } => d.proof_request(request),
+                        Request::UsageSummary { window } => d
+                            .usage
+                            .summary(&window)
+                            .map(|summary| Response::Usage(Box::new(summary)))
+                            .map_err(anyhow::Error::msg),
                         _ => d.lane_request(request),
                     };
                     let outcome = match tokio::task::spawn_blocking(work).await {
