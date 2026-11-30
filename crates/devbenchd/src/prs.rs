@@ -115,6 +115,8 @@ mod tests {
             status: status.into(),
             conclusion: conclusion.into(),
             state: String::new(),
+            details_url: String::new(),
+            target_url: String::new(),
         }
     }
 

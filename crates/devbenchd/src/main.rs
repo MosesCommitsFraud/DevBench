@@ -39,6 +39,7 @@ mod merge_lock;
 mod prewarm;
 mod project;
 mod prs;
+mod pulls;
 mod repos;
 mod screen;
 mod session;
@@ -164,6 +165,16 @@ fn run() -> Result<()> {
                     issues: Vec<devbench_git::github::Issue>,
                     #[serde(default)]
                     prs: Vec<SeedPr>,
+                    /// Pull requests as `gh pr view --json` gives them.
+                    #[serde(default)]
+                    pulls: Vec<devbench_git::pulls::PrThread>,
+                    #[serde(default)]
+                    line_comments: Vec<SeedLine>,
+                }
+                #[derive(serde::Deserialize)]
+                struct SeedLine {
+                    pr: u64,
+                    comment: devbench_git::pulls::LineComment,
                 }
                 #[derive(serde::Deserialize)]
                 struct SeedPr {
@@ -175,6 +186,9 @@ fn run() -> Result<()> {
                 let fake = devbench_git::github::Fake::default();
                 *fake.issues.lock().unwrap() = seed.issues;
                 *fake.prs.lock().unwrap() = seed.prs.into_iter().map(|p| (p.branch, p.pr)).collect();
+                *fake.pulls.lock().unwrap() = seed.pulls;
+                *fake.line_comments.lock().unwrap() =
+                    seed.line_comments.into_iter().map(|l| (l.pr, l.comment)).collect();
                 std::sync::Arc::new(fake)
             }
             None => std::sync::Arc::new(devbench_git::github::Gh),
@@ -186,6 +200,7 @@ fn run() -> Result<()> {
         let options = daemon::Options { data: data.clone(), scrollback: SCROLLBACK, github, sandbox_root };
         let daemon = daemon::Daemon::open(store, options)?;
         daemon.watch_prs();
+        daemon.watch_pull_requests();
         log::info!("devbenchd {} listening on {endpoint}", env!("CARGO_PKG_VERSION"));
         let result = tokio::select! {
             r = listener.serve(daemon.clone()) => r,

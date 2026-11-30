@@ -35,6 +35,8 @@ pub struct Daemon {
     pub(crate) issues: crate::issues::IssueCache,
     /// Each session's git state, and watchers for file changes.
     pub(crate) vcs: crate::changes::VcsTracker,
+    /// The open pull requests of every repository, as last fetched.
+    pub(crate) pulls: crate::pulls::PrCache,
 }
 
 /// What a daemon is opened with besides its store.
@@ -61,6 +63,7 @@ impl Daemon {
             sandbox_root: options.sandbox_root,
             issues: Default::default(),
             vcs: Default::default(),
+            pulls: Default::default(),
         }))
     }
 
