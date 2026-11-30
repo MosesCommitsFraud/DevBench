@@ -208,6 +208,21 @@ async fn a_second_daemon_refuses_to_start() {
 }
 
 #[tokio::test]
+async fn a_second_daemon_on_another_endpoint_refuses_the_same_data_folder() {
+    let d = Daemon::start();
+    let _ = connect(&d.endpoint).await; // the first one is up
+    let other =
+        if cfg!(windows) { format!("{}-other", d.endpoint) } else { d.data.join("other.sock").display().to_string() };
+    let second = spawn(&other, &d.data).wait_with_output().unwrap();
+    assert!(!second.status.success());
+    let err = String::from_utf8_lossy(&second.stderr);
+    assert!(err.contains("already uses the data folder"), "{err}");
+    // The first one goes on.
+    let mut ws = connect(&d.endpoint).await;
+    assert!(matches!(request(&mut ws, 1, Request::List).await, Outcome::Ok(Response::Sessions(_))));
+}
+
+#[tokio::test]
 async fn a_session_outlives_its_client() {
     let d = Daemon::start();
     let cwd = std::env::temp_dir().display().to_string();
