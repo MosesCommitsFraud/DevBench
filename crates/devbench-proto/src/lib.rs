@@ -27,6 +27,7 @@ pub mod lane;
 pub mod pr;
 pub mod project;
 pub mod proof;
+pub mod provider;
 pub mod sandbox;
 pub mod usage;
 pub mod vcs;
@@ -43,6 +44,9 @@ pub use pr::{
 };
 pub use project::{App, Cargo, Prewarm, Project, Proof, RepoId, RepoInfo, Sandbox, Ticket, TicketWhen};
 pub use proof::{ProofAt, ProofId, ProofImage, ProofInfo, ProofLease, ProofPlace, ProofShot, Verdict};
+pub use provider::{
+    Install, InstallKind, ProviderId, ProviderInfo, SetupStep, SignIn, SignInState, UpdateState, UpdateStatus,
+};
 pub use sandbox::{Refusal, RefusalKind, SandboxInfo};
 pub use usage::{
     PricingStatus, UsageBucket, UsageCategoryCost, UsagePricing, UsageProvider, UsageResolution, UsageSource,
@@ -348,6 +352,23 @@ pub enum Request {
     /// transcripts; a second read of unchanged files is quick. Answer: [`Response::Usage`].
     #[serde(rename = "usage.summary")]
     UsageSummary { window: UsageWindow },
+    /// The agent programs on this host: installed, signed in, version, newest release. Asks each
+    /// program (a few seconds); the newest release is remembered for an hour unless `fresh`.
+    /// Answer: [`Response::Providers`].
+    #[serde(rename = "providers.list")]
+    Providers {
+        #[serde(default)]
+        fresh: bool,
+    },
+    /// Runs the update command of the tool that installed a program, or of every program with a
+    /// newer release (`None`). Running sessions keep their version; the next session gets the new
+    /// one. Answers at once with the programs' states ([`Response::Providers`]); the output comes
+    /// as [`Event::ProviderLog`], the end as [`Event::ProviderUpdated`].
+    #[serde(rename = "provider.update")]
+    ProviderUpdate {
+        #[serde(default)]
+        provider: Option<ProviderId>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -388,6 +409,7 @@ pub enum Response {
     ProofLeases(Vec<ProofLease>),
     ProofPlaces(Vec<ProofPlace>),
     Usage(Box<UsageSummary>),
+    Providers(Vec<ProviderInfo>),
     IssueList(IssueList),
     Issue(Box<IssueDetail>),
     /// A sentence for the agent.
@@ -441,6 +463,12 @@ pub enum Event {
     /// A proof began, got a picture or ended.
     #[serde(rename = "proof.updated")]
     ProofUpdated(Box<ProofInfo>),
+    /// A line an update printed (see [`Request::ProviderUpdate`]).
+    #[serde(rename = "provider.log")]
+    ProviderLog { provider: ProviderId, line: String },
+    /// An update was queued, began or ended; the program as it is now.
+    #[serde(rename = "provider.updated")]
+    ProviderUpdated(Box<ProviderInfo>),
 }
 
 /// What to start.

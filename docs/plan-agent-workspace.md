@@ -698,7 +698,7 @@ Umgezogen werden die Funktionen, nicht die Oberfläche. Jede Funktion bekommt ih
 - [x] Eine fortgesetzte Sitzung zählt ihre alten Anfragen nicht doppelt.
 - [ ] Limits erscheinen mit Rücksetz-Zeit, sobald es eine verlässliche Quelle gibt. Sonst steht dort „nicht verfügbar“.
 - [x] Testdaten sind erfunden: keine echten Konten, E-Mail-Adressen oder Pfade im Repo.
-- [ ] Tests: Parser für beide Protokollformate (auch kaputte Zeilen und unbekannte Felder), Doppelte, Preise mit Cache-Anteilen, Erkennung der Installationsart, Versionsvergleich.
+- [x] Tests: Parser für beide Protokollformate (auch kaputte Zeilen und unbekannte Felder), Doppelte, Preise mit Cache-Anteilen, Erkennung der Installationsart, Versionsvergleich.
 
 ## Querschnitt
 

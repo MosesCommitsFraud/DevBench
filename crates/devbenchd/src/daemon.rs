@@ -46,6 +46,21 @@ pub struct Daemon {
     /// The agents' token usage on this host, read from their transcripts; keeps what each file
     /// gave, so the next read only reads what was added.
     pub(crate) usage: devbench_providers::usage::UsageService,
+    /// The agent programs on this host, and the updates devbenchd runs for them.
+    pub(crate) programs: Arc<devbench_providers::programs::Programs>,
+}
+
+/// Tells clients what an update prints and when a program's state changes.
+struct ProgramEvents(broadcast::Sender<Event>);
+
+impl devbench_providers::programs::Updates for ProgramEvents {
+    fn line(&self, provider: devbench_proto::ProviderId, line: &str) {
+        let _ = self.0.send(Event::ProviderLog { provider, line: line.to_string() });
+    }
+
+    fn changed(&self, info: devbench_proto::ProviderInfo) {
+        let _ = self.0.send(Event::ProviderUpdated(Box::new(info)));
+    }
 }
 
 /// What a daemon is opened with besides its store.
@@ -65,6 +80,11 @@ impl Daemon {
         let agent_home =
             std::env::var_os("DEVBENCHD_AGENT_HOME").map(PathBuf::from).or_else(dirs::home_dir).unwrap_or_default();
         let usage = devbench_providers::usage::UsageService::new(options.data.join("usage-rates.json"), agent_home);
+        // Tests name the folders programs are looked for in, and look up no newest release.
+        let programs = devbench_providers::programs::Programs::new(
+            devbench_providers::programs::Search::new(std::env::var_os("DEVBENCHD_PROVIDERS_PATH")),
+            std::env::var_os("DEVBENCHD_OFFLINE").is_some(),
+        );
         Ok(Arc::new(Daemon {
             store,
             data: options.data,
@@ -81,7 +101,16 @@ impl Daemon {
             isolations: Default::default(),
             proofs: Default::default(),
             usage,
+            programs: Arc::new(programs),
         }))
+    }
+
+    /// Updates one agent program, or every one with a newer release.
+    pub(crate) fn update_programs(
+        &self,
+        which: Option<devbench_proto::ProviderId>,
+    ) -> Result<Vec<devbench_proto::ProviderInfo>> {
+        self.programs.update(which, Arc::new(ProgramEvents(self.events.clone())))
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<Event> {
