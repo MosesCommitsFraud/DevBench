@@ -177,6 +177,22 @@ impl Screen {
         Some(FrameCopy { version: f.updates, width: f.width, height: f.height, bgra: rgba_to_bgra(&f.pixels) })
     }
 
+    /// A small copy of the picture, at most `max_side` pixels on its longer side, if it changed
+    /// since `seen`: a live picture for a dashboard.
+    pub async fn thumbnail_if_newer(&self, seen: u64, max_side: usize) -> Option<FrameCopy> {
+        let f = self.frame.lock().await;
+        if f.updates == seen || f.width == 0 {
+            return None;
+        }
+        let (width, height) = thumb_size(f.width, f.height, max_side);
+        let rgb = downscale(&f.pixels, f.width, f.height, width, height);
+        let mut bgra = Vec::with_capacity(width * height * 4);
+        for px in rgb.as_chunks::<3>().0 {
+            bgra.extend_from_slice(&[px[2], px[1], px[0], 255]);
+        }
+        Some(FrameCopy { version: f.updates, width, height, bgra })
+    }
+
     /// Moves the pointer with these buttons held (1 left, 2 middle, 4 right, 8 wheel up,
     /// 16 wheel down); coordinates in the screen's own pixels.
     pub async fn pointer_at(&self, x: f64, y: f64, buttons: u8) -> Result<()> {
@@ -370,6 +386,12 @@ fn rgba_to_bgra(src: &[u8]) -> Vec<u8> {
     out
 }
 
+/// A picture's size scaled down to at most `max_side` on its longer side, never up.
+pub fn thumb_size(width: usize, height: usize, max_side: usize) -> (usize, usize) {
+    let scale = (max_side.max(16) as f64 / width.max(height).max(1) as f64).min(1.0);
+    (((width as f64 * scale).round() as usize).max(1), ((height as f64 * scale).round() as usize).max(1))
+}
+
 /// Box-filter downscale from RGBA to RGB.
 fn downscale(src: &[u8], sw: usize, sh: usize, dw: usize, dh: usize) -> Vec<u8> {
     let mut out = vec![0u8; dw * dh * 3];
@@ -444,6 +466,14 @@ pub fn key_keysym(name: &str) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn thumbnails_scale_down_never_up() {
+        assert_eq!(thumb_size(1920, 1080, 360), (360, 203));
+        assert_eq!(thumb_size(1080, 1920, 360), (203, 360));
+        assert_eq!(thumb_size(200, 100, 360), (200, 100));
+        assert_eq!(thumb_size(0, 0, 360), (1, 1));
+    }
 
     #[test]
     fn keys() {

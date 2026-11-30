@@ -20,9 +20,10 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app::Workspace;
-use crate::machines::{Check, Live, Machines, State, bytes, duration, rate};
+use crate::machines::{Check, Live, Machines, State, bytes, duration, preview_key, rate};
 use crate::terminal::RemoteTarget;
 use crate::theme::{Look, Palette, color, size};
+use devbench_core::guest::GuestStats;
 
 pub struct ServersView {
     machines: Entity<Machines>,
@@ -641,7 +642,16 @@ impl ServersView {
         };
 
         let server_up = matches!(state, State::Online | State::NotResponding(_));
-        let vms = m.vms.iter().map(|vm| self.vm_row(m, vm, live, server_up, p, cx)).collect::<Vec<_>>();
+        let vms = m
+            .vms
+            .iter()
+            .map(|vm| {
+                v_flex()
+                    .child(self.vm_row(m, vm, live, server_up, p, cx))
+                    .children(self.vm_detail(m, vm, live, p, cx))
+                    .into_any_element()
+            })
+            .collect::<Vec<_>>();
 
         v_flex()
             .px_4()
@@ -667,6 +677,7 @@ impl ServersView {
                     .child(actions),
             )
             .children(figures)
+            .children(self.desktop_picture(m, p, cx))
             .children(updating)
             .children(self.forwards(m, p, cx))
             .children(
@@ -741,6 +752,85 @@ impl ServersView {
             .child(h_flex().gap_2().child(div().text_color(color(p.faint)).child("Network")).child(
                 div().text_color(color(p.muted)).child(format!("↓ {}  ↑ {}", rate(s.net_rx_rate), rate(s.net_tx_rate))),
             ))
+    }
+
+    /// A live picture that opens the screen when clicked.
+    fn picture(
+        &self,
+        image: std::sync::Arc<RenderImage>,
+        (w, h): (f32, f32),
+        (machine, vm): (&str, Option<&str>),
+        p: &Palette,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
+        let (machine, vm) = (machine.to_string(), vm.map(str::to_string));
+        div()
+            .id(SharedString::from(format!("picture-{}", preview_key(&machine, vm.as_deref()))))
+            .w(px(w))
+            .h(px(h))
+            .flex_shrink_0()
+            .rounded(size::RADIUS)
+            .overflow_hidden()
+            .border_1()
+            .border_color(color(p.border))
+            .bg(color(p.panel))
+            .cursor_pointer()
+            .hover(|d| d.border_color(color(p.border_strong)))
+            .child(img(image).size_full().object_fit(ObjectFit::Contain))
+            .on_click(cx.listener(move |this, _, window, cx| this.screen(&machine, vm.as_deref(), window, cx)))
+    }
+
+    /// The server's own desktop, as a small live picture.
+    fn desktop_picture(&self, m: &Machine, p: &Palette, cx: &Context<Self>) -> Option<impl IntoElement> {
+        let image = self.machines.read(cx).previews.get(&preview_key(&m.id, None))?.image.clone()?;
+        Some(h_flex().pl(size::DOT + px(8.)).child(self.picture(image, (192., 108.), (&m.id, None), p, cx)))
+    }
+
+    /// Under a running VM: its screen as a small live picture, and what the guest reports.
+    fn vm_detail(
+        &self,
+        m: &Machine,
+        vm: &Vm,
+        live: &Live,
+        p: &Palette,
+        cx: &Context<Self>,
+    ) -> Option<impl IntoElement> {
+        let running =
+            live.status.as_ref().and_then(|s| s.vms.iter().find(|v| v.id == vm.id)).is_some_and(|v| v.running);
+        if !running {
+            return None;
+        }
+        let key = preview_key(&m.id, Some(&vm.id));
+        let machines = self.machines.read(cx);
+        let image = machines.previews.get(&key).and_then(|x| x.image.clone());
+        let picture_error = machines.previews.get(&key).and_then(|x| x.error.clone()).filter(|_| image.is_none());
+        let guest = machines.guests.get(&key).cloned().unwrap_or_default();
+        let mut lines: Vec<(String, u32)> =
+            guest.stats.as_ref().map(guest_lines).unwrap_or_default().into_iter().map(|l| (l, p.muted)).collect();
+        if let (Some(e), None) = (&guest.error, &guest.stats) {
+            lines.push((format!("The guest did not answer: {e}"), p.faint));
+        }
+        if let Some(e) = picture_error {
+            lines.push((format!("No picture: {e}"), p.faint));
+        }
+        if image.is_none() && lines.is_empty() {
+            return None;
+        }
+        Some(
+            h_flex()
+                .pl(size::DOT + px(48.))
+                .pb_2()
+                .gap_3()
+                .items_start()
+                .children(image.map(|image| self.picture(image, (160., 90.), (&m.id, Some(&vm.id)), p, cx)))
+                .child(
+                    v_flex()
+                        .min_w_0()
+                        .gap_0p5()
+                        .text_xs()
+                        .children(lines.into_iter().map(|(l, c)| div().line_clamp(2).text_color(color(c)).child(l))),
+                ),
+        )
     }
 
     fn vm_row(
@@ -884,7 +974,11 @@ impl ServersView {
 }
 
 impl Render for ServersView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Pictures replaced since the last frame leave the GPU with this window.
+        for image in self.machines.update(cx, |m, _| std::mem::take(&mut m.retired)) {
+            window.drop_image(image).ok();
+        }
         let p = Look::get(cx).palette.clone();
         let now = Instant::now();
         let machines = self.machines.read(cx);
@@ -912,9 +1006,69 @@ impl Render for ServersView {
     }
 }
 
+/// What a guest reports, in up to three lines: system and uptime, memory and disk, the GPU.
+pub fn guest_lines(s: &GuestStats) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut first = Vec::new();
+    if !s.os.trim().is_empty() {
+        first.push(s.os.trim().to_string());
+    }
+    if s.uptime_secs > 0 {
+        first.push(format!("up {}", duration(s.uptime_secs)));
+    }
+    let mut second = Vec::new();
+    if s.mem_total > 0 {
+        second.push(format!("memory {} of {}", bytes(s.mem_total.saturating_sub(s.mem_available)), bytes(s.mem_total)));
+    }
+    if s.disk_total > 0 {
+        second.push(format!("{} {} free of {}", s.disk_name, bytes(s.disk_free), bytes(s.disk_total)));
+    }
+    for part in [first, second] {
+        if !part.is_empty() {
+            lines.push(part.join(" · "));
+        }
+    }
+    if let Some(g) = &s.gpu {
+        let mut gpu = vec![g.name.clone(), format!("{:.0}%", g.util)];
+        if g.mem_total > 0 {
+            gpu.push(format!("{} of {}", bytes(g.mem_used), bytes(g.mem_total)));
+        }
+        if let Some(t) = g.temp {
+            gpu.push(format!("{t:.0} °C"));
+        }
+        lines.push(gpu.join(" · "));
+    }
+    lines
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{summary, updates_text, vm_line};
+    use super::{guest_lines, summary, updates_text, vm_line};
+    use devbench_core::guest::{Gpu, GuestStats};
+
+    #[test]
+    fn a_guest_report_in_lines() {
+        let gib = 1024 * 1024 * 1024;
+        let mut s = GuestStats {
+            windows: true,
+            os: "Windows 11 Pro".into(),
+            uptime_secs: 3 * 3600 + 5 * 60,
+            mem_total: 16 * gib,
+            mem_available: 10 * gib,
+            disk_name: "C:".into(),
+            disk_total: 200 * gib,
+            disk_free: 120 * gib,
+            gpu: None,
+        };
+        assert_eq!(
+            guest_lines(&s),
+            ["Windows 11 Pro · up 3h 5m", "memory 6.0 GB of 16.0 GB · C: 120 GB free of 200 GB"]
+        );
+        s.gpu =
+            Some(Gpu { name: "RTX 4090".into(), util: 12.4, mem_used: 3 * gib, mem_total: 24 * gib, temp: Some(45.0) });
+        assert_eq!(guest_lines(&s)[2], "RTX 4090 · 12% · 3.0 GB of 24.0 GB · 45 °C");
+        assert!(guest_lines(&GuestStats::default()).is_empty());
+    }
     use crate::machines::{Goal, Live, Pending};
     use anyhow::anyhow;
     use devbench_core::config::Machine;
