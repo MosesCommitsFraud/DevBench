@@ -33,6 +33,8 @@ pub struct Daemon {
     pub(crate) sandbox_root: PathBuf,
     /// Issues fetched from GitHub, for a while.
     pub(crate) issues: crate::issues::IssueCache,
+    /// Each session's git state, and watchers for file changes.
+    pub(crate) vcs: crate::changes::VcsTracker,
 }
 
 /// What a daemon is opened with besides its store.
@@ -58,6 +60,7 @@ impl Daemon {
             github: options.github,
             sandbox_root: options.sandbox_root,
             issues: Default::default(),
+            vcs: Default::default(),
         }))
     }
 
@@ -202,6 +205,7 @@ impl Daemon {
             Ok(l) => {
                 live.insert(id, l);
                 log::info!("session {id} started");
+                self.vcs_watch(id, &info.cwd);
                 self.set_status(id, running)
             }
             Err(e) => {
@@ -214,8 +218,17 @@ impl Daemon {
 
     /// An agent's hook reported `hook`. For a tool about to run in a sandboxed session, the
     /// answer says whether it may.
-    pub fn hook(&self, id: SessionId, hook: HookEvent) -> Result<Option<HookVerdict>> {
+    pub fn hook(self: &Arc<Self>, id: SessionId, hook: HookEvent) -> Result<Option<HookVerdict>> {
         let info = self.info(id)?;
+        // The git state after the agent's prompts, tools and turns; a snapshot for each prompt.
+        match &hook {
+            HookEvent::UserPromptSubmit => {
+                self.vcs_prompt(&info);
+                self.vcs_soon(id);
+            }
+            HookEvent::PostToolUse | HookEvent::Stop => self.vcs_soon(id),
+            _ => {}
+        }
         if let HookEvent::PreToolUse { tool, input, cwd } = &hook
             && info.runner == Runner::ClaudeSandbox
         {
@@ -299,7 +312,8 @@ impl Daemon {
         if self.live.lock().unwrap().contains_key(&id) {
             bail!("Session {id} is still running: end it first.");
         }
-        self.info(id)?;
+        let info = self.info(id)?;
+        self.vcs_forget(&info);
         self.store.remove(id)?;
         self.infos.lock().unwrap().remove(&id);
         let _ = std::fs::remove_dir_all(self.data.join("sessions").join(id.to_string()));
@@ -336,6 +350,7 @@ impl Daemon {
 
     fn ended(&self, id: SessionId, code: Option<i32>) {
         self.live.lock().unwrap().remove(&id);
+        self.vcs_unwatch(id);
         log::info!("session {id} ended with {code:?}");
         // A shutdown sets the status itself; a session removed meanwhile has none to set.
         let Ok(info) = self.info(id) else { return };
