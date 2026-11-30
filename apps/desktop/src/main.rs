@@ -13,6 +13,7 @@ mod lanes;
 mod machines;
 mod new_session;
 mod pulls;
+mod screen;
 mod servers;
 mod sidebar;
 mod terminal;

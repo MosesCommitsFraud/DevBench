@@ -1973,6 +1973,7 @@ dependencies = [
  "embed-resource",
  "env_logger",
  "gpui-kit",
+ "image",
  "log",
  "semver",
  "serde_json",

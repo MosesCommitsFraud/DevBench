@@ -1,7 +1,9 @@
-//! A VNC client in the backend (vnc-rs), for AI agents: keeps a copy of a VM's screen and
-//! sends mouse and keyboard input, over the same SSH-forwarded connection the GUI uses.
+//! A VNC client (vnc-rs): keeps a copy of a VM's (or a machine's) screen and sends mouse and
+//! keyboard input, over an SSH-forwarded connection. AI agents take screenshots from it; the
+//! native app draws its frames and passes on the user's mouse and keys.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -57,9 +59,22 @@ impl Frame {
     }
 }
 
+/// A copy of the screen as it was at `version`, in BGRA (what GPUs and GPUI draw).
+pub struct FrameCopy {
+    pub version: u64,
+    pub width: usize,
+    pub height: usize,
+    pub bgra: Vec<u8>,
+}
+
+/// How often the pump asks for changes by default (enough for agents' screenshots).
+const REFRESH_DEFAULT_MS: u64 = 150;
+
 pub struct Screen {
     client: Arc<vnc::VncClient>,
     frame: Arc<Mutex<Frame>>,
+    /// How often to ask the server for changes, in milliseconds.
+    refresh_ms: Arc<AtomicU64>,
     pointer: Mutex<(u16, u16, u8)>,
     pump: tokio::task::JoinHandle<()>,
     _conn: Arc<Conn>,
@@ -80,7 +95,18 @@ pub struct Shot {
 }
 
 impl Screen {
+    /// Connects and waits for the first full picture, as a screenshot needs it.
     pub async fn connect(conn: Arc<Conn>, channel: Channel<Msg>, password: String) -> Result<Self> {
+        Self::open(conn, channel, password, true).await
+    }
+
+    /// Connects and returns as soon as the first part of the picture arrived: a person looking
+    /// at the screen sees the rest come in.
+    pub async fn connect_live(conn: Arc<Conn>, channel: Channel<Msg>, password: String) -> Result<Self> {
+        Self::open(conn, channel, password, false).await
+    }
+
+    async fn open(conn: Arc<Conn>, channel: Channel<Msg>, password: String, full: bool) -> Result<Self> {
         let stream = channel.into_stream();
         let client = VncConnector::new(stream)
             .set_auth_method(
@@ -107,8 +133,9 @@ impl Screen {
             last_update: Instant::now(),
             updates: 0,
         }));
-        let pump = tokio::spawn(pump(client.clone(), frame.clone()));
-        let screen = Self { client, frame, pointer: Mutex::new((0, 0, 0)), pump, _conn: conn };
+        let refresh_ms = Arc::new(AtomicU64::new(REFRESH_DEFAULT_MS));
+        let pump = tokio::spawn(pump(client.clone(), frame.clone(), refresh_ms.clone()));
+        let screen = Self { client, frame, refresh_ms, pointer: Mutex::new((0, 0, 0)), pump, _conn: conn };
         // Wait for the first full picture: until updates pause, or at most 3 s after the first
         // one (some servers, e.g. TigerVNC, keep sending small updates without a pause).
         let started = Instant::now();
@@ -117,6 +144,9 @@ impl Screen {
             tokio::time::sleep(Duration::from_millis(100)).await;
             let f = screen.frame.lock().await;
             if f.updates > 0 {
+                if !full {
+                    break;
+                }
                 let since = *first.get_or_insert_with(Instant::now);
                 if f.last_update.elapsed() > Duration::from_millis(400) || since.elapsed() > Duration::from_secs(3) {
                     break;
@@ -131,6 +161,32 @@ impl Screen {
 
     pub fn is_alive(&self) -> bool {
         !self.pump.is_finished()
+    }
+
+    /// Asks the server for changes this often: a person looking at the screen wants it smooth.
+    pub fn set_refresh(&self, every: Duration) {
+        self.refresh_ms.store(every.as_millis().clamp(5, 1000) as u64, Ordering::Relaxed);
+    }
+
+    /// The picture, if it changed since `seen` (0 = never seen).
+    pub async fn frame_if_newer(&self, seen: u64) -> Option<FrameCopy> {
+        let f = self.frame.lock().await;
+        if f.updates == seen || f.width == 0 {
+            return None;
+        }
+        Some(FrameCopy { version: f.updates, width: f.width, height: f.height, bgra: rgba_to_bgra(&f.pixels) })
+    }
+
+    /// Moves the pointer with these buttons held (1 left, 2 middle, 4 right, 8 wheel up,
+    /// 16 wheel down); coordinates in the screen's own pixels.
+    pub async fn pointer_at(&self, x: f64, y: f64, buttons: u8) -> Result<()> {
+        let (x, y) = self.clamp(x, y).await;
+        self.pointer(x, y, buttons).await
+    }
+
+    /// Presses or releases one key, by its X11 keysym.
+    pub async fn key_sym(&self, keysym: u32, down: bool) -> Result<()> {
+        self.key(keysym, down).await
     }
 
     pub async fn size(&self) -> (usize, usize) {
@@ -256,7 +312,7 @@ impl Screen {
     }
 }
 
-async fn pump(client: Arc<vnc::VncClient>, frame: Arc<Mutex<Frame>>) {
+async fn pump(client: Arc<vnc::VncClient>, frame: Arc<Mutex<Frame>>, refresh_ms: Arc<AtomicU64>) {
     let mut last_refresh = Instant::now();
     let _ = client.input(X11Event::FullRefresh).await;
     loop {
@@ -293,16 +349,25 @@ async fn pump(client: Arc<vnc::VncClient>, frame: Arc<Mutex<Frame>>) {
                 }
             }
         }
-        if last_refresh.elapsed() > Duration::from_millis(150) {
+        if last_refresh.elapsed() > Duration::from_millis(refresh_ms.load(Ordering::Relaxed)) {
             if client.input(X11Event::Refresh).await.is_err() {
                 return;
             }
             last_refresh = Instant::now();
         }
         if !got {
-            tokio::time::sleep(Duration::from_millis(15)).await;
+            tokio::time::sleep(Duration::from_millis(refresh_ms.load(Ordering::Relaxed).min(15))).await;
         }
     }
+}
+
+/// RGBA to BGRA: swaps red and blue, and makes every pixel opaque (VNC sends no alpha).
+fn rgba_to_bgra(src: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(src.len());
+    for px in src.as_chunks::<4>().0 {
+        out.extend_from_slice(&[px[2], px[1], px[0], 255]);
+    }
+    out
 }
 
 /// Box-filter downscale from RGBA to RGB.
@@ -332,12 +397,14 @@ fn downscale(src: &[u8], sw: usize, sh: usize, dw: usize, dh: usize) -> Vec<u8> 
     out
 }
 
-fn char_keysym(c: char) -> u32 {
+/// The X11 keysym that types `c`.
+pub fn char_keysym(c: char) -> u32 {
     let cp = c as u32;
     if (0x20..=0x7e).contains(&cp) || (0xa0..=0xff).contains(&cp) { cp } else { 0x0100_0000 + cp }
 }
 
-fn key_keysym(name: &str) -> Option<u32> {
+/// The X11 keysym of a key by name ("ctrl", "enter", "f5", "a").
+pub fn key_keysym(name: &str) -> Option<u32> {
     let n = name.to_ascii_lowercase();
     Some(match n.as_str() {
         "ctrl" | "control" | "strg" => 0xffe3,
@@ -386,6 +453,11 @@ mod tests {
         assert_eq!(key_keysym("nope"), None);
         assert_eq!(char_keysym('ä'), 0xe4);
         assert_eq!(char_keysym('€'), 0x0100_20ac);
+    }
+
+    #[test]
+    fn frames_go_out_as_opaque_bgra() {
+        assert_eq!(rgba_to_bgra(&[1, 2, 3, 0, 10, 20, 30, 7]), [3, 2, 1, 255, 30, 20, 10, 255]);
     }
 
     #[test]
