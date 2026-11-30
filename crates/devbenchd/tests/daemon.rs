@@ -1651,3 +1651,53 @@ async fn a_lane_proves_its_change_and_ship_wants_a_proof_of_the_latest_commit() 
     let _ = std::fs::remove_dir_all(&repo);
     let _ = std::fs::remove_dir_all(&remote);
 }
+
+#[tokio::test]
+async fn a_proof_role_points_where_the_user_says() {
+    use devbench_proto::{ProofAt, ProofPlace};
+    let d = Daemon::start();
+    let repo = lane_repo_with("proof role", "[proof]\ntarget = \"windows-desktop\"\n");
+    let mut a = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Repo(info)) =
+        request(&mut a, 1, Request::RepoAdd { source: repo.display().to_string() }).await
+    else {
+        panic!()
+    };
+    let Outcome::Ok(Response::Lane(lane)) = request(&mut a, 2, issue_lane(info.id, Some(Runner::ClaudeSandbox))).await
+    else {
+        panic!()
+    };
+    let session = lane.session.unwrap();
+    // The role points nowhere yet: the agent hears that the user chooses once.
+    let said = mcp_calls(&d, session, &[("proof_begin", serde_json::json!({}))]);
+    assert!(said[0].contains("`windows-desktop` points nowhere"), "{said:?}");
+
+    // A machine DevBench does not know, and a snapshot for a desktop, are refused.
+    let vm = ProofPlace {
+        role: "windows-desktop".into(),
+        at: ProofAt::Vm { machine: "nowhere".into(), vm: "win".into() },
+        reset: false,
+    };
+    assert!(matches!(request(&mut a, 3, Request::ProofPlaceSet { place: vm }).await, Outcome::Err(_)));
+    let desktop =
+        ProofPlace { role: "windows-desktop".into(), at: ProofAt::Desktop { machine: "nowhere".into() }, reset: true };
+    assert!(matches!(request(&mut a, 4, Request::ProofPlaceSet { place: desktop }).await, Outcome::Err(_)));
+
+    // Pointed at this PC, the proof goes there.
+    let here = ProofPlace { role: "windows-desktop".into(), at: ProofAt::Local, reset: false };
+    let Outcome::Ok(Response::ProofPlaces(places)) = request(&mut a, 5, Request::ProofPlaceSet { place: here }).await
+    else {
+        panic!()
+    };
+    assert_eq!(places.len(), 1);
+    let said = mcp_calls(&d, session, &[("proof_begin", serde_json::json!({}))]);
+    assert!(said[0].contains("began on this PC (windows-desktop)"), "{said:?}");
+    let Outcome::Ok(Response::ProofPlaces(places)) =
+        request(&mut a, 6, Request::ProofPlaceRemove { role: "windows-desktop".into() }).await
+    else {
+        panic!()
+    };
+    assert!(places.is_empty());
+    request(&mut a, 7, Request::Kill { session }).await;
+    let _ = std::fs::remove_dir_all(&repo);
+}

@@ -588,7 +588,7 @@ Die GPUI-App baut die Tauri-Oberfläche nicht nach. Sie wird neu und deutlich sc
 **Fertig, wenn**
 - [ ] Eine Lane mit Ziel `windows-desktop` (bei dir der Windows-VM zugeordnet) macht `proof_begin`, drei Screenshots und `proof_end --pass`. Die Proof-Seite zeigt alle drei in Reihenfolge.
 - [ ] Dasselbe mit dem Ziel „dieser PC“ und mit dem Server-Desktop.
-- [ ] Die Proof-Rollen in `.devbench/project.toml` enthalten keinen Maschinennamen. Ein zweiter Nutzer mit anderer VM kann dieselbe Datei ohne Änderung verwenden.
+- [x] Die Proof-Rollen in `.devbench/project.toml` enthalten keinen Maschinennamen. Ein zweiter Nutzer mit anderer VM kann dieselbe Datei ohne Änderung verwenden.
 - [ ] Zwei Lanes mit demselben VM-Ziel: Die zweite wartet, bis die erste fertig ist, und bekommt danach die Lease (Test mit zwei echten Sitzungen).
 - [x] Eine Lane, deren Sitzung während des Proofs abstürzt, gibt die Lease spätestens nach Ablauf frei.
 - [ ] Mit Snapshot-Zurücksetzen startet jeder Proof vom selben VM-Zustand.

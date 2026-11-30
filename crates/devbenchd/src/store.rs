@@ -22,7 +22,8 @@ impl Store {
              CREATE TABLE IF NOT EXISTS lanes (id INTEGER PRIMARY KEY AUTOINCREMENT, info TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS pr_watches (session INTEGER PRIMARY KEY, info TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS session_issues (session INTEGER PRIMARY KEY, repo INTEGER NOT NULL, issue INTEGER NOT NULL);
-             CREATE TABLE IF NOT EXISTS proofs (id INTEGER PRIMARY KEY AUTOINCREMENT, lane INTEGER NOT NULL, info TEXT NOT NULL);",
+             CREATE TABLE IF NOT EXISTS proofs (id INTEGER PRIMARY KEY AUTOINCREMENT, lane INTEGER NOT NULL, info TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS proof_places (role TEXT PRIMARY KEY, info TEXT NOT NULL);",
         )?;
         Ok(Store { db: Mutex::new(db) })
     }
@@ -100,6 +101,27 @@ impl Store {
             }
         };
         Ok(rows.iter().filter_map(|json| serde_json::from_str(json).ok()).collect())
+    }
+
+    /// Where proof roles point on this machine, by role.
+    pub fn proof_places(&self) -> Result<Vec<devbench_proto::ProofPlace>> {
+        let db = self.db.lock().unwrap();
+        let mut stmt = db.prepare("SELECT info FROM proof_places ORDER BY role")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        Ok(rows.filter_map(|r| r.ok()).filter_map(|json| serde_json::from_str(&json).ok()).collect())
+    }
+
+    pub fn set_proof_place(&self, place: &devbench_proto::ProofPlace) -> Result<()> {
+        self.db.lock().unwrap().execute(
+            "INSERT OR REPLACE INTO proof_places (role, info) VALUES (?1, ?2)",
+            params![place.role, serde_json::to_string(place)?],
+        )?;
+        Ok(())
+    }
+
+    pub fn remove_proof_place(&self, role: &str) -> Result<()> {
+        self.db.lock().unwrap().execute("DELETE FROM proof_places WHERE role = ?1", params![role])?;
+        Ok(())
     }
 
     pub fn repos(&self) -> Result<Vec<RepoInfo>> {

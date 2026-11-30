@@ -4,7 +4,9 @@
 //! once the lane has newer commits, tells the lane's issue the verdict (no pictures, no paths), and
 //! refuses shipping without a passing proof when the project requires one.
 //!
-//! Targets so far: `local`, this PC's screen. VMs and the server's desktop follow.
+//! Targets: a role points at this PC, a VM or a machine's desktop (over VNC, remote.rs) by the
+//! user's choice on this machine (`proof.place.set`); `local` is this PC unless chosen otherwise.
+//! A VM can start each proof from its snapshot.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -13,7 +15,8 @@ use std::time::Duration;
 use anyhow::{Context, Result, anyhow, bail};
 use base64::Engine;
 use devbench_proto::{
-    Event, LaneInfo, ProofId, ProofImage, ProofInfo, ProofShot, Request, Response, SessionId, Verdict,
+    Event, LaneInfo, ProofAt, ProofId, ProofImage, ProofInfo, ProofPlace, ProofShot, Request, Response, SessionId,
+    Verdict,
 };
 
 use crate::capture::{self, Rgba};
@@ -26,6 +29,15 @@ const POLL: Duration = Duration::from_secs(2);
 #[derive(Default)]
 pub struct Proofs {
     pub(crate) leases: Mutex<Leases>,
+    pub(crate) remote: crate::remote::Remote,
+}
+
+/// A proof's target as resolved on this machine.
+struct Target {
+    at: ProofAt,
+    /// For people: "this PC", "the VM win11 on server".
+    place: String,
+    reset: bool,
 }
 
 impl Daemon {
@@ -33,7 +45,11 @@ impl Daemon {
         Ok(match request {
             Request::ProofBegin { session } => Response::Proof(Box::new(self.proof_begin(session)?)),
             Request::ProofShot { session, label } => {
-                let img = capture::screen()?;
+                let proof = self.open_proof(session)?;
+                let img = match ProofAt::from_key(&proof.lease).unwrap_or(ProofAt::Local) {
+                    ProofAt::Local => capture::screen()?,
+                    at => self.proofs.remote.screenshot(&at)?,
+                };
                 Response::ProofImage(Box::new(self.proof_picture(session, &label, img)?))
             }
             Request::ProofAdd { session, path, label } => {
@@ -50,22 +66,52 @@ impl Daemon {
                 log::info!("proof target {target} freed by the user");
                 Response::Done
             }
+            Request::ProofPlaces => Response::ProofPlaces(self.store.proof_places()?),
+            Request::ProofPlaceSet { place } => {
+                if place.role.trim().is_empty() {
+                    bail!("A proof role needs a name, like windows-desktop.");
+                }
+                self.proofs.remote.describe(&place.at)?;
+                if place.reset && !matches!(place.at, ProofAt::Vm { .. }) {
+                    bail!("Only a VM can return to a snapshot before each proof.");
+                }
+                self.store.set_proof_place(&place)?;
+                Response::ProofPlaces(self.store.proof_places()?)
+            }
+            Request::ProofPlaceRemove { role } => {
+                self.store.remove_proof_place(&role)?;
+                Response::ProofPlaces(self.store.proof_places()?)
+            }
+            Request::ProofSnapshot { machine, vm } => {
+                self.proofs.remote.snapshot(&machine, &vm)?;
+                Response::Message(format!(
+                    "Took the snapshot {} of the VM: proofs with reset start from it.",
+                    crate::remote::SNAPSHOT
+                ))
+            }
             other => bail!("not a proof request: {other:?}"),
         })
     }
 
-    /// The project's proof target, resolved on this machine: (key, words for people).
-    fn proof_target(&self, lane: &LaneInfo) -> Result<(String, String)> {
+    /// The project's proof role, resolved on this machine.
+    fn proof_target(&self, lane: &LaneInfo) -> Result<Target> {
         let project = self.repo_project(lane.repo)?;
-        match project.proof.target.trim() {
-            "" | "none" => bail!(
+        let role = project.proof.target.trim();
+        if role.is_empty() || role == "none" {
+            bail!(
                 "This project names no proof target. The user sets one in .devbench/project.toml: [proof] target = \"local\"."
-            ),
-            "local" => Ok(("local".into(), "this PC".into())),
-            role => bail!(
-                "The proof target `{role}` has no machine on this computer yet: DevBench proves on `local` (this PC) so far."
-            ),
+            );
         }
+        let place = self.store.proof_places()?.into_iter().find(|p| p.role == role);
+        let place = match place {
+            Some(p) => p,
+            None if role == "local" => ProofPlace { role: role.into(), at: ProofAt::Local, reset: false },
+            None => bail!(
+                "The proof target `{role}` points nowhere on this computer yet. The user chooses a VM or desktop for it in DevBench, once."
+            ),
+        };
+        let words = self.proofs.remote.describe(&place.at)?;
+        Ok(Target { at: place.at, place: words, reset: place.reset })
     }
 
     fn proof_dir(&self, id: ProofId) -> PathBuf {
@@ -93,14 +139,15 @@ impl Daemon {
             return Ok(open);
         }
         let lane = self.lane_of_session(session)?;
-        let (target, place) = self.proof_target(&lane)?;
+        let target = self.proof_target(&lane)?;
+        let key = target.at.key();
         let project = self.repo_project(lane.repo)?;
         let proof = self.store.add_proof(ProofInfo {
             id: 0,
             lane: lane.id,
             session,
             target: project.proof.target.trim().to_string(),
-            place,
+            place: target.place.clone(),
             commit: head(Path::new(&lane.path)),
             started: now(),
             ended: None,
@@ -109,11 +156,12 @@ impl Daemon {
             shots: vec![],
             stale: false,
             posted: false,
+            lease: key.clone(),
         })?;
         // Wait while another lane proves there.
         let deadline = std::time::Instant::now() + Duration::from_secs(project.proof.wait as u64 * 60);
         loop {
-            let taken = self.proofs.leases.lock().unwrap().take(&target, lane.id, session, proof.id, now());
+            let taken = self.proofs.leases.lock().unwrap().take(&key, lane.id, session, proof.id, now());
             match taken {
                 Take::Got => break,
                 Take::Busy(holder) if std::time::Instant::now() >= deadline => {
@@ -131,7 +179,18 @@ impl Daemon {
                 Take::Busy(_) => std::thread::sleep(POLL),
             }
         }
-        log::info!("lane {}: proof {} began on {target}", lane.id, proof.id);
+        // Every proof from the same state: the VM's snapshot.
+        if let (true, ProofAt::Vm { machine, vm }) = (target.reset, &target.at)
+            && let Err(e) = self.proofs.remote.revert(machine, vm)
+        {
+            self.proofs.leases.lock().unwrap().release(&key, Some(proof.id));
+            let mut gone = proof.clone();
+            gone.ended = Some(now());
+            gone.note = format!("Did not begin: {e:#}");
+            self.store.save_proof(&gone)?;
+            return Err(e.context(format!("{} could not start from its snapshot", target.place)));
+        }
+        log::info!("lane {}: proof {} began on {key}", lane.id, proof.id);
         let _ = self.events.send(Event::ProofUpdated(Box::new(proof.clone())));
         Ok(proof)
     }
@@ -172,8 +231,7 @@ impl Daemon {
         proof.ended = Some(now());
         proof.verdict = Some(verdict);
         proof.note = note.trim().to_string();
-        // The lease's key is the role while every role has one place (see proof_target).
-        self.proofs.leases.lock().unwrap().release(&proof.target, Some(proof.id));
+        self.proofs.leases.lock().unwrap().release(&proof.lease, Some(proof.id));
         let lane = self.lane(proof.lane)?;
         let project = self.repo_project(lane.repo)?;
         if project.proof.post
@@ -369,6 +427,7 @@ mod tests {
             ],
             stale: false,
             posted: false,
+            lease: "vm:server/win".into(),
         }
     }
 
