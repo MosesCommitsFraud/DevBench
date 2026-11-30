@@ -372,4 +372,6 @@ export const sessionsApi = {
   detach: (id: SessionId) => invoke<void>("session_detach", { id }),
   input: (id: SessionId, data: number[]) => invoke<void>("session_input", { id, data }),
   resize: (id: SessionId, cols: number, rows: number) => invoke<void>("session_resize", { id, cols, rows }),
+  autostart: () => invoke<boolean>("autostart_get"),
+  setAutostart: (on: boolean) => invoke<boolean>("autostart_set", { on }),
 };
