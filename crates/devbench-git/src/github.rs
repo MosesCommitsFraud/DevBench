@@ -161,6 +161,12 @@ impl GitHub for Gh {
     }
 }
 
+/// Clones `owner/name` from GitHub into `dir` (which must not exist yet).
+pub fn clone(slug: &str, dir: &std::path::Path) -> Result<()> {
+    let d = dir.display().to_string();
+    gh(&["repo", "clone", slug, &d, "--", "--quiet"], None).map(|_| ())
+}
+
 /// The number at the end of an issue's URL.
 pub fn issue_number(url: &str) -> Option<u64> {
     url.rsplit('/').next()?.parse().ok()

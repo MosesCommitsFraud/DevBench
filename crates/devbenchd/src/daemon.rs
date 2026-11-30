@@ -18,28 +18,42 @@ use crate::session::{Live, Spawn};
 use crate::store::{Store, ended_status};
 
 pub struct Daemon {
-    store: Store,
+    pub(crate) store: Store,
     /// Where each session's own files go (Claude's settings): `<data>/sessions/<id>/`.
     data: PathBuf,
     live: Mutex<HashMap<SessionId, Arc<Live>>>,
     /// The current info of every known session; the store holds the same.
     infos: Mutex<HashMap<SessionId, SessionInfo>>,
-    events: broadcast::Sender<Event>,
+    pub(crate) events: broadcast::Sender<Event>,
     pub scrollback: usize,
+    /// Issues and pull requests; `gh` for real, an in-memory fake in tests.
+    pub(crate) github: Arc<dyn devbench_git::github::GitHub>,
+    /// Where repositories cloned for DevBench and the worktrees of lanes go.
+    pub(crate) sandbox_root: PathBuf,
+}
+
+/// What a daemon is opened with besides its store.
+pub struct Options {
+    pub data: PathBuf,
+    pub scrollback: usize,
+    pub github: Arc<dyn devbench_git::github::GitHub>,
+    pub sandbox_root: PathBuf,
 }
 
 impl Daemon {
-    pub fn open(store: Store, data: &Path, scrollback: usize) -> Result<Arc<Daemon>> {
+    pub fn open(store: Store, options: Options) -> Result<Arc<Daemon>> {
         store.mark_ended()?;
         let infos = store.all()?.into_iter().map(|i| (i.id, i)).collect();
         let (events, _) = broadcast::channel(256);
         Ok(Arc::new(Daemon {
             store,
-            data: data.to_path_buf(),
+            data: options.data,
             live: Mutex::default(),
             infos: Mutex::new(infos),
             events,
-            scrollback,
+            scrollback: options.scrollback,
+            github: options.github,
+            sandbox_root: options.sandbox_root,
         }))
     }
 

@@ -8,6 +8,9 @@
 //! - `DEVBENCHD_ENDPOINT`: another pipe or socket (tests, a second daemon).
 //! - `DEVBENCHD_DATA`: another folder for the database and the log.
 //! - `DEVBENCHD_LOG`: `error`, `warn`, `info` (default), `debug`.
+//! - `DEVBENCHD_SANDBOX`: the sandbox root, where lanes' worktrees and repositories cloned for
+//!   DevBench go (default: `sandbox` in the data folder).
+//! - `DEVBENCHD_FAKE_GITHUB=1`: issues and pull requests in memory instead of GitHub (tests).
 //!
 //! On Windows it is a program without a console window, so starting it at login or from the app
 //! opens none. Run from a terminal, it attaches to that terminal's console to print there.
@@ -25,6 +28,8 @@ mod guard;
 mod hook;
 mod listen;
 mod log_file;
+mod project;
+mod repos;
 mod screen;
 mod session;
 mod store;
@@ -123,7 +128,18 @@ fn run() -> Result<()> {
     rt.block_on(async {
         let listener = listen::bind(&endpoint).await?;
         let store = store::Store::open(&data.join("sessions.db"))?;
-        let daemon = daemon::Daemon::open(store, &data, SCROLLBACK)?;
+        let github: std::sync::Arc<dyn devbench_git::github::GitHub> =
+            if std::env::var_os("DEVBENCHD_FAKE_GITHUB").is_some() {
+                std::sync::Arc::new(devbench_git::github::Fake::default())
+            } else {
+                std::sync::Arc::new(devbench_git::github::Gh)
+            };
+        let sandbox_root = match std::env::var_os("DEVBENCHD_SANDBOX") {
+            Some(d) if !d.is_empty() => PathBuf::from(d),
+            _ => data.join("sandbox"),
+        };
+        let options = daemon::Options { data: data.clone(), scrollback: SCROLLBACK, github, sandbox_root };
+        let daemon = daemon::Daemon::open(store, options)?;
         log::info!("devbenchd {} listening on {endpoint}", env!("CARGO_PKG_VERSION"));
         let result = tokio::select! {
             r = listener.serve(daemon.clone()) => r,

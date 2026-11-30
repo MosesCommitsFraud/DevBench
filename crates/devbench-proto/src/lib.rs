@@ -22,11 +22,14 @@ use serde::{Deserialize, Serialize};
 
 pub mod endpoint;
 mod frame;
+pub mod project;
 
 pub use frame::{Frame, FrameError};
+pub use project::{App, IssueInfo, Project, Proof, RepoId, RepoInfo, Sandbox, Ticket, TicketWhen};
 
 /// Bumped whenever a message changes in a way an older peer would misread.
-pub const PROTOCOL_VERSION: u32 = 1;
+/// 1: sessions. 2: repositories, their issues and project settings.
+pub const PROTOCOL_VERSION: u32 = 2;
 
 /// A session's number, unique for the lifetime of the daemon's database.
 pub type SessionId = u64;
@@ -103,6 +106,22 @@ pub enum Request {
     /// Answer: [`Response::Hook`].
     #[serde(rename = "hook.report")]
     Hook { session: SessionId, hook: HookEvent },
+    /// Adds a repository: a local folder in it, or `owner/name` on GitHub, which is cloned into
+    /// the sandbox root when it is not on this machine yet. Answer: [`Response::Repo`].
+    #[serde(rename = "repo.add")]
+    RepoAdd { source: String },
+    /// Answer: [`Response::Repos`].
+    #[serde(rename = "repo.list")]
+    RepoList,
+    /// Forgets a repository; its folder stays. Answer: [`Response::Done`].
+    #[serde(rename = "repo.remove")]
+    RepoRemove { repo: RepoId },
+    /// The repository's open issues on GitHub, newest first. Answer: [`Response::Issues`].
+    #[serde(rename = "repo.issues")]
+    RepoIssues { repo: RepoId },
+    /// The project settings in effect. Answer: [`Response::Project`].
+    #[serde(rename = "repo.project")]
+    RepoProject { repo: RepoId },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -120,6 +139,10 @@ pub enum Response {
     Sessions(Vec<SessionInfo>),
     /// What the hook should tell the agent; `None` lets it go on.
     Hook(Option<HookVerdict>),
+    Repo(RepoInfo),
+    Repos(Vec<RepoInfo>),
+    Issues(Vec<IssueInfo>),
+    Project(Box<Project>),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -138,6 +161,10 @@ pub enum Event {
     Updated(SessionInfo),
     #[serde(rename = "session.removed")]
     Removed { session: SessionId },
+    #[serde(rename = "repo.added")]
+    RepoAdded(RepoInfo),
+    #[serde(rename = "repo.removed")]
+    RepoRemoved { repo: RepoId },
 }
 
 /// What to start.
