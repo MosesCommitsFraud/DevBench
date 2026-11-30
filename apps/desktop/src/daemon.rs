@@ -24,6 +24,14 @@ pub enum DaemonEvent {
     IssueUpdated(Box<devbench_proto::IssueInfo>),
     /// A session's git folder changed; its state is in `vcs`.
     VcsUpdated(SessionId),
+    PrUpdated(Box<devbench_proto::PrInfo>),
+    PrClosed(devbench_proto::PrRef),
+    /// devbenchd woke a session about its pull request.
+    PrWoke {
+        session: SessionId,
+        pr: devbench_proto::PrRef,
+        reason: String,
+    },
 }
 
 impl EventEmitter<DaemonEvent> for Daemon {}
@@ -177,7 +185,13 @@ impl Daemon {
                 cx.notify();
             }
             Incoming::Event(Event::IssueUpdated(info)) => cx.emit(DaemonEvent::IssueUpdated(Box::new(info))),
-            // Pull requests: their view asks for them; more events will come.
+            Incoming::Event(Event::PrUpdated(info)) => cx.emit(DaemonEvent::PrUpdated(info)),
+            Incoming::Event(Event::PrClosed { pr }) => cx.emit(DaemonEvent::PrClosed(pr)),
+            Incoming::Event(Event::PrWoke { session, pr, reason }) => {
+                cx.emit(DaemonEvent::PrWoke { session, pr, reason })
+            }
+            // devbenchd adds events over time; a new one must not break this app's build.
+            #[allow(unreachable_patterns)]
             Incoming::Event(_) => {}
             Incoming::Frame { session, bytes } => {
                 return self.terminals.get(&session).and_then(|v| v.upgrade()).map(|v| Delivery::Frame(v, bytes));
