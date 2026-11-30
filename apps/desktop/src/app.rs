@@ -23,10 +23,12 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::assets::LOGO;
+use crate::changes::ChangesView;
 use crate::daemon::{Daemon, State};
 use crate::issues::IssuesView;
 use crate::lanes::{AddRepo, NewLane};
 use crate::new_session::NewSession;
+use crate::pulls::PullsView;
 use crate::sidebar::{self, Row};
 use crate::terminal::TerminalView;
 use crate::theme::{Look, Palette, color, size};
@@ -41,6 +43,7 @@ enum Page {
     /// The selected session's terminal.
     Session,
     Issues,
+    Pulls,
 }
 
 pub struct Workspace {
@@ -48,6 +51,10 @@ pub struct Workspace {
     page: Page,
     /// The issue tracker, made the first time it is shown and kept, with its filters.
     issues: Option<Entity<IssuesView>>,
+    /// The pull requests, made the first time they are shown and kept.
+    pulls: Option<Entity<PullsView>>,
+    /// The selected session's changes, while that tab is shown instead of its terminal.
+    changes: Option<Entity<ChangesView>>,
     updates: Entity<Updates>,
     selected: Option<SessionId>,
     /// The selected session's terminal, while it runs or after it ended in view. Switching
@@ -68,6 +75,20 @@ impl Workspace {
         let subscriptions = vec![
             cx.observe_in(&daemon, window, |this, _, window, cx| this.sessions_changed(window, cx)),
             cx.observe(&updates, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&daemon, window, |this, _, event: &crate::daemon::DaemonEvent, window, cx| {
+                if let crate::daemon::DaemonEvent::PrWoke { session, pr, reason } = event {
+                    let title = this.session(*session, cx).map_or_else(|| format!("Session {session}"), |s| s.title);
+                    let id = *session;
+                    let this = cx.entity().downgrade();
+                    let note = Notification::new()
+                        .title(format!("{title} is working on pull request #{}", pr.number))
+                        .message(reason.clone())
+                        .on_click(move |_, window, cx| {
+                            this.update(cx, |w, cx| w.open(id, window, cx)).ok();
+                        });
+                    window.push_notification(note, cx);
+                }
+            }),
             // Follow the system between light and dark.
             cx.observe_window_appearance(window, |_, window, cx| {
                 crate::theme::apply(window.appearance(), cx);
@@ -91,6 +112,8 @@ impl Workspace {
             daemon,
             page: Page::Session,
             issues: None,
+            pulls: None,
+            changes: None,
             updates,
             selected: None,
             terminal: None,
@@ -118,6 +141,15 @@ impl Workspace {
         cx.notify();
     }
 
+    fn show_pulls(&mut self, cx: &mut Context<Self>, window: &mut Window) {
+        if self.pulls.is_none() {
+            let daemon = self.daemon.clone();
+            self.pulls = Some(cx.new(|cx| PullsView::new(daemon, window, cx)));
+        }
+        self.page = Page::Pulls;
+        cx.notify();
+    }
+
     /// The new lane dialog, set to start from an issue.
     pub fn new_lane_for_issue(&mut self, repo: u64, number: u64, window: &mut Window, cx: &mut Context<Self>) {
         let (daemon, workspace, size) = (self.daemon.clone(), cx.entity().downgrade(), self.terminal_size(cx));
@@ -129,8 +161,27 @@ impl Workspace {
         window.open_dialog(cx, move |dialog, _, _| dialog.title("New lane").w(px(560.)).child(form.clone()));
     }
 
+    fn show_changes(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        match (on, self.selected) {
+            (true, Some(session)) => {
+                let daemon = self.daemon.clone();
+                self.changes = Some(cx.new(|cx| ChangesView::new(daemon, session, window, cx)));
+            }
+            _ => {
+                self.changes = None;
+                if let Some(view) = &self.terminal {
+                    window.focus(&view.focus_handle(cx), cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+
     pub fn open(&mut self, session: SessionId, window: &mut Window, cx: &mut Context<Self>) {
         self.page = Page::Session;
+        if self.selected != Some(session) {
+            self.changes = None;
+        }
         self.selected = Some(session);
         if let Some(view) = self.terminal.as_ref().filter(|t| t.read(cx).session == session) {
             window.focus(&view.focus_handle(cx), cx);
@@ -495,6 +546,7 @@ impl Workspace {
     fn title_bar(&self, p: &Palette, cx: &App) -> impl IntoElement {
         let title = match self.page {
             Page::Issues => Some("Issues".to_string()),
+            Page::Pulls => Some("Pull requests".to_string()),
             Page::Session => self.selected.and_then(|id| self.session(id, cx)).map(|s| s.title),
         };
         TitleBar::new().h(size::TITLE_BAR).bg(color(p.background)).border_color(color(p.border)).child(
@@ -604,6 +656,24 @@ impl Workspace {
                         .child(Icon::new(IconName::Inbox).size_4().text_color(color(p.muted)))
                         .child("Issues")
                         .on_click(cx.listener(|this, _, window, cx| this.show_issues(cx, window))),
+                )
+            }))
+            .children(has_github.then(|| {
+                let on = self.page == Page::Pulls;
+                div().px_1p5().child(
+                    h_flex()
+                        .id("nav-pulls")
+                        .h(size::ROW)
+                        .px_1p5()
+                        .gap_2()
+                        .rounded(size::RADIUS)
+                        .text_sm()
+                        .cursor_pointer()
+                        .when(on, |d| d.bg(color(p.active)))
+                        .when(!on, |d| d.hover(|d| d.bg(color(p.hover))))
+                        .child(Icon::new(IconName::Github).size_4().text_color(color(p.muted)))
+                        .child("Pull requests")
+                        .on_click(cx.listener(|this, _, window, cx| this.show_pulls(cx, window))),
                 )
             }))
             .child(
@@ -864,15 +934,21 @@ impl Workspace {
         {
             return div().flex_1().min_w_0().h_full().child(issues.clone()).into_any_element();
         }
+        if self.page == Page::Pulls
+            && let Some(pulls) = &self.pulls
+        {
+            return div().flex_1().min_w_0().h_full().child(pulls.clone()).into_any_element();
+        }
         self.session_area(p, cx).into_any_element()
     }
 
     fn session_area(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
         let info = self.selected.and_then(|id| self.session(id, cx));
         let ended = info.as_ref().and_then(|s| ended_text(s.status).map(|text| (s.id, s.status, text)));
-        let body = match (&self.terminal, &info) {
-            (Some(view), _) => view.clone().into_any_element(),
-            (None, Some(s)) if !s.status.is_live() => v_flex()
+        let body = match (&self.changes, &self.terminal, &info) {
+            (Some(changes), _, _) => changes.clone().into_any_element(),
+            (None, Some(view), _) => view.clone().into_any_element(),
+            (None, None, Some(s)) if !s.status.is_live() => v_flex()
                 .size_full()
                 .items_center()
                 .justify_center()
@@ -891,8 +967,47 @@ impl Workspace {
                 .child(div().text_xs().text_color(color(p.faint)).child("Pick one on the left, or start one with +."))
                 .into_any_element(),
         };
-        v_flex().flex_1().min_w_0().h_full().child(div().flex_1().min_h_0().child(body)).children(ended.map(
-            |(id, status, text)| {
+        let tabs = info.as_ref().and_then(|s| {
+            let vcs = self.daemon.read(cx).vcs.get(&s.id)?;
+            let changed = vcs.files.len();
+            let on = self.changes.is_some();
+            let tab = |id: &'static str, text: String, selected: bool| {
+                div()
+                    .id(id)
+                    .px_2()
+                    .py_1()
+                    .rounded(size::RADIUS)
+                    .text_xs()
+                    .cursor_pointer()
+                    .text_color(color(if selected { p.text } else { p.muted }))
+                    .when(selected, |d| d.bg(color(p.active)))
+                    .when(!selected, |d| d.hover(|d| d.bg(color(p.hover))))
+                    .child(text)
+            };
+            Some(
+                h_flex()
+                    .flex_shrink_0()
+                    .gap_1()
+                    .px_2()
+                    .py_1()
+                    .border_b_1()
+                    .border_color(color(p.border))
+                    .child(
+                        tab("tab-terminal", "Terminal".into(), !on)
+                            .on_click(cx.listener(|this, _, window, cx| this.show_changes(false, window, cx))),
+                    )
+                    .child(
+                        tab(
+                            "tab-changes",
+                            if changed == 0 { "Changes".into() } else { format!("Changes {changed}") },
+                            on,
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| this.show_changes(true, window, cx))),
+                    ),
+            )
+        });
+        v_flex().flex_1().min_w_0().h_full().children(tabs).child(div().flex_1().min_h_0().child(body)).children(
+            ended.map(|(id, status, text)| {
                 h_flex()
                     .flex_shrink_0()
                     .h(px(44.))
@@ -926,8 +1041,8 @@ impl Workspace {
                             )
                         },
                     )))
-            },
-        ))
+            }),
+        )
     }
 }
 

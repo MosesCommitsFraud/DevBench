@@ -107,7 +107,7 @@ pub fn age(iso: &str, now: u64) -> String {
     }
 }
 
-fn now() -> u64 {
+pub fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
@@ -146,8 +146,10 @@ impl IssuesView {
                     cx.notify();
                 }
             }),
-            cx.subscribe(&daemon, |this, _, event: &DaemonEvent, cx| match event {
-                DaemonEvent::IssueUpdated(info) => this.updated(info.clone(), cx),
+            cx.subscribe(&daemon, |this, _, event: &DaemonEvent, cx| {
+                if let DaemonEvent::IssueUpdated(info) = event {
+                    this.updated((**info).clone(), cx);
+                }
             }),
             cx.observe(&daemon, |_, _, cx| cx.notify()),
         ];
