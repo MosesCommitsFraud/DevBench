@@ -4,7 +4,8 @@
 //! through devbenchd under the user's own account; merging is the user's alone.
 
 use devbench_proto::{
-    CheckState, Mergeable, PrAction, PrDetail, PrInfo, PrRef, RepoId, Request, Response, ReviewDecision, SessionId,
+    CheckState, HandOff, Mergeable, PrAction, PrDetail, PrInfo, PrRef, PrTask, RepoId, Request, Response,
+    ReviewDecision, SessionId,
 };
 use gpui_kit::base::{Disableable as _, Selectable as _};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -16,6 +17,7 @@ use gpui_kit::component::{IconName, Sizable as _, WindowExt as _, h_flex, v_flex
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use crate::app::Workspace;
 use crate::changes::render_file;
 use crate::daemon::{Daemon, DaemonEvent};
 use crate::issues::{age, now};
@@ -98,6 +100,22 @@ pub fn matches(pr: &PrInfo, f: &Filter) -> bool {
         || (!number.is_empty() && pr.number.to_string().starts_with(number))
 }
 
+/// What can be handed to an agent for this pull request, in the order the menu shows it.
+pub fn hand_tasks(pr: &PrInfo, has_comments: bool) -> Vec<(PrTask, &'static str)> {
+    let mut tasks = vec![(PrTask::Checkout, "Check out in a lane")];
+    if pr.checks.failed > 0 {
+        tasks.push((PrTask::FixCi, "Fix the failing checks"));
+    }
+    if has_comments || pr.review == Some(ReviewDecision::ChangesRequested) {
+        tasks.push((PrTask::AddressComments, "Work through the review comments"));
+    }
+    if pr.mergeable == Mergeable::Conflicting || pr.behind {
+        tasks.push((PrTask::ResolveConflicts, "Resolve conflicts with the base"));
+    }
+    tasks.push((PrTask::Question, "Ask about it"));
+    tasks
+}
+
 /// Whether squash-merge is offered: ready, every check passed, no conflict.
 pub fn can_merge(pr: &PrInfo) -> bool {
     !pr.draft && pr.checks.failed == 0 && pr.checks.pending == 0 && pr.mergeable == Mergeable::Mergeable
@@ -137,6 +155,7 @@ enum Tab {
 
 pub struct PullsView {
     daemon: Entity<Daemon>,
+    workspace: WeakEntity<Workspace>,
     prs: Vec<PrInfo>,
     login: Option<String>,
     failed: Vec<(RepoId, String)>,
@@ -157,7 +176,12 @@ pub struct PullsView {
 }
 
 impl PullsView {
-    pub fn new(daemon: Entity<Daemon>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        daemon: Entity<Daemon>,
+        workspace: WeakEntity<Workspace>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Filter by title, branch, author or number"));
         let comment = cx.new(|cx| TextareaState::new(window, cx).auto_grow(3, 10).placeholder("Write a comment"));
         let subscriptions = vec![
@@ -179,6 +203,7 @@ impl PullsView {
         ];
         let mut view = PullsView {
             daemon,
+            workspace,
             prs: Vec::new(),
             login: None,
             failed: Vec::new(),
@@ -382,6 +407,80 @@ impl PullsView {
             window,
             cx,
         );
+    }
+
+    /// Hands work on the pull request to an agent: devbenchd opens a lane or session and writes
+    /// a prepared task into its input. The user reads it there and sends it.
+    fn hand(&mut self, task: PrTask, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(pr) = self.selected else { return };
+        if self.busy {
+            return;
+        }
+        self.busy = true;
+        cx.notify();
+        let task = self.daemon.read(cx).request(Request::PrHand { pr, task, runner: None }, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let result = task.await;
+            this.update_in(cx, |this, window, cx| {
+                this.busy = false;
+                match result {
+                    Ok(Response::HandOff(hand)) => this.handed(*hand, window, cx),
+                    Ok(other) => {
+                        window.push_notification(Notification::error(format!("devbenchd answered {other:?}")), cx)
+                    }
+                    Err(e) => window.push_notification(Notification::error(format!("{e:#}")), cx),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Opens the session the task went to, and shows the task: the agent's input folds a long
+    /// paste into one line, so the user reads it here before sending it there.
+    fn handed(&mut self, hand: HandOff, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(session) = hand.session {
+            self.workspace.update(cx, |w, cx| w.open(session, window, cx)).ok();
+        }
+        let Some(text) = hand.text else {
+            window.push_notification(Notification::success(hand.message), cx);
+            return;
+        };
+        let message = hand.message.clone();
+        window.open_dialog(cx, move |dialog, _, cx| {
+            let p = Look::get(cx).palette.clone();
+            dialog.title("Task for the agent").w(px(640.)).child(
+                v_flex()
+                    .gap_3()
+                    .text_sm()
+                    .child(div().text_xs().text_color(color(p.muted)).child(message.clone()))
+                    .child(
+                        div()
+                            .id("handoff-text")
+                            .max_h(px(360.))
+                            .overflow_y_scroll()
+                            .p_3()
+                            .rounded(size::RADIUS)
+                            .bg(color(p.raised))
+                            .child(TextView::markdown("handoff", text.clone())),
+                    )
+                    .child(
+                        div().text_xs().text_color(color(p.faint)).child(
+                            "It is in the session's input, not sent. Check it there and press Enter to send it.",
+                        ),
+                    )
+                    .child(
+                        h_flex().justify_end().child(
+                            Button::new("handoff-ok")
+                                .small()
+                                .primary()
+                                .label("Go to the session")
+                                .on_click(|_, window, cx| window.close_dialog(cx)),
+                        ),
+                    ),
+            )
+        });
     }
 
     fn watch(&mut self, session: SessionId, on: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -640,6 +739,22 @@ impl PullsView {
                         .label(if watching { "Watched by its lane" } else { "Watch for its lane" })
                         .tooltip("devbenchd wakes the lane's agent when checks fail, it conflicts or comments come in")
                         .on_click(cx.listener(move |this, _, window, cx| this.watch(session, !watching, window, cx))),
+                )
+            })
+            .child({
+                let this = cx.entity().downgrade();
+                let tasks = hand_tasks(pr, !detail.review_comments.is_empty() || !detail.comments.is_empty());
+                Button::new("hand").small().ghost().label("Hand to agent").disabled(self.busy).dropdown_menu(
+                    move |menu, _, _| {
+                        let mut menu = menu;
+                        for (task, label) in &tasks {
+                            let (this, task) = (this.clone(), *task);
+                            menu = menu.item(PopupMenuItem::new(*label).on_click(move |_, window, cx| {
+                                this.update(cx, |v, cx| v.hand(task, window, cx)).ok();
+                            }));
+                        }
+                        menu
+                    },
                 )
             })
             .child(
@@ -1010,8 +1125,8 @@ impl Render for PullsView {
 
 #[cfg(test)]
 mod tests {
-    use super::{CheckFilter, DraftFilter, Filter, Group, can_merge, checks_text, group, matches};
-    use devbench_proto::{Checks, Mergeable, PrInfo};
+    use super::{CheckFilter, DraftFilter, Filter, Group, can_merge, checks_text, group, hand_tasks, matches};
+    use devbench_proto::{Checks, Mergeable, PrInfo, PrTask, ReviewDecision};
 
     fn pr(number: u64, author: &str, draft: bool, checks: (u32, u32, u32)) -> PrInfo {
         PrInfo {
@@ -1069,6 +1184,21 @@ mod tests {
         let mut conflicting = pr(1, "a", false, (2, 0, 0));
         conflicting.mergeable = Mergeable::Conflicting;
         assert!(!can_merge(&conflicting));
+    }
+
+    #[test]
+    fn the_hand_off_menu_offers_what_fits() {
+        let tasks = |p: &PrInfo, comments| hand_tasks(p, comments).into_iter().map(|(t, _)| t).collect::<Vec<_>>();
+        let green = pr(1, "a", false, (2, 0, 0));
+        assert_eq!(tasks(&green, false), [PrTask::Checkout, PrTask::Question]);
+        let mut red = pr(2, "a", false, (1, 1, 0));
+        red.mergeable = Mergeable::Conflicting;
+        red.review = Some(ReviewDecision::ChangesRequested);
+        assert_eq!(
+            tasks(&red, false),
+            [PrTask::Checkout, PrTask::FixCi, PrTask::AddressComments, PrTask::ResolveConflicts, PrTask::Question]
+        );
+        assert!(tasks(&green, true).contains(&PrTask::AddressComments));
     }
 
     #[test]
