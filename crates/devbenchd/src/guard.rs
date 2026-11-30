@@ -411,8 +411,10 @@ mod tests {
             "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory(\"{target}\", 'OnlyErrorDialogs', 'SendToRecycleBin'); Test-Path \"{target}\""
         );
         assert_eq!(f.guard.check("PowerShell", &json!({ "command": delete }), &f.project()), None, "{delete}");
-        // A real share is still a path.
-        assert!(f.bash(r"Get-ChildItem \\nas\backup").is_some());
+        // A real share is still a path (on Windows; elsewhere `\\nas\backup` is a file name).
+        if cfg!(windows) {
+            assert!(f.bash(r"Get-ChildItem \\nas\backup").is_some());
+        }
     }
 
     #[test]

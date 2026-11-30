@@ -34,6 +34,8 @@ pub async fn connect_or_start(name: &str) -> Result<(Arc<Connection>, tokio::syn
                         made = Some(c);
                         break;
                     }
+                    // An older devbenchd answers after all (one that was busy a moment ago).
+                    Err(e) if e.is::<ProtocolMismatch>() => return Err(e),
                     Err(e) => last = e,
                 }
             }
@@ -129,26 +131,48 @@ fn shipped() -> Result<PathBuf> {
     Ok(path)
 }
 
-/// The copy devbenchd runs from, one per version, in its own data folder. A running daemon then
+/// The copy devbenchd runs from, one per build, in its own data folder. A running daemon then
 /// never holds the installed file, so an update of the app can replace it while sessions go on.
+///
+/// The name carries the version and a stamp of the shipped file, so a rebuilt program of the
+/// same version (development) gets a copy of its own. Reusing one name ran the old program
+/// whenever its copy was still running: Windows does not let a running program be overwritten.
+/// Copies of other builds are removed where they no longer run.
 pub fn program() -> Result<PathBuf> {
     let shipped = shipped()?;
     let dir = dirs::data_local_dir().context("this system has no local data folder")?.join("devbenchd").join("bin");
     std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
-    let ext = if cfg!(windows) { ".exe" } else { "" };
-    let copy = dir.join(format!("devbenchd-{}{ext}", env!("CARGO_PKG_VERSION")));
-    let modified = |p: &PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    let meta = std::fs::metadata(&shipped).with_context(|| format!("reading {}", shipped.display()))?;
+    let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).unwrap_or_default();
+    let copy = dir.join(copy_name(env!("CARGO_PKG_VERSION"), modified.as_secs(), meta.len()));
     if !copy.is_file() {
-        std::fs::copy(&shipped, &copy).with_context(|| format!("copying devbenchd to {}", copy.display()))?;
-    } else if modified(&shipped) > modified(&copy) {
-        // A rebuilt program of the same version (development) replaces the copy, unless that copy
-        // is running: Windows does not let a running program be overwritten. Then the running copy
-        // stays in use, and the rebuilt one takes over once devbenchd was stopped.
-        if let Err(e) = std::fs::copy(&shipped, &copy) {
-            eprintln!("keeping {}, which is in use: {e}", copy.display());
+        // Written under a temporary name first, so a copy cut short is never taken for whole.
+        let part = copy.with_extension("part");
+        std::fs::copy(&shipped, &part).with_context(|| format!("copying devbenchd to {}", part.display()))?;
+        std::fs::rename(&part, &copy).with_context(|| format!("naming {}", copy.display()))?;
+    }
+    remove_other_copies(&dir, &copy);
+    Ok(copy)
+}
+
+/// `devbenchd-<version>-<time>-<size>` of the shipped file, in hex.
+fn copy_name(version: &str, modified_secs: u64, len: u64) -> String {
+    let ext = if cfg!(windows) { ".exe" } else { "" };
+    format!("devbenchd-{version}-{modified_secs:x}-{len:x}{ext}")
+}
+
+/// Removes the copies of other builds, except the one devbenchd's login entry names. One that
+/// still runs cannot be removed on Windows; it goes the next time.
+fn remove_other_copies(dir: &std::path::Path, keep: &std::path::Path) {
+    let autostart = crate::autostart::installed();
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let ours = path.file_name().is_some_and(|n| n.to_string_lossy().starts_with("devbenchd-"));
+        if ours && path != keep && Some(&path) != autostart.as_ref() {
+            let _ = std::fs::remove_file(&path);
         }
     }
-    Ok(copy)
 }
 
 /// Whether devbenchd starts at login.
@@ -199,7 +223,16 @@ fn start() -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::may_start;
+    use super::{copy_name, may_start};
+
+    #[test]
+    fn each_build_gets_a_copy_of_its_own() {
+        let a = copy_name("0.4.2", 1_796_000_000, 7_763_968);
+        assert!(a.starts_with("devbenchd-0.4.2-"), "{a}");
+        assert_eq!(a, copy_name("0.4.2", 1_796_000_000, 7_763_968), "the same build, the same copy");
+        assert_ne!(a, copy_name("0.4.2", 1_796_000_060, 7_763_968), "rebuilt a minute later");
+        assert_ne!(a, copy_name("0.4.2", 1_796_000_000, 7_764_480), "rebuilt with another size");
+    }
 
     #[test]
     fn a_second_daemon_is_only_started_with_a_data_folder_of_its_own() {
