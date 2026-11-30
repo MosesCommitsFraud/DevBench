@@ -27,7 +27,7 @@ pub mod project;
 
 pub use frame::{Frame, FrameError};
 pub use lane::{AppPort, Brief, Checks, Cleanup, CreateLane, LaneFrom, LaneId, LaneInfo, LanePr, LaneState, PrState};
-pub use project::{App, IssueInfo, Project, Proof, RepoId, RepoInfo, Sandbox, Ticket, TicketWhen};
+pub use project::{App, Cargo, IssueInfo, Prewarm, Project, Proof, RepoId, RepoInfo, Sandbox, Ticket, TicketWhen};
 
 /// Bumped whenever a message changes in a way an older peer would misread.
 /// 1: sessions. 2: repositories, their issues and project settings, lanes.
