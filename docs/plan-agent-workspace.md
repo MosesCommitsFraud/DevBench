@@ -14,11 +14,12 @@ DevBench wird der eine Ort, an dem Agenten-Arbeit passiert, von der Idee bis zum
 - **Agenten in der Sandbox.** Ein Agent kann nur die Projekte in seiner Sandbox anfassen. Alles andere auf dem Rechner (Home-Ordner, andere Projekte, SSH-Schlüssel, Systemordner) ist für ihn nicht erreichbar.
 - **Für alle nutzbar.** Nichts ist auf deinen PC, deinen Server oder dein Netz zugeschnitten. Wer DevBench installiert, trägt seine eigenen Maschinen ein.
 - **Native Oberfläche in GPUI**, nach und nach statt der Tauri-App. Neu gestaltet und deutlich schlanker, kein Nachbau der Tauri-Oberfläche (siehe „Gestaltung der GPUI-App“ in Phase 3).
+- **Überblick in der App.** Issues und PRs aller Repos, was sich in jeder Sitzung geändert hat, welche Agenten installiert sind und was sie verbrauchen. Arbeit an einem Issue oder PR gibst du mit einem Klick an einen Agenten.
 - **Später:** eine iPhone-App, die dieselben Sitzungen steuert.
 
 ### Nicht-Ziele (vorerst)
 
-- Kein Ersatz für GitHub: Issues, PRs und Reviews bleiben auf GitHub, DevBench zeigt sie an und legt sie an.
+- Kein Ersatz für GitHub: Issues, PRs und Reviews bleiben auf GitHub. DevBench zeigt sie an, legt sie an, kommentiert und bedient sie. Ein Review mit Kommentaren an einzelnen Zeilen schreibst du vorerst auf GitHub.
 - Kein Klon von herdr: Mods, Layouts und eigene Fensterverwaltung sind kein Ziel.
 - Andere Agenten als Claude Code (opencode, Codex) sind erlaubt, wenn sie sich wie ein Terminalprogramm starten lassen, aber kein Schwerpunkt.
 - Andere Tracker als GitHub (Linear, Jira): Es gibt nur GitHub. Keine Tracker-Schnittstelle auf Vorrat.
@@ -80,6 +81,8 @@ Diese vier Regeln gelten für jede Phase und jeden PR. Ein PR, der eine davon ve
 | **Lease** | Die Sperre auf einem geteilten Proof-Ziel, damit nur eine Lane gleichzeitig darauf klickt. |
 | **Proof** | Urteil (bestanden/nicht bestanden), Screenshots in Reihenfolge, Notiz, Commit, auf dem er gemacht wurde. Veraltet mit dem nächsten Commit. |
 | **Ship** | Checks laufen lassen, pushen, Draft-PR öffnen. |
+| **Provider** | Ein Agent-Programm wie Claude Code, Codex oder OpenCode, mit Version, Anmeldung und Modellen. |
+| **Schnappschuss** | Der Stand des Arbeitsbaums vor einem Auftrag, unter einem versteckten Ref. Daraus zeigt DevBench, was ein einzelner Auftrag geändert hat. |
 
 ## Arbeitsweise ab sofort
 
@@ -149,7 +152,8 @@ Cargo.toml                 Workspace
 crates/
   devbench-core/           SSH, VMs, Dateien, VNC, WoL, Konfiguration (aus src-tauri/src herausgelöst)
   devbench-proto/          Nachrichten zwischen Dienst und Clients, versioniert
-  devbench-git/            Worktrees, Branches, Status (git per Prozess), GitHub über gh/REST
+  devbench-git/            Worktrees, Branches, Status, Schnappschüsse (git per Prozess), GitHub über gh
+  devbench-providers/      Agent-Programme: Version, Anmeldung, Updates, Verbrauch, Limits
   devbenchd/               der Dienst: Terminals, Sitzungen, Lanes, Leases, Proofs, Tickets
   devbench-mcp/            der MCP-Server für Agenten, als Bibliothek (heute über `devbench.exe mcp` der App)
   devbench-cli/            ab Phase 8 die Binärdatei `devbench`: daemon, mcp, hook, lane, proof, ship
@@ -201,6 +205,11 @@ guide = ".devbench/proof.md"       # wie man in der App an die richtigen Stellen
 [sandbox]
 network = ["crates.io", "static.crates.io", "index.crates.io", "registry.npmjs.org"]  # zusätzlich zu den Grundadressen
 
+[cargo]                            # nur für Rust-Projekte
+prewarm = "clone"                  # clone (nur Copy-on-Write) | copy (echte Kopie) | off
+sccache = true                     # wenn installiert und kein eigenes RUSTC_WRAPPER gesetzt ist
+sccache_size = "20G"
+
 [ship]
 draft = true                       # immer, ein Agent kann es nicht abschalten
 title = "{title}"
@@ -228,7 +237,7 @@ dev = "npm run dev -- --port {port}"
 
 ## Phasen
 
-Jede Phase hat ein Issue (Unter-Issue des Sammel-Issues) und einen oder mehrere PRs. Eine Phase ist erst fertig, wenn alle Punkte unter „Fertig, wenn“ abgehakt sind.
+Jede Phase hat ein Issue (Unter-Issue des Sammel-Issues) und einen oder mehrere PRs. Eine Phase ist erst fertig, wenn alle Punkte unter „Fertig, wenn“ abgehakt sind. Die Nummern sind keine strenge Reihenfolge: Phase 11 hängt nur an Phase 2 und 3 und kann vorgezogen werden.
 
 ---
 
@@ -344,7 +353,7 @@ Jede Phase hat ein Issue (Unter-Issue des Sammel-Issues) und einen oder mehrere 
 Die GPUI-App baut die Tauri-Oberfläche nicht nach. Sie wird neu und deutlich schlanker gestaltet, zugeschnitten auf das, was DevBench jetzt ist: ein Arbeitsplatz für Agenten-Sitzungen.
 
 - **Aufbau wie herdr:** Das Terminal ist der Hauptinhalt. Daneben eine schmale Seitenleiste mit Sitzungen und Lanes und ihrem Status. Alles andere (Server, VMs, Dateien, Einstellungen) ist eine Ebene tiefer und drängt sich nicht vor. Mods, Layouts und eigene Fensterverwaltung bleiben ein Nicht-Ziel.
-- **Optik wie Linear:** monochrom, schlicht, modern. Neutrale Flächen (im dunklen Modus fast schwarz), feine Trennlinien statt Karten, eine Schrift (Inter), Zahlen und Pfade in Monospace, wenig Rahmen, wenig Schatten. Farbe nur dort, wo sie etwas bedeutet: Status-Punkt einer Sitzung, Diff, Fehler und die Inhalte im Terminal. Keine bunten Karten, Pillen, Verläufe oder Diagramme.
+- **Optik wie Linear:** monochrom, schlicht, modern. Neutrale Flächen (im dunklen Modus fast schwarz), feine Trennlinien statt Karten, eine Schrift (Inter), Zahlen und Pfade in Monospace, wenig Rahmen, wenig Schatten. Farbe nur dort, wo sie etwas bedeutet: Status-Punkt einer Sitzung, Diff, Fehler, die Linie eines Providers im Diagramm und die Inhalte im Terminal. Keine bunten Karten, Pillen oder Verläufe. Diagramme sind erlaubt, wenn sie genauso ruhig sind: dünne Linien, Fläche darunter nur angedeutet, Hilfslinien als feine Trennlinien, kleine gedämpfte Achsenbeschriftung, Tooltip beim Überfahren.
 - **Logo bleibt** (`docs/brand/`). In der Oberfläche die einfarbigen Fassungen (`logo-white.svg`, `logo-black.svg`), das App-Icon bleibt farbig.
 - **Bausteine aus `gpui-kit`:** Knöpfe, Eingabefelder, Listen, Menüs, Dialoge, Befehlspalette kommen aus der Komponenten-Bibliothek und werden über ein eigenes Theme (Farben, Abstände, Radien an einer Stelle) auf diese Optik gebracht. Eigene Komponenten nur, wo `gpui-kit` nichts Passendes hat.
 - **Eigene Titelleiste** wie in der Tauri-App: Fenster verschieben, Doppelklick maximiert, Fensterknöpfe, unter Windows die Snap-Layouts beim Überfahren von Maximieren, unter Linux und macOS die üblichen Knöpfe.
@@ -384,7 +393,11 @@ Die GPUI-App baut die Tauri-Oberfläche nicht nach. Sie wird neu und deutlich sc
 **Umfang**
 - **Repos hinterlegen:** ein Ordner auf diesem Rechner (das Repo bleibt, wo es ist) oder GitHub `owner/name`, das unter die Sandbox-Wurzel geklont wird, wenn es hier noch nicht liegt. Die Worktrees der Lanes liegen immer unter der Sandbox-Wurzel, das reicht für die Sandbox in Phase 6. `.devbench/project.toml` lesen, eigene Einstellungen in `repos/<name>.toml` im Config-Ordner von DevBench gehen vor. Was beide nicht sagen, erkennt DevBench (Name, Base-Branch, Checks aus `Cargo.toml` und `package.json`). Keine Repo-Adresse ist fest eingebaut, auch nicht die von DevBench.
 - **GitHub-Schreibzugriffe nur über `devbenchd`:** Issues anlegen, kommentieren, Labels setzen über das MCP-Werkzeug `ticket_create` und ähnliche. Der Agent braucht dafür kein Token.
-- **Backlog-Ansicht:** offene Issues des Repos, Filter nach Label, Zuweisung und Text, das Issue zum Lesen daneben. Markiert, welches Issue schon eine Lane hat.
+- **Issue-Tracker:** eine eigene Ansicht „Issues“, für ein Repo oder für alle hinterlegten Repos zusammen.
+  - Liste: Titel, Nummer, Repo, Labels, Zuweisung, Alter und ob schon eine Lane oder Sitzung daran arbeitet. Filter nach Zustand (offen, geschlossen), Label, Zuweisung („mir zugewiesen“, „von mir“), Repo und Text. Sortiert nach letzter Änderung.
+  - Detail daneben: Beschreibung als Markdown, Kommentare, verknüpfte PRs und die Lanes und Sitzungen, die daran hängen.
+  - Bedienen: Issue von Hand anlegen, kommentieren, schließen und wieder öffnen, Labels und Zuweisung ändern. „Lane anlegen“ und „An Sitzung hängen“ direkt am Issue.
+  - Die Daten holt `devbenchd` über `gh` (`gh issue list/view`, wo nötig `gh api graphql`). Er speichert sie zwischen (Liste 60 s, Detail 30 s) und lädt sie auf Knopfdruck neu. Die App fragt GitHub nie selbst.
 - **Lane anlegen:**
   - `git worktree add` vom aktuellen `origin/<base>` unter der Sandbox-Wurzel, Branch `<nummer>-<kurzname>`.
   - git-Identität des Nutzers, `commit-msg`-Hook gegen Attribution-Zeilen (Grundsatz 1).
@@ -401,8 +414,8 @@ Die GPUI-App baut die Tauri-Oberfläche nicht nach. Sie wird neu und deutlich sc
 - **Lane-Übersicht:** eine Zeile pro Lane mit Ticket, Agent-Status, nicht committeten Änderungen, Commits vor/hinter Base, PR und Checks, letztem Proof.
 - **Aufräumen:** Lane entfernen nur, wenn nichts verloren geht. `devbenchd lanes rm --merged` entfernt Lanes mit gemergtem PR, Rest bleibt mit Grund. Commits, die im gemergten PR stecken, gelten als gesichert, auch wenn GitHub den Branch danach gelöscht hat.
 - **Cargo und Worktrees:** Jede Lane hat ihr **eigenes `target/`**. Ein geteiltes `CARGO_TARGET_DIR` ist keine gute Wahl, weil Cargo den Ordner sperrt: Zwei Lanes, die gleichzeitig bauen, warten aufeinander („Blocking waiting for file lock“) und machen sich mit unterschiedlichen Features gegenseitig den Cache kaputt. Damit es trotzdem schnell und sparsam bleibt:
-  - **Vorwärmen:** Beim Anlegen einer Lane wird das `target/` des Haupt-Checkouts kopiert, wo möglich als Copy-on-Write: Block Cloning auf einem Windows-Dev-Drive (ReFS), `cp --reflink` auf btrfs/XFS. Ohne CoW nur auf Wunsch, weil es dann echten Platz kostet. Der erste Build in der Lane baut dann nur, was sich geändert hat.
-  - **`sccache`** als gemeinsamer Compiler-Cache für alle Lanes, mit Größengrenze (Standard 20 GB). Hilft bei Abhängigkeiten, die in jeder Lane gleich sind. Inkrementelle Builds cacht es nicht, das übernimmt das eigene `target/`.
+  - **Vorwärmen:** Beim Anlegen einer Lane wird das `target/` des Haupt-Checkouts kopiert, wo möglich als Copy-on-Write: Block Cloning auf einem Windows-Dev-Drive (ReFS, ab Windows 11 24H2, Haupt-Checkout und Sandbox-Wurzel auf demselben Laufwerk), `cp --reflink` auf btrfs/XFS, `cp -c` auf APFS. Ohne CoW nur auf Wunsch (`prewarm = "copy"`), weil es dann echten Platz kostet. Der erste Build in der Lane nimmt die Abhängigkeiten aus der Kopie; die Crates des Workspace baut Cargo neu, weil ihr Pfad im Fingerprint steckt.
+  - **`sccache`** als gemeinsamer Compiler-Cache für alle Lanes, mit Größengrenze (Standard 20 GB). Die Sitzungen einer Lane bekommen `RUSTC_WRAPPER`, wenn sccache installiert ist und du kein eigenes `RUSTC_WRAPPER` gesetzt hast. Hilft bei Abhängigkeiten, die in jeder Lane gleich sind. Inkrementelle Builds cacht es nicht, das übernimmt das eigene `target/`.
   - **Aufräumen:** `lane rm` löscht das `target/` mit. Die Lane-Übersicht zeigt den Platz pro Lane.
   - **Hinweis in der Einrichtung:** Unter Windows die Sandbox-Wurzel auf ein Dev Drive legen. Microsoft empfiehlt das für Builds, und es macht das Vorwärmen nahezu kostenlos.
 
@@ -416,18 +429,28 @@ Die GPUI-App baut die Tauri-Oberfläche nicht nach. Sie wird neu und deutlich sc
 - [ ] Eine freie Sitzung ohne Lane geht weiterhin, ohne Ticket und ohne Worktree.
 - [ ] `lane rm` verweigert bei nicht committeten oder nicht gepushten Änderungen und nennt den Grund.
 - [ ] Alle Probeläufe gegen GitHub liefen im DevBench-Repo (Label `devbench-test`) und sind aufgeräumt.
+  Der Probelauf ist ein Test: `DEVBENCH_PROBE_REPO=owner/name cargo test -p devbenchd --test real_github -- --ignored --nocapture`.
 - [ ] Ein Issue, das ein Agent aus deiner Beschreibung anlegt, steht unter deinem Account und nennt keinen Agenten.
+- [ ] Die Issue-Ansicht zeigt die offenen Issues aller hinterlegten Repos. Filter nach Label, Zuweisung und Text wirken sofort, ohne neue Abfrage bei GitHub.
+- [ ] Ein Issue lässt sich in der App anlegen, kommentieren, schließen und wieder öffnen. Auf GitHub steht es danach genauso, unter deinem Account (Test im DevBench-Repo mit Label `devbench-test`).
+- [ ] Am Issue sieht man die Lanes, Sitzungen und PRs, die dazu gehören.
 - [ ] Tests: Branch-Namen aus Titeln (Umlaute, Sonderzeichen, Länge), Portvergabe, Ticket-Zeitpunkte, Aufräumregeln. Git-Operationen gegen ein Test-Repo im Temp-Ordner.
 
 ---
 
-### Phase 5: Checks, Ship und PR-Status
+### Phase 5: Checks, Ship, Pull Requests und Änderungen
 
-**Ziel:** Der Agent kann seine Arbeit selbst prüfen und als Draft-PR abgeben. Du siehst den Stand jeder Lane auf einen Blick.
+**Ziel:** Der Agent kann seine Arbeit selbst prüfen und als Draft-PR abgeben. Du siehst in der App, was sich in jeder Sitzung geändert hat, und alle PRs deiner Repos. Arbeit an einem PR gibst du mit einem Klick an einen Agenten.
 
-**Umfang**
-- `devbench lane check` und das MCP-Werkzeug `lane_check`: die `checks` aus `.devbench/project.toml` im Worktree, innerhalb der Sandbox der Sitzung, Ausgabe pro Zeile mit Ergebnis, Exit-Code 1 bei Fehler.
-- `devbench lane ship` und `lane_ship`:
+**Teilschritte** (je ein PR)
+1. Checks und Ship: `lane_check`, `lane_ship`, Merge-Sperre für Agenten.
+2. Änderungen: Stand pro Sitzung, Diff-Ansicht, Schnappschüsse pro Auftrag.
+3. Pull Requests: Liste, Detail, Knöpfe, Abfragen durch den Dienst.
+4. Arbeit an den Agenten: vorbereitete Aufträge, `pr_watch`.
+
+**Umfang: Checks und Ship**
+- `devbenchd lanes check <id>` und das MCP-Werkzeug `lane_check`: die `checks` aus `.devbench/project.toml` im Worktree, nacheinander bis zur ersten, die fehlschlägt, Ausgabe pro Zeile mit Ergebnis und dem Ende der Ausgabe, Exit-Code 1 bei Fehler. Bis Phase 6 laufen sie mit deiner Umgebung (plus der der Lane, etwa sccache), danach innerhalb der Sandbox der Sitzung.
+- `devbenchd lanes ship <id>` und `lane_ship`:
   1. Checks laufen lassen.
   2. Prüfen: nichts Nachverfolgtes ist uncommittet, ein Ticket existiert (sonst nach Einstellung anlegen), der Proof ist frisch und bestanden (wenn `required`).
   3. Push mit `-u`, ausgeführt von `devbenchd` außerhalb der Sandbox.
@@ -437,7 +460,40 @@ Die GPUI-App baut die Tauri-Oberfläche nicht nach. Sie wird neu und deutlich sc
   - Das MCP-Werkzeug hat kein Merge.
   - Ein `PreToolUse`-Hook in Agent-Sitzungen blockiert `gh pr merge`, `gh pr ready` und `git push` auf den Base-Branch.
 - **PR-Status in der Lane-Zeile:** Draft/Ready/gemergt, Checks einzeln, fehlschlagender Schritt. Abgefragt vom Dienst, nicht von jedem Client.
-- **Knöpfe in der App:** „Ready for review“, „Squash-Merge“ (nur wenn CI grün), „Fehler-Log an den Agenten geben“, „Rebase auf Base“ (bei sauberem Baum ohne Konflikte direkt, sonst an den Agenten).
+
+**Umfang: Änderungen (Source Control)**
+- **Stand pro Sitzung:** `devbenchd` führt für jede Sitzung in einem git-Ordner Branch, geänderte Dateien mit +/− pro Datei, Commits vor und hinter Upstream und Base und den PR zum Branch. Er rechnet ihn neu nach dem Hook `Stop`, bei Dateiänderungen (entprellt, höchstens einmal pro Sekunde) und auf Anfrage. Clients bekommen ihn als Ereignis `vcs.updated` und rufen git nicht selbst auf.
+- In der Seitenleiste steht an jeder Sitzung der Branch und die Zahl der geänderten Dateien.
+- **Diff-Ansicht** neben dem Terminal oder an seiner Stelle:
+  - Umfang wählbar: nicht committet · ganzer Branch gegen Base · ein Commit · letzter Auftrag.
+  - Links die Dateiliste, rechts der Diff (unified). Farbe nur für hinzugefügte und entfernte Zeilen. Leerzeichen ausblenden, Zeilen umbrechen, „im Editor öffnen“.
+  - **Letzter Auftrag:** Beim Hook `UserPromptSubmit` legt `devbenchd` einen Schnappschuss des Arbeitsbaums unter einem versteckten Ref an (`refs/devbench/checkpoints/<sitzung>/<n>`). Er nutzt dafür einen eigenen temporären Index und fasst weder den Arbeitsbaum noch den Index des Nutzers an. So zeigt DevBench genau, was der Agent in diesem einen Auftrag geändert hat, auch wenn vorher schon Änderungen offen waren. Die Schnappschüsse werden mit der Sitzung aufgeräumt.
+  - Zeilen markieren → „An den Agenten“: Datei, Zeilen und deine Anmerkung landen als Text im Eingabefeld der Sitzung. Abschicken tust du.
+- **Commit aus der App** nur für freie Sitzungen: Dateien an- und abwählen, Nachricht schreiben, committen, optional pushen. Die Oberfläche hat keinen Staging-Bereich. In Lanes committet der Agent, und Ship pusht.
+- Vorerst kein Branch-Wechsel aus der App: Eine Lane hat ihren Branch, eine freie Sitzung arbeitet auf dem, der gerade ausgecheckt ist.
+
+**Umfang: Pull Requests**
+- **Ansicht „Pull Requests“:** alle offenen PRs der hinterlegten Repos, gruppiert nach „von mir“, „Review von mir gewünscht“ und „andere“. Filter nach Repo, Zustand, Draft und Checks.
+- **Zeile:** Titel, Nummer, Repo, Draft/Ready, Review-Entscheidung, Checks (bestanden, läuft, fehlgeschlagen), mergebar oder Konflikt, hinter Base, +/− Zeilen, zugehörige Lane.
+- **Detail:**
+  - Beschreibung, Unterhaltung und Review-Kommentare, die du lesen und beantworten kannst.
+  - Checks einzeln, mit dem fehlgeschlagenen Schritt und dem Link zum Log.
+  - Geänderte Dateien, in derselben Diff-Ansicht wie oben.
+- **Knöpfe:** „Ready for review“, „Zurück auf Draft“, „Squash-Merge“ (nur bei grüner CI), „Branch aktualisieren“ und „Schließen“. Alles läuft über `devbenchd`, und alles löst du aus.
+- **Arbeit an einen Agenten geben:** Jede dieser Aktionen öffnet eine Sitzung oder nimmt die der Lane und schreibt einen vorbereiteten Auftrag ins Eingabefeld. Abschicken tust du.
+  - „Auschecken“: eine Lane auf dem Branch des PRs (Worktree unter der Sandbox-Wurzel), auch für PRs, die nicht aus DevBench kommen.
+  - „CI reparieren“: Auftrag mit dem fehlgeschlagenen Schritt und dem Ende seines Logs.
+  - „Review-Kommentare abarbeiten“: Auftrag mit allen offenen Kommentaren, jeweils mit Datei und Zeile.
+  - „Konflikte lösen“: Auftrag, auf Base zu rebasen und die Konflikte zu lösen. Ohne Konflikte rebased `devbenchd` direkt.
+  - „Frage zum PR“: eine Sitzung im Worktree des PRs, mit Titel, Beschreibung und einer Übersicht der geänderten Dateien als Kontext.
+- **PR beobachten:** Für eine Lane mit PR schaltet der Agent über das MCP-Werkzeug `pr_watch` (oder du per Knopf) ein, dass `devbenchd` ihn weckt, wenn Checks fehlschlagen, ein Konflikt entsteht oder neue Review-Kommentare kommen.
+  - Geweckt wird nur eine Sitzung, die gerade fertig ist oder wartet. Die Nachricht kommt als Auftrag in die Sitzung.
+  - Höchstens drei Weckrufe hintereinander nur wegen Kommentaren, damit Bots keine Schleife auslösen. Danach erst wieder, wenn du in der Sitzung etwas schreibst.
+  - `pr_unwatch`, Merge oder Schließen beendet das Beobachten.
+- **Abfragen:** `devbenchd` fragt GitHub über `gh` ab: `gh pr list/view`, und für Checks, Reviews und Mergebarkeit in einem Aufruf `gh api graphql`.
+  - PRs mit laufender CI oder mit `pr_watch` jede Minute, alle anderen offenen alle 5 Minuten, geschlossene und gemergte nicht mehr.
+  - Bei Fehlern oder Rate-Limit verdoppelt er die Wartezeit bis höchstens 15 Minuten.
+  - Clients bekommen Änderungen als Ereignis.
 
 **Fertig, wenn**
 - [ ] Ship mit roter Check-Zeile pusht nichts und nennt die Zeile.
@@ -448,6 +504,13 @@ Die GPUI-App baut die Tauri-Oberfläche nicht nach. Sie wird neu und deutlich sc
 - [ ] „Squash-Merge“ in der App mergt, löscht den Branch und bietet an, die Lane aufzuräumen.
 - [ ] Ein PR, den Ship öffnet, hat dich als Autor, und die Attribution-Prüfung der CI ist grün.
 - [ ] Tests für die Verweigerungsregeln von Ship und die PR-Vorlage.
+- [ ] Der Stand einer Sitzung (Branch, geänderte Dateien, vor/hinter) ist spätestens 2 s nach dem Ende eines Auftrags aktuell.
+- [ ] Nach einem Auftrag zeigt „letzter Auftrag“ genau dessen Änderungen, auch wenn vorher schon uncommittete Änderungen da waren. `git status` und der Index des Nutzers sind danach unverändert.
+- [ ] Die PR-Ansicht zeigt die PRs aller hinterlegten Repos mit Checks und Review-Stand. Ein PR, der nicht aus DevBench kommt, lässt sich auschecken und in einer Lane bearbeiten.
+- [ ] „CI reparieren“ und „Review-Kommentare abarbeiten“ legen den Auftrag ins Eingabefeld, ohne ihn abzuschicken. Er enthält den fehlgeschlagenen Schritt beziehungsweise alle offenen Kommentare.
+- [ ] Mit `pr_watch` wird eine fertige Sitzung spätestens 2 Minuten nach einer fehlgeschlagenen CI geweckt. Nach drei Weckrufen nur wegen Kommentaren kommt keiner mehr, bis du in der Sitzung schreibst.
+- [ ] Eine Antwort auf einen Review-Kommentar aus der App steht unter deinem Account auf GitHub (Test im DevBench-Repo).
+- [ ] Tests: Stand aus `git status --porcelain=v2`, Schnappschuss ohne Änderung an Index und Arbeitsbaum, Texte der Aufträge, Abfrage-Intervalle und Wartezeiten, Grenze für Weckrufe.
 
 ---
 
@@ -593,6 +656,45 @@ Umgezogen werden die Funktionen, nicht die Oberfläche. Jede Funktion bekommt ih
 - [ ] Proof-Bilder lassen sich in voller Größe ansehen.
 - [ ] Ohne gültiges Token keine Verbindung.
 
+---
+
+### Phase 11: Provider und Verbrauch
+
+**Ziel:** Du siehst auf einen Blick, welche Agenten installiert und angemeldet sind, ob es Updates gibt, was die Arbeit verbraucht und wie viel von deinen Limits übrig ist.
+
+**Reihenfolge:** Die Phase hängt nur am Dienst (Phase 2) und an der App (Phase 3). Sie kann jederzeit dazwischen gebaut werden, ohne auf Lanes zu warten.
+
+**Umfang**
+- `crates/devbench-providers`: Erkennung, Version, Anmeldung, Updates, Verbrauch und Limits, ohne GPUI. `devbenchd` rechnet, die App zeigt an, und später bekommt das iPhone dieselben Daten.
+- **Provider-Seite** in den Einstellungen:
+  - Links die Liste: Claude Code, dazu Codex und OpenCode, wenn sie installiert sind. Pro Zeile Logo (einfarbig), Name, Version, Status-Punkt und ein Schalter an/aus. Ein abgeschalteter Provider erscheint nicht beim Anlegen einer Sitzung.
+  - Rechts das Detail: installiert, angemeldet, Anmeldeart und Konto (die E-Mail ist verdeckt und auf Klick sichtbar), Pfad des Programms. Unter „Einrichtung“ die Befehle zum Installieren und Anmelden zum Kopieren (`claude auth login`, `codex login`, `opencode auth login`).
+  - Modelle: Liste mit Suche, Favoriten und Ausblenden. Das steuert die Auswahl beim Anlegen einer Sitzung.
+  - Updates: Die neueste Version kommt aus der npm-Registry (1 h zwischengespeichert). Die Installationsart erkennt DevBench aus dem Pfad (npm, pnpm, Homebrew, WinGet, eigener Installer) und führt den passenden Befehl aus. Dazu „Alle aktualisieren“ und die Ausgabe als Log. Laufende Sitzungen bleiben unberührt, die neue Version gilt ab der nächsten Sitzung.
+  - Daten: `claude --version` und `claude auth status`, bei Codex `codex app-server` (`account/read`, `model/list`). Geprüft beim Öffnen, auf Knopfdruck und alle 10 Minuten, mit „geprüft vor …“.
+- **Verbrauch:**
+  - Quelle sind die Sitzungsprotokolle der Agenten auf dem Host: `~/.claude/projects/**/*.jsonl` (beachtet `CLAUDE_CONFIG_DIR`) und `~/.codex/sessions/**/rollout-*.jsonl`. Gezählt werden alle Sitzungen auf dem Host, nicht nur die aus DevBench.
+  - Gelesen wird nur, was neu dazugekommen ist: Position und Prüfsumme pro Datei, damit eine neu geschriebene Datei ganz gelesen wird. Doppelte Einträge aus fortgesetzten Sitzungen zählen einmal.
+  - Gezählt werden Tokens nach Eingabe, Cache lesen, Cache schreiben und Ausgabe, pro Tag, Provider, Modell, Repo und Sitzung.
+  - Kosten nach einer öffentlichen Preisliste (24 h zwischengespeichert). Modelle ohne Preis stehen als „ohne Preis“ da, nicht als 0. Bei einem Abo sind Kosten nur ein Vergleichswert, und die Oberfläche sagt das.
+  - Ansicht: Zeitraum (heute, 7, 30, 90 Tage) und Maß (Kosten, Tokens). Oben ein Liniendiagramm über den Zeitraum, eine geglättete Linie pro Provider (stundenweise bei „heute“, sonst pro Tag), gezeichnet mit dem `PathBuilder` von GPUI, im ruhigen Stil aus Phase 3. Darunter ein schmaler Balken mit den Anteilen (Eingabe, Cache, Ausgabe) und Tabellen nach Modell, Repo und Tag, Zahlen in Monospace. Ein Klick auf ein Modell öffnet seine Einzelheiten.
+- **Limits** (5-Stunden-Fenster, Woche):
+  - Als schmale Balken mit Prozent und „zurückgesetzt in …“, dazu eine Markierung für das Tempo: verbraucht im Verhältnis zur vergangenen Zeit im Fenster.
+  - Unten in der Seitenleiste eine knappe Anzeige des 5-Stunden-Fensters.
+  - Codex meldet die Limits über `account/rateLimits/read`. Die Quelle für Claude ist noch offen (siehe „Offene Entscheidungen“). Ohne verlässliche Quelle steht dort „nicht verfügbar“, kein geschätzter Wert.
+- **Pro Host:** Auf dem Linux-Server zählt dessen `devbenchd` (Phase 9). Die App zeigt die Hosts einzeln und zusammen.
+
+**Fertig, wenn**
+- [ ] Die Provider-Seite zeigt für Claude Code Version, Anmeldestatus und Konto. Ein fehlendes oder abgemeldetes Programm erscheint mit dem Befehl, der es behebt.
+- [ ] Ist eine neuere Version verfügbar, zeigt die Seite das. „Aktualisieren“ bringt das Programm auf den neuen Stand, ohne laufende Sitzungen zu beenden.
+- [ ] Ein abgeschalteter Provider und ausgeblendete Modelle erscheinen nicht beim Anlegen einer Sitzung.
+- [ ] Die Tokens eines Tages stimmen genau mit einer Zählung von Hand über dieselben Beispielprotokolle überein.
+- [ ] Ein zweiter Durchlauf über unveränderte Protokolle dauert unter 1 s, auch bei einigen GB.
+- [ ] Eine fortgesetzte Sitzung zählt ihre alten Anfragen nicht doppelt.
+- [ ] Limits erscheinen mit Rücksetz-Zeit, sobald es eine verlässliche Quelle gibt. Sonst steht dort „nicht verfügbar“.
+- [ ] Testdaten sind erfunden: keine echten Konten, E-Mail-Adressen oder Pfade im Repo.
+- [ ] Tests: Parser für beide Protokollformate (auch kaputte Zeilen und unbekannte Felder), Doppelte, Preise mit Cache-Anteilen, Erkennung der Installationsart, Versionsvergleich.
+
 ## Querschnitt
 
 ### Sicherheit
@@ -633,6 +735,9 @@ Umgezogen werden die Funktionen, nicht die Oberfläche. Jede Funktion bekommt ih
 | Proof auf GitHub | wie kitt: Kommentar mit Urteil und Notiz im Issue, Bilder bleiben in DevBench, ohne lokalen Pfad | kitt lädt Bilder nur bei Linear hoch. Für GitHub gibt es keine offizielle Schnittstelle für Bilder in Kommentaren. |
 | Sandbox | Sandbox-Laufzeit von Claude Code (`srt`) um den ganzen Agenten. Linux mit bubblewrap, Windows in einer eigenen WSL2-Distribution, der Windows-Alpha-Weg von `srt` wird bewertet. | Dieselbe Technik wie Claude Code, aber auch für die Datei-Werkzeuge wirksam. WSL2 ist der offiziell unterstützte Weg unter Windows. |
 | Tracker | nur GitHub | Mehr wird nicht gebraucht. |
+| GitHub-Daten | über `gh` des Hosts (`gh issue`, `gh pr`, `gh api graphql`). Nur `devbenchd` fragt, die Clients bekommen Ereignisse. | Kein eigenes Token, und Zwischenspeicher und Rate-Limits liegen an einer Stelle. |
+| Arbeit an Agenten übergeben | Der Auftrag wird ins Eingabefeld geschrieben, abschicken tust du. Einzige Ausnahme ist `pr_watch`, das der Agent selbst einschaltet. | Du entscheidest, was ein Agent als Nächstes tut. |
+| Verbrauch | aus den lokalen Sitzungsprotokollen der Agenten, im Crate `devbench-providers` | Keine zusätzliche Anmeldung, und es zählt alle Sitzungen auf dem Host. |
 
 ## Offene Entscheidungen
 
@@ -641,6 +746,7 @@ Umgezogen werden die Funktionen, nicht die Oberfläche. Jede Funktion bekommt ih
 | Ort der Sandbox-Wurzel | `<data>/sandbox/…` · ein Ordner, den du wählst. Unter Windows im Dateisystem der WSL2-Distribution, für Windows-Builds auf einem Dev Drive. | Phase 4 |
 | Windows-Builds in der Sandbox | `srt`-Windows-Weg (Alpha) · eigener Windows-Benutzer · ohne Sandbox nach Bestätigung | Phase 6 |
 | Agent-Anweisung | Skill-Datei pro Sitzung · `CLAUDE.md`-Abschnitt im Worktree · `--append-system-prompt` | Phase 4 |
+| Quelle der Claude-Limits (5 h, Woche) | Agent SDK über ein kleines Hilfsprogramm in Node · Angaben, die Claude Code an Statuszeile oder Hooks der Sitzungen von `devbenchd` gibt, falls sie Limits enthalten · keine Anzeige | Phase 11 |
 
 ## Risiken
 
@@ -650,6 +756,8 @@ Umgezogen werden die Funktionen, nicht die Oberfläche. Jede Funktion bekommt ih
 | Terminal-Darstellung in GPUI ist aufwendiger als gedacht | Phase 2 testet den Dienst zuerst mit xterm.js. Das GPUI-Terminal ist der erste Schwerpunkt in Phase 3, bevor weitere Ansichten folgen |
 | Plattenplatz und Bauzeit durch viele Rust-Worktrees | Entscheidung in Phase 4, `lane rm --merged` regelmäßig |
 | Claude ändert Hooks oder Startparameter | Hook-Ereignisse an einer Stelle übersetzen, `devbench doctor` prüft die Claude-Version |
+| Claude Code oder Codex ändern das Format ihrer Sitzungsprotokolle | Parser ignoriert unbekannte Felder, zählt unlesbare Zeilen und meldet sie, Tests mit Beispieldateien, `devbench doctor` warnt bei vielen unlesbaren Zeilen |
+| Viele Repos und PRs sprengen das Rate-Limit von GitHub | Abfragen nur im Dienst, Intervalle nach Aktivität, längere Wartezeit nach Fehlern, Zwischenspeicher |
 | Zu großer Umbau auf einmal | strikt ein PR pro Teilschritt, Tauri-App läuft bis Phase 8 weiter, alles Neue hinter „Experimentell“ |
 | Ein Agent mergt oder pusht doch auf master | GitHub-Ruleset (Phase 0), kein Token in der Sandbox (Phase 6), Hook (Phase 5) |
 | Ein Agent löscht oder ändert etwas außerhalb seines Projekts | Vorstufe mit Claude-Sandbox und Guard-Hook ab Phase 2, harte Sandbox ab Phase 6, ohne Sandbox nur nach Bestätigung |

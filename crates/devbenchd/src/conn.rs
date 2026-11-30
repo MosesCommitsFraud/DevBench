@@ -174,6 +174,15 @@ impl Conn {
             | Request::LaneRemoveMerged
             | Request::LaneRefresh
             | Request::LaneAttach { .. }
+            | Request::LaneCheck { .. }
+            | Request::LaneShip { .. }
+            | Request::IssueList { .. }
+            | Request::IssueView { .. }
+            | Request::IssueCreate(_)
+            | Request::IssueComment { .. }
+            | Request::IssueSetOpen { .. }
+            | Request::IssueEdit { .. }
+            | Request::SessionIssue { .. }
             | Request::LaneOfSession { .. }
             | Request::LaneTicket { .. }
             | Request::LaneReview { .. }
@@ -182,15 +191,21 @@ impl Conn {
                 // a blocking thread, later.
                 let (d, tx) = (self.daemon.clone(), self.tx.clone());
                 tokio::spawn(async move {
-                    let repo = matches!(
-                        request,
+                    let work = move || match request {
                         Request::RepoAdd { .. }
-                            | Request::RepoList
-                            | Request::RepoRemove { .. }
-                            | Request::RepoIssues { .. }
-                            | Request::RepoProject { .. }
-                    );
-                    let work = move || if repo { d.repo_request(request) } else { d.lane_request(request) };
+                        | Request::RepoList
+                        | Request::RepoRemove { .. }
+                        | Request::RepoIssues { .. }
+                        | Request::RepoProject { .. } => d.repo_request(request),
+                        Request::IssueList { .. }
+                        | Request::IssueView { .. }
+                        | Request::IssueCreate(_)
+                        | Request::IssueComment { .. }
+                        | Request::IssueSetOpen { .. }
+                        | Request::IssueEdit { .. }
+                        | Request::SessionIssue { .. } => d.issue_request(request),
+                        _ => d.lane_request(request),
+                    };
                     let outcome = match tokio::task::spawn_blocking(work).await {
                         Ok(Ok(r)) => Outcome::Ok(r),
                         Ok(Err(e)) => Outcome::Err(ErrorInfo { message: format!("{e:#}") }),

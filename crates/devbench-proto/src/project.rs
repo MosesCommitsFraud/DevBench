@@ -22,17 +22,6 @@ pub struct RepoInfo {
     pub has_project_file: bool,
 }
 
-/// An open issue, for the backlog.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct IssueInfo {
-    pub number: u64,
-    pub title: String,
-    pub body: String,
-    pub url: String,
-    pub labels: Vec<String>,
-    pub assignees: Vec<String>,
-}
-
 /// When a lane started from a description gets its GitHub issue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -63,6 +52,7 @@ pub struct Project {
     pub ticket: Ticket,
     pub proof: Proof,
     pub sandbox: Sandbox,
+    pub cargo: Cargo,
     #[serde(rename = "app")]
     pub apps: Vec<App>,
 }
@@ -99,6 +89,36 @@ pub struct Sandbox {
     pub network: Vec<String>,
 }
 
+/// Builds of a Rust project in lanes. Each lane has its own `target/`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Cargo {
+    /// How a new lane gets the main checkout's `target/`.
+    pub prewarm: Prewarm,
+    /// Lanes' sessions compile through sccache, a cache all lanes share, when it is installed
+    /// and the user has no `RUSTC_WRAPPER` of their own.
+    pub sccache: bool,
+    /// sccache's size limit, like `20G`, unless the user set `SCCACHE_CACHE_SIZE`.
+    pub sccache_size: String,
+}
+
+impl Default for Cargo {
+    fn default() -> Self {
+        Cargo { prewarm: Prewarm::Clone, sccache: true, sccache_size: "20G".into() }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Prewarm {
+    /// Only where the file system clones files (copy-on-write): no extra space.
+    #[default]
+    Clone,
+    /// Also a real copy, which costs as much space as the main checkout's `target/`.
+    Copy,
+    Off,
+}
+
 /// A program a lane can run, on a port of its own: lane n gets `port + 10 * n`.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -124,6 +144,17 @@ mod tests {
         assert_eq!(t.create, TicketWhen::Now);
         let t: Ticket = serde_json::from_value(serde_json::json!({ "create": "pr", "review": false })).unwrap();
         assert_eq!((t.create, t.review), (TicketWhen::Pr, false));
+    }
+
+    #[test]
+    fn cargo_defaults() {
+        let p: Project = toml_like(serde_json::json!({ "cargo": { "prewarm": "copy" } }));
+        assert_eq!((p.cargo.prewarm, p.cargo.sccache, p.cargo.sccache_size.as_str()), (Prewarm::Copy, true, "20G"));
+        assert_eq!(toml_like(serde_json::json!({})).cargo.prewarm, Prewarm::Clone);
+    }
+
+    fn toml_like(v: serde_json::Value) -> Project {
+        serde_json::from_value(v).unwrap()
     }
 
     #[test]

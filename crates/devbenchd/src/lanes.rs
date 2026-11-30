@@ -35,6 +35,8 @@ impl Daemon {
                 self.refresh_prs()?;
                 Response::Lanes(self.lane_list()?)
             }
+            Request::LaneCheck { lane } => Response::Checks(self.lane_check(lane)?),
+            Request::LaneShip { lane } => Response::Ship(Box::new(self.lane_ship(lane)?)),
             Request::LaneAttach { lane, issue } => Response::Lane(self.lane_attach(lane, issue)?),
             Request::LaneOfSession { session } => Response::Lane(self.lane_of_session(session)?),
             Request::LaneTicket { session, brief } => Response::Message(self.lane_ticket(session, brief)?),
@@ -109,6 +111,11 @@ impl Daemon {
         std::fs::create_dir_all(path.parent().expect("has a parent"))?;
         repo.add_worktree(&path, &branch, &start)?;
         link_files(&repo.root, &path, &project.link);
+        match crate::prewarm::target(&repo.root, &path, project.cargo.prewarm) {
+            Ok(Some((how, took))) => log::info!("{branch}: target/ {how:?} in {:.1} s", took.as_secs_f32()),
+            Ok(None) => {}
+            Err(e) => log::warn!("{branch}: target/ not prewarmed: {e:#}"),
+        }
         if let Err(e) = install_attribution_hook(&repo) {
             log::warn!("{}: {e:#}", info.name);
         }
@@ -166,6 +173,30 @@ impl Daemon {
         self.store.save_lane(&lane)?;
         let _ = self.events.send(Event::LaneUpdated(lane.clone()));
         Ok(lane)
+    }
+
+    /// What a lane's sessions get on top of the user's environment: the lane, and sccache for a
+    /// Rust project (see [`devbench_proto::Cargo`]).
+    pub(crate) fn lane_env(&self, id: LaneId) -> Vec<(String, String)> {
+        let mut env = vec![("DEVBENCH_LANE".to_string(), id.to_string())];
+        let Ok(lane) = self.lane(id) else { return env };
+        let Ok(project) = self.repo_project(lane.repo) else { return env };
+        if !project.cargo.sccache || !Path::new(&lane.path).join("Cargo.toml").is_file() {
+            return env;
+        }
+        let user = crate::environment::for_session();
+        let has = |k: &str| user.iter().any(|(n, _)| n.eq_ignore_ascii_case(k));
+        if has("RUSTC_WRAPPER") {
+            return env;
+        }
+        let path = user.iter().find(|(k, _)| k.eq_ignore_ascii_case("PATH")).map(|(_, v)| v.clone());
+        if let Some(sccache) = find_program(path.as_deref().unwrap_or(""), "sccache") {
+            env.push(("RUSTC_WRAPPER".into(), sccache.display().to_string()));
+            if !has("SCCACHE_CACHE_SIZE") && !project.cargo.sccache_size.is_empty() {
+                env.push(("SCCACHE_CACHE_SIZE".into(), project.cargo.sccache_size.clone()));
+            }
+        }
+        env
     }
 
     fn lane_list(&self) -> Result<Vec<LaneState>> {
@@ -250,6 +281,12 @@ impl Daemon {
         let used: Vec<u16> = self.store.lanes()?.iter().filter(|l| l.repo == repo).map(|l| l.slot).collect();
         Ok(free_slot(&used))
     }
+}
+
+/// A program on a `PATH` value.
+pub fn find_program(path: &str, name: &str) -> Option<PathBuf> {
+    let file = if cfg!(windows) { format!("{name}.exe") } else { name.to_string() };
+    std::env::split_paths(path).map(|d| d.join(&file)).find(|p| p.is_file())
 }
 
 pub fn free_slot(used: &[u16]) -> u16 {
@@ -340,8 +377,9 @@ fn instructions(lane: &LaneInfo, project: &Project, repo: &Repo) -> String {
         );
     }
     t.push_str(
-        "The devbench-lane tools tell you about this lane (lane_info: branch, issue, ports, checks) and file its \
-         ticket (ticket_create).\n",
+        "The devbench-lane tools tell you about this lane (lane_info: branch, issue, ports, checks), file its \
+         ticket (ticket_create), run its checks (lane_check) and ship it (lane_ship: DevBench pushes the branch \
+         and opens the draft pull request, once everything is committed and the checks pass).\n",
     );
     t.push_str("\nRules:\n- Stay in this folder.\n");
     if !project.link.is_empty() {
@@ -359,13 +397,13 @@ fn instructions(lane: &LaneInfo, project: &Project, repo: &Repo) -> String {
     }
     if !project.checks.is_empty() {
         t.push_str(&format!(
-            "- Before you say the work is done, run the project's checks and fix what fails: {}.\n",
+            "- Before you say the work is done, run the project's checks with lane_check and fix what fails: {}.\n",
             project.checks.join("; ")
         ));
     }
     t.push_str(&format!(
-        "- When the work is done and checked, commit it, push the branch and open a draft pull request into {}. \
-         Never merge it, never mark it ready for review, never push to {}.\n\
+        "- When the work is done and checked, commit it and call lane_ship: it pushes the branch and opens a draft \
+         pull request into {}. Never merge it, never mark it ready for review, never push to {}.\n\
          - Never skip hooks (--no-verify) and never name yourself or any AI as an author of a commit or pull request.\n",
         project.base, project.base
     ));

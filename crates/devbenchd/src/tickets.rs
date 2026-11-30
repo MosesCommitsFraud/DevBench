@@ -43,7 +43,7 @@ pub fn step(command: &str) -> Step {
 
 /// The commands of a shell line, each as its words: split at `; & | ( )` and line breaks, and
 /// at spaces, but not inside quotes.
-fn commands(line: &str) -> Vec<Vec<String>> {
+pub(crate) fn commands(line: &str) -> Vec<Vec<String>> {
     let (mut all, mut words, mut word) = (Vec::new(), Vec::new(), String::new());
     let mut quote: Option<char> = None;
     let end_word = |word: &mut String, words: &mut Vec<String>| {
@@ -152,7 +152,7 @@ impl Daemon {
 
     /// Files the lane's accepted brief as a GitHub issue and puts its number in front of the
     /// branch's name, as long as the branch is not on the remote yet.
-    fn file_issue(&self, lane: &mut LaneInfo) -> Result<u64> {
+    pub(crate) fn file_issue(&self, lane: &mut LaneInfo) -> Result<u64> {
         let brief = lane.brief.clone().ok_or_else(|| anyhow!("The lane has no ticket."))?;
         let (info, repo) = self.repo(lane.repo)?;
         let slug =

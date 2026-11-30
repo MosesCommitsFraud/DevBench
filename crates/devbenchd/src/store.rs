@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use anyhow::{Context, Result};
-use devbench_proto::{LaneId, LaneInfo, RepoId, RepoInfo, SessionId, SessionInfo, SessionKind, Status};
+use devbench_proto::{IssueRef, LaneId, LaneInfo, RepoId, RepoInfo, SessionId, SessionInfo, SessionKind, Status};
 use rusqlite::{Connection, params};
 
 pub struct Store {
@@ -19,7 +19,8 @@ impl Store {
             "PRAGMA journal_mode = WAL;
              CREATE TABLE IF NOT EXISTS sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, info TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS repos (id INTEGER PRIMARY KEY AUTOINCREMENT, info TEXT NOT NULL);
-             CREATE TABLE IF NOT EXISTS lanes (id INTEGER PRIMARY KEY AUTOINCREMENT, info TEXT NOT NULL);",
+             CREATE TABLE IF NOT EXISTS lanes (id INTEGER PRIMARY KEY AUTOINCREMENT, info TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS session_issues (session INTEGER PRIMARY KEY, repo INTEGER NOT NULL, issue INTEGER NOT NULL);",
         )?;
         Ok(Store { db: Mutex::new(db) })
     }
@@ -89,8 +90,38 @@ impl Store {
     }
 
     pub fn remove(&self, id: SessionId) -> Result<()> {
-        self.db.lock().unwrap().execute("DELETE FROM sessions WHERE id = ?1", params![id as i64])?;
+        let db = self.db.lock().unwrap();
+        db.execute("DELETE FROM sessions WHERE id = ?1", params![id as i64])?;
+        db.execute("DELETE FROM session_issues WHERE session = ?1", params![id as i64])?;
         Ok(())
+    }
+
+    /// The issue a session was attached to, if any.
+    pub fn session_issue(&self, id: SessionId) -> Result<Option<IssueRef>> {
+        Ok(self.session_issues()?.into_iter().find(|(s, _)| *s == id).map(|(_, i)| i))
+    }
+
+    pub fn set_session_issue(&self, id: SessionId, issue: Option<IssueRef>) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        match issue {
+            Some(i) => db.execute(
+                "INSERT OR REPLACE INTO session_issues (session, repo, issue) VALUES (?1, ?2, ?3)",
+                params![id as i64, i.repo as i64, i.number as i64],
+            )?,
+            None => db.execute("DELETE FROM session_issues WHERE session = ?1", params![id as i64])?,
+        };
+        Ok(())
+    }
+
+    /// Every session attached to an issue.
+    pub fn session_issues(&self) -> Result<Vec<(SessionId, IssueRef)>> {
+        let db = self.db.lock().unwrap();
+        let mut stmt = db.prepare("SELECT session, repo, issue FROM session_issues ORDER BY session")?;
+        let rows = stmt.query_map([], |r| {
+            let (s, repo, n): (i64, i64, i64) = (r.get(0)?, r.get(1)?, r.get(2)?);
+            Ok((s as SessionId, IssueRef { repo: repo as RepoId, number: n as u64 }))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Every stored session, oldest first. Rows that cannot be read (a session that never got
