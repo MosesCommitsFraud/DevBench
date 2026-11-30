@@ -1,8 +1,6 @@
 //! A connection to the user's devbenchd: opens its local socket, checks it belongs to this user,
 //! speaks WebSocket and the hello, then requests and answers.
 
-use std::time::Duration;
-
 use anyhow::{Context, Result, anyhow, bail};
 use devbench_proto::endpoint::Endpoint;
 use devbench_proto::{ClientMessage, Outcome, PROTOCOL_VERSION, Request, Response, ServerMessage};
@@ -32,7 +30,7 @@ pub async fn open(endpoint: &Endpoint) -> Result<Box<dyn Io>> {
                     Ok(p) => break p,
                     // Every instance is taken for a moment while the daemon makes the next one.
                     Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY) => {
-                        tokio::time::sleep(Duration::from_millis(20)).await
+                        tokio::time::sleep(std::time::Duration::from_millis(20)).await
                     }
                     Err(e) => return Err(e).with_context(|| format!("devbenchd is not running ({name})")),
                 }
