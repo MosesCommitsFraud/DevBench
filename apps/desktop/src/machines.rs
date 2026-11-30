@@ -81,6 +81,9 @@ pub struct Live {
     pub pending: Option<Pending>,
     /// Transitions of its VMs, by VM id.
     pub vm_pending: HashMap<String, Pending>,
+    /// Transitions that ended without reaching their goal, not told to the user yet:
+    /// the VM id (None for the server itself) and what it waited for.
+    pub gave_up: Vec<(Option<String>, Goal)>,
 }
 
 impl Live {
@@ -136,11 +139,15 @@ impl Live {
                 }
                 _ => true,
             };
-            if reached || now.saturating_duration_since(p.since) > PENDING_MAX {
+            if reached {
+                self.pending = None;
+            } else if now.saturating_duration_since(p.since) > PENDING_MAX {
+                self.gave_up.push((None, p.goal));
                 self.pending = None;
             }
         }
         let vms = self.status.as_ref().map(|s| &s.vms);
+        let gave_up = &mut self.gave_up;
         self.vm_pending.retain(|id, p| {
             let running = vms.and_then(|v| v.iter().find(|v| v.id == *id)).map(|v| v.running);
             let reached = match p.goal {
@@ -150,10 +157,36 @@ impl Live {
                 }
                 _ => true,
             };
-            !reached && now.saturating_duration_since(p.since) <= PENDING_MAX
+            let late = now.saturating_duration_since(p.since) > PENDING_MAX;
+            if !reached && late {
+                gave_up.push((Some(id.clone()), p.goal));
+            }
+            !reached && !late
         });
     }
 }
+
+/// What to tell the user when an action showed no effect in time.
+pub fn gave_up_text(server: &str, vm: Option<&str>, goal: Goal) -> String {
+    match (vm, goal) {
+        (Some(vm), Goal::Running(false)) => format!(
+            "{vm} is still running two minutes after the shutdown. A guest that is still starting may ignore it: \
+             try again, or turn it off."
+        ),
+        (Some(vm), Goal::Running(true)) => format!("{vm} has not started within two minutes."),
+        (Some(vm), _) => format!("{vm} is not running again two minutes after the restart."),
+        (None, Goal::Online) => {
+            format!("{server} has not woken up within two minutes. Is Wake-on-LAN enabled in its firmware?")
+        }
+        (None, Goal::Offline) => format!("{server} still answers two minutes after the shutdown."),
+        (None, _) => format!("{server} is not back two minutes after the restart."),
+    }
+}
+
+/// An action on a server or VM that showed no effect in time, for the window to tell.
+pub struct GaveUp(pub String);
+
+impl EventEmitter<GaveUp> for Machines {}
 
 pub struct Machines {
     core: Arc<Core>,
@@ -273,6 +306,17 @@ impl Machines {
                     let now = Instant::now();
                     if let Some(live) = m.live.get_mut(&id) {
                         live.polled(result, now);
+                        let late = std::mem::take(&mut live.gave_up);
+                        let server = m.config.machines.iter().find(|x| x.id == id);
+                        for (vm, goal) in late {
+                            let name = server.map_or(id.as_str(), |s| s.name.as_str());
+                            let vm_name = vm.as_ref().map(|v| {
+                                server
+                                    .and_then(|s| s.vms.iter().find(|x| x.id == *v))
+                                    .map_or(v.as_str(), |x| x.name.as_str())
+                            });
+                            cx.emit(GaveUp(gave_up_text(name, vm_name, goal)));
+                        }
                     }
                     // A boost while the poll ran asks for the next one at once.
                     let next = if m.poked.contains(&id) { now } else { now + m.interval(&id, now) };
@@ -517,10 +561,13 @@ mod tests {
         assert_eq!(l.vm_pending.len(), 2);
         l.polled(Ok(up(&[("a", true), ("b", true)])), t0 + Duration::from_secs(10));
         assert!(l.vm_pending.is_empty());
-        // Gives up after two minutes.
+        assert!(l.gave_up.is_empty());
+        // Gives up after two minutes, and says so.
         l.vm_pending.insert("a".into(), Pending::new("Shutting down…", Goal::Running(false), t0));
         l.polled(Ok(up(&[("a", true)])), t0 + Duration::from_secs(121));
         assert!(l.vm_pending.is_empty());
+        assert_eq!(l.gave_up, [(Some("a".to_string()), Goal::Running(false))]);
+        assert!(super::gave_up_text("srv", Some("win"), Goal::Running(false)).starts_with("win is still running"));
     }
 
     #[test]

@@ -104,6 +104,10 @@ impl Workspace {
                     window.push_notification(note, cx);
                 }
             }),
+            // An action on a server or VM that showed no effect in time.
+            cx.subscribe_in(&machines, window, |_, _, event: &crate::machines::GaveUp, window, cx| {
+                window.push_notification(Notification::warning(event.0.clone()), cx);
+            }),
             // Follow the system between light and dark.
             cx.observe_window_appearance(window, |_, window, cx| {
                 crate::theme::apply(window.appearance(), cx);
