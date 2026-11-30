@@ -626,17 +626,41 @@ pub fn import_from_ssh(machines: Entity<Machines>, window: &mut Window, cx: &mut
 }
 
 /// The app's own options.
-pub fn general(machines: Entity<Machines>, window: &mut Window, cx: &mut App) {
+/// The app's settings; `agents` opens the page of the agent programs.
+pub fn general(
+    machines: Entity<Machines>,
+    agents: impl Fn(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let agents = std::rc::Rc::new(agents);
     let path = devbench_core::config::config_path().map(|p| p.display().to_string()).unwrap_or_default();
     window.open_dialog(cx, move |dialog, _, cx| {
         let p = Look::get(cx).palette.clone();
         let autostart = devbench_client::daemon::autostart_enabled();
         let error = machines.read(cx).config_error.clone();
         let reveal = path.clone();
+        let agents = agents.clone();
         dialog.title("Settings").w(px(520.)).child(
             v_flex()
                 .gap_3()
                 .text_sm()
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .child(
+                            v_flex().flex_1().child("Agent programs").child(
+                                div()
+                                    .text_xs()
+                                    .text_color(color(p.faint))
+                                    .child("Claude Code, Codex and OpenCode: version, sign-in, updates."),
+                            ),
+                        )
+                        .child(Button::new("open-agents").small().label("Open").on_click(move |_, window, cx| {
+                            window.close_dialog(cx);
+                            agents(window, cx);
+                        })),
+                )
                 .child(
                     Checkbox::new("autostart")
                         .small()

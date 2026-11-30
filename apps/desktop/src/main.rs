@@ -16,6 +16,7 @@ mod machines;
 mod new_session;
 mod palette;
 mod ports;
+mod providers;
 mod pulls;
 mod screen;
 mod servers;
