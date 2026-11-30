@@ -10,8 +10,10 @@ mod changes;
 mod daemon;
 mod issues;
 mod lanes;
+mod machines;
 mod new_session;
 mod pulls;
+mod servers;
 mod sidebar;
 mod terminal;
 mod theme;
@@ -53,6 +55,7 @@ fn main() {
             ..TitleBar::window_options()
         };
         let daemon = cx.new(|cx| daemon::Daemon::new(handle.clone(), cx));
+        let machines = cx.new(|cx| machines::Machines::new(handle.clone(), cx));
         gpui_kit::open_window(options, cx, |window, cx| {
             if timing::enabled() {
                 // Runs once the first frame is on screen.
@@ -63,7 +66,7 @@ fn main() {
                     )
                 });
             }
-            cx.new(|cx| app::Workspace::new(daemon, window, cx))
+            cx.new(|cx| app::Workspace::new(daemon, machines, window, cx))
         })
         .expect("failed to open the main window");
         // The app is its window: closing it quits. Sessions go on in devbenchd.

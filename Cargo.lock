@@ -1968,6 +1968,7 @@ dependencies = [
  "anyhow",
  "cargo-packager-updater",
  "devbench-client",
+ "devbench-core",
  "devbench-proto",
  "embed-resource",
  "env_logger",
