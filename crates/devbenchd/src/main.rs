@@ -29,6 +29,7 @@ mod daemon;
 mod environment;
 mod guard;
 mod hook;
+mod issues;
 mod lanes;
 mod listen;
 mod log_file;

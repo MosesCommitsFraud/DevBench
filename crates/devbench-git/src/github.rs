@@ -22,6 +22,53 @@ pub struct Issue {
     pub labels: Vec<Label>,
     #[serde(default)]
     pub assignees: Vec<User>,
+    #[serde(default)]
+    pub author: Option<User>,
+    /// ISO 8601 times, as GitHub gives them.
+    #[serde(rename = "createdAt", default)]
+    pub created: String,
+    #[serde(rename = "updatedAt", default)]
+    pub updated: String,
+}
+
+/// An issue with what the detail view shows besides it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IssueThread {
+    #[serde(flatten)]
+    pub issue: Issue,
+    #[serde(default)]
+    pub comments: Vec<Comment>,
+    /// Pull requests that close the issue when merged.
+    #[serde(rename = "closedByPullRequestsReferences", default)]
+    pub closing_prs: Vec<PrRef>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Comment {
+    #[serde(default)]
+    pub author: Option<User>,
+    #[serde(default)]
+    pub body: String,
+    #[serde(rename = "createdAt", default)]
+    pub created: String,
+    #[serde(default)]
+    pub url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PrRef {
+    pub number: u64,
+    #[serde(default)]
+    pub url: String,
+}
+
+/// Labels and assignees to add to an issue or take off it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct IssueChange {
+    pub add_labels: Vec<String>,
+    pub remove_labels: Vec<String>,
+    pub add_assignees: Vec<String>,
+    pub remove_assignees: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,10 +143,22 @@ impl Check {
 
 /// What lanes need from GitHub. [`Gh`] does it for real, [`Fake`] in tests.
 pub trait GitHub: Send + Sync {
-    /// Open issues, newest first.
-    fn issues(&self, repo: &str) -> Result<Vec<Issue>>;
+    /// Open issues, last changed first.
+    fn issues(&self, repo: &str) -> Result<Vec<Issue>> {
+        self.list_issues(repo, "open")
+    }
+    /// Issues in a state (`open`, `closed` or `all`), last changed first.
+    fn list_issues(&self, repo: &str, state: &str) -> Result<Vec<Issue>>;
     fn issue(&self, repo: &str, number: u64) -> Result<Issue>;
+    /// The issue with its comments and the pull requests that close it.
+    fn issue_thread(&self, repo: &str, number: u64) -> Result<IssueThread>;
     fn create_issue(&self, repo: &str, title: &str, body: &str, labels: &[String]) -> Result<Issue>;
+    fn comment(&self, repo: &str, number: u64, body: &str) -> Result<()>;
+    /// Closes (as completed) or reopens an issue.
+    fn set_open(&self, repo: &str, number: u64, open: bool) -> Result<()>;
+    fn change_issue(&self, repo: &str, number: u64, change: &IssueChange) -> Result<()>;
+    /// The signed-in user's login.
+    fn login(&self) -> Result<String>;
     /// The newest pull request from `branch`, open or not.
     fn pr_for_branch(&self, repo: &str, branch: &str) -> Result<Option<PullRequest>>;
 }
@@ -107,7 +166,7 @@ pub trait GitHub: Send + Sync {
 /// GitHub through the `gh` program, signed in as the user (`gh auth login`).
 pub struct Gh;
 
-const ISSUE_FIELDS: &str = "number,title,body,url,state,labels,assignees";
+const ISSUE_FIELDS: &str = "number,title,body,url,state,labels,assignees,author,createdAt,updatedAt";
 
 fn gh(args: &[&str], stdin: Option<&str>) -> Result<String> {
     use std::io::Write;
@@ -131,10 +190,58 @@ fn gh(args: &[&str], stdin: Option<&str>) -> Result<String> {
 }
 
 impl GitHub for Gh {
-    fn issues(&self, repo: &str) -> Result<Vec<Issue>> {
+    fn list_issues(&self, repo: &str, state: &str) -> Result<Vec<Issue>> {
         let json =
-            gh(&["issue", "list", "-R", repo, "--state", "open", "--limit", "200", "--json", ISSUE_FIELDS], None)?;
+            gh(&["issue", "list", "-R", repo, "--state", state, "--limit", "300", "--json", ISSUE_FIELDS], None)?;
+        let mut issues: Vec<Issue> = serde_json::from_str(&json)?;
+        issues.sort_by(|a, b| b.updated.cmp(&a.updated));
+        Ok(issues)
+    }
+
+    fn issue_thread(&self, repo: &str, number: u64) -> Result<IssueThread> {
+        let n = number.to_string();
+        let fields = format!("{ISSUE_FIELDS},comments,closedByPullRequestsReferences");
+        let json = gh(&["issue", "view", &n, "-R", repo, "--json", &fields], None)?;
         Ok(serde_json::from_str(&json)?)
+    }
+
+    fn comment(&self, repo: &str, number: u64, body: &str) -> Result<()> {
+        gh(&["issue", "comment", &number.to_string(), "-R", repo, "--body-file", "-"], Some(body))?;
+        Ok(())
+    }
+
+    fn set_open(&self, repo: &str, number: u64, open: bool) -> Result<()> {
+        let n = number.to_string();
+        if open {
+            gh(&["issue", "reopen", &n, "-R", repo], None)?;
+        } else {
+            gh(&["issue", "close", &n, "-R", repo, "--reason", "completed"], None)?;
+        }
+        Ok(())
+    }
+
+    fn change_issue(&self, repo: &str, number: u64, change: &IssueChange) -> Result<()> {
+        let n = number.to_string();
+        let mut args = vec!["issue", "edit", n.as_str(), "-R", repo];
+        let lists = [
+            ("--add-label", &change.add_labels),
+            ("--remove-label", &change.remove_labels),
+            ("--add-assignee", &change.add_assignees),
+            ("--remove-assignee", &change.remove_assignees),
+        ];
+        for (flag, list) in lists {
+            for item in list.iter() {
+                args.extend([flag, item.as_str()]);
+            }
+        }
+        if args.len() > 5 {
+            gh(&args, None)?;
+        }
+        Ok(())
+    }
+
+    fn login(&self) -> Result<String> {
+        Ok(gh(&["api", "user", "--jq", ".login"], None)?.trim().to_string())
     }
 
     fn issue(&self, repo: &str, number: u64) -> Result<Issue> {
@@ -180,11 +287,87 @@ pub fn issue_number(url: &str) -> Option<u64> {
 pub struct Fake {
     pub issues: Mutex<Vec<Issue>>,
     pub prs: Mutex<Vec<(String, PullRequest)>>,
+    pub comments: Mutex<Vec<(u64, Comment)>>,
+    /// Counts changes, for `updatedAt` times that always grow.
+    changes: std::sync::atomic::AtomicU32,
+}
+
+/// Who the fake GitHub says is signed in.
+pub const FAKE_LOGIN: &str = "devbench-tester";
+
+impl Fake {
+    fn tick(&self) -> String {
+        let n = self.changes.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        format!("2026-01-01T{:02}:{:02}:{:02}Z", n / 3600 % 24, n / 60 % 60, n % 60)
+    }
+
+    fn with_issue<T>(&self, number: u64, f: impl FnOnce(&mut Issue) -> T) -> Result<T> {
+        let updated = self.tick();
+        let mut issues = self.issues.lock().unwrap();
+        let issue = issues.iter_mut().find(|i| i.number == number).ok_or_else(|| anyhow!("no issue {number}"))?;
+        let out = f(issue);
+        issue.updated = updated;
+        Ok(out)
+    }
 }
 
 impl GitHub for Fake {
-    fn issues(&self, _repo: &str) -> Result<Vec<Issue>> {
-        Ok(self.issues.lock().unwrap().iter().rev().filter(|i| i.state == "OPEN").cloned().collect())
+    fn list_issues(&self, _repo: &str, state: &str) -> Result<Vec<Issue>> {
+        let mut out: Vec<Issue> = self
+            .issues
+            .lock()
+            .unwrap()
+            .iter()
+            .rev()
+            .filter(|i| state == "all" || i.state.eq_ignore_ascii_case(state))
+            .cloned()
+            .collect();
+        out.sort_by(|a, b| b.updated.cmp(&a.updated));
+        Ok(out)
+    }
+
+    fn issue_thread(&self, repo: &str, number: u64) -> Result<IssueThread> {
+        let issue = self.issue(repo, number)?;
+        let comments =
+            self.comments.lock().unwrap().iter().filter(|(n, _)| *n == number).map(|(_, c)| c.clone()).collect();
+        Ok(IssueThread { issue, comments, closing_prs: vec![] })
+    }
+
+    fn comment(&self, repo: &str, number: u64, body: &str) -> Result<()> {
+        let created = self.with_issue(number, |i| i.updated.clone())?;
+        let comment = Comment {
+            author: Some(User { login: FAKE_LOGIN.into() }),
+            body: body.into(),
+            created,
+            url: format!("https://github.com/{repo}/issues/{number}"),
+        };
+        self.comments.lock().unwrap().push((number, comment));
+        Ok(())
+    }
+
+    fn set_open(&self, _repo: &str, number: u64, open: bool) -> Result<()> {
+        self.with_issue(number, |i| i.state = if open { "OPEN" } else { "CLOSED" }.into())
+    }
+
+    fn change_issue(&self, _repo: &str, number: u64, change: &IssueChange) -> Result<()> {
+        self.with_issue(number, |i| {
+            i.labels.retain(|l| !change.remove_labels.contains(&l.name));
+            for l in &change.add_labels {
+                if !i.labels.iter().any(|x| &x.name == l) {
+                    i.labels.push(Label { name: l.clone() });
+                }
+            }
+            i.assignees.retain(|u| !change.remove_assignees.contains(&u.login));
+            for a in &change.add_assignees {
+                if !i.assignees.iter().any(|x| &x.login == a) {
+                    i.assignees.push(User { login: a.clone() });
+                }
+            }
+        })
+    }
+
+    fn login(&self) -> Result<String> {
+        Ok(FAKE_LOGIN.into())
     }
 
     fn issue(&self, _repo: &str, number: u64) -> Result<Issue> {
@@ -198,6 +381,7 @@ impl GitHub for Fake {
     }
 
     fn create_issue(&self, repo: &str, title: &str, body: &str, labels: &[String]) -> Result<Issue> {
+        let updated = self.tick();
         let mut issues = self.issues.lock().unwrap();
         let number = issues.len() as u64 + 1;
         let issue = Issue {
@@ -208,6 +392,9 @@ impl GitHub for Fake {
             state: "OPEN".into(),
             labels: labels.iter().map(|l| Label { name: l.clone() }).collect(),
             assignees: vec![],
+            author: Some(User { login: FAKE_LOGIN.into() }),
+            created: updated.clone(),
+            updated,
         };
         issues.push(issue.clone());
         Ok(issue)
@@ -252,6 +439,24 @@ mod tests {
                 ("ci/legacy", Outcome::Fail)
             ]
         );
+    }
+
+    #[test]
+    fn reads_gh_issue_view_json_with_comments() {
+        let json = r#"{"number":6,"title":"t","body":"","url":"u","state":"OPEN","labels":[],"assignees":[],
+            "author":{"id":"a","is_bot":false,"login":"someone","name":"S"},
+            "createdAt":"2026-11-29T10:00:00Z","updatedAt":"2026-11-30T10:00:00Z",
+            "comments":[{"id":"c","author":{"login":"other"},"authorAssociation":"OWNER","body":"hi",
+              "createdAt":"2026-11-30T09:00:00Z","url":"https://github.com/o/r/issues/6#issuecomment-1"}],
+            "closedByPullRequestsReferences":[{"id":"p","number":14,"repository":{"name":"r"},"url":"https://github.com/o/r/pull/14"}]}"#;
+        let t: IssueThread = serde_json::from_str(json).unwrap();
+        assert_eq!(t.issue.author.unwrap().login, "someone");
+        assert_eq!(t.issue.updated, "2026-11-30T10:00:00Z");
+        assert_eq!(
+            (t.comments[0].author.as_ref().unwrap().login.as_str(), t.comments[0].body.as_str()),
+            ("other", "hi")
+        );
+        assert_eq!(t.closing_prs[0].number, 14);
     }
 
     #[test]

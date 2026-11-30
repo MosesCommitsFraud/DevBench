@@ -22,12 +22,14 @@ use serde::{Deserialize, Serialize};
 
 pub mod endpoint;
 mod frame;
+pub mod issue;
 pub mod lane;
 pub mod project;
 
 pub use frame::{Frame, FrameError};
+pub use issue::{IssueComment, IssueDetail, IssueEdit, IssueInfo, IssueList, IssuePr, IssueRef, IssueStates, NewIssue};
 pub use lane::{AppPort, Brief, Checks, Cleanup, CreateLane, LaneFrom, LaneId, LaneInfo, LanePr, LaneState, PrState};
-pub use project::{App, Cargo, IssueInfo, Prewarm, Project, Proof, RepoId, RepoInfo, Sandbox, Ticket, TicketWhen};
+pub use project::{App, Cargo, Prewarm, Project, Proof, RepoId, RepoInfo, Sandbox, Ticket, TicketWhen};
 
 /// Bumped whenever a message changes in a way an older peer would misread.
 /// 1: sessions. 2: repositories, their issues and project settings, lanes.
@@ -152,6 +154,41 @@ pub enum Request {
     /// [`Response::Lane`].
     #[serde(rename = "lane.attach")]
     LaneAttach { lane: LaneId, issue: u64 },
+    /// Issues of one repository, or of all with a GitHub remote. Kept for 60 s; `refresh` asks
+    /// GitHub now. Answer: [`Response::IssueList`].
+    #[serde(rename = "issue.list")]
+    IssueList {
+        #[serde(default)]
+        repo: Option<RepoId>,
+        #[serde(default)]
+        state: IssueStates,
+        #[serde(default)]
+        refresh: bool,
+    },
+    /// An issue with its comments and pull requests. Kept for 30 s. Answer:
+    /// [`Response::Issue`].
+    #[serde(rename = "issue.view")]
+    IssueView {
+        issue: IssueRef,
+        #[serde(default)]
+        refresh: bool,
+    },
+    /// Answer: [`Response::Issue`]; every client gets `issue.updated`.
+    #[serde(rename = "issue.create")]
+    IssueCreate(NewIssue),
+    /// Answer: [`Response::Issue`].
+    #[serde(rename = "issue.comment")]
+    IssueComment { issue: IssueRef, body: String },
+    /// Closes (as completed) or reopens. Answer: [`Response::Issue`].
+    #[serde(rename = "issue.set_open")]
+    IssueSetOpen { issue: IssueRef, open: bool },
+    /// Changes labels and assignees. Answer: [`Response::Issue`].
+    #[serde(rename = "issue.edit")]
+    IssueEdit { issue: IssueRef, edit: IssueEdit },
+    /// Says a session works on an issue (`None`: on none any more). Lanes have theirs already.
+    /// Answer: [`Response::Done`]; every client gets `issue.updated`.
+    #[serde(rename = "session.issue")]
+    SessionIssue { session: SessionId, issue: Option<IssueRef> },
     /// The lane a session works in. Answer: [`Response::Lane`].
     #[serde(rename = "lane.of_session")]
     LaneOfSession { session: SessionId },
@@ -194,6 +231,8 @@ pub enum Response {
     Lane(LaneInfo),
     Lanes(Vec<LaneState>),
     Cleanup(Vec<Cleanup>),
+    IssueList(IssueList),
+    Issue(Box<IssueDetail>),
     /// A sentence for the agent.
     Message(String),
 }
@@ -224,6 +263,9 @@ pub enum Event {
     LaneUpdated(LaneInfo),
     #[serde(rename = "lane.removed")]
     LaneRemoved { lane: LaneId },
+    /// An issue changed through devbenchd, or who works on it.
+    #[serde(rename = "issue.updated")]
+    IssueUpdated(IssueInfo),
 }
 
 /// What to start.

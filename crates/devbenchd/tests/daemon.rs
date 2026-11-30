@@ -899,3 +899,92 @@ async fn a_rust_lane_starts_with_the_main_checkouts_target() {
     assert!(!std::path::Path::new(&lane.path).exists());
     let _ = std::fs::remove_dir_all(&repo);
 }
+
+#[tokio::test]
+async fn the_issue_tracker_lists_changes_and_links_issues() {
+    use devbench_proto::{IssueDetail, IssueEdit, IssueRef, IssueStates, NewIssue};
+    let d = Daemon::start();
+    let repo = lane_repo("issue tracker");
+    let mut a = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Repo(info)) =
+        request(&mut a, 1, Request::RepoAdd { source: repo.display().to_string() }).await
+    else {
+        panic!()
+    };
+    let list = |state| Request::IssueList { repo: None, state, refresh: false };
+    let Outcome::Ok(Response::IssueList(open)) = request(&mut a, 2, list(IssueStates::Open)).await else { panic!() };
+    assert_eq!(open.issues.iter().map(|i| i.number).collect::<Vec<_>>(), [7]);
+    assert_eq!(open.login.as_deref(), Some("devbench-tester"));
+    assert_eq!(open.issues[0].repo, info.id);
+
+    let detail = |o: Outcome| match o {
+        Outcome::Ok(Response::Issue(d)) => *d,
+        other => panic!("{other:?}"),
+    };
+    let new = NewIssue {
+        repo: info.id,
+        title: "Export forgets its folder".into(),
+        body: "Every time.".into(),
+        labels: vec!["bug".into()],
+        assignees: vec!["someone".into()],
+    };
+    let made: IssueDetail = detail(request(&mut a, 3, Request::IssueCreate(new)).await);
+    let issue = IssueRef { repo: info.id, number: made.issue.number };
+    assert!(made.issue.open);
+    assert_eq!(
+        (made.issue.author.as_str(), made.issue.assignees.as_slice()),
+        ("devbench-tester", &["someone".to_string()][..])
+    );
+
+    let commented = detail(request(&mut a, 4, Request::IssueComment { issue, body: "Seen it too.".into() }).await);
+    assert_eq!(commented.comments.len(), 1);
+    assert_eq!(commented.comments[0].author, "devbench-tester");
+    let edit = IssueEdit { add_labels: vec!["ui".into()], remove_labels: vec!["bug".into()], ..Default::default() };
+    let edited = detail(request(&mut a, 5, Request::IssueEdit { issue, edit }).await);
+    assert_eq!(edited.issue.labels, ["ui"]);
+
+    // Closed, it leaves the open list at once (the list was kept, but the change forgets it).
+    let closed = detail(request(&mut a, 6, Request::IssueSetOpen { issue, open: false }).await);
+    assert!(!closed.issue.open);
+    let Outcome::Ok(Response::IssueList(open)) = request(&mut a, 7, list(IssueStates::Open)).await else { panic!() };
+    assert_eq!(open.issues.iter().map(|i| i.number).collect::<Vec<_>>(), [7]);
+    let Outcome::Ok(Response::IssueList(all)) = request(&mut a, 8, list(IssueStates::All)).await else { panic!() };
+    assert_eq!(all.issues[0].number, issue.number, "last changed first");
+    detail(request(&mut a, 9, Request::IssueSetOpen { issue, open: true }).await);
+
+    // Who works on issue 7: its lane with the lane's agent, and a session it was attached to.
+    let create = devbench_proto::CreateLane {
+        repo: info.id,
+        from: devbench_proto::LaneFrom::Issue { number: 7 },
+        agent: Some(Runner::ClaudeSandbox),
+        confirmed_direct: false,
+        cols: 80,
+        rows: 24,
+    };
+    let Outcome::Ok(Response::Lane(lane)) = request(&mut a, 10, Request::LaneCreate(create)).await else { panic!() };
+    let shell_session = CreateSession {
+        cwd: std::env::temp_dir().display().to_string(),
+        kind: shell(&["cmd.exe", "/k", "echo hi"], &["sh", "-c", "echo hi; exec cat"]),
+        runner: Runner::Direct,
+        title: None,
+        cols: 80,
+        rows: 24,
+        confirmed_direct: false,
+    };
+    let Outcome::Ok(Response::Session(free)) = request(&mut a, 11, Request::Create(shell_session)).await else {
+        panic!()
+    };
+    let seven = IssueRef { repo: info.id, number: 7 };
+    let attach = |issue| Request::SessionIssue { session: free.id, issue };
+    assert!(matches!(request(&mut a, 12, attach(Some(seven))).await, Outcome::Ok(Response::Done)));
+    let view = detail(request(&mut a, 13, Request::IssueView { issue: seven, refresh: false }).await);
+    assert_eq!(view.issue.lanes, [lane.id]);
+    let mut want = vec![lane.session.unwrap(), free.id];
+    want.sort_unstable();
+    assert_eq!(view.issue.sessions, want);
+    request(&mut a, 14, attach(None)).await;
+    let view = detail(request(&mut a, 15, Request::IssueView { issue: seven, refresh: false }).await);
+    assert_eq!(view.issue.sessions, [lane.session.unwrap()]);
+    request(&mut a, 16, Request::Kill { session: free.id }).await;
+    let _ = std::fs::remove_dir_all(&repo);
+}
