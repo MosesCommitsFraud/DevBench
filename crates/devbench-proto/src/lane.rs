@@ -24,6 +24,12 @@ pub struct LaneInfo {
     pub session: Option<SessionId>,
     /// The session running the project's setup, if it has any.
     pub setup_session: Option<SessionId>,
+    /// The ticket the agent wrote for a lane made from a description, until it is an issue.
+    #[serde(default)]
+    pub brief: Option<Brief>,
+    /// The user accepted the brief (or the project needs no review).
+    #[serde(default)]
+    pub brief_approved: bool,
     /// Seconds since 1970 (UTC).
     pub created: u64,
 }
@@ -65,4 +71,41 @@ pub enum LaneFrom {
     Issue { number: u64 },
     /// No ticket: a name for the branch. The agent starts without a task.
     Free { name: String },
+    /// What the user wants, in their words. The agent writes the ticket for it
+    /// ([`Brief`]); when it becomes a GitHub issue follows the project's ticket rule.
+    Describe { text: String },
+}
+
+/// A ticket before it is a GitHub issue.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Brief {
+    pub title: String,
+    /// One or two sentences: what should be true afterwards.
+    pub goal: String,
+    /// What must hold when the work is done.
+    pub done_when: Vec<String>,
+}
+
+impl Brief {
+    /// The issue text on GitHub.
+    pub fn body(&self) -> String {
+        let mut b = format!(
+            "## Goal
+
+{}
+
+## Done when
+
+",
+            self.goal.trim()
+        );
+        for d in &self.done_when {
+            b.push_str(&format!(
+                "- [ ] {}
+",
+                d.trim()
+            ));
+        }
+        b
+    }
 }

@@ -26,7 +26,7 @@ pub mod lane;
 pub mod project;
 
 pub use frame::{Frame, FrameError};
-pub use lane::{AppPort, CreateLane, LaneFrom, LaneId, LaneInfo, LaneState};
+pub use lane::{AppPort, Brief, CreateLane, LaneFrom, LaneId, LaneInfo, LaneState};
 pub use project::{App, IssueInfo, Project, Proof, RepoId, RepoInfo, Sandbox, Ticket, TicketWhen};
 
 /// Bumped whenever a message changes in a way an older peer would misread.
@@ -139,10 +139,28 @@ pub enum Request {
         #[serde(default)]
         force: bool,
     },
+    /// The lane a session works in. Answer: [`Response::Lane`].
+    #[serde(rename = "lane.of_session")]
+    LaneOfSession { session: SessionId },
+    /// Sent by the agent (through `devbenchd mcp`): the ticket for its lane. What happens next
+    /// follows the project's ticket rule. Answer: [`Response::Message`] for the agent.
+    #[serde(rename = "lane.ticket")]
+    LaneTicket { session: SessionId, brief: Brief },
+    /// The user's answer to a brief waiting for review: accepted (perhaps edited) or dropped.
+    /// Answer: [`Response::Lane`].
+    #[serde(rename = "lane.review")]
+    LaneReview {
+        lane: LaneId,
+        approve: bool,
+        #[serde(default)]
+        brief: Option<Brief>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+// A message built once and sent: the size of its largest answer does not matter.
+#[allow(clippy::large_enum_variant)]
 pub enum Outcome {
     Ok(Response),
     Err(ErrorInfo),
@@ -162,6 +180,8 @@ pub enum Response {
     Project(Box<Project>),
     Lane(LaneInfo),
     Lanes(Vec<LaneState>),
+    /// A sentence for the agent.
+    Message(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

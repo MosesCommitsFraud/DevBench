@@ -163,7 +163,6 @@ impl Conn {
                 Response::Done
             }
             Request::Resume { session } => Response::Session(d.resume(session)?),
-            Request::Hook { session, hook } => Response::Hook(d.hook(session, hook)?),
             request @ (Request::RepoAdd { .. }
             | Request::RepoList
             | Request::RepoRemove { .. }
@@ -171,13 +170,24 @@ impl Conn {
             | Request::RepoProject { .. }
             | Request::LaneCreate(_)
             | Request::LaneList
-            | Request::LaneRemove { .. }) => {
-                // These wait for git or GitHub: answered from a blocking thread, later.
+            | Request::LaneRemove { .. }
+            | Request::LaneOfSession { .. }
+            | Request::LaneTicket { .. }
+            | Request::LaneReview { .. }
+            | Request::Hook { .. }) => {
+                // These may wait for git or GitHub (a hook may file a lane's ticket): answered from
+                // a blocking thread, later.
                 let (d, tx) = (self.daemon.clone(), self.tx.clone());
                 tokio::spawn(async move {
-                    let lane =
-                        matches!(request, Request::LaneCreate(_) | Request::LaneList | Request::LaneRemove { .. });
-                    let work = move || if lane { d.lane_request(request) } else { d.repo_request(request) };
+                    let repo = matches!(
+                        request,
+                        Request::RepoAdd { .. }
+                            | Request::RepoList
+                            | Request::RepoRemove { .. }
+                            | Request::RepoIssues { .. }
+                            | Request::RepoProject { .. }
+                    );
+                    let work = move || if repo { d.repo_request(request) } else { d.lane_request(request) };
                     let outcome = match tokio::task::spawn_blocking(work).await {
                         Ok(Ok(r)) => Outcome::Ok(r),
                         Ok(Err(e)) => Outcome::Err(ErrorInfo { message: format!("{e:#}") }),

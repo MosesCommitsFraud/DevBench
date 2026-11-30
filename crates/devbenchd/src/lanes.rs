@@ -30,6 +30,10 @@ impl Daemon {
                 self.lane_remove(lane, force)?;
                 Response::Done
             }
+            Request::LaneOfSession { session } => Response::Lane(self.lane_of_session(session)?),
+            Request::LaneTicket { session, brief } => Response::Message(self.lane_ticket(session, brief)?),
+            Request::LaneReview { lane, approve, brief } => Response::Lane(self.lane_review(lane, approve, brief)?),
+            Request::Hook { session, hook } => Response::Hook(self.hook(session, hook)?),
             other => bail!("not a lane request: {other:?}"),
         })
     }
@@ -56,10 +60,31 @@ impl Daemon {
                 }
                 (None, name.trim().to_string(), None)
             }
+            LaneFrom::Describe { text } => {
+                let text = text.trim();
+                if text.is_empty() {
+                    bail!("Say what the lane is for.");
+                }
+                // A provisional title from the first words; the agent's ticket replaces it.
+                let first_line = text.lines().next().unwrap_or(text);
+                let title: String = first_line.chars().take(60).collect();
+                let task = format!(
+                    "The user wants this:\n\n{text}\n\nFirst write the ticket for it with the ticket_create tool: a \
+                     short title, the goal in one or two sentences, and what must be true when it is done. Then do \
+                     the work."
+                );
+                (None, title, Some(task))
+            }
         };
-        let branch = names::branch(issue, &title);
-        if repo.git(&["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")]).is_ok() {
-            bail!("The branch {branch} exists already. Remove it, or give the lane another name.");
+        let mut branch = names::branch(issue, &title);
+        let exists = |b: &str| repo.git(&["rev-parse", "--verify", "--quiet", &format!("refs/heads/{b}")]).is_ok();
+        if exists(&branch) {
+            if issue.is_some() || matches!(req.from, LaneFrom::Free { .. }) {
+                bail!("The branch {branch} exists already. Remove it, or give the lane another name.");
+            }
+            // A description: the next free name.
+            let base = branch.clone();
+            branch = (2..).map(|n| format!("{base}-{n}")).find(|b| !exists(b)).expect("a free name");
         }
         if std::env::var_os("DEVBENCHD_OFFLINE").is_none()
             && let Err(e) = repo.fetch()
@@ -95,6 +120,8 @@ impl Daemon {
             ports,
             session: None,
             setup_session: None,
+            brief: None,
+            brief_approved: false,
             created: now(),
         })?;
         let _ = self.events.send(Event::LaneCreated(lane.clone()));
@@ -287,7 +314,16 @@ fn instructions(lane: &LaneInfo, project: &Project, repo: &Repo) -> String {
     );
     if let Some(n) = lane.issue {
         t.push_str(&format!("The lane belongs to issue #{n}. The pull request you open says \"Closes #{n}\".\n"));
+    } else {
+        t.push_str(
+            "The lane has no issue yet. Write its ticket with the ticket_create tool before you push or open a pull \
+             request; DevBench files it as an issue when the project's rule says, and tells you the issue's number.\n",
+        );
     }
+    t.push_str(
+        "The devbench-lane tools tell you about this lane (lane_info: branch, issue, ports, checks) and file its \
+         ticket (ticket_create).\n",
+    );
     t.push_str("\nRules:\n- Stay in this folder.\n");
     if !project.link.is_empty() {
         t.push_str(&format!(
@@ -347,6 +383,8 @@ mod tests {
             ports: vec![AppPort { app: "web".into(), port: 3020 }],
             session: None,
             setup_session: None,
+            brief: None,
+            brief_approved: false,
             created: 0,
         };
         let project = Project {
