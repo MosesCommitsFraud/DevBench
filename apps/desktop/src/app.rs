@@ -64,6 +64,8 @@ pub struct Workspace {
     last_folder: String,
     /// Each session's status as last seen, to notice when one starts waiting.
     statuses: HashMap<SessionId, Status>,
+    /// A session to open as soon as the daemon lists it (`--session <id>`).
+    open_when_listed: Option<SessionId>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -117,6 +119,7 @@ impl Workspace {
             terminal: None,
             last_folder: String::new(),
             statuses: HashMap::new(),
+            open_when_listed: session_from_args(std::env::args()),
             _subscriptions: subscriptions,
         }
     }
@@ -204,6 +207,12 @@ impl Workspace {
     /// that started waiting for them.
     fn sessions_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let sessions = self.daemon.read(cx).sessions.clone();
+        if let Some(id) = self.open_when_listed
+            && sessions.iter().any(|s| s.id == id)
+        {
+            self.open_when_listed = None;
+            self.open(id, window, cx);
+        }
         let looking_at = if window.is_window_active() { self.selected } else { None };
         for id in newly_waiting(&self.statuses, &sessions) {
             if Some(id) != looking_at
@@ -1053,6 +1062,20 @@ fn lane_note(lane: &LaneInfo, vcs: Option<&devbench_proto::vcs::VcsState>) -> Op
     }
 }
 
+/// `--session <id>` on the command line: the session to open at start.
+fn session_from_args(args: impl IntoIterator<Item = String>) -> Option<SessionId> {
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
+        if arg == "--session" {
+            return args.next()?.parse().ok();
+        }
+        if let Some(id) = arg.strip_prefix("--session=") {
+            return id.parse().ok();
+        }
+    }
+    None
+}
+
 /// The row menu's entries besides Rename, by status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MenuItem {
@@ -1129,7 +1152,7 @@ impl Render for Workspace {
 #[cfg(test)]
 mod tests {
     // Not `super::*`: GPUI's glob brings its own `test` macro.
-    use super::{MenuItem, ended_text, folder_name, menu_items, newly_waiting, status_colour};
+    use super::{MenuItem, ended_text, folder_name, menu_items, newly_waiting, session_from_args, status_colour};
     use crate::theme::DARK;
     use devbench_proto::{Runner, SessionInfo, SessionKind, Status};
     use std::collections::HashMap;
@@ -1171,6 +1194,15 @@ mod tests {
         let before: HashMap<_, _> = [(1, Status::Working), (2, Status::Waiting)].into();
         let now = [session(1, Status::Waiting), session(2, Status::Waiting), session(3, Status::Waiting)];
         assert_eq!(newly_waiting(&before, &now), [1]);
+    }
+
+    #[test]
+    fn a_session_to_open_can_be_named_at_start() {
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(session_from_args(args(&["devbench-app", "--session", "7"])), Some(7));
+        assert_eq!(session_from_args(args(&["devbench-app", "--session=12"])), Some(12));
+        assert_eq!(session_from_args(args(&["devbench-app"])), None);
+        assert_eq!(session_from_args(args(&["devbench-app", "--session", "x"])), None);
     }
 
     #[test]
