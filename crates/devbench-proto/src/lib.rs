@@ -26,7 +26,9 @@ pub mod issue;
 pub mod lane;
 pub mod pr;
 pub mod project;
+pub mod proof;
 pub mod sandbox;
+pub mod usage;
 pub mod vcs;
 
 pub use frame::{Frame, FrameError};
@@ -40,7 +42,12 @@ pub use pr::{
     PrTask, ReviewComment, ReviewDecision,
 };
 pub use project::{App, Cargo, Prewarm, Project, Proof, RepoId, RepoInfo, Sandbox, Ticket, TicketWhen};
+pub use proof::{ProofAt, ProofId, ProofImage, ProofInfo, ProofLease, ProofPlace, ProofShot, Verdict};
 pub use sandbox::{Refusal, RefusalKind, SandboxInfo};
+pub use usage::{
+    PricingStatus, UsageBucket, UsageCategoryCost, UsagePricing, UsageProvider, UsageResolution, UsageSource,
+    UsageSourceStatus, UsageSummary, UsageTokens, UsageWindow,
+};
 pub use vcs::{ChangeKind, CommitRequest, Diff, DiffScope, FileChange, FileDiff, VcsState};
 
 /// Bumped whenever a message changes in a way an older peer would misread.
@@ -294,6 +301,53 @@ pub enum Request {
     /// [`Response::Sandbox`]; an error for a session without the isolated runner.
     #[serde(rename = "session.sandbox")]
     SessionSandbox { session: SessionId },
+    /// A lane's agent begins a proof on its project's target: waits while another lane proves
+    /// there (up to the project's `[proof] wait`), then holds the target. Answer: [`Response::Proof`].
+    #[serde(rename = "proof.begin")]
+    ProofBegin { session: SessionId },
+    /// A screenshot of the proof's target, kept in the proof. Answer: [`Response::ProofImage`],
+    /// scaled down for the agent to look at.
+    #[serde(rename = "proof.shot")]
+    ProofShot { session: SessionId, label: String },
+    /// A picture the agent made itself (a PNG in the lane's folder). Answer: [`Response::ProofImage`].
+    #[serde(rename = "proof.add")]
+    ProofAdd { session: SessionId, path: String, label: String },
+    /// Ends the proof with its verdict and frees the target. Answer: [`Response::Proof`].
+    #[serde(rename = "proof.end")]
+    ProofEnd { session: SessionId, verdict: Verdict, note: String },
+    /// Proofs, newest first; of one lane or of all. Answer: [`Response::Proofs`].
+    #[serde(rename = "proof.list")]
+    ProofList {
+        #[serde(default)]
+        lane: Option<LaneId>,
+    },
+    /// A proof's picture as taken. Answer: [`Response::ProofImage`].
+    #[serde(rename = "proof.image")]
+    ProofImage { proof: ProofId, n: u32 },
+    /// Who proves where right now. Answer: [`Response::ProofLeases`].
+    #[serde(rename = "proof.leases")]
+    ProofLeases,
+    /// The user frees a target another lane holds, to prove there now. Answer: [`Response::Done`].
+    #[serde(rename = "proof.release")]
+    ProofRelease { target: String },
+    /// Where each proof role points on this machine. Answer: [`Response::ProofPlaces`].
+    #[serde(rename = "proof.places")]
+    ProofPlaces,
+    /// Points a proof role at this PC, a VM or a machine's desktop (replacing what it pointed
+    /// at). Answer: [`Response::ProofPlaces`].
+    #[serde(rename = "proof.place.set")]
+    ProofPlaceSet { place: ProofPlace },
+    /// Forgets where a role points. Answer: [`Response::ProofPlaces`].
+    #[serde(rename = "proof.place.remove")]
+    ProofPlaceRemove { role: String },
+    /// Takes the VM's snapshot `devbench-clean` (replacing an older one), which proofs with
+    /// `reset` return to. Answer: [`Response::Message`].
+    #[serde(rename = "proof.snapshot")]
+    ProofSnapshot { machine: String, vm: String },
+    /// The tokens Claude Code and Codex used on this host in a window, priced. Reads the agents'
+    /// transcripts; a second read of unchanged files is quick. Answer: [`Response::Usage`].
+    #[serde(rename = "usage.summary")]
+    UsageSummary { window: UsageWindow },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -328,6 +382,12 @@ pub enum Response {
     Pr(Box<PrDetail>),
     HandOff(Box<HandOff>),
     Sandbox(Box<SandboxInfo>),
+    Proof(Box<ProofInfo>),
+    Proofs(Vec<ProofInfo>),
+    ProofImage(Box<ProofImage>),
+    ProofLeases(Vec<ProofLease>),
+    ProofPlaces(Vec<ProofPlace>),
+    Usage(Box<UsageSummary>),
     IssueList(IssueList),
     Issue(Box<IssueDetail>),
     /// A sentence for the agent.
@@ -378,6 +438,9 @@ pub enum Event {
     /// An isolated session's sandbox refused something (see [`Request::SessionSandbox`]).
     #[serde(rename = "session.refused")]
     Refused { session: SessionId, refusal: Refusal },
+    /// A proof began, got a picture or ended.
+    #[serde(rename = "proof.updated")]
+    ProofUpdated(Box<ProofInfo>),
 }
 
 /// What to start.

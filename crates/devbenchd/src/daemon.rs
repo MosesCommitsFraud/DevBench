@@ -41,6 +41,11 @@ pub struct Daemon {
     pub(crate) prefills: crate::handoff::Prefills,
     /// Isolated sessions' sandboxes: their limits, door, network proxy and refusals.
     pub(crate) isolations: Mutex<HashMap<SessionId, crate::sandbox::Isolation>>,
+    /// Who proves on which target (proofs.rs).
+    pub(crate) proofs: crate::proofs::Proofs,
+    /// The agents' token usage on this host, read from their transcripts; keeps what each file
+    /// gave, so the next read only reads what was added.
+    pub(crate) usage: devbench_providers::usage::UsageService,
 }
 
 /// What a daemon is opened with besides its store.
@@ -56,6 +61,10 @@ impl Daemon {
         store.mark_ended()?;
         let infos = store.all()?.into_iter().map(|i| (i.id, i)).collect();
         let (events, _) = broadcast::channel(256);
+        // The agents' home folder; tests name another, so they never read the user's sessions.
+        let agent_home =
+            std::env::var_os("DEVBENCHD_AGENT_HOME").map(PathBuf::from).or_else(dirs::home_dir).unwrap_or_default();
+        let usage = devbench_providers::usage::UsageService::new(options.data.join("usage-rates.json"), agent_home);
         Ok(Arc::new(Daemon {
             store,
             data: options.data,
@@ -70,6 +79,8 @@ impl Daemon {
             pulls: Default::default(),
             prefills: Default::default(),
             isolations: Default::default(),
+            proofs: Default::default(),
+            usage,
         }))
     }
 
@@ -400,6 +411,7 @@ impl Daemon {
         self.live.lock().unwrap().remove(&id);
         self.vcs_unwatch(id);
         self.end_isolation(id);
+        self.proof_session_ended(id);
         log::info!("session {id} ended with {code:?}");
         // A shutdown sets the status itself; a session removed meanwhile has none to set.
         let Ok(info) = self.info(id) else { return };

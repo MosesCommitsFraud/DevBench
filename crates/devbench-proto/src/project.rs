@@ -72,14 +72,26 @@ impl Default for Ticket {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Proof {
     /// A role, never a machine: `local`, `windows-desktop`, `linux-desktop` or `none`.
     pub target: String,
+    /// Shipping needs a passing proof of the lane's latest commit.
     pub required: bool,
     /// A file in the repository telling an agent how to reach the screens worth showing.
     pub guide: String,
+    /// A finished proof is told in the lane's issue (verdict, note, how many pictures; the
+    /// pictures stay in DevBench).
+    pub post: bool,
+    /// How long a lane waits for a target another lane is proving on, in minutes.
+    pub wait: u32,
+}
+
+impl Default for Proof {
+    fn default() -> Self {
+        Proof { target: String::new(), required: false, guide: String::new(), post: true, wait: 10 }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]

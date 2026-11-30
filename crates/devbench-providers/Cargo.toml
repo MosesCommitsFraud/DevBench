@@ -1,0 +1,21 @@
+[package]
+name = "devbench-providers"
+description = "The agents DevBench runs, as devbenchd sees them on its host: the tokens they used and what that would cost"
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+
+[dependencies]
+devbench-proto.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+indexmap = "2"
+jiff = "0.2"
+memchr = "2"
+regex = "1"
+ureq = { version = "3", features = ["json"] }
+
+[dev-dependencies]
+tempfile = "3"

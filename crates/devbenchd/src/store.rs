@@ -21,7 +21,9 @@ impl Store {
              CREATE TABLE IF NOT EXISTS repos (id INTEGER PRIMARY KEY AUTOINCREMENT, info TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS lanes (id INTEGER PRIMARY KEY AUTOINCREMENT, info TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS pr_watches (session INTEGER PRIMARY KEY, info TEXT NOT NULL);
-             CREATE TABLE IF NOT EXISTS session_issues (session INTEGER PRIMARY KEY, repo INTEGER NOT NULL, issue INTEGER NOT NULL);",
+             CREATE TABLE IF NOT EXISTS session_issues (session INTEGER PRIMARY KEY, repo INTEGER NOT NULL, issue INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS proofs (id INTEGER PRIMARY KEY AUTOINCREMENT, lane INTEGER NOT NULL, info TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS proof_places (role TEXT PRIMARY KEY, info TEXT NOT NULL);",
         )?;
         Ok(Store { db: Mutex::new(db) })
     }
@@ -65,6 +67,61 @@ impl Store {
         let mut stmt = db.prepare("SELECT info FROM lanes ORDER BY id")?;
         let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
         Ok(rows.filter_map(|r| r.ok()).filter_map(|json| serde_json::from_str(&json).ok()).collect())
+    }
+
+    /// Stores a new proof and gives it its id.
+    pub fn add_proof(&self, mut proof: devbench_proto::ProofInfo) -> Result<devbench_proto::ProofInfo> {
+        let db = self.db.lock().unwrap();
+        db.execute("INSERT INTO proofs (lane, info) VALUES (?1, '{}')", params![proof.lane as i64])?;
+        proof.id = db.last_insert_rowid() as u64;
+        db.execute(
+            "UPDATE proofs SET info = ?1 WHERE id = ?2",
+            params![serde_json::to_string(&proof)?, proof.id as i64],
+        )?;
+        Ok(proof)
+    }
+
+    pub fn save_proof(&self, proof: &devbench_proto::ProofInfo) -> Result<()> {
+        let json = serde_json::to_string(proof)?;
+        self.db.lock().unwrap().execute("UPDATE proofs SET info = ?1 WHERE id = ?2", params![json, proof.id as i64])?;
+        Ok(())
+    }
+
+    /// Proofs, newest first: of one lane, or all.
+    pub fn proofs(&self, lane: Option<LaneId>) -> Result<Vec<devbench_proto::ProofInfo>> {
+        let db = self.db.lock().unwrap();
+        let rows: Vec<String> = match lane {
+            Some(l) => {
+                let mut stmt = db.prepare("SELECT info FROM proofs WHERE lane = ?1 ORDER BY id DESC")?;
+                stmt.query_map(params![l as i64], |r| r.get::<_, String>(0))?.filter_map(|r| r.ok()).collect()
+            }
+            None => {
+                let mut stmt = db.prepare("SELECT info FROM proofs ORDER BY id DESC")?;
+                stmt.query_map([], |r| r.get::<_, String>(0))?.filter_map(|r| r.ok()).collect()
+            }
+        };
+        Ok(rows.iter().filter_map(|json| serde_json::from_str(json).ok()).collect())
+    }
+
+    /// Where proof roles point on this machine, by role.
+    pub fn proof_places(&self) -> Result<Vec<devbench_proto::ProofPlace>> {
+        let db = self.db.lock().unwrap();
+        let mut stmt = db.prepare("SELECT info FROM proof_places ORDER BY role")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        Ok(rows.filter_map(|r| r.ok()).filter_map(|json| serde_json::from_str(&json).ok()).collect())
+    }
+
+    pub fn set_proof_place(&self, place: &devbench_proto::ProofPlace) -> Result<()> {
+        self.db.lock().unwrap().execute(
+            "INSERT OR REPLACE INTO proof_places (role, info) VALUES (?1, ?2)",
+            params![place.role, serde_json::to_string(place)?],
+        )?;
+        Ok(())
+    }
+
+    pub fn remove_proof_place(&self, role: &str) -> Result<()> {
+        self.db.lock().unwrap().execute("DELETE FROM proof_places WHERE role = ?1", params![role])?;
+        Ok(())
     }
 
     pub fn repos(&self) -> Result<Vec<RepoInfo>> {

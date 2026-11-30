@@ -82,8 +82,14 @@ fn spawn(endpoint: &str, data: &std::path::Path) -> Child {
         .env("DEVBENCHD_FAKE_GITHUB", data.join("issues.json"))
         .env("DEVBENCHD_OFFLINE", "1")
         .env("DEVBENCHD_SANDBOX", data.join("sandbox"))
+        // Proofs take pictures of this file instead of the screen.
+        .env("DEVBENCHD_FAKE_SCREEN", data.join("screen.png"))
         // A stand-in for Claude Code that keeps running and ignores its arguments.
         .env("DEVBENCHD_CLAUDE", fake_claude(data))
+        // Usage reads the agents' transcripts here, never the user's own.
+        .env("DEVBENCHD_AGENT_HOME", data.join("home"))
+        .env_remove("CLAUDE_CONFIG_DIR")
+        .env_remove("CODEX_HOME")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -1523,4 +1529,284 @@ async fn pull_request_work_is_handed_to_agents() {
         request(&mut a, n, Request::Kill { session: s }).await;
     }
     let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// A PNG of `w` × `h` pixels in one color.
+fn png_of(w: u32, h: u32, rgba: [u8; 4]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut enc = png::Encoder::new(&mut out, w, h);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    let mut writer = enc.write_header().unwrap();
+    writer.write_image_data(&rgba.repeat((w * h) as usize)).unwrap();
+    drop(writer);
+    out
+}
+
+#[tokio::test]
+async fn a_lane_proves_its_change_and_ship_wants_a_proof_of_the_latest_commit() {
+    use base64::Engine;
+    use devbench_proto::{IssueRef, Verdict};
+    let d = Daemon::start();
+    let repo = lane_repo_with(
+        "proof",
+        "checks = [\"echo checked\"]\n[proof]\ntarget = \"local\"\nrequired = true\nwait = 0\n",
+    );
+    let remote = repo.with_extension("remote.git");
+    let _ = std::fs::remove_dir_all(&remote);
+    git_in(&repo.display().to_string(), &["init", "--quiet", "--bare", &remote.display().to_string()]);
+    git_in(&repo.display().to_string(), &["remote", "set-url", "--push", "origin", &remote.display().to_string()]);
+    let mut a = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Repo(info)) =
+        request(&mut a, 1, Request::RepoAdd { source: repo.display().to_string() }).await
+    else {
+        panic!()
+    };
+    let Outcome::Ok(Response::Lane(lane)) = request(&mut a, 2, issue_lane(info.id, Some(Runner::ClaudeSandbox))).await
+    else {
+        panic!()
+    };
+    let session = lane.session.expect("the lane's agent");
+    std::fs::write(std::path::Path::new(&lane.path).join("fix.txt"), "fixed\n").unwrap();
+    git_in(&lane.path, &["add", "fix.txt"]);
+    git_in(&lane.path, &["commit", "-q", "-m", "Fix the login"]);
+    let ship = Request::LaneShip { lane: lane.id };
+    let refused = |o: Outcome| match o {
+        Outcome::Err(e) => e.message,
+        other => panic!("not refused: {other:?}"),
+    };
+    assert!(refused(request(&mut a, 3, ship.clone()).await).contains("requires a proof"));
+
+    // The agent proves: begin, a screenshot, the end.
+    std::fs::write(d.data.join("screen.png"), png_of(40, 30, [10, 200, 30, 255])).unwrap();
+    let said = mcp_calls(
+        &d,
+        session,
+        &[
+            ("proof_end", serde_json::json!({ "pass": true, "note": "early" })),
+            ("proof_begin", serde_json::json!({})),
+            ("proof_end", serde_json::json!({ "pass": true, "note": "nothing shown" })),
+            ("proof_shot", serde_json::json!({ "label": "The login works" })),
+            ("proof_end", serde_json::json!({ "pass": true, "note": "Umlauts log in." })),
+        ],
+    );
+    assert!(said[0].contains("no proof going on"), "{said:?}");
+    assert!(said[1].contains("began on this PC"), "{said:?}");
+    assert!(said[2].contains("take a screenshot"), "a passing proof shows something: {said:?}");
+    assert!(said[3].contains("Picture 1 of the proof: The login works"), "{said:?}");
+    assert!(said[4].contains("passed, 1 pictures") && said[4].contains("issue has a comment"), "{said:?}");
+
+    let Outcome::Ok(Response::Proofs(proofs)) = request(&mut a, 4, Request::ProofList { lane: Some(lane.id) }).await
+    else {
+        panic!()
+    };
+    let p = &proofs[0];
+    assert_eq!((p.verdict, p.shots.len(), p.stale, p.posted), (Some(Verdict::Pass), 1, false, true), "{p:?}");
+    assert_eq!(p.target, "local");
+    let Outcome::Ok(Response::ProofImage(img)) = request(&mut a, 5, Request::ProofImage { proof: p.id, n: 1 }).await
+    else {
+        panic!()
+    };
+    let png = base64::engine::general_purpose::STANDARD.decode(&img.png_base64).unwrap();
+    assert_eq!(png, png_of(40, 30, [10, 200, 30, 255]), "kept as taken");
+    let issue = IssueRef { repo: info.id, number: 7 };
+    let Outcome::Ok(Response::Issue(detail)) = request(&mut a, 6, Request::IssueView { issue, refresh: true }).await
+    else {
+        panic!()
+    };
+    let comment = detail.comments.iter().map(|c| c.body.clone()).find(|b| b.contains("Proof passed")).expect("told");
+    assert!(comment.contains("Umlauts log in.") && !comment.contains(&lane.path), "{comment}");
+
+    let Outcome::Ok(Response::Ship(shipped)) = request(&mut a, 7, ship.clone()).await else { panic!() };
+    assert!(shipped.pushed, "{shipped:?}");
+
+    // A newer commit makes the proof stale, and shipping waits for a new one.
+    git_in(&lane.path, &["commit", "-q", "--allow-empty", "-m", "One more thing"]);
+    let Outcome::Ok(Response::Proofs(proofs)) = request(&mut a, 8, Request::ProofList { lane: Some(lane.id) }).await
+    else {
+        panic!()
+    };
+    assert!(proofs[0].stale);
+    assert!(refused(request(&mut a, 9, ship).await).contains("older than the latest commit"));
+
+    // While this lane proves, another lane of the repository finds the target busy.
+    let said = mcp_calls(&d, session, &[("proof_begin", serde_json::json!({}))]);
+    assert!(said[0].contains("began"), "{said:?}");
+    let other = devbench_proto::CreateLane {
+        repo: info.id,
+        from: devbench_proto::LaneFrom::Free { name: "other".into() },
+        agent: Some(Runner::ClaudeSandbox),
+        confirmed_direct: false,
+        cols: 80,
+        rows: 24,
+    };
+    let Outcome::Ok(Response::Lane(other)) = request(&mut a, 10, Request::LaneCreate(other)).await else { panic!() };
+    let said = mcp_calls(&d, other.session.unwrap(), &[("proof_begin", serde_json::json!({}))]);
+    assert!(said[0].contains("this PC is busy"), "{said:?}");
+    let Outcome::Ok(Response::ProofLeases(leases)) = request(&mut a, 11, Request::ProofLeases).await else { panic!() };
+    assert_eq!(leases.iter().map(|l| l.lane).collect::<Vec<_>>(), [lane.id]);
+    // The user frees it; then the other lane may prove.
+    request(&mut a, 12, Request::ProofRelease { target: "local".into() }).await;
+    let said = mcp_calls(&d, other.session.unwrap(), &[("proof_begin", serde_json::json!({}))]);
+    assert!(said[0].contains("began"), "{said:?}");
+    for (n, s) in [(13, session), (14, other.session.unwrap())] {
+        request(&mut a, n, Request::Kill { session: s }).await;
+    }
+    let _ = std::fs::remove_dir_all(&repo);
+    let _ = std::fs::remove_dir_all(&remote);
+}
+
+#[tokio::test]
+async fn a_proof_role_points_where_the_user_says() {
+    use devbench_proto::{ProofAt, ProofPlace};
+    let d = Daemon::start();
+    let repo = lane_repo_with("proof role", "[proof]\ntarget = \"windows-desktop\"\n");
+    let mut a = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Repo(info)) =
+        request(&mut a, 1, Request::RepoAdd { source: repo.display().to_string() }).await
+    else {
+        panic!()
+    };
+    let Outcome::Ok(Response::Lane(lane)) = request(&mut a, 2, issue_lane(info.id, Some(Runner::ClaudeSandbox))).await
+    else {
+        panic!()
+    };
+    let session = lane.session.unwrap();
+    // The role points nowhere yet: the agent hears that the user chooses once.
+    let said = mcp_calls(&d, session, &[("proof_begin", serde_json::json!({}))]);
+    assert!(said[0].contains("`windows-desktop` points nowhere"), "{said:?}");
+
+    // A machine DevBench does not know, and a snapshot for a desktop, are refused.
+    let vm = ProofPlace {
+        role: "windows-desktop".into(),
+        at: ProofAt::Vm { machine: "nowhere".into(), vm: "win".into() },
+        reset: false,
+    };
+    assert!(matches!(request(&mut a, 3, Request::ProofPlaceSet { place: vm }).await, Outcome::Err(_)));
+    let desktop =
+        ProofPlace { role: "windows-desktop".into(), at: ProofAt::Desktop { machine: "nowhere".into() }, reset: true };
+    assert!(matches!(request(&mut a, 4, Request::ProofPlaceSet { place: desktop }).await, Outcome::Err(_)));
+
+    // Pointed at this PC, the proof goes there.
+    let here = ProofPlace { role: "windows-desktop".into(), at: ProofAt::Local, reset: false };
+    let Outcome::Ok(Response::ProofPlaces(places)) = request(&mut a, 5, Request::ProofPlaceSet { place: here }).await
+    else {
+        panic!()
+    };
+    assert_eq!(places.len(), 1);
+    let said = mcp_calls(&d, session, &[("proof_begin", serde_json::json!({}))]);
+    assert!(said[0].contains("began on this PC (windows-desktop)"), "{said:?}");
+    let Outcome::Ok(Response::ProofPlaces(places)) =
+        request(&mut a, 6, Request::ProofPlaceRemove { role: "windows-desktop".into() }).await
+    else {
+        panic!()
+    };
+    assert!(places.is_empty());
+    request(&mut a, 7, Request::Kill { session }).await;
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+#[tokio::test]
+async fn usage_counts_the_agents_transcripts_once_and_prices_them() {
+    use devbench_proto::{UsageProvider, UsageResolution, UsageSourceStatus, UsageWindow};
+    let d = Daemon::start();
+    let home = d.data.join("home");
+    let claude = home.join(".claude").join("projects").join("some-project");
+    let codex = home.join(".codex").join("sessions").join("2026").join("03").join("01");
+    std::fs::create_dir_all(&claude).unwrap();
+    std::fs::create_dir_all(&codex).unwrap();
+    let answer = |id: &str, at: &str, output: u64| {
+        serde_json::json!({
+            "type": "assistant", "timestamp": at, "sessionId": "s1", "requestId": format!("req-{id}"),
+            "message": { "id": id, "model": "claude-test", "usage": { "input_tokens": 100, "cache_read_input_tokens": 1000, "output_tokens": output } }
+        })
+        .to_string()
+    };
+    // a streamed answer is written once per block, the last with all of its output
+    let lines = [
+        answer("m1", "2026-03-01T10:00:00Z", 5),
+        answer("m1", "2026-03-01T10:00:00Z", 50),
+        answer("m2", "2026-02-27T10:00:00Z", 7),
+    ];
+    std::fs::write(
+        claude.join("a.jsonl"),
+        lines.join(
+            "
+",
+        ) + "
+",
+    )
+    .unwrap();
+    let rollout = [
+        serde_json::json!({ "type": "session_meta", "timestamp": "2026-03-01T11:00:00Z", "payload": { "id": "thread-1" } }),
+        serde_json::json!({ "type": "turn_context", "timestamp": "2026-03-01T11:00:01Z", "payload": { "model": "gpt-test" } }),
+        serde_json::json!({ "type": "event_msg", "timestamp": "2026-03-01T11:00:05Z", "payload": { "type": "token_count", "info": {
+            "last_token_usage": { "input_tokens": 30, "cached_input_tokens": 10, "output_tokens": 3, "total_tokens": 33 },
+            "total_token_usage": { "input_tokens": 30, "cached_input_tokens": 10, "output_tokens": 3, "total_tokens": 33 } } } }),
+    ];
+    let rollout: Vec<String> = rollout.iter().map(|l| l.to_string()).collect();
+    std::fs::write(
+        codex.join("rollout-1.jsonl"),
+        rollout.join(
+            "
+",
+        ) + "
+",
+    )
+    .unwrap();
+    // a price table fetched just now: nothing is downloaded
+    let now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+    let table = serde_json::json!({ "fetchedAt": now_ms, "document": {
+        "anthropic/claude-test": { "input_cost_per_token": 0.000001, "output_cost_per_token": 0.000002, "cache_read_input_token_cost": 0.0000001 }
+    } });
+    std::fs::write(d.data.join("usage-rates.json"), table.to_string()).unwrap();
+
+    let mut ws = connect(&d.endpoint).await;
+    let window = UsageWindow {
+        since_day: "2026-03-01".into(),
+        until_day: "2026-03-01".into(),
+        time_zone: "UTC".into(),
+        resolution: UsageResolution::Day,
+        since: None,
+        until: None,
+    };
+    let Outcome::Ok(Response::Usage(usage)) =
+        request(&mut ws, 1, Request::UsageSummary { window: window.clone() }).await
+    else {
+        panic!("no usage")
+    };
+    let rows: Vec<_> =
+        usage.buckets.iter().map(|b| (b.day.as_str(), b.provider, b.model.as_str(), b.records)).collect();
+    assert_eq!(
+        rows,
+        [("2026-03-01", UsageProvider::Claude, "claude-test", 1), ("2026-03-01", UsageProvider::Codex, "gpt-test", 1)]
+    );
+    let claude_row = &usage.buckets[0];
+    assert_eq!(
+        (claude_row.tokens.uncached_input, claude_row.tokens.cache_read, claude_row.tokens.output),
+        (100, 1000, 50)
+    );
+    // 100 input at $1/M, 1000 cache reads at $0.10/M, 50 output at $2/M
+    assert!((claude_row.cost_usd - 0.0003).abs() < 1e-9, "{}", claude_row.cost_usd);
+    let codex_row = &usage.buckets[1];
+    assert_eq!((codex_row.tokens.uncached_input, codex_row.tokens.cache_read, codex_row.unpriced_records), (20, 10, 1));
+    let status: Vec<_> = usage.sources.iter().map(|s| (s.provider, s.status, s.sessions)).collect();
+    assert_eq!(
+        status,
+        [(UsageProvider::Claude, UsageSourceStatus::Ok, 1), (UsageProvider::Codex, UsageSourceStatus::Ok, 1)]
+    );
+
+    // again: the same numbers, from what was kept
+    let Outcome::Ok(Response::Usage(again)) =
+        request(&mut ws, 2, Request::UsageSummary { window: window.clone() }).await
+    else {
+        panic!("no usage")
+    };
+    assert_eq!(again.buckets, usage.buckets);
+
+    let wrong = UsageWindow { since_day: "2026-03-02".into(), ..window };
+    let Outcome::Err(e) = request(&mut ws, 3, Request::UsageSummary { window: wrong }).await else {
+        panic!("a backwards window")
+    };
+    assert!(e.message.contains("first not after the last"), "{}", e.message);
 }

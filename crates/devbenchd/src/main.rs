@@ -23,6 +23,7 @@
 // No console window of its own on Windows (see attach_console for running it in a terminal).
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod capture;
 mod changes;
 mod claude;
 mod cli;
@@ -37,14 +38,17 @@ mod handoff;
 mod hook;
 mod issues;
 mod lanes;
+mod lease;
 mod listen;
 mod log_file;
 mod mcp;
 mod merge_lock;
 mod prewarm;
 mod project;
+mod proofs;
 mod prs;
 mod pulls;
+mod remote;
 mod repos;
 mod sandbox;
 mod screen;

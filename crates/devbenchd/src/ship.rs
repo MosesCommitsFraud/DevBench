@@ -74,6 +74,10 @@ impl Daemon {
             }
         }
 
+        if let Some(why) = self.proof_missing(&lane)? {
+            bail!("{why}");
+        }
+
         let checks = self.lane_check(id)?;
         if let Some(failed) = checks.failed().filter(|_| !checks.passed) {
             let message = format!("The check `{}` failed, so nothing was pushed.", failed.command);
@@ -97,7 +101,11 @@ impl Daemon {
                     );
                 };
                 let subjects = git_out(path, &["log", "--reverse", "--format=%s", &format!("{base}..HEAD")]);
-                let body = pr_body(n, &subjects.lines().collect::<Vec<_>>(), &checks);
+                let mut body = pr_body(n, &subjects.lines().collect::<Vec<_>>(), &checks);
+                if let Some(proof) = self.proof_section(&lane) {
+                    body.push('\n');
+                    body.push_str(&proof);
+                }
                 (self.github.create_draft_pr(&slug, &project.base, &lane.branch, &lane.title, &body)?, true)
             }
         };
