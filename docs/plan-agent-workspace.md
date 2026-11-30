@@ -382,7 +382,7 @@ Die GPUI-App baut die Tauri-Oberfläche nicht nach. Sie wird neu und deutlich sc
 **Ziel:** Aus einem Issue oder aus deiner Beschreibung wird mit einem Klick eine Lane mit Agent.
 
 **Umfang**
-- **Repos hinterlegen:** GitHub `owner/name`, wird unter die Sandbox-Wurzel geklont, oder ein lokaler Pfad, der dann dorthin verschoben oder geklont wird. `.devbench/project.toml` lesen. Fehlt sie, erkennt DevBench das Nötigste (Base-Branch, `Cargo.toml`, `package.json`) und bietet an, eine zu schreiben. Keine Repo-Adresse ist fest eingebaut, auch nicht die von DevBench.
+- **Repos hinterlegen:** ein Ordner auf diesem Rechner (das Repo bleibt, wo es ist) oder GitHub `owner/name`, das unter die Sandbox-Wurzel geklont wird, wenn es hier noch nicht liegt. Die Worktrees der Lanes liegen immer unter der Sandbox-Wurzel, das reicht für die Sandbox in Phase 6. `.devbench/project.toml` lesen, eigene Einstellungen in `repos/<name>.toml` im Config-Ordner von DevBench gehen vor. Was beide nicht sagen, erkennt DevBench (Name, Base-Branch, Checks aus `Cargo.toml` und `package.json`). Keine Repo-Adresse ist fest eingebaut, auch nicht die von DevBench.
 - **GitHub-Schreibzugriffe nur über `devbenchd`:** Issues anlegen, kommentieren, Labels setzen über das MCP-Werkzeug `ticket_create` und ähnliche. Der Agent braucht dafür kein Token.
 - **Backlog-Ansicht:** offene Issues des Repos, Filter nach Label, Zuweisung und Text, das Issue zum Lesen daneben. Markiert, welches Issue schon eine Lane hat.
 - **Lane anlegen:**
@@ -399,7 +399,7 @@ Die GPUI-App baut die Tauri-Oberfläche nicht nach. Sie wird neu und deutlich sc
 - **Bestehendes Issue anhängen:** an eine Lane, die noch keins hat.
 - **Agent-Anweisung (Lane-Skill):** Was eine Lane ist, welche Ports sie hat, dass das Ziel Checks → Proof → Draft-PR ist, dass nie gemergt wird, nie `--no-verify`, nie gemeinsame `.env`-Dateien ändern, nie fremde Leases übergehen. Als Skill-Datei, die `devbenchd` in die Sitzung legt.
 - **Lane-Übersicht:** eine Zeile pro Lane mit Ticket, Agent-Status, nicht committeten Änderungen, Commits vor/hinter Base, PR und Checks, letztem Proof.
-- **Aufräumen:** Lane entfernen nur, wenn nichts verloren geht. `devbench lane rm --merged` entfernt Lanes mit gemergtem PR, Rest bleibt mit Grund.
+- **Aufräumen:** Lane entfernen nur, wenn nichts verloren geht. `devbenchd lanes rm --merged` entfernt Lanes mit gemergtem PR, Rest bleibt mit Grund. Commits, die im gemergten PR stecken, gelten als gesichert, auch wenn GitHub den Branch danach gelöscht hat.
 - **Cargo und Worktrees:** Jede Lane hat ihr **eigenes `target/`**. Ein geteiltes `CARGO_TARGET_DIR` ist keine gute Wahl, weil Cargo den Ordner sperrt: Zwei Lanes, die gleichzeitig bauen, warten aufeinander („Blocking waiting for file lock“) und machen sich mit unterschiedlichen Features gegenseitig den Cache kaputt. Damit es trotzdem schnell und sparsam bleibt:
   - **Vorwärmen:** Beim Anlegen einer Lane wird das `target/` des Haupt-Checkouts kopiert, wo möglich als Copy-on-Write: Block Cloning auf einem Windows-Dev-Drive (ReFS), `cp --reflink` auf btrfs/XFS. Ohne CoW nur auf Wunsch, weil es dann echten Platz kostet. Der erste Build in der Lane baut dann nur, was sich geändert hat.
   - **`sccache`** als gemeinsamer Compiler-Cache für alle Lanes, mit Größengrenze (Standard 20 GB). Hilft bei Abhängigkeiten, die in jeder Lane gleich sind. Inkrementelle Builds cacht es nicht, das übernimmt das eigene `target/`.

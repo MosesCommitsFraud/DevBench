@@ -1,11 +1,11 @@
-//! The sessions the daemon knows, kept in SQLite so the list survives the daemon and the
+//! The sessions and repositories the daemon knows, kept in SQLite so the list survives the daemon and the
 //! computer. A row holds the session's info as JSON; the terminal contents stay in memory.
 
 use std::path::Path;
 use std::sync::Mutex;
 
 use anyhow::{Context, Result};
-use devbench_proto::{SessionId, SessionInfo, SessionKind, Status};
+use devbench_proto::{LaneId, LaneInfo, RepoId, RepoInfo, SessionId, SessionInfo, SessionKind, Status};
 use rusqlite::{Connection, params};
 
 pub struct Store {
@@ -17,9 +17,59 @@ impl Store {
         let db = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
         db.execute_batch(
             "PRAGMA journal_mode = WAL;
-             CREATE TABLE IF NOT EXISTS sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, info TEXT NOT NULL);",
+             CREATE TABLE IF NOT EXISTS sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, info TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS repos (id INTEGER PRIMARY KEY AUTOINCREMENT, info TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS lanes (id INTEGER PRIMARY KEY AUTOINCREMENT, info TEXT NOT NULL);",
         )?;
         Ok(Store { db: Mutex::new(db) })
+    }
+
+    /// Stores a new repository and gives it its id.
+    pub fn add_repo(&self, mut info: RepoInfo) -> Result<RepoInfo> {
+        let db = self.db.lock().unwrap();
+        db.execute("INSERT INTO repos (info) VALUES ('{}')", [])?;
+        info.id = db.last_insert_rowid() as RepoId;
+        db.execute("UPDATE repos SET info = ?1 WHERE id = ?2", params![serde_json::to_string(&info)?, info.id as i64])?;
+        Ok(info)
+    }
+
+    pub fn remove_repo(&self, id: RepoId) -> Result<()> {
+        self.db.lock().unwrap().execute("DELETE FROM repos WHERE id = ?1", params![id as i64])?;
+        Ok(())
+    }
+
+    /// Stores a new lane and gives it its id.
+    pub fn add_lane(&self, mut lane: LaneInfo) -> Result<LaneInfo> {
+        let db = self.db.lock().unwrap();
+        db.execute("INSERT INTO lanes (info) VALUES ('{}')", [])?;
+        lane.id = db.last_insert_rowid() as LaneId;
+        db.execute("UPDATE lanes SET info = ?1 WHERE id = ?2", params![serde_json::to_string(&lane)?, lane.id as i64])?;
+        Ok(lane)
+    }
+
+    pub fn save_lane(&self, lane: &LaneInfo) -> Result<()> {
+        let json = serde_json::to_string(lane)?;
+        self.db.lock().unwrap().execute("UPDATE lanes SET info = ?1 WHERE id = ?2", params![json, lane.id as i64])?;
+        Ok(())
+    }
+
+    pub fn remove_lane(&self, id: LaneId) -> Result<()> {
+        self.db.lock().unwrap().execute("DELETE FROM lanes WHERE id = ?1", params![id as i64])?;
+        Ok(())
+    }
+
+    pub fn lanes(&self) -> Result<Vec<LaneInfo>> {
+        let db = self.db.lock().unwrap();
+        let mut stmt = db.prepare("SELECT info FROM lanes ORDER BY id")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        Ok(rows.filter_map(|r| r.ok()).filter_map(|json| serde_json::from_str(&json).ok()).collect())
+    }
+
+    pub fn repos(&self) -> Result<Vec<RepoInfo>> {
+        let db = self.db.lock().unwrap();
+        let mut stmt = db.prepare("SELECT info FROM repos ORDER BY id")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        Ok(rows.filter_map(|r| r.ok()).filter_map(|json| serde_json::from_str(&json).ok()).collect())
     }
 
     /// A fresh id for a new session (never one used before, even after removals).
@@ -89,6 +139,7 @@ mod tests {
             cols: 80,
             rows: 24,
             created: 1,
+            lane: None,
         }
     }
 

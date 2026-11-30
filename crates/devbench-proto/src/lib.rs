@@ -22,11 +22,16 @@ use serde::{Deserialize, Serialize};
 
 pub mod endpoint;
 mod frame;
+pub mod lane;
+pub mod project;
 
 pub use frame::{Frame, FrameError};
+pub use lane::{AppPort, Brief, Checks, Cleanup, CreateLane, LaneFrom, LaneId, LaneInfo, LanePr, LaneState, PrState};
+pub use project::{App, IssueInfo, Project, Proof, RepoId, RepoInfo, Sandbox, Ticket, TicketWhen};
 
 /// Bumped whenever a message changes in a way an older peer would misread.
-pub const PROTOCOL_VERSION: u32 = 1;
+/// 1: sessions. 2: repositories, their issues and project settings, lanes.
+pub const PROTOCOL_VERSION: u32 = 2;
 
 /// A session's number, unique for the lifetime of the daemon's database.
 pub type SessionId = u64;
@@ -103,10 +108,72 @@ pub enum Request {
     /// Answer: [`Response::Hook`].
     #[serde(rename = "hook.report")]
     Hook { session: SessionId, hook: HookEvent },
+    /// Adds a repository: a local folder in it, or `owner/name` on GitHub, which is cloned into
+    /// the sandbox root when it is not on this machine yet. Answer: [`Response::Repo`].
+    #[serde(rename = "repo.add")]
+    RepoAdd { source: String },
+    /// Answer: [`Response::Repos`].
+    #[serde(rename = "repo.list")]
+    RepoList,
+    /// Forgets a repository; its folder stays. Answer: [`Response::Done`].
+    #[serde(rename = "repo.remove")]
+    RepoRemove { repo: RepoId },
+    /// The repository's open issues on GitHub, newest first. Answer: [`Response::Issues`].
+    #[serde(rename = "repo.issues")]
+    RepoIssues { repo: RepoId },
+    /// The project settings in effect. Answer: [`Response::Project`].
+    #[serde(rename = "repo.project")]
+    RepoProject { repo: RepoId },
+    /// Makes a lane: worktree, branch, linked files, setup, ports, and the agent. Answer:
+    /// [`Response::Lane`].
+    #[serde(rename = "lane.create")]
+    LaneCreate(CreateLane),
+    /// Every lane with its worktree's state. Answer: [`Response::Lanes`].
+    #[serde(rename = "lane.list")]
+    LaneList,
+    /// Removes a lane's worktree and branch. Refused while it holds anything that would be
+    /// lost (changes, commits on no remote), unless `force`. Answer: [`Response::Done`].
+    #[serde(rename = "lane.remove")]
+    LaneRemove {
+        lane: LaneId,
+        #[serde(default)]
+        force: bool,
+    },
+    /// Removes every lane whose pull request is merged, unless it still holds something that
+    /// would be lost. Answer: [`Response::Cleanup`], one entry per merged lane.
+    #[serde(rename = "lane.remove_merged")]
+    LaneRemoveMerged,
+    /// Asks GitHub now for the lanes' pull requests (devbenchd also does so every minute).
+    /// Answer: [`Response::Lanes`].
+    #[serde(rename = "lane.refresh")]
+    LaneRefresh,
+    /// Gives a lane without an issue an existing one: its title, its number in front of the
+    /// branch (while the branch is not on the remote), and no more ticket to write. Answer:
+    /// [`Response::Lane`].
+    #[serde(rename = "lane.attach")]
+    LaneAttach { lane: LaneId, issue: u64 },
+    /// The lane a session works in. Answer: [`Response::Lane`].
+    #[serde(rename = "lane.of_session")]
+    LaneOfSession { session: SessionId },
+    /// Sent by the agent (through `devbenchd mcp`): the ticket for its lane. What happens next
+    /// follows the project's ticket rule. Answer: [`Response::Message`] for the agent.
+    #[serde(rename = "lane.ticket")]
+    LaneTicket { session: SessionId, brief: Brief },
+    /// The user's answer to a brief waiting for review: accepted (perhaps edited) or dropped.
+    /// Answer: [`Response::Lane`].
+    #[serde(rename = "lane.review")]
+    LaneReview {
+        lane: LaneId,
+        approve: bool,
+        #[serde(default)]
+        brief: Option<Brief>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+// A message built once and sent: the size of its largest answer does not matter.
+#[allow(clippy::large_enum_variant)]
 pub enum Outcome {
     Ok(Response),
     Err(ErrorInfo),
@@ -120,6 +187,15 @@ pub enum Response {
     Sessions(Vec<SessionInfo>),
     /// What the hook should tell the agent; `None` lets it go on.
     Hook(Option<HookVerdict>),
+    Repo(RepoInfo),
+    Repos(Vec<RepoInfo>),
+    Issues(Vec<IssueInfo>),
+    Project(Box<Project>),
+    Lane(LaneInfo),
+    Lanes(Vec<LaneState>),
+    Cleanup(Vec<Cleanup>),
+    /// A sentence for the agent.
+    Message(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -138,6 +214,16 @@ pub enum Event {
     Updated(SessionInfo),
     #[serde(rename = "session.removed")]
     Removed { session: SessionId },
+    #[serde(rename = "repo.added")]
+    RepoAdded(RepoInfo),
+    #[serde(rename = "repo.removed")]
+    RepoRemoved { repo: RepoId },
+    #[serde(rename = "lane.created")]
+    LaneCreated(LaneInfo),
+    #[serde(rename = "lane.updated")]
+    LaneUpdated(LaneInfo),
+    #[serde(rename = "lane.removed")]
+    LaneRemoved { lane: LaneId },
 }
 
 /// What to start.
@@ -217,6 +303,9 @@ pub struct SessionInfo {
     pub rows: u16,
     /// Seconds since 1970 (UTC).
     pub created: u64,
+    /// The lane this session works in, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lane: Option<LaneId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

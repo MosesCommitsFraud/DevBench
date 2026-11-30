@@ -163,7 +163,44 @@ impl Conn {
                 Response::Done
             }
             Request::Resume { session } => Response::Session(d.resume(session)?),
-            Request::Hook { session, hook } => Response::Hook(d.hook(session, hook)?),
+            request @ (Request::RepoAdd { .. }
+            | Request::RepoList
+            | Request::RepoRemove { .. }
+            | Request::RepoIssues { .. }
+            | Request::RepoProject { .. }
+            | Request::LaneCreate(_)
+            | Request::LaneList
+            | Request::LaneRemove { .. }
+            | Request::LaneRemoveMerged
+            | Request::LaneRefresh
+            | Request::LaneAttach { .. }
+            | Request::LaneOfSession { .. }
+            | Request::LaneTicket { .. }
+            | Request::LaneReview { .. }
+            | Request::Hook { .. }) => {
+                // These may wait for git or GitHub (a hook may file a lane's ticket): answered from
+                // a blocking thread, later.
+                let (d, tx) = (self.daemon.clone(), self.tx.clone());
+                tokio::spawn(async move {
+                    let repo = matches!(
+                        request,
+                        Request::RepoAdd { .. }
+                            | Request::RepoList
+                            | Request::RepoRemove { .. }
+                            | Request::RepoIssues { .. }
+                            | Request::RepoProject { .. }
+                    );
+                    let work = move || if repo { d.repo_request(request) } else { d.lane_request(request) };
+                    let outcome = match tokio::task::spawn_blocking(work).await {
+                        Ok(Ok(r)) => Outcome::Ok(r),
+                        Ok(Err(e)) => Outcome::Err(ErrorInfo { message: format!("{e:#}") }),
+                        Err(e) => Outcome::Err(ErrorInfo { message: format!("the request failed: {e}") }),
+                    };
+                    let msg = ServerMessage::Response { id, outcome };
+                    let _ = tx.send(Message::text(serde_json::to_string(&msg).unwrap_or_default()));
+                });
+                return Ok(None);
+            }
         }))
     }
 

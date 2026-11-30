@@ -8,7 +8,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, anyhow, bail};
 use devbench_proto::{
-    CreateSession, Event, HookEvent, HookVerdict, NewSessionKind, Runner, SessionId, SessionInfo, SessionKind, Status,
+    CreateSession, Event, HookEvent, HookVerdict, LaneId, NewSessionKind, Runner, SessionId, SessionInfo, SessionKind,
+    Status,
 };
 use tokio::sync::broadcast;
 
@@ -18,28 +19,42 @@ use crate::session::{Live, Spawn};
 use crate::store::{Store, ended_status};
 
 pub struct Daemon {
-    store: Store,
+    pub(crate) store: Store,
     /// Where each session's own files go (Claude's settings): `<data>/sessions/<id>/`.
     data: PathBuf,
     live: Mutex<HashMap<SessionId, Arc<Live>>>,
     /// The current info of every known session; the store holds the same.
     infos: Mutex<HashMap<SessionId, SessionInfo>>,
-    events: broadcast::Sender<Event>,
+    pub(crate) events: broadcast::Sender<Event>,
     pub scrollback: usize,
+    /// Issues and pull requests; `gh` for real, an in-memory fake in tests.
+    pub(crate) github: Arc<dyn devbench_git::github::GitHub>,
+    /// Where repositories cloned for DevBench and the worktrees of lanes go.
+    pub(crate) sandbox_root: PathBuf,
+}
+
+/// What a daemon is opened with besides its store.
+pub struct Options {
+    pub data: PathBuf,
+    pub scrollback: usize,
+    pub github: Arc<dyn devbench_git::github::GitHub>,
+    pub sandbox_root: PathBuf,
 }
 
 impl Daemon {
-    pub fn open(store: Store, data: &Path, scrollback: usize) -> Result<Arc<Daemon>> {
+    pub fn open(store: Store, options: Options) -> Result<Arc<Daemon>> {
         store.mark_ended()?;
         let infos = store.all()?.into_iter().map(|i| (i.id, i)).collect();
         let (events, _) = broadcast::channel(256);
         Ok(Arc::new(Daemon {
             store,
-            data: data.to_path_buf(),
+            data: options.data,
             live: Mutex::default(),
             infos: Mutex::new(infos),
             events,
-            scrollback,
+            scrollback: options.scrollback,
+            github: options.github,
+            sandbox_root: options.sandbox_root,
         }))
     }
 
@@ -66,6 +81,11 @@ impl Daemon {
     }
 
     pub fn create(self: &Arc<Self>, req: CreateSession) -> Result<SessionInfo> {
+        self.create_in(req, None)
+    }
+
+    /// A session, in a lane when `lane` names one and the instructions Claude gets there.
+    pub fn create_in(self: &Arc<Self>, req: CreateSession, lane: Option<(LaneId, &str)>) -> Result<SessionInfo> {
         req.validate().map_err(|e| anyhow!(e))?;
         if !Path::new(&req.cwd).is_dir() {
             bail!("The folder {} does not exist.", req.cwd);
@@ -78,8 +98,8 @@ impl Daemon {
             }
             NewSessionKind::Claude { prompt } => {
                 let claude_session = claude::new_session_id();
-                let argv =
-                    self.claude_argv(id, req.runner, &claude_session, Start::New { prompt: prompt.as_deref() })?;
+                let start = Start::New { prompt: prompt.as_deref() };
+                let argv = self.claude_argv(id, req.runner, &claude_session, start, lane.map(|(_, s)| s))?;
                 (SessionKind::Claude { claude_session }, argv)
             }
         };
@@ -94,6 +114,7 @@ impl Daemon {
             cols: req.cols,
             rows: req.rows,
             created: now(),
+            lane: lane.map(|(l, _)| l),
         };
         self.store.save(&info)?;
         self.infos.lock().unwrap().insert(id, info.clone());
@@ -110,20 +131,44 @@ impl Daemon {
         if self.live.lock().unwrap().contains_key(&id) {
             bail!("Session {id} is running already.");
         }
-        let argv = self.claude_argv(id, info.runner, claude_session, Start::Resume)?;
+        let argv = self.claude_argv(id, info.runner, claude_session, Start::Resume, None)?;
         let info = self.update(id, |i| i.status = Status::Starting)?;
         self.launch(&info, argv)
     }
 
-    fn claude_argv(&self, id: SessionId, runner: Runner, claude_session: &str, start: Start) -> Result<Vec<String>> {
+    /// Claude's command line. `system` (a lane's instructions) is kept with the session, so a
+    /// resumed session gets it again.
+    fn claude_argv(
+        &self,
+        id: SessionId,
+        runner: Runner,
+        claude_session: &str,
+        start: Start,
+        system: Option<&str>,
+    ) -> Result<Vec<String>> {
         let program = claude::program()?;
         let dir = self.data.join("sessions").join(id.to_string());
         std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
         let settings_path = dir.join("settings.json");
-        let hook_program = std::env::current_exe().context("finding devbenchd's own program")?;
-        let settings = claude::settings(runner, &hook_program);
+        let me = std::env::current_exe().context("finding devbenchd's own program")?;
+        let mut settings = claude::settings(runner, &me);
+        let system_path = dir.join("system.md");
+        if let Some(text) = system {
+            std::fs::write(&system_path, text)?;
+        }
+        let system = std::fs::read_to_string(&system_path).ok();
+        // A session in a lane (it has the lane's instructions) gets the lane's tools.
+        let mcp = match &system {
+            Some(_) => {
+                let path = dir.join("mcp.json");
+                std::fs::write(&path, serde_json::to_vec_pretty(&claude::lane_mcp(&me))?)?;
+                claude::allow_lane_tools(&mut settings);
+                Some(path)
+            }
+            None => None,
+        };
         std::fs::write(&settings_path, serde_json::to_vec_pretty(&settings)?)?;
-        Ok(claude::argv(&program, &settings_path, claude_session, start))
+        Ok(claude::argv(&program, &settings_path, claude_session, start, system.as_deref(), mcp.as_deref()))
     }
 
     fn launch(self: &Arc<Self>, info: &SessionInfo, argv: Vec<String>) -> Result<SessionInfo> {
@@ -174,6 +219,14 @@ impl Daemon {
                 record_refusal(&info, tool, input, &reason);
                 return Ok(Some(HookVerdict::Deny { reason }));
             }
+        }
+        // In a lane: no push or pull request without the lane's issue (tickets.rs).
+        if let HookEvent::PreToolUse { tool, input, .. } = &hook
+            && info.lane.is_some()
+            && let Some(reason) = self.lane_tool_check(id, tool, input)
+        {
+            log::info!("session {id}: held back {tool}: {reason}");
+            return Ok(Some(HookVerdict::Deny { reason }));
         }
         let next = info.status.after_hook(&hook);
         if next != info.status {
