@@ -66,7 +66,7 @@ impl Daemon {
         if st.ahead == 0 {
             bail!("The branch has no commits beyond {base}: there is nothing to ship.");
         }
-        if lane.issue.is_none() {
+        if lane.issue.is_none() && lane.pr.is_none() {
             match (&lane.brief, lane.brief_approved) {
                 (None, _) => bail!("The lane has no ticket yet: write it with ticket_create first."),
                 (Some(_), false) => bail!("The lane's ticket waits for the user's review in DevBench."),
@@ -79,10 +79,10 @@ impl Daemon {
             let message = format!("The check `{}` failed, so nothing was pushed.", failed.command);
             return Ok(ShipReport { checks, pushed: false, pr: None, created: false, message });
         }
-        if lane.issue.is_none() {
+        if lane.issue.is_none() && lane.pr.is_none() {
             self.file_issue(&mut lane)?;
         }
-        let n = lane.issue.expect("filed above");
+        let issue = lane.issue;
 
         push(path, &lane.branch)?;
         log::info!("lane {id}: pushed {}", lane.branch);
@@ -90,6 +90,12 @@ impl Daemon {
         let (pr, created) = match existing {
             Some(pr) => (pr, false),
             None => {
+                let Some(n) = issue else {
+                    bail!(
+                        "Pushed {}, but its pull request is no longer open and the lane has no issue for a new one.",
+                        lane.branch
+                    );
+                };
                 let subjects = git_out(path, &["log", "--reverse", "--format=%s", &format!("{base}..HEAD")]);
                 let body = pr_body(n, &subjects.lines().collect::<Vec<_>>(), &checks);
                 (self.github.create_draft_pr(&slug, &project.base, &lane.branch, &lane.title, &body)?, true)
@@ -100,6 +106,7 @@ impl Daemon {
         current.pr = Some(lane_pr.clone());
         self.save_lane(&current)?;
         let message = if created {
+            let n = issue.unwrap_or_default();
             format!("Pushed {} and opened draft pull request #{} for issue #{n}: {}", lane.branch, pr.number, pr.url)
         } else {
             format!("Pushed {}; pull request #{} has the new commits: {}", lane.branch, pr.number, pr.url)
