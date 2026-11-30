@@ -15,8 +15,8 @@ use std::time::Duration;
 
 use devbench_client::Client;
 use devbench_proto::{
-    Brief, CreateLane, HookEvent, HookVerdict, IssueRef, IssueStates, LaneFrom, NewIssue, PrState, Request, Response,
-    Runner, SessionId,
+    Brief, CreateLane, HookEvent, HookVerdict, IssueRef, IssueStates, LaneFrom, NewIssue, PrAction, PrRef, PrState,
+    Request, Response, Runner, SessionId,
 };
 
 struct Daemon {
@@ -245,6 +245,32 @@ async fn a_probe_run_on_github() {
     let seen = lanes.iter().find(|l| l.lane.id == lane.id).and_then(|l| l.lane.pr.clone()).expect("the lane's PR");
     eprintln!("devbenchd: {seen:?}");
     assert_eq!((Some(seen.number), seen.state, seen.draft), (made.pr, PrState::Open, true));
+
+    // The pull request view: list, detail, a comment, ready and back to draft (never merged).
+    let pr_ref = PrRef { repo: repo.id, number: seen.number };
+    let Response::Prs(list) = c.request(Request::PrList { repo: Some(repo.id), refresh: true }).await.unwrap() else {
+        panic!()
+    };
+    let listed = list.prs.iter().find(|p| p.number == seen.number).expect("the pull request is listed");
+    assert_eq!((listed.lane, listed.draft), (Some(lane.id), true));
+    let Response::Pr(view) = c.request(Request::PrView { pr: pr_ref }).await.unwrap() else { panic!() };
+    assert_eq!(view.commits.len(), 1);
+    assert_eq!(view.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["devbench-probe.txt"]);
+    let comment = Request::PrComment { pr: pr_ref, body: "A comment from the probe.".into(), reply_to: None };
+    let Response::Pr(view) = c.request(comment).await.unwrap() else { panic!() };
+    assert_eq!(view.comments.last().map(|c| c.author.as_str()), Some(me.as_str()));
+    let Response::Pr(view) = c.request(Request::PrAction { pr: pr_ref, action: PrAction::Ready }).await.unwrap() else {
+        panic!()
+    };
+    assert!(!view.pr.draft);
+    let Response::Pr(view) = c.request(Request::PrAction { pr: pr_ref, action: PrAction::Draft }).await.unwrap() else {
+        panic!()
+    };
+    assert!(view.pr.draft);
+    let on_github = gh_json(&["pr", "view", &seen.number.to_string(), "-R", &slug, "--json", "isDraft,comments"]);
+    assert_eq!(on_github["isDraft"], true);
+    assert_eq!(on_github["comments"][0]["author"]["login"], me.as_str());
+    eprintln!("pull request view: listed, viewed, commented, ready and back to draft");
 
     // The issue tracker: make, comment, close, reopen; GitHub has it the same way.
     let new = NewIssue {

@@ -24,6 +24,7 @@ pub mod endpoint;
 mod frame;
 pub mod issue;
 pub mod lane;
+pub mod pr;
 pub mod project;
 pub mod vcs;
 
@@ -32,6 +33,10 @@ pub use issue::{IssueComment, IssueDetail, IssueEdit, IssueInfo, IssueList, Issu
 pub use lane::{
     AppPort, Brief, CheckReport, CheckResult, CheckRun, Checks, Cleanup, CreateLane, LaneFrom, LaneId, LaneInfo,
     LanePr, LaneState, PrState, ShipReport,
+};
+pub use pr::{
+    CheckState, Mergeable, PrAction, PrCheck, PrComment, PrCommit, PrDetail, PrInfo, PrList, PrRef, PrReview,
+    ReviewComment, ReviewDecision,
 };
 pub use project::{App, Cargo, Prewarm, Project, Proof, RepoId, RepoInfo, Sandbox, Ticket, TicketWhen};
 pub use vcs::{ChangeKind, CommitRequest, Diff, DiffScope, FileChange, FileDiff, VcsState};
@@ -184,6 +189,32 @@ pub enum Request {
     /// the agent commits and ship pushes. Answer: [`Response::Vcs`].
     #[serde(rename = "vcs.commit")]
     VcsCommit(CommitRequest),
+    /// Open pull requests of one repository or of all with a GitHub remote. Kept between
+    /// devbenchd's own fetches; `refresh` asks GitHub now. Answer: [`Response::Prs`].
+    #[serde(rename = "pr.list")]
+    PrList {
+        #[serde(default)]
+        repo: Option<RepoId>,
+        #[serde(default)]
+        refresh: bool,
+    },
+    /// A pull request with conversation, checks, commits and changed files. Answer:
+    /// [`Response::Pr`].
+    #[serde(rename = "pr.view")]
+    PrView { pr: PrRef },
+    /// Ready, draft, squash-merge, update branch or close: the user's actions. Answer:
+    /// [`Response::Pr`]; every client gets `pr.updated` (or `pr.closed`).
+    #[serde(rename = "pr.action")]
+    PrAction { pr: PrRef, action: PrAction },
+    /// A comment on the pull request, or an answer to a comment on a line (`reply_to`).
+    /// Answer: [`Response::Pr`].
+    #[serde(rename = "pr.comment")]
+    PrComment {
+        pr: PrRef,
+        body: String,
+        #[serde(default)]
+        reply_to: Option<u64>,
+    },
     /// Issues of one repository, or of all with a GitHub remote. Kept for 60 s; `refresh` asks
     /// GitHub now. Answer: [`Response::IssueList`].
     #[serde(rename = "issue.list")]
@@ -265,6 +296,8 @@ pub enum Response {
     Ship(Box<ShipReport>),
     Vcs(Option<Box<VcsState>>),
     Diff(Diff),
+    Prs(PrList),
+    Pr(Box<PrDetail>),
     IssueList(IssueList),
     Issue(Box<IssueDetail>),
     /// A sentence for the agent.
@@ -303,6 +336,12 @@ pub enum Event {
     /// A session's git folder changed: branch, files, commits, pull request.
     #[serde(rename = "vcs.updated")]
     VcsUpdated(Box<VcsState>),
+    /// An open pull request changed: checks, review, mergeability, draft, title.
+    #[serde(rename = "pr.updated")]
+    PrUpdated(Box<PrInfo>),
+    /// A pull request is no longer open (merged or closed).
+    #[serde(rename = "pr.closed")]
+    PrClosed { pr: PrRef },
 }
 
 /// What to start.

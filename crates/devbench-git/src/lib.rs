@@ -8,6 +8,7 @@
 
 pub mod github;
 pub mod names;
+pub mod pulls;
 mod repo;
 
 pub use repo::{Repo, Status, Worktree, github_slug, rename_branch, status};

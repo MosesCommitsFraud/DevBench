@@ -186,6 +186,10 @@ impl Conn {
             | Request::VcsState { .. }
             | Request::VcsDiff { .. }
             | Request::VcsCommit(_)
+            | Request::PrList { .. }
+            | Request::PrView { .. }
+            | Request::PrAction { .. }
+            | Request::PrComment { .. }
             | Request::LaneOfSession { .. }
             | Request::LaneTicket { .. }
             | Request::LaneReview { .. }
@@ -210,6 +214,10 @@ impl Conn {
                         Request::VcsState { .. } | Request::VcsDiff { .. } | Request::VcsCommit(_) => {
                             d.vcs_request(request)
                         }
+                        Request::PrList { .. }
+                        | Request::PrView { .. }
+                        | Request::PrAction { .. }
+                        | Request::PrComment { .. } => d.pr_request(request),
                         _ => d.lane_request(request),
                     };
                     let outcome = match tokio::task::spawn_blocking(work).await {
