@@ -58,7 +58,15 @@ Dazu pro Ordner, wie viele Dateien und Sitzungen gelesen wurden und was fehlte. 
 
 Die App zählt daraus nach Repo zusammen. Sitzungen außerhalb aller Repos bleiben ohne Repo.
 
-Noch nicht dabei: die Limits (5 Stunden, Woche).
+## Limits (5 Stunden, Woche)
+
+`usage.limits` sagt pro Agent, wie viel von den Limits seines Abos verbraucht ist. Jedes Fenster hat Prozent, Rücksetzzeit und Länge, die App kann daraus das Tempo zeigen. Die Zahlen kommen von den Agenten selbst, nie geschätzt:
+- **Claude Code** meldet sie der Statuszeile einer Sitzung (`rate_limits`), bei Pro, Max und Ultra und ab der ersten Antwort einer Sitzung.
+  - Jede Sitzung von `devbenchd` bekommt deshalb die Statuszeile `devbenchd statusline`. Sie gibt die Limits an `devbenchd` weiter. Die letzte Meldung zählt und übersteht einen Neustart. Eine neue Meldung kommt als Ereignis `usage.limits`.
+  - Hast du in Claude Code eine eigene Statuszeile eingerichtet (`statusLine` in `~/.claude/settings.json`), zeigt DevBench sie weiter an: `devbenchd statusline` führt deinen Befehl mit derselben Eingabe aus. Das geht unter Windows mit Git Bash, sonst mit `cmd`. Eine Statuszeile aus den Projekteinstellungen wird in DevBench-Sitzungen nicht gezeigt.
+  - Ist ein Fenster abgelaufen, fällt es weg, bis die nächste Antwort das neue meldet.
+- **Codex** wird gefragt (`codex app-server`, `account/rateLimits/read`), höchstens einmal pro Minute.
+- **Ohne Zahl:** Steht nichts zur Verfügung, sagt `unavailable` den Grund: noch nicht gemeldet, nicht angemeldet oder API-Schlüssel ohne Abo-Limits.
 
 ---
 
@@ -70,4 +78,5 @@ devbenchd counts the tokens Claude Code and Codex used on its host, from their o
 - **Speed:** a file's result is kept, so unchanged files are skipped and grown ones are read on.
 - **Cost:** priced with LiteLLM's public table, cached for a day. Unknown models are "unpriced", not free.
 - **Request:** `usage.summary` takes a day range (or up to 48 hours by the hour) and a time zone. It returns buckets by day or hour, provider and model.
+- **Limits:** `usage.limits` gives each agent's plan windows (percent used, reset time, length). Claude Code reports them to the status line of devbenchd's sessions (`devbenchd statusline`, which also runs the user's own status line), and the latest report counts. Codex is asked through `codex app-server`.
 - **By session and repo:** `sessions` totals each agent session with its folder. devbenchd ties a session to the repository whose checkout or lane folder it ran in, to the lane, and to the DevBench session that started it.

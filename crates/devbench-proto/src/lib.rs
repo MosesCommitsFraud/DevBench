@@ -49,8 +49,8 @@ pub use provider::{
 };
 pub use sandbox::{Refusal, RefusalKind, SandboxInfo};
 pub use usage::{
-    PricingStatus, UsageBucket, UsageCategoryCost, UsagePricing, UsageProvider, UsageResolution, UsageSessionTotal,
-    UsageSource, UsageSourceStatus, UsageSummary, UsageTokens, UsageWindow,
+    LimitKind, LimitWindow, PricingStatus, ProviderLimits, UsageBucket, UsageCategoryCost, UsagePricing, UsageProvider,
+    UsageResolution, UsageSessionTotal, UsageSource, UsageSourceStatus, UsageSummary, UsageTokens, UsageWindow,
 };
 pub use vcs::{ChangeKind, CommitRequest, Diff, DiffScope, FileChange, FileDiff, VcsState};
 
@@ -369,6 +369,14 @@ pub enum Request {
         #[serde(default)]
         provider: Option<ProviderId>,
     },
+    /// How much of Claude Code's and Codex's plan limits is used, as each reports it. Answer:
+    /// [`Response::Limits`].
+    #[serde(rename = "usage.limits")]
+    UsageLimits,
+    /// What Claude Code told a session's status line about the plan's limits (its `rate_limits`);
+    /// `devbenchd statusline` sends it. Answer: [`Response::Done`].
+    #[serde(rename = "session.limits")]
+    SessionLimits { session: SessionId, rate_limits: serde_json::Value },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -410,6 +418,7 @@ pub enum Response {
     ProofPlaces(Vec<ProofPlace>),
     Usage(Box<UsageSummary>),
     Providers(Vec<ProviderInfo>),
+    Limits(Vec<ProviderLimits>),
     IssueList(IssueList),
     Issue(Box<IssueDetail>),
     /// A sentence for the agent.
@@ -469,6 +478,9 @@ pub enum Event {
     /// An update was queued, began or ended; the program as it is now.
     #[serde(rename = "provider.updated")]
     ProviderUpdated(Box<ProviderInfo>),
+    /// A session reported Claude's limits anew.
+    #[serde(rename = "usage.limits")]
+    LimitsUpdated(Box<ProviderLimits>),
 }
 
 /// What to start.

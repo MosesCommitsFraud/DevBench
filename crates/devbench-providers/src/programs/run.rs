@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 const MAX_UPDATE: Duration = Duration::from_secs(30 * 60);
 
 /// A command that opens no console window of its own on Windows.
-fn command(program: &Path) -> Command {
+pub(crate) fn command(program: &Path) -> Command {
     #[allow(unused_mut)]
     let mut command = Command::new(program);
     #[cfg(windows)]

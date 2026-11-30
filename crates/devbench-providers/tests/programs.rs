@@ -28,3 +28,20 @@ fn this_hosts_programs() {
     }
     eprintln!("asked in {} ms", started.elapsed().as_millis());
 }
+
+/// `cargo test -p devbench-providers --test programs this_hosts_codex_limits -- --ignored --nocapture`.
+/// Asks the installed Codex how much of its plan's limits is used; changes nothing.
+#[test]
+#[ignore = "asks the Codex installed on this computer"]
+fn this_hosts_codex_limits() {
+    let started = std::time::Instant::now();
+    let limits = devbench_providers::limits::codex::codex_limits(&Search::new(None));
+    eprintln!("plan {:?}, unavailable {:?}", limits.plan, limits.unavailable);
+    for w in &limits.windows {
+        eprintln!(
+            "  {} ({:?}): {}% used, resets {:?}, {:?} min",
+            w.label, w.kind, w.used_percent, w.resets_at, w.window_mins
+        );
+    }
+    eprintln!("asked in {} ms", started.elapsed().as_millis());
+}

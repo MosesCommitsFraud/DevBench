@@ -92,6 +92,8 @@ pub fn settings(runner: Runner, hook_program: &Path) -> Value {
     let mut settings = json!({
         "attribution": { "commit": "", "pr": "", "sessionUrl": false },
         "hooks": hooks,
+        // reports the plan's limits, and shows the user's own status line (statusline.rs)
+        "statusLine": { "type": "command", "command": format!("\"{program}\" statusline"), "padding": 0 },
     });
     if runner == Runner::ClaudeSandbox {
         let keys = ["~/.ssh/**", "~/.aws/**", "~/.config/gh/**", "~/.gnupg/**", "~/.kube/**", "~/.docker/**"];

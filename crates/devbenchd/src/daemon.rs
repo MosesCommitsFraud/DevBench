@@ -48,6 +48,10 @@ pub struct Daemon {
     pub(crate) usage: devbench_providers::usage::UsageService,
     /// The agent programs on this host, and the updates devbenchd runs for them.
     pub(crate) programs: Arc<devbench_providers::programs::Programs>,
+    /// Claude's plan limits as a session last reported them (usage.rs).
+    pub(crate) claude_limits: Mutex<Option<(u64, Vec<devbench_proto::LimitWindow>)>>,
+    /// Codex's, as it last said them, kept a minute.
+    pub(crate) codex_limits: Mutex<Option<(std::time::Instant, devbench_proto::ProviderLimits)>>,
 }
 
 /// Tells clients what an update prints and when a program's state changes.
@@ -85,6 +89,7 @@ impl Daemon {
             devbench_providers::programs::Search::new(std::env::var_os("DEVBENCHD_PROVIDERS_PATH")),
             std::env::var_os("DEVBENCHD_OFFLINE").is_some(),
         );
+        let claude_limits = crate::usage::load_claude_limits(&options.data);
         Ok(Arc::new(Daemon {
             store,
             data: options.data,
@@ -102,6 +107,8 @@ impl Daemon {
             proofs: Default::default(),
             usage,
             programs: Arc::new(programs),
+            claude_limits: Mutex::new(claude_limits),
+            codex_limits: Mutex::default(),
         }))
     }
 
@@ -246,6 +253,15 @@ impl Daemon {
         ];
         if let Some(lane) = info.lane {
             env.extend(self.lane_env(lane));
+        }
+        // DevBench's status line stands in for the user's own; it shows theirs (statusline.rs)
+        if matches!(info.kind, SessionKind::Claude { .. })
+            && let Some(own) = std::env::var_os("CLAUDE_CONFIG_DIR")
+                .map(PathBuf::from)
+                .or_else(|| dirs::home_dir().map(|h| h.join(".claude")))
+                .and_then(|dir| crate::statusline::users_own(&dir))
+        {
+            env.push(("DEVBENCH_STATUSLINE".into(), own));
         }
         let isolated = info.runner == Runner::Isolated;
         let argv = if isolated {

@@ -169,6 +169,11 @@ impl Programs {
         Programs { search, offline, latest: Mutex::default(), updates: Mutex::default(), locks: Mutex::default() }
     }
 
+    /// Where programs are looked for.
+    pub fn search(&self) -> &Search {
+        &self.search
+    }
+
     /// Every program, asked at once. Blocks a few seconds.
     pub fn list(&self, fresh: bool) -> Vec<ProviderInfo> {
         std::thread::scope(|scope| {

@@ -686,7 +686,7 @@ Umgezogen werden die Funktionen, nicht die Oberfläche. Jede Funktion bekommt ih
 - **Limits** (5-Stunden-Fenster, Woche):
   - Als schmale Balken mit Prozent und „zurückgesetzt in …“, dazu eine Markierung für das Tempo: verbraucht im Verhältnis zur vergangenen Zeit im Fenster.
   - Unten in der Seitenleiste eine knappe Anzeige des 5-Stunden-Fensters.
-  - Codex meldet die Limits über `account/rateLimits/read`. Die Quelle für Claude ist noch offen (siehe „Offene Entscheidungen“). Ohne verlässliche Quelle steht dort „nicht verfügbar“, kein geschätzter Wert.
+  - Codex meldet die Limits über `account/rateLimits/read`. Claude Code meldet sie der Statuszeile der Sitzungen von `devbenchd` (siehe „Entscheidungen“). Ohne verlässliche Quelle steht dort „nicht verfügbar“, kein geschätzter Wert.
 - **Pro Host:** Auf dem Linux-Server zählt dessen `devbenchd` (Phase 9). Die App zeigt die Hosts einzeln und zusammen.
 
 **Fertig, wenn**
@@ -744,6 +744,7 @@ Umgezogen werden die Funktionen, nicht die Oberfläche. Jede Funktion bekommt ih
 | GitHub-Daten | über `gh` des Hosts (`gh issue`, `gh pr`, `gh api graphql`). Nur `devbenchd` fragt, die Clients bekommen Ereignisse. | Kein eigenes Token, und Zwischenspeicher und Rate-Limits liegen an einer Stelle. |
 | Arbeit an Agenten übergeben | Der Auftrag wird ins Eingabefeld geschrieben, abschicken tust du. Einzige Ausnahme ist `pr_watch`, das der Agent selbst einschaltet. | Du entscheidest, was ein Agent als Nächstes tut. |
 | Verbrauch | aus den lokalen Sitzungsprotokollen der Agenten, im Crate `devbench-providers` | Keine zusätzliche Anmeldung, und es zählt alle Sitzungen auf dem Host. |
+| Quelle der Claude-Limits (5 h, Woche) | die Statuszeile der Sitzungen von `devbenchd`: Claude Code gibt ihr `rate_limits` (dokumentiert, Pro, Max und Ultra, ab der ersten Antwort). Die letzte Meldung zählt. Codex wird über `codex app-server` gefragt. | Die einzige dokumentierte Quelle, ohne zusätzliches Programm und ohne Anmeldung. Ohne Meldung steht „noch nicht gemeldet“ da, kein geschätzter Wert. Eine eigene Statuszeile des Nutzers zeigt DevBench weiter an. |
 
 ## Offene Entscheidungen
 
@@ -751,7 +752,6 @@ Umgezogen werden die Funktionen, nicht die Oberfläche. Jede Funktion bekommt ih
 |---|---|---|
 | Ort der Sandbox-Wurzel | `<data>/sandbox/…` · ein Ordner, den du wählst. Unter Windows für Builds auf einem Dev Drive. | Phase 4 |
 | Agent-Anweisung | Skill-Datei pro Sitzung · `CLAUDE.md`-Abschnitt im Worktree · `--append-system-prompt` | Phase 4 |
-| Quelle der Claude-Limits (5 h, Woche) | Agent SDK über ein kleines Hilfsprogramm in Node · Angaben, die Claude Code an Statuszeile oder Hooks der Sitzungen von `devbenchd` gibt, falls sie Limits enthalten · keine Anzeige | Phase 11 |
 
 ## Risiken
 
