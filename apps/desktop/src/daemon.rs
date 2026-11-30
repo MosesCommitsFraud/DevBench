@@ -32,6 +32,13 @@ pub enum DaemonEvent {
         pr: devbench_proto::PrRef,
         reason: String,
     },
+    /// A line an agent program's update printed.
+    ProviderLog {
+        provider: devbench_proto::ProviderId,
+        line: String,
+    },
+    /// An agent program's state changed (an update queued, running or done).
+    ProviderUpdated(Box<devbench_proto::ProviderInfo>),
 }
 
 impl EventEmitter<DaemonEvent> for Daemon {}
@@ -190,6 +197,10 @@ impl Daemon {
             Incoming::Event(Event::PrWoke { session, pr, reason }) => {
                 cx.emit(DaemonEvent::PrWoke { session, pr, reason })
             }
+            Incoming::Event(Event::ProviderLog { provider, line }) => {
+                cx.emit(DaemonEvent::ProviderLog { provider, line })
+            }
+            Incoming::Event(Event::ProviderUpdated(info)) => cx.emit(DaemonEvent::ProviderUpdated(info)),
             // devbenchd adds events over time; a new one must not break this app's build.
             #[allow(unreachable_patterns)]
             Incoming::Event(_) => {}

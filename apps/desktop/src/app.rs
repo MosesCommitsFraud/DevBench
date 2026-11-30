@@ -32,6 +32,7 @@ use crate::lanes::{AddRepo, NewLane};
 use crate::machines::Machines;
 use crate::new_session::NewSession;
 use crate::palette::{Command, OpenPalette};
+use crate::providers::ProvidersView;
 use crate::pulls::PullsView;
 use crate::screen::ScreenView;
 use crate::servers::ServersView;
@@ -54,6 +55,8 @@ enum Page {
     Servers,
     Files,
     Usage,
+    /// The agent programs on this host.
+    Providers,
     /// A terminal or a screen on a server or in a guest, by its id in `shells`.
     Shell(u64),
 }
@@ -121,6 +124,7 @@ pub struct Workspace {
     /// The pull requests, made the first time they are shown and kept.
     pulls: Option<Entity<PullsView>>,
     usage: Option<Entity<UsageView>>,
+    providers: Option<Entity<ProvidersView>>,
     /// The selected session's changes, while that tab is shown instead of its terminal.
     changes: Option<Entity<ChangesView>>,
     updates: Entity<Updates>,
@@ -207,6 +211,7 @@ impl Workspace {
             issues: None,
             pulls: None,
             usage: None,
+            providers: None,
             changes: None,
             updates,
             selected: None,
@@ -254,6 +259,31 @@ impl Workspace {
             }
         }
         self.set_page(Page::Usage, cx);
+    }
+
+    /// The agent programs; shown again, it asks them again.
+    fn show_providers(&mut self, cx: &mut Context<Self>) {
+        match &self.providers {
+            Some(view) => view.update(cx, |v, cx| v.load(false, cx)),
+            None => {
+                let daemon = self.daemon.clone();
+                self.providers = Some(cx.new(|cx| ProvidersView::new(daemon, cx)));
+            }
+        }
+        self.set_page(Page::Providers, cx);
+    }
+
+    /// The settings dialog, which leads to the agent programs too.
+    fn settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let weak = self.weak.clone();
+        crate::settings::general(
+            self.machines.clone(),
+            move |_, cx| {
+                weak.update(cx, |w, cx| w.show_providers(cx)).ok();
+            },
+            window,
+            cx,
+        );
     }
 
     fn show_servers(&mut self, cx: &mut Context<Self>) {
@@ -309,10 +339,8 @@ impl Workspace {
                 crate::settings::import_from_ssh(m.clone(), window, cx)
             }));
             list.push(Command::new("Agent activity", "Agents", crate::activity::open));
-            let m = machines.clone();
-            list.push(Command::new("Settings", "App", move |window, cx| {
-                crate::settings::general(m.clone(), window, cx)
-            }));
+            list.push(Command::new("Settings", "App", on(Workspace::settings)));
+            list.push(Command::new("Agent programs", "Agents", on(|w, _, cx| w.show_providers(cx))));
         }
         for s in &daemon.sessions {
             let (id, weak) = (s.id, weak.clone());
@@ -897,6 +925,7 @@ impl Workspace {
             Page::Files => Some("Files".to_string()),
             Page::Pulls => Some("Pull requests".to_string()),
             Page::Usage => Some("Usage".to_string()),
+            Page::Providers => Some("Agent programs".to_string()),
             Page::Session => self.selected.and_then(|id| self.session(id, cx)).map(|s| s.title),
             Page::Shell(id) => self.shells.iter().find(|s| s.id == id).map(|s| s.title.clone()),
         };
@@ -1270,11 +1299,12 @@ impl Workspace {
                     .child(dot_of(dot))
                     .child(div().flex_1().min_w_0().truncate().child(text))
                     .child(
-                        Button::new("settings").xsmall().ghost().icon(IconName::Settings).tooltip("Settings").on_click(
-                            cx.listener(|this, _, window, cx| {
-                                crate::settings::general(this.machines.clone(), window, cx)
-                            }),
-                        ),
+                        Button::new("settings")
+                            .xsmall()
+                            .ghost()
+                            .icon(IconName::Settings)
+                            .tooltip("Settings")
+                            .on_click(cx.listener(|this, _, window, cx| this.settings(window, cx))),
                     ),
             )
             .children(match state {
@@ -1388,6 +1418,11 @@ impl Workspace {
             && let Some(usage) = &self.usage
         {
             return div().flex_1().min_w_0().h_full().child(usage.clone()).into_any_element();
+        }
+        if self.page == Page::Providers
+            && let Some(providers) = &self.providers
+        {
+            return div().flex_1().min_w_0().h_full().child(providers.clone()).into_any_element();
         }
         self.session_area(p, cx).into_any_element()
     }
