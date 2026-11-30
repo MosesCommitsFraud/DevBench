@@ -39,6 +39,7 @@ use crate::sidebar::{self, Row};
 use crate::terminal::{RemoteTarget, TerminalView};
 use crate::theme::{Look, Palette, color, size};
 use crate::update::{self, Updates};
+use crate::usage::UsageView;
 
 /// The terminal size a new session starts with when no terminal is open to measure.
 const DEFAULT_SIZE: (u16, u16) = (120, 32);
@@ -52,6 +53,7 @@ enum Page {
     Pulls,
     Servers,
     Files,
+    Usage,
     /// A terminal or a screen on a server or in a guest, by its id in `shells`.
     Shell(u64),
 }
@@ -118,6 +120,7 @@ pub struct Workspace {
     issues: Option<Entity<IssuesView>>,
     /// The pull requests, made the first time they are shown and kept.
     pulls: Option<Entity<PullsView>>,
+    usage: Option<Entity<UsageView>>,
     /// The selected session's changes, while that tab is shown instead of its terminal.
     changes: Option<Entity<ChangesView>>,
     updates: Entity<Updates>,
@@ -203,6 +206,7 @@ impl Workspace {
             next_shell: 1,
             issues: None,
             pulls: None,
+            usage: None,
             changes: None,
             updates,
             selected: None,
@@ -240,6 +244,18 @@ impl Workspace {
         self.set_page(Page::Pulls, cx);
     }
 
+    /// The usage page; shown again, it reads the figures again.
+    fn show_usage(&mut self, cx: &mut Context<Self>) {
+        match &self.usage {
+            Some(usage) => usage.update(cx, |u, cx| u.load(cx)),
+            None => {
+                let daemon = self.daemon.clone();
+                self.usage = Some(cx.new(|cx| UsageView::new(daemon, cx)));
+            }
+        }
+        self.set_page(Page::Usage, cx);
+    }
+
     fn show_servers(&mut self, cx: &mut Context<Self>) {
         if self.servers.is_none() {
             let (machines, workspace) = (self.machines.clone(), cx.entity().downgrade());
@@ -269,6 +285,7 @@ impl Workspace {
         let mut list = vec![
             Command::new("Servers", "Page", on(|w, _, cx| w.show_servers(cx))),
             Command::new("Files", "Page", on(|w, window, cx| w.show_files(window, cx))),
+            Command::new("Usage", "Page", on(|w, _, cx| w.show_usage(cx))),
         ];
         if daemon.repos.iter().any(|r| r.github.is_some()) {
             list.push(Command::new("Issues", "Page", on(|w, window, cx| w.show_issues(cx, window))));
@@ -879,6 +896,7 @@ impl Workspace {
             Page::Servers => Some("Servers".to_string()),
             Page::Files => Some("Files".to_string()),
             Page::Pulls => Some("Pull requests".to_string()),
+            Page::Usage => Some("Usage".to_string()),
             Page::Session => self.selected.and_then(|id| self.session(id, cx)).map(|s| s.title),
             Page::Shell(id) => self.shells.iter().find(|s| s.id == id).map(|s| s.title.clone()),
         };
@@ -988,6 +1006,15 @@ impl Workspace {
             .child(self.nav("nav-files", Icon::new(IconName::Folder), "Files", Page::Files, p, cx, |this, window, cx| {
                 this.show_files(window, cx)
             }))
+            .child(self.nav(
+                "nav-usage",
+                Icon::new(gpui_kit::assets::IconName::ChartSpline),
+                "Usage",
+                Page::Usage,
+                p,
+                cx,
+                |this, _, cx| this.show_usage(cx),
+            ))
             .children(has_github.then(|| {
                 self.nav("nav-issues", Icon::new(IconName::Inbox), "Issues", Page::Issues, p, cx, |this, window, cx| {
                     this.show_issues(cx, window)
@@ -1356,6 +1383,11 @@ impl Workspace {
             && let Some(pulls) = &self.pulls
         {
             return div().flex_1().min_w_0().h_full().child(pulls.clone()).into_any_element();
+        }
+        if self.page == Page::Usage
+            && let Some(usage) = &self.usage
+        {
+            return div().flex_1().min_w_0().h_full().child(usage.clone()).into_any_element();
         }
         self.session_area(p, cx).into_any_element()
     }

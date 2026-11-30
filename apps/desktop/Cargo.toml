@@ -23,6 +23,8 @@ env_logger = "0.11"
 # Frames of the VNC view, handed to GPUI as images (the version GPUI uses).
 image = { version = "0.25", default-features = false }
 gpui-kit = "0.11.0"
+# Days and hours of the usage page in this PC's time zone.
+jiff = "0.2"
 log.workspace = true
 semver = "1"
 serde.workspace = true

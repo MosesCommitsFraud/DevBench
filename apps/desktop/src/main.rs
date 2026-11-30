@@ -25,6 +25,7 @@ mod terminal;
 mod theme;
 mod timing;
 mod update;
+mod usage;
 
 use gpui_kit::component::TitleBar;
 use gpui_kit::*;

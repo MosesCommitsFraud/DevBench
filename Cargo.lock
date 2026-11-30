@@ -1993,6 +1993,7 @@ dependencies = [
  "env_logger",
  "gpui-kit",
  "image",
+ "jiff 0.2.46",
  "log",
  "semver",
  "serde",
