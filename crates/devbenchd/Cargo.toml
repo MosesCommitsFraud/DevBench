@@ -12,6 +12,7 @@ devbench-client.workspace = true
 devbench-core.workspace = true
 devbench-git.workspace = true
 devbench-proto.workspace = true
+devbench-providers.workspace = true
 alacritty_terminal.workspace = true
 anyhow.workspace = true
 rmcp.workspace = true

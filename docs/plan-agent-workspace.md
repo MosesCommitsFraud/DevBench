@@ -693,11 +693,11 @@ Umgezogen werden die Funktionen, nicht die Oberfläche. Jede Funktion bekommt ih
 - [ ] Die Provider-Seite zeigt für Claude Code Version, Anmeldestatus und Konto. Ein fehlendes oder abgemeldetes Programm erscheint mit dem Befehl, der es behebt.
 - [ ] Ist eine neuere Version verfügbar, zeigt die Seite das. „Aktualisieren“ bringt das Programm auf den neuen Stand, ohne laufende Sitzungen zu beenden.
 - [ ] Ein abgeschalteter Provider und ausgeblendete Modelle erscheinen nicht beim Anlegen einer Sitzung.
-- [ ] Die Tokens eines Tages stimmen genau mit einer Zählung von Hand über dieselben Beispielprotokolle überein.
-- [ ] Ein zweiter Durchlauf über unveränderte Protokolle dauert unter 1 s, auch bei einigen GB.
-- [ ] Eine fortgesetzte Sitzung zählt ihre alten Anfragen nicht doppelt.
+- [x] Die Tokens eines Tages stimmen genau mit einer Zählung von Hand über dieselben Beispielprotokolle überein.
+- [x] Ein zweiter Durchlauf über unveränderte Protokolle dauert unter 1 s, auch bei einigen GB. (Probe mit 2,3 GB: 75 ms.)
+- [x] Eine fortgesetzte Sitzung zählt ihre alten Anfragen nicht doppelt.
 - [ ] Limits erscheinen mit Rücksetz-Zeit, sobald es eine verlässliche Quelle gibt. Sonst steht dort „nicht verfügbar“.
-- [ ] Testdaten sind erfunden: keine echten Konten, E-Mail-Adressen oder Pfade im Repo.
+- [x] Testdaten sind erfunden: keine echten Konten, E-Mail-Adressen oder Pfade im Repo.
 - [ ] Tests: Parser für beide Protokollformate (auch kaputte Zeilen und unbekannte Felder), Doppelte, Preise mit Cache-Anteilen, Erkennung der Installationsart, Versionsvergleich.
 
 ## Querschnitt

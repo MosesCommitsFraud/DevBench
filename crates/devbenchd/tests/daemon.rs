@@ -86,6 +86,10 @@ fn spawn(endpoint: &str, data: &std::path::Path) -> Child {
         .env("DEVBENCHD_FAKE_SCREEN", data.join("screen.png"))
         // A stand-in for Claude Code that keeps running and ignores its arguments.
         .env("DEVBENCHD_CLAUDE", fake_claude(data))
+        // Usage reads the agents' transcripts here, never the user's own.
+        .env("DEVBENCHD_AGENT_HOME", data.join("home"))
+        .env_remove("CLAUDE_CONFIG_DIR")
+        .env_remove("CODEX_HOME")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -1700,4 +1704,109 @@ async fn a_proof_role_points_where_the_user_says() {
     assert!(places.is_empty());
     request(&mut a, 7, Request::Kill { session }).await;
     let _ = std::fs::remove_dir_all(&repo);
+}
+
+#[tokio::test]
+async fn usage_counts_the_agents_transcripts_once_and_prices_them() {
+    use devbench_proto::{UsageProvider, UsageResolution, UsageSourceStatus, UsageWindow};
+    let d = Daemon::start();
+    let home = d.data.join("home");
+    let claude = home.join(".claude").join("projects").join("some-project");
+    let codex = home.join(".codex").join("sessions").join("2026").join("03").join("01");
+    std::fs::create_dir_all(&claude).unwrap();
+    std::fs::create_dir_all(&codex).unwrap();
+    let answer = |id: &str, at: &str, output: u64| {
+        serde_json::json!({
+            "type": "assistant", "timestamp": at, "sessionId": "s1", "requestId": format!("req-{id}"),
+            "message": { "id": id, "model": "claude-test", "usage": { "input_tokens": 100, "cache_read_input_tokens": 1000, "output_tokens": output } }
+        })
+        .to_string()
+    };
+    // a streamed answer is written once per block, the last with all of its output
+    let lines = [
+        answer("m1", "2026-03-01T10:00:00Z", 5),
+        answer("m1", "2026-03-01T10:00:00Z", 50),
+        answer("m2", "2026-02-27T10:00:00Z", 7),
+    ];
+    std::fs::write(
+        claude.join("a.jsonl"),
+        lines.join(
+            "
+",
+        ) + "
+",
+    )
+    .unwrap();
+    let rollout = [
+        serde_json::json!({ "type": "session_meta", "timestamp": "2026-03-01T11:00:00Z", "payload": { "id": "thread-1" } }),
+        serde_json::json!({ "type": "turn_context", "timestamp": "2026-03-01T11:00:01Z", "payload": { "model": "gpt-test" } }),
+        serde_json::json!({ "type": "event_msg", "timestamp": "2026-03-01T11:00:05Z", "payload": { "type": "token_count", "info": {
+            "last_token_usage": { "input_tokens": 30, "cached_input_tokens": 10, "output_tokens": 3, "total_tokens": 33 },
+            "total_token_usage": { "input_tokens": 30, "cached_input_tokens": 10, "output_tokens": 3, "total_tokens": 33 } } } }),
+    ];
+    let rollout: Vec<String> = rollout.iter().map(|l| l.to_string()).collect();
+    std::fs::write(
+        codex.join("rollout-1.jsonl"),
+        rollout.join(
+            "
+",
+        ) + "
+",
+    )
+    .unwrap();
+    // a price table fetched just now: nothing is downloaded
+    let now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+    let table = serde_json::json!({ "fetchedAt": now_ms, "document": {
+        "anthropic/claude-test": { "input_cost_per_token": 0.000001, "output_cost_per_token": 0.000002, "cache_read_input_token_cost": 0.0000001 }
+    } });
+    std::fs::write(d.data.join("usage-rates.json"), table.to_string()).unwrap();
+
+    let mut ws = connect(&d.endpoint).await;
+    let window = UsageWindow {
+        since_day: "2026-03-01".into(),
+        until_day: "2026-03-01".into(),
+        time_zone: "UTC".into(),
+        resolution: UsageResolution::Day,
+        since: None,
+        until: None,
+    };
+    let Outcome::Ok(Response::Usage(usage)) =
+        request(&mut ws, 1, Request::UsageSummary { window: window.clone() }).await
+    else {
+        panic!("no usage")
+    };
+    let rows: Vec<_> =
+        usage.buckets.iter().map(|b| (b.day.as_str(), b.provider, b.model.as_str(), b.records)).collect();
+    assert_eq!(
+        rows,
+        [("2026-03-01", UsageProvider::Claude, "claude-test", 1), ("2026-03-01", UsageProvider::Codex, "gpt-test", 1)]
+    );
+    let claude_row = &usage.buckets[0];
+    assert_eq!(
+        (claude_row.tokens.uncached_input, claude_row.tokens.cache_read, claude_row.tokens.output),
+        (100, 1000, 50)
+    );
+    // 100 input at $1/M, 1000 cache reads at $0.10/M, 50 output at $2/M
+    assert!((claude_row.cost_usd - 0.0003).abs() < 1e-9, "{}", claude_row.cost_usd);
+    let codex_row = &usage.buckets[1];
+    assert_eq!((codex_row.tokens.uncached_input, codex_row.tokens.cache_read, codex_row.unpriced_records), (20, 10, 1));
+    let status: Vec<_> = usage.sources.iter().map(|s| (s.provider, s.status, s.sessions)).collect();
+    assert_eq!(
+        status,
+        [(UsageProvider::Claude, UsageSourceStatus::Ok, 1), (UsageProvider::Codex, UsageSourceStatus::Ok, 1)]
+    );
+
+    // again: the same numbers, from what was kept
+    let Outcome::Ok(Response::Usage(again)) =
+        request(&mut ws, 2, Request::UsageSummary { window: window.clone() }).await
+    else {
+        panic!("no usage")
+    };
+    assert_eq!(again.buckets, usage.buckets);
+
+    let wrong = UsageWindow { since_day: "2026-03-02".into(), ..window };
+    let Outcome::Err(e) = request(&mut ws, 3, Request::UsageSummary { window: wrong }).await else {
+        panic!("a backwards window")
+    };
+    assert!(e.message.contains("first not after the last"), "{}", e.message);
 }
