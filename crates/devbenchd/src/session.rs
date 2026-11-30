@@ -44,7 +44,9 @@ impl Live {
         let mut cmd = CommandBuilder::new(program);
         cmd.args(&spawn.argv[1..]);
         cmd.cwd(&spawn.cwd);
-        for (k, v) in &spawn.env {
+        // The user's environment as a new terminal has it, then devbenchd's own variables.
+        cmd.env_clear();
+        for (k, v) in crate::environment::for_session().iter().chain(&spawn.env) {
             cmd.env(k, v);
         }
         let mut child = pair.slave.spawn_command(cmd).with_context(|| format!("starting {program}"))?;
