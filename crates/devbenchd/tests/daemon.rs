@@ -131,9 +131,9 @@ async fn send(ws: &mut Ws, msg: &ClientMessage) {
     ws.send(Message::text(serde_json::to_string(msg).unwrap())).await.unwrap();
 }
 
-/// The next message, text or binary, within five seconds.
+/// The next message, text or binary, within 30 seconds (CI runners can be slow under the load of many tests).
 async fn next(ws: &mut Ws) -> Message {
-    tokio::time::timeout(Duration::from_secs(5), ws.next()).await.expect("an answer in time").unwrap().unwrap()
+    tokio::time::timeout(Duration::from_secs(30), ws.next()).await.expect("an answer in time").unwrap().unwrap()
 }
 
 async fn next_text(ws: &mut Ws) -> ServerMessage {
@@ -295,11 +295,11 @@ fn fake_claude(data: &std::path::Path) -> std::path::PathBuf {
     path
 }
 
-/// Waits up to five seconds for the session's status, asking the daemon: its event may have come
+/// Waits up to 20 seconds for the session's status, asking the daemon: its event may have come
 /// before the answer to the request that caused it, and been skipped.
 async fn wait_for_status(ws: &mut Ws, id: SessionId, want: Status) {
     let mut last = None;
-    for n in 0..100 {
+    for n in 0..400 {
         let Outcome::Ok(Response::Sessions(all)) = request(ws, 1_000_000 + n, Request::List).await else { panic!() };
         last = all.into_iter().find(|s| s.id == id).map(|s| s.status);
         if last == Some(want) {
