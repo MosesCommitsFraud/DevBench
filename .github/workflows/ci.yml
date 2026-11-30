@@ -18,12 +18,16 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its older run. On master every run finishes: its build
+# cache is the one all pull requests start from (see rust-cache below).
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
+  # No debug info in CI: a smaller build folder to cache and faster linking, above all on Windows.
+  CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
   build:
@@ -53,7 +57,12 @@ jobs:
         with:
           components: rustfmt, clippy
 
+      # Only master saves the build cache; pull requests start from it. A cache per pull request
+      # (1.5–2.5 GB each) pushed the repository over GitHub's 10 GB and evicted master's, and a
+      # cold Windows build takes half an hour.
       - uses: swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Install frontend dependencies
         run: npm ci
