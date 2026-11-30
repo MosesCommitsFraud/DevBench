@@ -6,7 +6,8 @@
 //!
 //! Environment:
 //! - `DEVBENCHD_ENDPOINT`: another pipe or socket (tests, a second daemon).
-//! - `DEVBENCHD_DATA`: another folder for the database and the log.
+//! - `DEVBENCHD_DATA`: another folder for the database and the log. One daemon per folder: a
+//!   second one on the same folder refuses to start, whatever its endpoint.
 //! - `DEVBENCHD_LOG`: `error`, `warn`, `info` (default), `debug`.
 //! - `DEVBENCHD_SANDBOX`: the sandbox root, where lanes' worktrees and repositories cloned for
 //!   DevBench go (default: `sandbox` in the data folder).
@@ -27,6 +28,7 @@ mod claude;
 mod cli;
 mod conn;
 mod daemon;
+mod data_lock;
 mod environment;
 mod guard;
 mod handoff;
@@ -152,6 +154,9 @@ fn data_dir() -> Result<PathBuf> {
 
 fn run() -> Result<()> {
     let data = data_dir()?;
+    // Before anything touches the folder: a second daemon on it stops here, without writing
+    // to the first one's log or database.
+    let _lock = data_lock::acquire(&data)?;
     log_file::init(&data.join("devbenchd.log"));
     let endpoint = devbench_proto::endpoint::default();
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
