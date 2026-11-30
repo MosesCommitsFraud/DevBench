@@ -205,6 +205,21 @@ async fn refuses_other_protocol_versions() {
     }
 }
 
+/// What the app does with a devbenchd too old to understand it: find the process behind the
+/// endpoint and end it, but never a process that is not devbenchd.
+#[tokio::test]
+async fn an_outdated_daemon_is_found_and_ended() {
+    let mut d = Daemon::start();
+    let _ = connect(&d.endpoint).await;
+    let endpoint = devbench_proto::endpoint::parse(&d.endpoint);
+    assert_eq!(devbench_client::server_pid(&endpoint).await.unwrap(), Some(d.child.id()));
+    let refused = devbench_client::daemon::stop(std::process::id()).expect_err("this test is not devbenchd");
+    assert!(format!("{refused:#}").contains("is not devbenchd"), "{refused:#}");
+    devbench_client::daemon::stop(d.child.id()).unwrap();
+    assert!(d.child.try_wait().unwrap().is_some(), "devbenchd ended");
+    assert_eq!(devbench_client::server_pid(&endpoint).await.unwrap(), None);
+}
+
 #[tokio::test]
 async fn a_second_daemon_refuses_to_start() {
     let d = Daemon::start();

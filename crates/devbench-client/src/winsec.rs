@@ -5,19 +5,21 @@
 //!   on the machine.
 //! - [`pipe_server_is_current_user`] is the client's check that the process behind a pipe runs
 //!   as the same user, so another user cannot squat the pipe's name and listen in.
+//! - [`stop_devbenchd`] ends an outdated devbenchd that no longer understands the app.
 
 use std::ffi::c_void;
 use std::ptr::null_mut;
 
 use anyhow::{Result, bail};
-use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, LocalFree};
+use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, LocalFree, WAIT_OBJECT_0};
 use windows_sys::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
 };
 use windows_sys::Win32::Security::{GetTokenInformation, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser};
 use windows_sys::Win32::System::Pipes::GetNamedPipeServerProcessId;
 use windows_sys::Win32::System::Threading::{
-    GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
+    GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
 };
 
 pub struct UserOnly {
@@ -69,13 +71,9 @@ pub fn current_user_sid() -> Result<String> {
 
 /// Whether the process that created the pipe behind `pipe` runs as the current user.
 pub fn pipe_server_is_current_user(pipe: &impl std::os::windows::io::AsRawHandle) -> Result<bool> {
-    // SAFETY: `pipe` is an open pipe owned by the caller; the process handle opened here
-    // is closed before returning.
+    let pid = pipe_server_pid(pipe)?;
+    // SAFETY: the process handle opened here is closed before returning.
     unsafe {
-        let mut pid = 0u32;
-        if GetNamedPipeServerProcessId(pipe.as_raw_handle(), &mut pid) == 0 {
-            bail!("asking who is behind the pipe: {}", std::io::Error::last_os_error());
-        }
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if process.is_null() {
             // A process of another user that this user may not even inspect.
@@ -84,6 +82,50 @@ pub fn pipe_server_is_current_user(pipe: &impl std::os::windows::io::AsRawHandle
         let sid = process_user_sid(process);
         CloseHandle(process);
         Ok(sid? == current_user_sid()?)
+    }
+}
+
+/// The process id of the program that created the pipe behind `pipe`.
+pub fn pipe_server_pid(pipe: &impl std::os::windows::io::AsRawHandle) -> Result<u32> {
+    let mut pid = 0u32;
+    // SAFETY: `pipe` is an open pipe owned by the caller.
+    if unsafe { GetNamedPipeServerProcessId(pipe.as_raw_handle(), &mut pid) } == 0 {
+        bail!("asking who is behind the pipe: {}", std::io::Error::last_os_error());
+    }
+    Ok(pid)
+}
+
+/// Ends process `pid` and waits up to `wait` for it to be gone. Refuses a program whose file
+/// name does not start with `devbenchd`, so a wrong id never ends something else.
+pub fn stop_devbenchd(pid: u32, wait: std::time::Duration) -> Result<()> {
+    // SAFETY: plain Win32 calls on a handle opened and closed here; the name buffer is sized
+    // as the API asks.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, 0, pid);
+        if process.is_null() {
+            bail!("opening devbenchd (process {pid}): {}", std::io::Error::last_os_error());
+        }
+        let mut buf = vec![0u16; 1024];
+        let mut len = buf.len() as u32;
+        let named = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut len) != 0;
+        let path = String::from_utf16_lossy(&buf[..len as usize]);
+        let file =
+            std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        if !named || !file.starts_with("devbenchd") {
+            CloseHandle(process);
+            bail!("process {pid} is not devbenchd ({path}); not ending it");
+        }
+        let ended = TerminateProcess(process, 1) != 0;
+        let error = std::io::Error::last_os_error();
+        let waited = WaitForSingleObject(process, wait.as_millis().try_into().unwrap_or(u32::MAX));
+        CloseHandle(process);
+        if waited != WAIT_OBJECT_0 {
+            if ended {
+                bail!("devbenchd (process {pid}) did not end within {} s", wait.as_secs());
+            }
+            bail!("ending devbenchd (process {pid}): {error}");
+        }
+        Ok(())
     }
 }
 
