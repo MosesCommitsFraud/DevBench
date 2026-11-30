@@ -1,6 +1,6 @@
 # Plan: DevBench als Arbeitsplatz für Agenten
 
-Stand: 29.11.2026. Lebendes Dokument: Wird eine Entscheidung getroffen oder ändert sich ein Ziel, wird es hier nachgezogen (im selben PR wie die Änderung).
+Stand: 30.11.2026. Lebendes Dokument: Wird eine Entscheidung getroffen oder ändert sich ein Ziel, wird es hier nachgezogen (im selben PR wie die Änderung).
 
 ## Ziel
 
@@ -13,7 +13,7 @@ DevBench wird der eine Ort, an dem Agenten-Arbeit passiert, von der Idee bis zum
 - **Proof, wo es passt.** Pro Sitzung wählbar: dieser PC, die Windows-VM, der Desktop des Linux-Servers oder keiner.
 - **Agenten in der Sandbox.** Ein Agent kann nur die Projekte in seiner Sandbox anfassen. Alles andere auf dem Rechner (Home-Ordner, andere Projekte, SSH-Schlüssel, Systemordner) ist für ihn nicht erreichbar.
 - **Für alle nutzbar.** Nichts ist auf deinen PC, deinen Server oder dein Netz zugeschnitten. Wer DevBench installiert, trägt seine eigenen Maschinen ein.
-- **Native Oberfläche in GPUI**, nach und nach statt der Tauri-App.
+- **Native Oberfläche in GPUI**, nach und nach statt der Tauri-App. Neu gestaltet und deutlich schlanker, kein Nachbau der Tauri-Oberfläche (siehe „Gestaltung der GPUI-App“ in Phase 3).
 - **Später:** eine iPhone-App, die dieselben Sitzungen steuert.
 
 ### Nicht-Ziele (vorerst)
@@ -334,10 +334,26 @@ Jede Phase hat ein Issue (Unter-Issue des Sammel-Issues) und einen oder mehrere 
 **Umfang**
 - `apps/desktop` mit `gpui-kit` und dem Unterbau aus YTM: `cargo-packager` (NSIS pro Benutzer, AppImage, dmg), `cargo-packager-updater` mit minisign-Signatur und `latest.json`, Release-Workflow als Draft-Release.
 - `[profile.dev.package."*"] opt-level = 2` wie in YTM.
-- Fenster: Seitenleiste (Hosts → Repos → Lanes/Sitzungen), Hauptbereich mit Terminal.
+- Fenster mit eigener Titelleiste: Seitenleiste (Hosts → Repos → Lanes/Sitzungen), Hauptbereich mit Terminal.
 - Terminal-Ansicht in GPUI auf Basis von `alacritty_terminal`: Farben, Auswahl und Kopieren, Einfügen, Scrollen, Größenänderung, Links anklickbar.
 - Sitzung anlegen (Ordner, Befehl), umbenennen, beenden, fortsetzen. Statusanzeige pro Sitzung (arbeitet, wartet, fertig, beendet) und eine Benachrichtigung, wenn eine Sitzung auf dich wartet.
-- Gestaltung nach den bestehenden UI-Vorgaben von DevBench: ruhig, keine bunten Karten, Pillen oder Diagramme.
+- Gestaltung wie unten unter „Gestaltung der GPUI-App“.
+
+**Gestaltung der GPUI-App**
+
+Die GPUI-App baut die Tauri-Oberfläche nicht nach. Sie wird neu und deutlich schlanker gestaltet, zugeschnitten auf das, was DevBench jetzt ist: ein Arbeitsplatz für Agenten-Sitzungen.
+
+- **Aufbau wie herdr:** Das Terminal ist der Hauptinhalt. Daneben eine schmale Seitenleiste mit Sitzungen und Lanes und ihrem Status. Alles andere (Server, VMs, Dateien, Einstellungen) ist eine Ebene tiefer und drängt sich nicht vor. Mods, Layouts und eigene Fensterverwaltung bleiben ein Nicht-Ziel.
+- **Optik wie Linear:** monochrom, schlicht, modern. Neutrale Flächen (im dunklen Modus fast schwarz), feine Trennlinien statt Karten, eine Schrift (Inter), Zahlen und Pfade in Monospace, wenig Rahmen, wenig Schatten. Farbe nur dort, wo sie etwas bedeutet: Status-Punkt einer Sitzung, Diff, Fehler und die Inhalte im Terminal. Keine bunten Karten, Pillen, Verläufe oder Diagramme.
+- **Logo bleibt** (`docs/brand/`). In der Oberfläche die einfarbigen Fassungen (`logo-white.svg`, `logo-black.svg`), das App-Icon bleibt farbig.
+- **Bausteine aus `gpui-kit`:** Knöpfe, Eingabefelder, Listen, Menüs, Dialoge, Befehlspalette kommen aus der Komponenten-Bibliothek und werden über ein eigenes Theme (Farben, Abstände, Radien an einer Stelle) auf diese Optik gebracht. Eigene Komponenten nur, wo `gpui-kit` nichts Passendes hat.
+- **Eigene Titelleiste** wie in der Tauri-App: Fenster verschieben, Doppelklick maximiert, Fensterknöpfe, unter Windows die Snap-Layouts beim Überfahren von Maximieren, unter Linux und macOS die üblichen Knöpfe.
+- **Terminal, das gut aussieht.** Claude Code wirkt in der heutigen xterm.js-Ansicht zerhackt. Im GPUI-Terminal gilt:
+  - Rahmen- und Blockzeichen (`─│╭╮█▌` und Braille) werden selbst gezeichnet, nicht aus der Schrift genommen, damit Linien und Kästen lückenlos aneinanderstoßen.
+  - Zellhöhe und Grundlinie passen zur Schrift, keine Streifen zwischen Zeilen mit Hintergrundfarbe.
+  - Eine gute Monospace-Schrift mitgeliefert, mit Ersatzschriften für fehlende Zeichen und Emoji, ohne dass die Spalten verrutschen.
+  - Innenabstand rund um das Terminal, Hintergrund wie die App, schmaler Rollbalken nur beim Scrollen, gut sichtbarer Cursor.
+  - Ein abgestimmtes Farbschema (16 Farben plus Vorder- und Hintergrund) für hell und dunkel, damit Claude Code, git und Build-Ausgaben ruhig aussehen.
 - Binärdatei `devbench-app` neben der CLI `devbench`. Beide liegen im selben Installationsordner. Startmenü und Verknüpfung heißen „DevBench“.
 
 **Fertig, wenn**
@@ -345,6 +361,9 @@ Jede Phase hat ein Issue (Unter-Issue des Sammel-Issues) und einen oder mehrere 
 - [ ] Update-Probe: Version N installiert, Version N+1 als Release veröffentlicht, die App meldet und installiert das Update und startet neu. Ein Paket mit falscher Signatur wird abgelehnt.
 - [ ] Die App verbindet sich mit dem laufenden `devbenchd` und zeigt alle Sitzungen aus Phase 2.
 - [ ] Claude Code läuft im GPUI-Terminal vollständig bedienbar: Farben, Eingabe, Erlaubnisdialoge, Strg+C, Größenänderung ohne Darstellungsfehler.
+- [ ] Claude Code sieht sauber aus: Rahmen, Eingabekasten und Fortschrittsanzeigen ohne Lücken oder versetzte Zeichen, Vergleichsbild mit der xterm.js-Ansicht im PR.
+- [ ] Eigene Titelleiste: verschieben, Doppelklick maximiert, Fensterknöpfe gehen, unter Windows erscheinen die Snap-Layouts.
+- [ ] Alle Farben, Abstände und Radien kommen aus einem Theme. Im Code der Ansichten steht keine Farbe direkt.
 - [ ] Ausgabe von 100.000 Zeilen scrollt flüssig (Richtwert: 60 fps auf deinem PC).
 - [ ] Kaltstart der App bis zum ersten bedienbaren Fenster unter 1 s (Release-Build).
 - [ ] Die Tauri-App und die GPUI-App laufen nebeneinander, ohne sich zu stören.
@@ -509,6 +528,8 @@ Jede Phase hat ein Issue (Unter-Issue des Sammel-Issues) und einen oder mehrere 
 
 **Ziel:** Die GPUI-App kann alles, was die Tauri-App kann. Die Tauri-App fällt weg.
 
+Umgezogen werden die Funktionen, nicht die Oberfläche. Jede Funktion bekommt ihren Platz im schlanken Aufbau aus Phase 3, statt die Seiten der Tauri-App nachzubauen. Was dort nicht mehr passt, wird zusammengelegt oder in die Befehlspalette verschoben, nicht als eigene Seite übernommen.
+
 **Umfang** (je ein PR)
 1. Dashboard: Server und VMs mit Status, Wake-on-LAN, Herunterfahren, VM-Aktionen, Autostart.
 2. Server-Seite: Einrichtung, Updates mit Fortschritt und Log.
@@ -598,6 +619,7 @@ Jede Phase hat ein Issue (Unter-Issue des Sammel-Issues) und einen oder mehrere 
 | Frage | Entschieden | Warum |
 |---|---|---|
 | Namen der Binärdateien | Ziel: CLI und Dienst `devbench` (`devbench daemon`, `devbench mcp`, …), GUI `devbench-app`, im Startmenü „DevBench“. Bis Phase 8: Die Tauri-App bleibt `devbench` (mit `devbench mcp`), der Dienst heißt `devbenchd`. | Unter Windows würden `devbench.exe` und `DevBench.exe` im selben Ordner kollidieren, und zwei Binärdateien `devbench` im Workspace ebenfalls. `devbench mcp` bleibt so, wie es in bestehenden Agent-Konfigurationen steht. |
+| Gestaltung der GPUI-App | neu und schlank statt Nachbau der Tauri-App. Aufbau wie herdr, Optik wie Linear (monochrom), Bausteine aus `gpui-kit`, eigene Titelleiste, Logo bleibt | Die Tauri-Oberfläche ist für Server und VMs gebaut, DevBench dreht sich jetzt um Agenten-Sitzungen. Details in Phase 3. |
 | GPUI-Quelle | `gpui-kit` und `gpui-pre` wie in YTM | Läuft schon. Umstieg auf das offizielle `zed-industries/gpui`, sobald es veröffentlicht ist, als eigener PR. |
 | Protokoll-Transport | WebSocket über lokalen Socket (Unix-Socket, unter Windows Named Pipe). Steuerung JSON, Terminaldaten binär. Entfernt per SSH-Socket-Weiterleitung. | Kein Netzwerk-Port, Zugriff über die Rechte des Betriebssystems, so wie bei Docker und den Remote-Servern von Editoren. WebSocket liefert fertige Rahmen und läuft auch auf iOS. |
 | `target/` pro Lane | eigenes `target/` pro Lane, beim Anlegen per Copy-on-Write vorgewärmt, dazu `sccache` | Ein geteiltes `target/` sperrt parallele Builds gegeneinander. |
