@@ -335,3 +335,78 @@ async fn a_claude_session_reports_its_status_and_the_guard_refuses_paths_outside
     wait_for_status(&mut a, id, Status::Resumable).await;
     let _ = std::fs::remove_dir_all(&project);
 }
+
+#[tokio::test]
+async fn two_clients_see_the_same_session_and_both_can_type() {
+    let d = Daemon::start();
+    let mut a = connect(&d.endpoint).await;
+    let mut b = connect(&d.endpoint).await;
+    let create = CreateSession {
+        cwd: std::env::temp_dir().display().to_string(),
+        kind: shell(&["cmd.exe", "/k", "echo ready"], &["sh", "-c", "echo ready; exec cat"]),
+        runner: Runner::Direct,
+        title: None,
+        cols: 80,
+        rows: 24,
+        confirmed_direct: false,
+    };
+    let Outcome::Ok(Response::Session(info)) = request(&mut a, 1, Request::Create(create)).await else { panic!() };
+    let id = info.id;
+    request(&mut a, 2, Request::Attach { session: id }).await;
+    read_until(&mut a, id, "ready").await;
+    request(&mut b, 1, Request::Attach { session: id }).await;
+    read_until(&mut b, id, "ready").await;
+    let line = |who: &str| if cfg!(windows) { format!("echo from-{who}\r") } else { format!("from-{who}\n") };
+    a.send(Message::binary(Frame::Input { session: id, data: line("a").as_bytes() }.encode())).await.unwrap();
+    read_until(&mut a, id, "from-a").await;
+    read_until(&mut b, id, "from-a").await;
+    b.send(Message::binary(Frame::Input { session: id, data: line("b").as_bytes() }.encode())).await.unwrap();
+    read_until(&mut b, id, "from-b").await;
+    read_until(&mut a, id, "from-b").await;
+}
+
+/// The daemon's resident memory in MB.
+fn memory_mb(pid: u32) -> f64 {
+    if cfg!(windows) {
+        let out =
+            Command::new("tasklist").args(["/fi", &format!("PID eq {pid}"), "/fo", "csv", "/nh"]).output().unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        let kb: String = text.rsplit(",\"").next().unwrap_or("").chars().filter(char::is_ascii_digit).collect();
+        kb.parse::<f64>().unwrap() / 1024.0
+    } else {
+        let status = std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap();
+        let line = status.lines().find(|l| l.starts_with("VmRSS:")).unwrap();
+        line.split_whitespace().nth(1).unwrap().parse::<f64>().unwrap() / 1024.0
+    }
+}
+
+/// 100,000 lines of output: the daemon keeps up and stays well under 200 MB. Slow through
+/// ConPTY, so not part of every CI run: `cargo test -p devbenchd --test daemon -- --ignored`.
+#[tokio::test]
+#[ignore]
+async fn a_hundred_thousand_lines() {
+    let d = Daemon::start();
+    let mut a = connect(&d.endpoint).await;
+    let create = CreateSession {
+        cwd: std::env::temp_dir().display().to_string(),
+        kind: shell(
+            &["powershell.exe", "-NoProfile", "-Command", "1..100000 | ForEach-Object { \"line $_\" }; 'all-done'"],
+            &["sh", "-c", "seq 1 100000 | sed 's/^/line /'; echo all-done; exec cat"],
+        ),
+        runner: Runner::Direct,
+        title: None,
+        cols: 120,
+        rows: 40,
+        confirmed_direct: false,
+    };
+    let Outcome::Ok(Response::Session(info)) = request(&mut a, 1, Request::Create(create)).await else { panic!() };
+    let started = std::time::Instant::now();
+    request(&mut a, 2, Request::Attach { session: info.id }).await;
+    // The output may end before attach; a snapshot then holds the end.
+    tokio::time::timeout(Duration::from_secs(300), read_until(&mut a, info.id, "all-done"))
+        .await
+        .expect("done within five minutes");
+    let mb = memory_mb(d.child.id());
+    eprintln!("100,000 lines in {:.1} s, devbenchd at {mb:.0} MB", started.elapsed().as_secs_f64());
+    assert!(mb < 200.0, "{mb} MB");
+}

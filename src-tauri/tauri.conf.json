@@ -5,9 +5,9 @@
   "version": "0.4.2",
   "identifier": "io.github.devbench.desktop",
   "build": {
-    "beforeDevCommand": "npm run dev",
+    "beforeDevCommand": "node .github/scripts/build-daemon.mjs && npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "node .github/scripts/build-daemon.mjs --release && npm run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -31,6 +31,7 @@
     "active": true,
     "targets": "all",
     "createUpdaterArtifacts": true,
+    "externalBin": ["binaries/devbenchd"],
     "category": "DeveloperTool",
     "shortDescription": "Control center for home servers and their virtual machines",
     "icon": [

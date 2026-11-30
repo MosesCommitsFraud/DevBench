@@ -64,6 +64,10 @@ jobs:
       - name: Build the frontend
         run: npm run build
 
+      # The app ships devbenchd as a sidecar, which its build expects to find.
+      - name: Build devbenchd for the app
+        run: node .github/scripts/build-daemon.mjs
+
       - name: rustfmt
         if: runner.os == 'Linux'
         run: cargo fmt --all --check

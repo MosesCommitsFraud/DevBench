@@ -1133,8 +1133,10 @@ version = "0.4.2"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
+ "devbench-client",
  "devbench-core",
  "devbench-mcp",
+ "devbench-proto",
  "dirs",
  "futures-util",
  "serde",

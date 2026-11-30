@@ -1,5 +1,5 @@
 // Typed wrappers around the Rust commands (src-tauri/src/lib.rs).
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, type Channel } from "@tauri-apps/api/core";
 
 export type VncMode = "guest" | "host" | "none";
 
@@ -323,4 +323,53 @@ export const files = {
   copy: (id: string, from: Location, sources: string[], to: Location, dest: string, moveFiles: boolean) =>
     invoke<void>("fs_copy", { id, from, sources, to, dest, moveFiles }),
   cancel: (id: string) => invoke<void>("fs_cancel", { id }),
+};
+
+// Sessions in devbenchd (experimental), see crates/devbench-proto.
+
+export type SessionId = number;
+export type Runner = "direct" | "claude_sandbox";
+export type SessionStatus =
+  | { state: "starting" | "running" | "working" | "waiting" | "done" | "resumable" }
+  | { state: "exited"; code: number | null };
+export type SessionKind = { kind: "shell"; argv: string[] } | { kind: "claude"; claude_session: string };
+
+export interface SessionInfo {
+  id: SessionId;
+  title: string;
+  cwd: string;
+  kind: SessionKind;
+  runner: Runner;
+  status: SessionStatus;
+  cols: number;
+  rows: number;
+  created: number;
+}
+
+export interface CreateSession {
+  cwd: string;
+  kind: { kind: "shell"; argv?: string[] } | { kind: "claude"; prompt?: string | null };
+  runner: Runner;
+  title: string | null;
+  cols: number;
+  rows: number;
+  confirmed_direct: boolean;
+}
+
+export type SessionEvent =
+  | { event: "session.created" | "session.updated"; params: SessionInfo }
+  | { event: "session.removed"; params: { session: SessionId } };
+
+export const sessionsApi = {
+  connect: () => invoke<string>("sessions_connect"),
+  list: () => invoke<SessionInfo[]>("sessions_list"),
+  create: (request: CreateSession) => invoke<SessionInfo>("session_create", { request }),
+  resume: (id: SessionId) => invoke<SessionInfo>("session_resume", { id }),
+  kill: (id: SessionId) => invoke<void>("session_kill", { id }),
+  remove: (id: SessionId) => invoke<void>("session_remove", { id }),
+  attach: (id: SessionId, cols: number, rows: number, channel: Channel<ArrayBuffer>) =>
+    invoke<SessionInfo>("session_attach", { id, cols, rows, channel }),
+  detach: (id: SessionId) => invoke<void>("session_detach", { id }),
+  input: (id: SessionId, data: number[]) => invoke<void>("session_input", { id, data }),
+  resize: (id: SessionId, cols: number, rows: number) => invoke<void>("session_resize", { id, cols, rows }),
 };

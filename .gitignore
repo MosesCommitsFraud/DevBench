@@ -34,3 +34,6 @@ known_hosts
 
 # Cargo workspace build output
 /target
+
+# devbenchd as a Tauri sidecar, built by .github/scripts/build-daemon.mjs
+/src-tauri/binaries/
