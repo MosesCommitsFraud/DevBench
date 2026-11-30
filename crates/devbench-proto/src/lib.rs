@@ -26,7 +26,7 @@ pub mod lane;
 pub mod project;
 
 pub use frame::{Frame, FrameError};
-pub use lane::{AppPort, CreateLane, LaneFrom, LaneId, LaneInfo, LaneState};
+pub use lane::{AppPort, Brief, Checks, Cleanup, CreateLane, LaneFrom, LaneId, LaneInfo, LanePr, LaneState, PrState};
 pub use project::{App, IssueInfo, Project, Proof, RepoId, RepoInfo, Sandbox, Ticket, TicketWhen};
 
 /// Bumped whenever a message changes in a way an older peer would misread.
@@ -139,10 +139,41 @@ pub enum Request {
         #[serde(default)]
         force: bool,
     },
+    /// Removes every lane whose pull request is merged, unless it still holds something that
+    /// would be lost. Answer: [`Response::Cleanup`], one entry per merged lane.
+    #[serde(rename = "lane.remove_merged")]
+    LaneRemoveMerged,
+    /// Asks GitHub now for the lanes' pull requests (devbenchd also does so every minute).
+    /// Answer: [`Response::Lanes`].
+    #[serde(rename = "lane.refresh")]
+    LaneRefresh,
+    /// Gives a lane without an issue an existing one: its title, its number in front of the
+    /// branch (while the branch is not on the remote), and no more ticket to write. Answer:
+    /// [`Response::Lane`].
+    #[serde(rename = "lane.attach")]
+    LaneAttach { lane: LaneId, issue: u64 },
+    /// The lane a session works in. Answer: [`Response::Lane`].
+    #[serde(rename = "lane.of_session")]
+    LaneOfSession { session: SessionId },
+    /// Sent by the agent (through `devbenchd mcp`): the ticket for its lane. What happens next
+    /// follows the project's ticket rule. Answer: [`Response::Message`] for the agent.
+    #[serde(rename = "lane.ticket")]
+    LaneTicket { session: SessionId, brief: Brief },
+    /// The user's answer to a brief waiting for review: accepted (perhaps edited) or dropped.
+    /// Answer: [`Response::Lane`].
+    #[serde(rename = "lane.review")]
+    LaneReview {
+        lane: LaneId,
+        approve: bool,
+        #[serde(default)]
+        brief: Option<Brief>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+// A message built once and sent: the size of its largest answer does not matter.
+#[allow(clippy::large_enum_variant)]
 pub enum Outcome {
     Ok(Response),
     Err(ErrorInfo),
@@ -162,6 +193,9 @@ pub enum Response {
     Project(Box<Project>),
     Lane(LaneInfo),
     Lanes(Vec<LaneState>),
+    Cleanup(Vec<Cleanup>),
+    /// A sentence for the agent.
+    Message(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

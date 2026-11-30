@@ -11,7 +11,7 @@
 //! - `DEVBENCHD_SANDBOX`: the sandbox root, where lanes' worktrees and repositories cloned for
 //!   DevBench go (default: `sandbox` in the data folder).
 //! - `DEVBENCHD_FAKE_GITHUB`: issues and pull requests in memory instead of GitHub (tests); the
-//!   value may name a JSON file of issues to start with.
+//!   value may name a JSON file of issues and pull requests to start with (see run).
 //! - `DEVBENCHD_OFFLINE=1`: no `git fetch` before a lane is made (tests).
 //!
 //! On Windows it is a program without a console window, so starting it at login or from the app
@@ -23,6 +23,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod claude;
+mod cli;
 mod conn;
 mod daemon;
 mod environment;
@@ -31,11 +32,14 @@ mod hook;
 mod lanes;
 mod listen;
 mod log_file;
+mod mcp;
 mod project;
+mod prs;
 mod repos;
 mod screen;
 mod session;
 mod store;
+mod tickets;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -63,6 +67,20 @@ fn main() -> ExitCode {
             println!("devbenchd {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
+        Some("mcp") => match mcp::run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("devbenchd mcp: {e:#}");
+                ExitCode::FAILURE
+            }
+        },
+        Some("lanes") => match cli::lanes(&args[1..]) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("devbenchd lanes: {e:#}");
+                ExitCode::FAILURE
+            }
+        },
         Some("hook") => hook::run(args.get(1).map(String::as_str).unwrap_or("")),
         Some("--endpoint") => {
             println!("{}", devbench_proto::endpoint::default());
@@ -70,7 +88,7 @@ fn main() -> ExitCode {
         }
         Some(other) => {
             eprintln!(
-                "devbenchd: unknown argument {other:?}\n\nUsage:\n  devbenchd                run the daemon\n  devbenchd --install      start this program at every login of this user\n  devbenchd --uninstall    stop starting it at login\n  devbenchd hook <event>   report an agent hook (Claude Code runs this)\n  devbenchd --endpoint     print where it listens\n  devbenchd --version"
+                "devbenchd: unknown argument {other:?}\n\nUsage:\n  devbenchd                run the daemon\n  devbenchd --install      start this program at every login of this user\n  devbenchd --uninstall    stop starting it at login\n  devbenchd lanes          list the lanes (rm --merged, rm <id> [--force])\n  devbenchd hook <event>   report an agent hook (Claude Code runs this)\n  devbenchd --endpoint     print where it listens\n  devbenchd --version"
             );
             ExitCode::from(2)
         }
@@ -133,10 +151,24 @@ fn run() -> Result<()> {
         let store = store::Store::open(&data.join("sessions.db"))?;
         let github: std::sync::Arc<dyn devbench_git::github::GitHub> = match std::env::var_os("DEVBENCHD_FAKE_GITHUB") {
             Some(fake) => {
-                // A JSON file of issues to start with, or anything else for none.
-                let issues = std::fs::read_to_string(&fake).ok().and_then(|t| serde_json::from_str(&t).ok());
+                // A JSON file to start with: `{"issues": [...], "prs": [{"branch": ..., "pr": {...}}]}`.
+                #[derive(serde::Deserialize, Default)]
+                struct Seed {
+                    #[serde(default)]
+                    issues: Vec<devbench_git::github::Issue>,
+                    #[serde(default)]
+                    prs: Vec<SeedPr>,
+                }
+                #[derive(serde::Deserialize)]
+                struct SeedPr {
+                    branch: String,
+                    pr: devbench_git::github::PullRequest,
+                }
+                let seed: Seed =
+                    std::fs::read_to_string(&fake).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
                 let fake = devbench_git::github::Fake::default();
-                *fake.issues.lock().unwrap() = issues.unwrap_or_default();
+                *fake.issues.lock().unwrap() = seed.issues;
+                *fake.prs.lock().unwrap() = seed.prs.into_iter().map(|p| (p.branch, p.pr)).collect();
                 std::sync::Arc::new(fake)
             }
             None => std::sync::Arc::new(devbench_git::github::Gh),
@@ -147,6 +179,7 @@ fn run() -> Result<()> {
         };
         let options = daemon::Options { data: data.clone(), scrollback: SCROLLBACK, github, sandbox_root };
         let daemon = daemon::Daemon::open(store, options)?;
+        daemon.watch_prs();
         log::info!("devbenchd {} listening on {endpoint}", env!("CARGO_PKG_VERSION"));
         let result = tokio::select! {
             r = listener.serve(daemon.clone()) => r,
