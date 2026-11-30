@@ -88,6 +88,8 @@ fn spawn(endpoint: &str, data: &std::path::Path) -> Child {
         .env("DEVBENCHD_CLAUDE", fake_claude(data))
         // Usage reads the agents' transcripts here, never the user's own.
         .env("DEVBENCHD_AGENT_HOME", data.join("home"))
+        // Agent programs are looked for here: made-up ones, never the user's own.
+        .env("DEVBENCHD_PROVIDERS_PATH", data.join(".bun").join("bin"))
         .env_remove("CLAUDE_CONFIG_DIR")
         .env_remove("CODEX_HOME")
         .stdin(Stdio::null())
@@ -1809,4 +1811,107 @@ async fn usage_counts_the_agents_transcripts_once_and_prices_them() {
         panic!("a backwards window")
     };
     assert!(e.message.contains("first not after the last"), "{}", e.message);
+}
+
+/// Made-up agent programs in a Bun folder: a Claude Code that is signed in and reads its version
+/// from a file, a Codex that is signed out, and a `bun` whose "update" writes a newer version.
+fn fake_programs(dir: &std::path::Path) {
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::write(dir.join("version.txt"), "9.1.0 (Claude Code)\n").unwrap();
+    let scripts: [(&str, &str, &str); 3] = [
+        (
+            "claude",
+            "@echo off\r\nif \"%~1\"==\"--version\" (type \"%~dp0version.txt\" & exit /b 0)\r\nif \"%~1\"==\"auth\" (echo Login method: Claude Max account& echo Email: someone@example.com& exit /b 0)\r\nexit /b 2\r\n",
+            "#!/bin/sh\nd=$(dirname \"$0\")\ncase \"$1\" in\n--version) cat \"$d/version.txt\";;\nauth) echo 'Login method: Claude Max account'; echo 'Email: someone@example.com';;\n*) exit 2;;\nesac\n",
+        ),
+        (
+            "codex",
+            "@echo off\r\nif \"%~1\"==\"--version\" (echo codex-cli 0.1.0& exit /b 0)\r\necho Not logged in\r\nexit /b 1\r\n",
+            "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'codex-cli 0.1.0'; exit 0; fi\necho 'Not logged in'\nexit 1\n",
+        ),
+        (
+            "bun",
+            "@echo off\r\necho resolving packages\r\necho 9.2.0 (Claude Code)> \"%~dp0version.txt\"\r\necho installed @anthropic-ai/claude-code@9.2.0\r\n",
+            "#!/bin/sh\necho 'resolving packages'\necho '9.2.0 (Claude Code)' > \"$(dirname \"$0\")/version.txt\"\necho 'installed @anthropic-ai/claude-code@9.2.0'\n",
+        ),
+    ];
+    for (name, windows, unix) in scripts {
+        if cfg!(windows) {
+            std::fs::write(dir.join(format!("{name}.cmd")), windows).unwrap();
+        } else {
+            let path = dir.join(name);
+            std::fs::write(&path, unix).unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_agent_programs_show_their_sign_in_and_one_updates_through_its_installer() {
+    use devbench_proto::{InstallKind, ProviderId, SignInState, UpdateStatus};
+    let d = Daemon::start();
+    fake_programs(&d.data.join(".bun").join("bin"));
+    let mut ws = connect(&d.endpoint).await;
+
+    let Outcome::Ok(Response::Providers(all)) = request(&mut ws, 1, Request::Providers { fresh: false }).await else {
+        panic!("no programs")
+    };
+    let ids: Vec<_> = all.iter().map(|p| p.id).collect();
+    assert_eq!(ids, [ProviderId::Claude, ProviderId::Codex, ProviderId::Opencode]);
+    let claude = &all[0];
+    assert!(claude.installed);
+    assert_eq!(claude.version.as_deref(), Some("9.1.0"));
+    assert_eq!(claude.sign_in.state, SignInState::SignedIn);
+    assert_eq!(claude.sign_in.method.as_deref(), Some("Claude Max account"));
+    assert_eq!(claude.sign_in.email.as_deref(), Some("someone@example.com"));
+    assert_eq!((claude.install.kind, claude.install.can_update), (InstallKind::Bun, true));
+    assert_eq!(claude.latest, None, "offline: no newest release is looked up");
+    assert!(claude.setup.is_empty());
+    let codex = &all[1];
+    assert_eq!((codex.installed, codex.sign_in.state), (true, SignInState::SignedOut));
+    assert_eq!(codex.setup.iter().map(|s| s.command.as_str()).collect::<Vec<_>>(), ["codex login"]);
+    let opencode = &all[2];
+    assert!(!opencode.installed);
+    assert_eq!(opencode.setup.len(), 2, "install and sign in");
+
+    // not installed: nothing to update
+    let Outcome::Err(e) = request(&mut ws, 2, Request::ProviderUpdate { provider: Some(ProviderId::Opencode) }).await
+    else {
+        panic!("updated what is not there")
+    };
+    assert!(e.message.contains("not installed"), "{}", e.message);
+
+    // the update runs through Bun, says each line, and ends with the new version
+    send(
+        &mut ws,
+        &ClientMessage::Request { id: 3, request: Request::ProviderUpdate { provider: Some(ProviderId::Claude) } },
+    )
+    .await;
+    let (mut lines, mut answered, mut done) = (vec![], false, None);
+    while !(answered && done.is_some()) {
+        match next_text(&mut ws).await {
+            ServerMessage::Response { id: 3, outcome } => {
+                assert!(matches!(outcome, Outcome::Ok(Response::Providers(_))), "{outcome:?}");
+                answered = true;
+            }
+            ServerMessage::Event { event: Event::ProviderLog { provider: ProviderId::Claude, line } } => {
+                lines.push(line)
+            }
+            ServerMessage::Event { event: Event::ProviderUpdated(info) }
+                if info.id == ProviderId::Claude
+                    && !matches!(info.update.status, UpdateStatus::Queued | UpdateStatus::Running) =>
+            {
+                done = Some(info)
+            }
+            _ => {}
+        }
+    }
+    let done = done.unwrap();
+    assert_eq!(done.update.status, UpdateStatus::Succeeded, "{:?}", done.update.message);
+    assert_eq!(done.version.as_deref(), Some("9.2.0"));
+    assert!(lines.iter().any(|l| l == "resolving packages"), "{lines:?}");
 }

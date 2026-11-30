@@ -13,7 +13,11 @@
 //!   DevBench go (default: `sandbox` in the data folder).
 //! - `DEVBENCHD_FAKE_GITHUB`: issues and pull requests in memory instead of GitHub (tests); the
 //!   value may name a JSON file of issues and pull requests to start with (see run).
-//! - `DEVBENCHD_OFFLINE=1`: no `git fetch` before a lane is made (tests).
+//! - `DEVBENCHD_OFFLINE=1`: no `git fetch` before a lane is made, no lookup of the agent
+//!   programs' newest releases (tests).
+//! - `DEVBENCHD_AGENT_HOME`: another home folder whose agent transcripts count for usage (tests).
+//! - `DEVBENCHD_PROVIDERS_PATH`: the folders agent programs are looked for in, instead of the
+//!   PATH (tests).
 //!
 //! On Windows it is a program without a console window, so starting it at login or from the app
 //! opens none. Run from a terminal, it attaches to that terminal's console to print there.
