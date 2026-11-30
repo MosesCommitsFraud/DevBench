@@ -22,6 +22,7 @@
 // No console window of its own on Windows (see attach_console for running it in a terminal).
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod changes;
 mod claude;
 mod cli;
 mod conn;
@@ -38,12 +39,15 @@ mod merge_lock;
 mod prewarm;
 mod project;
 mod prs;
+mod pulls;
 mod repos;
 mod screen;
 mod session;
 mod ship;
 mod store;
 mod tickets;
+mod vcs;
+mod watch;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -154,7 +158,7 @@ fn run() -> Result<()> {
         let listener = listen::bind(&endpoint).await?;
         let store = store::Store::open(&data.join("sessions.db"))?;
         let github: std::sync::Arc<dyn devbench_git::github::GitHub> = match std::env::var_os("DEVBENCHD_FAKE_GITHUB") {
-            Some(fake) => {
+            Some(fake_path) => {
                 // A JSON file to start with: `{"issues": [...], "prs": [{"branch": ..., "pr": {...}}]}`.
                 #[derive(serde::Deserialize, Default)]
                 struct Seed {
@@ -162,17 +166,34 @@ fn run() -> Result<()> {
                     issues: Vec<devbench_git::github::Issue>,
                     #[serde(default)]
                     prs: Vec<SeedPr>,
+                    /// Pull requests as `gh pr view --json` gives them.
+                    #[serde(default)]
+                    pulls: Vec<devbench_git::pulls::PrThread>,
+                    #[serde(default)]
+                    line_comments: Vec<SeedLine>,
+                }
+                #[derive(serde::Deserialize)]
+                struct SeedLine {
+                    pr: u64,
+                    comment: devbench_git::pulls::LineComment,
                 }
                 #[derive(serde::Deserialize)]
                 struct SeedPr {
                     branch: String,
                     pr: devbench_git::github::PullRequest,
                 }
-                let seed: Seed =
-                    std::fs::read_to_string(&fake).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-                let fake = devbench_git::github::Fake::default();
+                let seed: Seed = std::fs::read_to_string(&fake_path)
+                    .ok()
+                    .and_then(|t| serde_json::from_str(&t).ok())
+                    .unwrap_or_default();
+                let mut fake = devbench_git::github::Fake::default();
+                // Pull requests can change while devbenchd runs: read again when the file does.
+                fake.pulls_file = Some(PathBuf::from(&fake_path));
                 *fake.issues.lock().unwrap() = seed.issues;
                 *fake.prs.lock().unwrap() = seed.prs.into_iter().map(|p| (p.branch, p.pr)).collect();
+                *fake.pulls.lock().unwrap() = seed.pulls;
+                *fake.line_comments.lock().unwrap() =
+                    seed.line_comments.into_iter().map(|l| (l.pr, l.comment)).collect();
                 std::sync::Arc::new(fake)
             }
             None => std::sync::Arc::new(devbench_git::github::Gh),
@@ -184,6 +205,7 @@ fn run() -> Result<()> {
         let options = daemon::Options { data: data.clone(), scrollback: SCROLLBACK, github, sandbox_root };
         let daemon = daemon::Daemon::open(store, options)?;
         daemon.watch_prs();
+        daemon.watch_pull_requests();
         log::info!("devbenchd {} listening on {endpoint}", env!("CARGO_PKG_VERSION"));
         let result = tokio::select! {
             r = listener.serve(daemon.clone()) => r,

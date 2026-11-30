@@ -379,7 +379,8 @@ fn instructions(lane: &LaneInfo, project: &Project, repo: &Repo) -> String {
     t.push_str(
         "The devbench-lane tools tell you about this lane (lane_info: branch, issue, ports, checks), file its \
          ticket (ticket_create), run its checks (lane_check) and ship it (lane_ship: DevBench pushes the branch \
-         and opens the draft pull request, once everything is committed and the checks pass).\n",
+         and opens the draft pull request, once everything is committed and the checks pass), and watch the pull \
+         request (pr_watch: DevBench wakes you when a check fails, it conflicts, or someone comments).\n",
     );
     t.push_str("\nRules:\n- Stay in this folder.\n");
     if !project.link.is_empty() {

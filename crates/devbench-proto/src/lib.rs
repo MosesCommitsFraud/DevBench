@@ -24,7 +24,9 @@ pub mod endpoint;
 mod frame;
 pub mod issue;
 pub mod lane;
+pub mod pr;
 pub mod project;
+pub mod vcs;
 
 pub use frame::{Frame, FrameError};
 pub use issue::{IssueComment, IssueDetail, IssueEdit, IssueInfo, IssueList, IssuePr, IssueRef, IssueStates, NewIssue};
@@ -32,7 +34,12 @@ pub use lane::{
     AppPort, Brief, CheckReport, CheckResult, CheckRun, Checks, Cleanup, CreateLane, LaneFrom, LaneId, LaneInfo,
     LanePr, LaneState, PrState, ShipReport,
 };
+pub use pr::{
+    CheckState, Mergeable, PrAction, PrCheck, PrComment, PrCommit, PrDetail, PrInfo, PrList, PrRef, PrReview,
+    ReviewComment, ReviewDecision,
+};
 pub use project::{App, Cargo, Prewarm, Project, Proof, RepoId, RepoInfo, Sandbox, Ticket, TicketWhen};
+pub use vcs::{ChangeKind, CommitRequest, Diff, DiffScope, FileChange, FileDiff, VcsState};
 
 /// Bumped whenever a message changes in a way an older peer would misread.
 /// 1: sessions. 2: repositories, their issues and project settings, lanes.
@@ -166,6 +173,58 @@ pub enum Request {
     /// has one). Refused with the reason when something is missing. Answer: [`Response::Ship`].
     #[serde(rename = "lane.ship")]
     LaneShip { lane: LaneId },
+    /// The session's git folder now (computed afresh). Answer: [`Response::Vcs`], `None` when
+    /// the session is not in a git folder.
+    #[serde(rename = "vcs.state")]
+    VcsState { session: SessionId },
+    /// A diff of the session's git folder. Answer: [`Response::Diff`].
+    #[serde(rename = "vcs.diff")]
+    VcsDiff {
+        session: SessionId,
+        scope: DiffScope,
+        #[serde(default)]
+        ignore_whitespace: bool,
+    },
+    /// Commits the named files (and optionally pushes) for a session outside a lane; in a lane
+    /// the agent commits and ship pushes. Answer: [`Response::Vcs`].
+    #[serde(rename = "vcs.commit")]
+    VcsCommit(CommitRequest),
+    /// Open pull requests of one repository or of all with a GitHub remote. Kept between
+    /// devbenchd's own fetches; `refresh` asks GitHub now. Answer: [`Response::Prs`].
+    #[serde(rename = "pr.list")]
+    PrList {
+        #[serde(default)]
+        repo: Option<RepoId>,
+        #[serde(default)]
+        refresh: bool,
+    },
+    /// A pull request with conversation, checks, commits and changed files. Answer:
+    /// [`Response::Pr`].
+    #[serde(rename = "pr.view")]
+    PrView { pr: PrRef },
+    /// Ready, draft, squash-merge, update branch or close: the user's actions. Answer:
+    /// [`Response::Pr`]; every client gets `pr.updated` (or `pr.closed`).
+    #[serde(rename = "pr.action")]
+    PrAction { pr: PrRef, action: PrAction },
+    /// A comment on the pull request, or an answer to a comment on a line (`reply_to`).
+    /// Answer: [`Response::Pr`].
+    #[serde(rename = "pr.comment")]
+    PrComment {
+        pr: PrRef,
+        body: String,
+        #[serde(default)]
+        reply_to: Option<u64>,
+    },
+    /// Watches a pull request for a Claude session (`on`), or stops: devbenchd wakes the session
+    /// with a prepared task when checks fail, the pull request conflicts with its base, or others
+    /// comment. Without `pr`, the session's lane's pull request. Answer: [`Response::Message`].
+    #[serde(rename = "pr.watch")]
+    PrWatch {
+        session: SessionId,
+        on: bool,
+        #[serde(default)]
+        pr: Option<PrRef>,
+    },
     /// Issues of one repository, or of all with a GitHub remote. Kept for 60 s; `refresh` asks
     /// GitHub now. Answer: [`Response::IssueList`].
     #[serde(rename = "issue.list")]
@@ -245,6 +304,10 @@ pub enum Response {
     Cleanup(Vec<Cleanup>),
     Checks(CheckReport),
     Ship(Box<ShipReport>),
+    Vcs(Option<Box<VcsState>>),
+    Diff(Diff),
+    Prs(PrList),
+    Pr(Box<PrDetail>),
     IssueList(IssueList),
     Issue(Box<IssueDetail>),
     /// A sentence for the agent.
@@ -280,6 +343,18 @@ pub enum Event {
     /// An issue changed through devbenchd, or who works on it.
     #[serde(rename = "issue.updated")]
     IssueUpdated(IssueInfo),
+    /// A session's git folder changed: branch, files, commits, pull request.
+    #[serde(rename = "vcs.updated")]
+    VcsUpdated(Box<VcsState>),
+    /// An open pull request changed: checks, review, mergeability, draft, title.
+    #[serde(rename = "pr.updated")]
+    PrUpdated(Box<PrInfo>),
+    /// A pull request is no longer open (merged or closed).
+    #[serde(rename = "pr.closed")]
+    PrClosed { pr: PrRef },
+    /// devbenchd woke a session watching a pull request, with the reason.
+    #[serde(rename = "pr.woke")]
+    PrWoke { session: SessionId, pr: PrRef, reason: String },
 }
 
 /// What to start.
