@@ -422,6 +422,7 @@ Die GPUI-App baut die Tauri-Oberfläche nicht nach. Sie wird neu und deutlich sc
 - [ ] Eine freie Sitzung ohne Lane geht weiterhin, ohne Ticket und ohne Worktree.
 - [ ] `lane rm` verweigert bei nicht committeten oder nicht gepushten Änderungen und nennt den Grund.
 - [ ] Alle Probeläufe gegen GitHub liefen im DevBench-Repo (Label `devbench-test`) und sind aufgeräumt.
+  Der Probelauf ist ein Test: `DEVBENCH_PROBE_REPO=owner/name cargo test -p devbenchd --test real_github -- --ignored --nocapture`.
 - [ ] Ein Issue, das ein Agent aus deiner Beschreibung anlegt, steht unter deinem Account und nennt keinen Agenten.
 - [ ] Die Issue-Ansicht zeigt die offenen Issues aller hinterlegten Repos. Filter nach Label, Zuweisung und Text wirken sofort, ohne neue Abfrage bei GitHub.
 - [ ] Ein Issue lässt sich in der App anlegen, kommentieren, schließen und wieder öffnen. Auf GitHub steht es danach genauso, unter deinem Account (Test im DevBench-Repo mit Label `devbench-test`).
