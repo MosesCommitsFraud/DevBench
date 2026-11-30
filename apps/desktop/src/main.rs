@@ -10,6 +10,7 @@ mod daemon;
 mod issues;
 mod lanes;
 mod new_session;
+mod pulls;
 mod sidebar;
 mod terminal;
 mod theme;

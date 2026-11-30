@@ -440,94 +440,99 @@ impl ChangesView {
         else {
             return div().into_any_element();
         };
-        let look = Look::get(cx).clone();
-        let mono = look.fonts.mono.clone();
+        let mono = Look::get(cx).fonts.mono.clone();
         let root = self.daemon.read(cx).vcs.get(&self.session).map(|v| v.root.clone());
         let full_path = root.map(|r| std::path::Path::new(&r).join(&file.path));
-        let lines = parse_patch(&file.patch);
-        let number = |n: Option<u32>| n.map_or_else(String::new, |n| n.to_string());
-        let body: Vec<AnyElement> = if file.binary {
-            vec![div().p_3().text_sm().text_color(color(p.faint)).child("A binary file.").into_any_element()]
-        } else {
-            lines
-                .into_iter()
-                .enumerate()
-                .map(|(n, line)| {
-                    let (bg, marker) = match line.kind {
-                        LineKind::Added => (Some(p.diff_added), "+"),
-                        LineKind::Removed => (Some(p.diff_removed), "−"),
-                        _ => (None, " "),
-                    };
-                    let hunk = line.kind == LineKind::Hunk;
-                    h_flex()
-                        .id(("line", n))
-                        .min_w_full()
-                        .when_some(bg, |d, bg| d.bg(bg))
-                        .when(hunk, |d| d.mt_2().text_color(color(p.faint)))
-                        .child(
-                            div()
-                                .w(px(44.))
-                                .flex_shrink_0()
-                                .text_right()
-                                .pr_2()
-                                .text_color(color(p.faint))
-                                .child(number(line.old)),
-                        )
-                        .child(
-                            div()
-                                .w(px(44.))
-                                .flex_shrink_0()
-                                .text_right()
-                                .pr_2()
-                                .text_color(color(p.faint))
-                                .child(number(line.new)),
-                        )
-                        .child(div().w(px(14.)).flex_shrink_0().text_color(color(p.faint)).child(if hunk {
-                            ""
-                        } else {
-                            marker
-                        }))
-                        .child(div().whitespace_nowrap().child(if line.text.is_empty() {
-                            " ".to_string()
-                        } else {
-                            line.text
-                        }))
-                        .into_any_element()
-                })
-                .collect()
-        };
-        v_flex()
-            .size_full()
-            .child(
-                h_flex()
-                    .px_3()
-                    .py_1p5()
-                    .gap_2()
-                    .border_b_1()
-                    .border_color(color(p.border))
-                    .text_sm()
-                    .child(div().flex_1().min_w_0().truncate().child(file.path.clone()))
-                    .when(file.truncated, |d| d.child(div().text_xs().text_color(color(p.faint)).child("cut short")))
-                    .when_some(full_path, |d, path| {
-                        d.child(Button::new("open-file").xsmall().ghost().label("Open").on_click(move |_, _, cx| {
-                            cx.open_with_system(&path);
-                        }))
-                    }),
-            )
-            .child(
-                div()
-                    .id("patch")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_scroll()
-                    .py_1()
-                    .font_family(mono)
-                    .text_xs()
-                    .line_height(px(18.))
-                    .children(body),
-            )
-            .into_any_element()
+        render_file(file, full_path, p, mono)
     }
+}
+
+/// A file's diff with its name above: line numbers on both sides, colour only behind added and
+/// removed lines. With `open`, an "Open" button opens the file with the system.
+pub fn render_file(file: &FileDiff, open: Option<std::path::PathBuf>, p: &Palette, mono: SharedString) -> AnyElement {
+    let lines = parse_patch(&file.patch);
+    let number = |n: Option<u32>| n.map_or_else(String::new, |n| n.to_string());
+    let body: Vec<AnyElement> = if file.binary {
+        vec![div().p_3().text_sm().text_color(color(p.faint)).child("A binary file.").into_any_element()]
+    } else {
+        lines
+            .into_iter()
+            .enumerate()
+            .map(|(n, line)| {
+                let (bg, marker) = match line.kind {
+                    LineKind::Added => (Some(p.diff_added), "+"),
+                    LineKind::Removed => (Some(p.diff_removed), "−"),
+                    _ => (None, " "),
+                };
+                let hunk = line.kind == LineKind::Hunk;
+                h_flex()
+                    .id(("line", n))
+                    .min_w_full()
+                    .when_some(bg, |d, bg| d.bg(bg))
+                    .when(hunk, |d| d.mt_2().text_color(color(p.faint)))
+                    .child(
+                        div()
+                            .w(px(44.))
+                            .flex_shrink_0()
+                            .text_right()
+                            .pr_2()
+                            .text_color(color(p.faint))
+                            .child(number(line.old)),
+                    )
+                    .child(
+                        div()
+                            .w(px(44.))
+                            .flex_shrink_0()
+                            .text_right()
+                            .pr_2()
+                            .text_color(color(p.faint))
+                            .child(number(line.new)),
+                    )
+                    .child(div().w(px(14.)).flex_shrink_0().text_color(color(p.faint)).child(if hunk {
+                        ""
+                    } else {
+                        marker
+                    }))
+                    .child(div().whitespace_nowrap().child(if line.text.is_empty() {
+                        " ".to_string()
+                    } else {
+                        line.text
+                    }))
+                    .into_any_element()
+            })
+            .collect()
+    };
+    v_flex()
+        .size_full()
+        .child(
+            h_flex()
+                .px_3()
+                .py_1p5()
+                .gap_2()
+                .border_b_1()
+                .border_color(color(p.border))
+                .text_sm()
+                .child(div().flex_1().min_w_0().truncate().child(file.path.clone()))
+                .when(file.truncated, |d| d.child(div().text_xs().text_color(color(p.faint)).child("cut short")))
+                .when_some(open, |d, path| {
+                    d.child(Button::new("open-file").xsmall().ghost().label("Open").on_click(move |_, _, cx| {
+                        cx.open_with_system(&path);
+                    }))
+                }),
+        )
+        .child(
+            div()
+                .id("patch")
+                .flex_1()
+                .min_h_0()
+                .overflow_scroll()
+                .py_1()
+                .font_family(mono)
+                .text_xs()
+                .line_height(px(18.))
+                .children(body),
+        )
+        .into_any_element()
 }
 
 impl Render for ChangesView {

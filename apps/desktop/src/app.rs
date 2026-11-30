@@ -28,6 +28,7 @@ use crate::daemon::{Daemon, State};
 use crate::issues::IssuesView;
 use crate::lanes::{AddRepo, NewLane};
 use crate::new_session::NewSession;
+use crate::pulls::PullsView;
 use crate::sidebar::{self, Row};
 use crate::terminal::TerminalView;
 use crate::theme::{Look, Palette, color, size};
@@ -42,6 +43,7 @@ enum Page {
     /// The selected session's terminal.
     Session,
     Issues,
+    Pulls,
 }
 
 pub struct Workspace {
@@ -49,6 +51,8 @@ pub struct Workspace {
     page: Page,
     /// The issue tracker, made the first time it is shown and kept, with its filters.
     issues: Option<Entity<IssuesView>>,
+    /// The pull requests, made the first time they are shown and kept.
+    pulls: Option<Entity<PullsView>>,
     /// The selected session's changes, while that tab is shown instead of its terminal.
     changes: Option<Entity<ChangesView>>,
     updates: Entity<Updates>,
@@ -69,6 +73,20 @@ impl Workspace {
         let subscriptions = vec![
             cx.observe_in(&daemon, window, |this, _, window, cx| this.sessions_changed(window, cx)),
             cx.observe(&updates, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&daemon, window, |this, _, event: &crate::daemon::DaemonEvent, window, cx| {
+                if let crate::daemon::DaemonEvent::PrWoke { session, pr, reason } = event {
+                    let title = this.session(*session, cx).map_or_else(|| format!("Session {session}"), |s| s.title);
+                    let id = *session;
+                    let this = cx.entity().downgrade();
+                    let note = Notification::new()
+                        .title(format!("{title} is working on pull request #{}", pr.number))
+                        .message(reason.clone())
+                        .on_click(move |_, window, cx| {
+                            this.update(cx, |w, cx| w.open(id, window, cx)).ok();
+                        });
+                    window.push_notification(note, cx);
+                }
+            }),
             // Follow the system between light and dark.
             cx.observe_window_appearance(window, |_, window, cx| {
                 crate::theme::apply(window.appearance(), cx);
@@ -92,6 +110,7 @@ impl Workspace {
             daemon,
             page: Page::Session,
             issues: None,
+            pulls: None,
             changes: None,
             updates,
             selected: None,
@@ -116,6 +135,15 @@ impl Workspace {
             self.issues = Some(cx.new(|cx| IssuesView::new(daemon, workspace, window, cx)));
         }
         self.page = Page::Issues;
+        cx.notify();
+    }
+
+    fn show_pulls(&mut self, cx: &mut Context<Self>, window: &mut Window) {
+        if self.pulls.is_none() {
+            let daemon = self.daemon.clone();
+            self.pulls = Some(cx.new(|cx| PullsView::new(daemon, window, cx)));
+        }
+        self.page = Page::Pulls;
         cx.notify();
     }
 
@@ -509,6 +537,7 @@ impl Workspace {
     fn title_bar(&self, p: &Palette, cx: &App) -> impl IntoElement {
         let title = match self.page {
             Page::Issues => Some("Issues".to_string()),
+            Page::Pulls => Some("Pull requests".to_string()),
             Page::Session => self.selected.and_then(|id| self.session(id, cx)).map(|s| s.title),
         };
         TitleBar::new().h(size::TITLE_BAR).bg(color(p.background)).border_color(color(p.border)).child(
@@ -618,6 +647,24 @@ impl Workspace {
                         .child(Icon::new(IconName::Inbox).size_4().text_color(color(p.muted)))
                         .child("Issues")
                         .on_click(cx.listener(|this, _, window, cx| this.show_issues(cx, window))),
+                )
+            }))
+            .children(has_github.then(|| {
+                let on = self.page == Page::Pulls;
+                div().px_1p5().child(
+                    h_flex()
+                        .id("nav-pulls")
+                        .h(size::ROW)
+                        .px_1p5()
+                        .gap_2()
+                        .rounded(size::RADIUS)
+                        .text_sm()
+                        .cursor_pointer()
+                        .when(on, |d| d.bg(color(p.active)))
+                        .when(!on, |d| d.hover(|d| d.bg(color(p.hover))))
+                        .child(Icon::new(IconName::Github).size_4().text_color(color(p.muted)))
+                        .child("Pull requests")
+                        .on_click(cx.listener(|this, _, window, cx| this.show_pulls(cx, window))),
                 )
             }))
             .child(
@@ -877,6 +924,11 @@ impl Workspace {
             && let Some(issues) = &self.issues
         {
             return div().flex_1().min_w_0().h_full().child(issues.clone()).into_any_element();
+        }
+        if self.page == Page::Pulls
+            && let Some(pulls) = &self.pulls
+        {
+            return div().flex_1().min_w_0().h_full().child(pulls.clone()).into_any_element();
         }
         self.session_area(p, cx).into_any_element()
     }
