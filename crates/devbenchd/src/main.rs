@@ -20,6 +20,7 @@
 mod claude;
 mod conn;
 mod daemon;
+mod environment;
 mod guard;
 mod hook;
 mod listen;
