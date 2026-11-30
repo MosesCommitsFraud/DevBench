@@ -21,7 +21,7 @@ use crate::store::{Store, ended_status};
 pub struct Daemon {
     pub(crate) store: Store,
     /// Where each session's own files go (Claude's settings): `<data>/sessions/<id>/`.
-    data: PathBuf,
+    pub(crate) data: PathBuf,
     live: Mutex<HashMap<SessionId, Arc<Live>>>,
     /// The current info of every known session; the store holds the same.
     infos: Mutex<HashMap<SessionId, SessionInfo>>,
@@ -39,6 +39,8 @@ pub struct Daemon {
     pub(crate) pulls: crate::pulls::PrCache,
     /// Prepared tasks waiting for their session to take input.
     pub(crate) prefills: crate::handoff::Prefills,
+    /// Isolated sessions' sandboxes: their limits, door, network proxy and refusals.
+    pub(crate) isolations: Mutex<HashMap<SessionId, crate::sandbox::Isolation>>,
 }
 
 /// What a daemon is opened with besides its store.
@@ -67,6 +69,7 @@ impl Daemon {
             vcs: Default::default(),
             pulls: Default::default(),
             prefills: Default::default(),
+            isolations: Default::default(),
         }))
     }
 
@@ -101,6 +104,9 @@ impl Daemon {
         req.validate().map_err(|e| anyhow!(e))?;
         if !Path::new(&req.cwd).is_dir() {
             bail!("The folder {} does not exist.", req.cwd);
+        }
+        if req.runner == Runner::Isolated {
+            crate::sandbox::srt_program()?;
         }
         let id = self.store.new_id()?;
         let (kind, argv) = match &req.kind {
@@ -159,7 +165,7 @@ impl Daemon {
         system: Option<&str>,
     ) -> Result<Vec<String>> {
         let program = claude::program()?;
-        let dir = self.data.join("sessions").join(id.to_string());
+        let dir = self.session_dir(id);
         std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
         let settings_path = dir.join("settings.json");
         let me = std::env::current_exe().context("finding devbenchd's own program")?;
@@ -183,6 +189,11 @@ impl Daemon {
         Ok(claude::argv(&program, &settings_path, claude_session, start, system.as_deref(), mcp.as_deref()))
     }
 
+    /// A session's own files: Claude's settings, an isolated session's sandbox and door.
+    pub(crate) fn session_dir(&self, id: SessionId) -> PathBuf {
+        self.data.join("sessions").join(id.to_string())
+    }
+
     fn launch(self: &Arc<Self>, info: &SessionInfo, argv: Vec<String>) -> Result<SessionInfo> {
         let id = info.id;
         let mut env = vec![
@@ -196,8 +207,29 @@ impl Daemon {
         if let Some(lane) = info.lane {
             env.extend(self.lane_env(lane));
         }
-        let spawn =
-            Spawn { argv, cwd: info.cwd.clone(), env, cols: info.cols, rows: info.rows, scrollback: self.scrollback };
+        let isolated = info.runner == Runner::Isolated;
+        let argv = if isolated {
+            let start = match self.isolate(info, argv) {
+                Ok(s) => s,
+                Err(e) => {
+                    let _ = self.set_status(id, ended_status(&info.kind));
+                    return Err(e);
+                }
+            };
+            env.extend(start.env);
+            start.argv
+        } else {
+            argv
+        };
+        let spawn = Spawn {
+            argv,
+            cwd: info.cwd.clone(),
+            env,
+            cols: info.cols,
+            rows: info.rows,
+            scrollback: self.scrollback,
+            without_secrets: isolated,
+        };
         let me = self.clone();
         let running = match info.kind {
             SessionKind::Shell { .. } => Status::Running,
@@ -367,6 +399,7 @@ impl Daemon {
     fn ended(&self, id: SessionId, code: Option<i32>) {
         self.live.lock().unwrap().remove(&id);
         self.vcs_unwatch(id);
+        self.end_isolation(id);
         log::info!("session {id} ended with {code:?}");
         // A shutdown sets the status itself; a session removed meanwhile has none to set.
         let Ok(info) = self.info(id) else { return };
@@ -408,6 +441,7 @@ fn runner_name(runner: Runner) -> &'static str {
     match runner {
         Runner::Direct => "direct",
         Runner::ClaudeSandbox => "claude_sandbox",
+        Runner::Isolated => "isolated",
     }
 }
 
