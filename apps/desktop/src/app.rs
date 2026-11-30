@@ -10,19 +10,24 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use devbench_proto::lane::LaneInfo;
+use devbench_proto::project::RepoInfo;
 use devbench_proto::{Request, SessionId, SessionInfo, Status};
 use gpui_kit::base::Disableable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, TitleBar, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, TitleBar, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::assets::LOGO;
 use crate::daemon::{Daemon, State};
+use crate::issues::IssuesView;
+use crate::lanes::{AddRepo, NewLane};
 use crate::new_session::NewSession;
+use crate::sidebar::{self, Row};
 use crate::terminal::TerminalView;
 use crate::theme::{Look, Palette, color, size};
 use crate::update::{self, Updates};
@@ -30,8 +35,19 @@ use crate::update::{self, Updates};
 /// The terminal size a new session starts with when no terminal is open to measure.
 const DEFAULT_SIZE: (u16, u16) = (120, 32);
 
+/// What the main area shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Page {
+    /// The selected session's terminal.
+    Session,
+    Issues,
+}
+
 pub struct Workspace {
     daemon: Entity<Daemon>,
+    page: Page,
+    /// The issue tracker, made the first time it is shown and kept, with its filters.
+    issues: Option<Entity<IssuesView>>,
     updates: Entity<Updates>,
     selected: Option<SessionId>,
     /// The selected session's terminal, while it runs or after it ended in view. Switching
@@ -73,6 +89,8 @@ impl Workspace {
         });
         Workspace {
             daemon,
+            page: Page::Session,
+            issues: None,
             updates,
             selected: None,
             terminal: None,
@@ -91,7 +109,28 @@ impl Workspace {
         self.daemon.read(cx).session(id).cloned()
     }
 
+    fn show_issues(&mut self, cx: &mut Context<Self>, window: &mut Window) {
+        if self.issues.is_none() {
+            let (daemon, workspace) = (self.daemon.clone(), cx.entity().downgrade());
+            self.issues = Some(cx.new(|cx| IssuesView::new(daemon, workspace, window, cx)));
+        }
+        self.page = Page::Issues;
+        cx.notify();
+    }
+
+    /// The new lane dialog, set to start from an issue.
+    pub fn new_lane_for_issue(&mut self, repo: u64, number: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let (daemon, workspace, size) = (self.daemon.clone(), cx.entity().downgrade(), self.terminal_size(cx));
+        let form = cx.new(|cx| {
+            let mut form = NewLane::new(daemon, workspace, Some(repo), size, window, cx);
+            form.preset_issue(number, window, cx);
+            form
+        });
+        window.open_dialog(cx, move |dialog, _, _| dialog.title("New lane").w(px(560.)).child(form.clone()));
+    }
+
     pub fn open(&mut self, session: SessionId, window: &mut Window, cx: &mut Context<Self>) {
+        self.page = Page::Session;
         self.selected = Some(session);
         if let Some(view) = self.terminal.as_ref().filter(|t| t.read(cx).session == session) {
             window.focus(&view.focus_handle(cx), cx);
@@ -186,11 +225,7 @@ impl Workspace {
     }
 
     fn new_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let size = self
-            .terminal
-            .as_ref()
-            .and_then(|t| self.session(t.read(cx).session, cx))
-            .map_or(DEFAULT_SIZE, |s| (s.cols, s.rows));
+        let size = self.terminal_size(cx);
         let (daemon, workspace, folder) = (self.daemon.clone(), cx.entity().downgrade(), self.last_folder.clone());
         let form = cx.new(|cx| NewSession::new(daemon, workspace, folder, size, window, cx));
         let first = Cell::new(true);
@@ -201,6 +236,155 @@ impl Workspace {
             }
             dialog.title("New session").w(px(520.)).child(form.clone())
         });
+    }
+
+    /// The size a new terminal starts with: the open one's, else a default.
+    fn terminal_size(&self, cx: &App) -> (u16, u16) {
+        self.terminal
+            .as_ref()
+            .and_then(|t| self.session(t.read(cx).session, cx))
+            .map_or(DEFAULT_SIZE, |s| (s.cols, s.rows))
+    }
+
+    fn add_repo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let daemon = self.daemon.clone();
+        let form = cx.new(|cx| AddRepo::new(daemon, window, cx));
+        let first = Cell::new(true);
+        window.open_dialog(cx, move |dialog, window, cx| {
+            if first.replace(false) {
+                let input = form.read(cx).source.clone();
+                input.update(cx, |input, cx| input.focus(window, cx));
+            }
+            dialog.title("Add a repository").w(px(520.)).child(form.clone())
+        });
+    }
+
+    fn new_lane(&mut self, repo: Option<u64>, window: &mut Window, cx: &mut Context<Self>) {
+        let (daemon, workspace, size) = (self.daemon.clone(), cx.entity().downgrade(), self.terminal_size(cx));
+        let form = cx.new(|cx| NewLane::new(daemon, workspace, repo, size, window, cx));
+        let first = Cell::new(true);
+        window.open_dialog(cx, move |dialog, window, cx| {
+            if first.replace(false) {
+                let input = form.read(cx).text.clone();
+                input.update(cx, |input, cx| input.focus(window, cx));
+            }
+            dialog.title("New lane").w(px(560.)).child(form.clone())
+        });
+    }
+
+    fn lane(&self, id: u64, cx: &App) -> Option<LaneInfo> {
+        self.daemon.read(cx).lanes.iter().find(|l| l.id == id).cloned()
+    }
+
+    /// Runs the project's checks in the lane and says how they went.
+    fn check_lane(&mut self, lane: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let title = self.lane(lane, cx).map_or_else(String::new, |l| l.title);
+        window.push_notification(Notification::new().message(format!("Running the checks of “{title}” …")), cx);
+        let task = self.daemon.read(cx).request(Request::LaneCheck { lane }, cx);
+        cx.spawn_in(window, async move |_, cx| {
+            let result = task.await;
+            cx.update(|window, cx| {
+                let note = match result {
+                    Ok(devbench_proto::Response::Checks(report)) => match report.failed() {
+                        None => Notification::success(format!("The checks of “{title}” pass.")),
+                        Some(run) => Notification::error(format!("“{}” failed in “{title}”.", run.command)),
+                    },
+                    Ok(other) => Notification::error(format!("devbenchd answered {other:?}")),
+                    Err(e) => Notification::error(format!("{e:#}")),
+                };
+                window.push_notification(note, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Pushes the lane and opens its draft pull request, or says what is missing.
+    fn ship_lane(&mut self, lane: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let title = self.lane(lane, cx).map_or_else(String::new, |l| l.title);
+        window.push_notification(Notification::new().message(format!("Shipping “{title}” …")), cx);
+        let task = self.daemon.read(cx).request(Request::LaneShip { lane }, cx);
+        cx.spawn_in(window, async move |_, cx| {
+            let result = task.await;
+            cx.update(|window, cx| {
+                let note = match result {
+                    Ok(devbench_proto::Response::Ship(report)) => Notification::success(report.message.clone()),
+                    Ok(other) => Notification::error(format!("devbenchd answered {other:?}")),
+                    Err(e) => Notification::error(format!("{e:#}")),
+                };
+                window.push_notification(note, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Removes a lane after asking; when it holds work that would be lost, asks again before
+    /// removing it anyway.
+    fn remove_lane(&mut self, lane: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let title = self.lane(lane, cx).map_or_else(String::new, |l| l.title);
+        let this = cx.entity().downgrade();
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let this = this.clone();
+            let title = title.clone();
+            alert
+                .title(format!("Remove the lane “{title}”?"))
+                .description("Its worktree and branch are deleted. Its pull request stays on GitHub.")
+                .confirm()
+                .ok_text("Remove lane")
+                .on_ok(move |_, window, cx| {
+                    let title = title.clone();
+                    this.update(cx, |w, cx| {
+                        let task = w.daemon.read(cx).request(Request::LaneRemove { lane, force: false }, cx);
+                        cx.spawn_in(window, async move |this, cx| {
+                            let Err(e) = task.await else { return };
+                            this.update_in(cx, |w, window, cx| {
+                                w.offer_force_remove(lane, title, format!("{e:#}"), window, cx)
+                            })
+                            .ok();
+                        })
+                        .detach();
+                    })
+                    .ok();
+                    true
+                })
+        });
+    }
+
+    fn offer_force_remove(
+        &mut self,
+        lane: u64,
+        title: String,
+        why: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let this = cx.entity().downgrade();
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let this = this.clone();
+            alert
+                .title(format!("“{title}” was not removed"))
+                .description(format!("{why} Remove it anyway? What it holds is lost."))
+                .confirm()
+                .ok_text("Remove anyway")
+                .on_ok(move |_, window, cx| {
+                    this.update(cx, |w, cx| w.act(Request::LaneRemove { lane, force: true }, window, cx)).ok();
+                    true
+                })
+        });
+    }
+
+    fn remove_repo(&mut self, repo: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let name =
+            self.daemon.read(cx).repos.iter().find(|r| r.id == repo).map_or_else(String::new, |r| r.name.clone());
+        self.confirm(
+            format!("Remove the repository “{name}”?"),
+            "DevBench forgets it. Its folder and its lanes' worktrees stay on disk.",
+            "Remove",
+            Request::RepoRemove { repo },
+            window,
+            cx,
+        );
     }
 
     fn rename(&mut self, id: SessionId, window: &mut Window, cx: &mut Context<Self>) {
@@ -309,7 +493,10 @@ impl Workspace {
     }
 
     fn title_bar(&self, p: &Palette, cx: &App) -> impl IntoElement {
-        let title = self.selected.and_then(|id| self.session(id, cx)).map(|s| s.title);
+        let title = match self.page {
+            Page::Issues => Some("Issues".to_string()),
+            Page::Session => self.selected.and_then(|id| self.session(id, cx)).map(|s| s.title),
+        };
         TitleBar::new().h(size::TITLE_BAR).bg(color(p.background)).border_color(color(p.border)).child(
             h_flex()
                 .h_full()
@@ -329,12 +516,38 @@ impl Workspace {
     fn sidebar(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
         let daemon = self.daemon.read(cx);
         let connected = matches!(daemon.state, State::Connected { .. });
-        // Newest first.
-        let mut sessions: Vec<SessionInfo> = daemon.sessions.clone();
-        sessions.sort_by_key(|s| std::cmp::Reverse(s.id));
-        let rows: Vec<AnyElement> = sessions
-            .iter()
-            .map(|s| self.session_row(s, self.selected == Some(s.id), p, cx).into_any_element())
+        let tree = sidebar::rows(&daemon.repos, &daemon.lanes, &daemon.sessions);
+        let vcs = daemon.vcs.clone();
+        let has_repos = !daemon.repos.is_empty();
+        let has_github = daemon.repos.iter().any(|r| r.github.is_some());
+        let rows: Vec<AnyElement> = tree
+            .into_iter()
+            .map(|row| match row {
+                Row::Repo(repo) => self.repo_row(&repo, p, cx).into_any_element(),
+                Row::Lane { lane, session } => {
+                    let note = lane_note(&lane, lane.session.and_then(|id| vcs.get(&id)));
+                    let selected = lane.session.is_some_and(|id| self.selected == Some(id));
+                    self.lane_row(&lane, session.as_ref(), selected, note, p, cx).into_any_element()
+                }
+                Row::LaneSession(s) => {
+                    let note = sidebar::git_note(vcs.get(&s.id));
+                    self.session_row(&s, self.selected == Some(s.id), true, note, p, cx).into_any_element()
+                }
+                Row::FreeHeader => div()
+                    .h(size::ROW)
+                    .mt_2()
+                    .px_1p5()
+                    .flex()
+                    .items_center()
+                    .text_xs()
+                    .text_color(color(p.muted))
+                    .child("Sessions")
+                    .into_any_element(),
+                Row::Session(s) => {
+                    let note = sidebar::git_note(vcs.get(&s.id)).or_else(|| Some(folder_name(&s.cwd)));
+                    self.session_row(&s, self.selected == Some(s.id), false, note, p, cx).into_any_element()
+                }
+            })
             .collect();
         let empty = rows.is_empty() && connected;
 
@@ -354,16 +567,45 @@ impl Workspace {
                     .text_xs()
                     .text_color(color(p.muted))
                     .child("This PC")
-                    .child(
-                        Button::new("new-session")
-                            .ghost()
-                            .xsmall()
-                            .icon(IconName::Plus)
-                            .disabled(!connected)
-                            .tooltip("New session")
-                            .on_click(cx.listener(|this, _, window, cx| this.new_session(window, cx))),
-                    ),
+                    .child({
+                        let this = cx.entity().downgrade();
+                        Button::new("new").ghost().xsmall().icon(IconName::Plus).disabled(!connected).dropdown_menu(
+                            move |menu, _, _| {
+                                let item = |label: &'static str, f: fn(&mut Workspace, &mut Window, &mut Context<Workspace>)| {
+                                    let this = this.clone();
+                                    PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                                        this.update(cx, |w, cx| f(w, window, cx)).ok();
+                                    })
+                                };
+                                let menu = menu.item(item("New session…", Workspace::new_session));
+                                let menu = if has_repos {
+                                    menu.item(item("New lane…", |w, window, cx| w.new_lane(None, window, cx)))
+                                } else {
+                                    menu
+                                };
+                                menu.separator().item(item("Add repository…", Workspace::add_repo))
+                            },
+                        )
+                    }),
             )
+            .children(has_github.then(|| {
+                let on = self.page == Page::Issues;
+                div().px_1p5().child(
+                    h_flex()
+                        .id("nav-issues")
+                        .h(size::ROW)
+                        .px_1p5()
+                        .gap_2()
+                        .rounded(size::RADIUS)
+                        .text_sm()
+                        .cursor_pointer()
+                        .when(on, |d| d.bg(color(p.active)))
+                        .when(!on, |d| d.hover(|d| d.bg(color(p.hover))))
+                        .child(Icon::new(IconName::Inbox).size_4().text_color(color(p.muted)))
+                        .child("Issues")
+                        .on_click(cx.listener(|this, _, window, cx| this.show_issues(cx, window))),
+                )
+            }))
             .child(
                 v_flex()
                     .id("sessions")
@@ -415,15 +657,23 @@ impl Workspace {
         )
     }
 
-    fn session_row(&self, s: &SessionInfo, selected: bool, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+    fn session_row(
+        &self,
+        s: &SessionInfo,
+        selected: bool,
+        indent: bool,
+        note: Option<String>,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let id = s.id;
         let status = s.status;
-        let folder = folder_name(&s.cwd);
         let this = cx.entity().downgrade();
         h_flex()
             .id(("session", id))
             .h(size::ROW)
             .px_1p5()
+            .when(indent, |d| d.pl(px(26.)))
             .gap_2()
             .rounded(size::RADIUS)
             .text_sm()
@@ -439,7 +689,11 @@ impl Workspace {
                     .text_color(color(if s.status.is_live() { p.text } else { p.muted }))
                     .child(s.title.clone()),
             )
-            .child(div().flex_shrink_0().max_w(px(90.)).truncate().text_xs().text_color(color(p.faint)).child(folder))
+            .children(
+                note.map(|n| {
+                    div().flex_shrink_0().max_w(px(96.)).truncate().text_xs().text_color(color(p.faint)).child(n)
+                }),
+            )
             .on_click(cx.listener(move |this, _, window, cx| this.open(id, window, cx)))
             .context_menu(move |menu, _, _| {
                 let action =
@@ -481,6 +735,97 @@ impl Workspace {
             })
     }
 
+    fn repo_row(&self, repo: &RepoInfo, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+        let id = repo.id;
+        let this = cx.entity().downgrade();
+        h_flex()
+            .id(("repo", id))
+            .h(size::ROW)
+            .mt_2()
+            .pl_1p5()
+            .gap_2()
+            .text_xs()
+            .child(div().flex_1().min_w_0().truncate().text_color(color(p.muted)).child(repo.name.clone()))
+            .child(
+                Button::new(("new-lane", id))
+                    .ghost()
+                    .xsmall()
+                    .icon(IconName::Plus)
+                    .tooltip("New lane")
+                    .on_click(cx.listener(move |this, _, window, cx| this.new_lane(Some(id), window, cx))),
+            )
+            .context_menu(move |menu, _, _| {
+                let item = |label: &'static str, f: fn(&mut Workspace, u64, &mut Window, &mut Context<Workspace>)| {
+                    let this = this.clone();
+                    PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                        this.update(cx, |w, cx| f(w, id, window, cx)).ok();
+                    })
+                };
+                menu.item(item("New lane…", |w, id, window, cx| w.new_lane(Some(id), window, cx)))
+                    .separator()
+                    .item(item("Remove repository…", Workspace::remove_repo))
+            })
+    }
+
+    fn lane_row(
+        &self,
+        lane: &LaneInfo,
+        session: Option<&SessionInfo>,
+        selected: bool,
+        note: Option<String>,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let id = lane.id;
+        let open = lane.session;
+        let live = session.is_some_and(|s| s.status.is_live());
+        let this = cx.entity().downgrade();
+        h_flex()
+            .id(("lane", id))
+            .h(size::ROW)
+            .px_1p5()
+            .gap_2()
+            .rounded(size::RADIUS)
+            .text_sm()
+            .cursor_pointer()
+            .when(selected, |d| d.bg(color(p.active)))
+            .when(!selected, |d| d.hover(|d| d.bg(color(p.hover))))
+            .child(match session {
+                Some(s) => status_dot(s.status, p).into_any_element(),
+                None => dot_of(p.ended).into_any_element(),
+            })
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(color(if live { p.text } else { p.muted }))
+                    .child(lane.title.clone()),
+            )
+            .children(
+                note.map(|n| {
+                    div().flex_shrink_0().max_w(px(96.)).truncate().text_xs().text_color(color(p.faint)).child(n)
+                }),
+            )
+            .on_click(cx.listener(move |this, _, window, cx| {
+                if let Some(session) = open {
+                    this.open(session, window, cx);
+                }
+            }))
+            .context_menu(move |menu, _, _| {
+                let item = |label: &'static str, f: fn(&mut Workspace, u64, &mut Window, &mut Context<Workspace>)| {
+                    let this = this.clone();
+                    PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                        this.update(cx, |w, cx| f(w, id, window, cx)).ok();
+                    })
+                };
+                menu.item(item("Run checks", Workspace::check_lane))
+                    .item(item("Ship…", Workspace::ship_lane))
+                    .separator()
+                    .item(item("Remove lane…", Workspace::remove_lane))
+            })
+    }
+
     /// The bottom of the sidebar: whether devbenchd answers.
     fn connection(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.daemon.read(cx).state.clone();
@@ -513,7 +858,16 @@ impl Workspace {
             })
     }
 
-    fn main_area(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+    fn main_area(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        if self.page == Page::Issues
+            && let Some(issues) = &self.issues
+        {
+            return div().flex_1().min_w_0().h_full().child(issues.clone()).into_any_element();
+        }
+        self.session_area(p, cx).into_any_element()
+    }
+
+    fn session_area(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
         let info = self.selected.and_then(|id| self.session(id, cx));
         let ended = info.as_ref().and_then(|s| ended_text(s.status).map(|text| (s.id, s.status, text)));
         let body = match (&self.terminal, &info) {
@@ -574,6 +928,22 @@ impl Workspace {
                     )))
             },
         ))
+    }
+}
+
+/// What a lane's row shows on its right: its pull request or issue, and how many files changed.
+fn lane_note(lane: &LaneInfo, vcs: Option<&devbench_proto::vcs::VcsState>) -> Option<String> {
+    let reference = match (&lane.pr, lane.issue) {
+        (Some(pr), _) => Some(format!("PR #{}", pr.number)),
+        (None, Some(issue)) => Some(format!("#{issue}")),
+        (None, None) => None,
+    };
+    let changed = vcs.map_or(0, |v| v.files.len());
+    match (reference, changed) {
+        (Some(r), 0) => Some(r),
+        (Some(r), n) => Some(format!("{r} · {n}")),
+        (None, 0) => None,
+        (None, n) => Some(n.to_string()),
     }
 }
 

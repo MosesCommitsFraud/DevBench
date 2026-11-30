@@ -10,10 +10,21 @@ use std::sync::Arc;
 
 use anyhow::{Result, anyhow};
 use devbench_client::{Connection, Incoming};
+use devbench_proto::lane::LaneInfo;
+use devbench_proto::project::RepoInfo;
+use devbench_proto::vcs::VcsState;
 use devbench_proto::{Event, Request, Response, SessionId, SessionInfo};
 use gpui_kit::*;
 
 use crate::terminal::TerminalView;
+
+/// What views with their own data (the issue tracker) hear from devbenchd.
+#[derive(Clone, Debug)]
+pub enum DaemonEvent {
+    IssueUpdated(devbench_proto::IssueInfo),
+}
+
+impl EventEmitter<DaemonEvent> for Daemon {}
 
 /// Something for the open terminals.
 enum Delivery {
@@ -33,13 +44,25 @@ pub struct Daemon {
     conn: Option<Arc<Connection>>,
     pub state: State,
     pub sessions: Vec<SessionInfo>,
+    pub repos: Vec<RepoInfo>,
+    pub lanes: Vec<LaneInfo>,
+    /// Each session's git folder as devbenchd last reported it.
+    pub vcs: HashMap<SessionId, VcsState>,
     terminals: HashMap<SessionId, WeakEntity<TerminalView>>,
 }
 
 impl Daemon {
     pub fn new(runtime: tokio::runtime::Handle, cx: &mut Context<Self>) -> Self {
-        let mut daemon =
-            Daemon { runtime, conn: None, state: State::Connecting, sessions: Vec::new(), terminals: HashMap::new() };
+        let mut daemon = Daemon {
+            runtime,
+            conn: None,
+            state: State::Connecting,
+            sessions: Vec::new(),
+            repos: Vec::new(),
+            lanes: Vec::new(),
+            vcs: HashMap::new(),
+            terminals: HashMap::new(),
+        };
         daemon.connect(cx);
         daemon
     }
@@ -72,6 +95,7 @@ impl Daemon {
                     Ok(other) => log::warn!("devbenchd answered the session list with {other:?}"),
                     Err(e) => log::warn!("listing sessions: {e:#}"),
                 }
+                d.load(cx);
                 cx.notify();
                 d.terminals.values().filter_map(|v| v.upgrade()).collect::<Vec<_>>()
             })?;
@@ -124,9 +148,32 @@ impl Daemon {
             }
             Incoming::Event(Event::Removed { session }) => {
                 self.sessions.retain(|s| s.id != session);
+                self.vcs.remove(&session);
                 cx.notify();
             }
-            // Repositories, lanes, issues, changes and pull requests: not shown in the app yet.
+            Incoming::Event(Event::RepoAdded(info)) => {
+                upsert(&mut self.repos, info, |r| r.id);
+                cx.notify();
+            }
+            Incoming::Event(Event::RepoRemoved { repo }) => {
+                self.repos.retain(|r| r.id != repo);
+                self.lanes.retain(|l| l.repo != repo);
+                cx.notify();
+            }
+            Incoming::Event(Event::LaneCreated(info) | Event::LaneUpdated(info)) => {
+                upsert(&mut self.lanes, info, |l| l.id);
+                cx.notify();
+            }
+            Incoming::Event(Event::LaneRemoved { lane }) => {
+                self.lanes.retain(|l| l.id != lane);
+                cx.notify();
+            }
+            Incoming::Event(Event::VcsUpdated(state)) => {
+                self.vcs.insert(state.session, *state);
+                cx.notify();
+            }
+            Incoming::Event(Event::IssueUpdated(info)) => cx.emit(DaemonEvent::IssueUpdated(info)),
+            // Pull requests: their view asks for them; more events will come.
             Incoming::Event(_) => {}
             Incoming::Frame { session, bytes } => {
                 return self.terminals.get(&session).and_then(|v| v.upgrade()).map(|v| Delivery::Frame(v, bytes));
@@ -139,6 +186,44 @@ impl Daemon {
             }
         }
         None
+    }
+
+    /// Repositories, lanes and the running sessions' git folders, after (re)connecting.
+    fn load(&mut self, cx: &mut Context<Self>) {
+        let repos = self.request(Request::RepoList, cx);
+        let lanes = self.request(Request::LaneList, cx);
+        let folders: Vec<_> = self
+            .sessions
+            .iter()
+            .filter(|s| s.status.is_live())
+            .map(|s| self.request(Request::VcsState { session: s.id }, cx))
+            .collect();
+        cx.spawn(async move |this, cx| {
+            let (repos, lanes) = (repos.await, lanes.await);
+            let mut states = Vec::new();
+            for folder in folders {
+                if let Ok(Response::Vcs(Some(state))) = folder.await {
+                    states.push(*state);
+                }
+            }
+            this.update(cx, |d, cx| {
+                match repos {
+                    Ok(Response::Repos(repos)) => d.repos = repos,
+                    Ok(other) => log::warn!("devbenchd answered the repository list with {other:?}"),
+                    Err(e) => log::warn!("listing repositories: {e:#}"),
+                }
+                match lanes {
+                    Ok(Response::Lanes(lanes)) => d.lanes = lanes.into_iter().map(|l| l.lane).collect(),
+                    Ok(other) => log::warn!("devbenchd answered the lane list with {other:?}"),
+                    Err(e) => log::warn!("listing lanes: {e:#}"),
+                }
+                for state in states {
+                    d.vcs.insert(state.session, state);
+                }
+                cx.notify();
+            })
+        })
+        .detach();
     }
 
     pub fn register(&mut self, session: SessionId, view: WeakEntity<TerminalView>) {
@@ -168,5 +253,14 @@ impl Daemon {
 
     pub fn session(&self, id: SessionId) -> Option<&SessionInfo> {
         self.sessions.iter().find(|s| s.id == id)
+    }
+}
+
+/// Replaces the item with the same key, or adds it.
+fn upsert<T, K: PartialEq>(items: &mut Vec<T>, item: T, key: impl Fn(&T) -> K) {
+    let k = key(&item);
+    match items.iter_mut().find(|i| key(i) == k) {
+        Some(existing) => *existing = item,
+        None => items.push(item),
     }
 }
