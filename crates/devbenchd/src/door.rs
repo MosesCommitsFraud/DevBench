@@ -34,14 +34,14 @@ impl Daemon {
         Ok(())
     }
 
-    /// Opens `session`'s door at `path`, replacing one left from before.
+    /// Opens `session`'s door at `path`, replacing one left from before. Ends when the returned
+    /// task is aborted.
     #[cfg(unix)]
-    pub(crate) fn open_door(self: &Arc<Self>, session: SessionId, path: &Path) -> Result<()> {
+    pub(crate) fn open_door(self: &Arc<Self>, session: SessionId, path: &Path) -> Result<tokio::task::AbortHandle> {
         use std::os::unix::fs::PermissionsExt;
 
         use anyhow::Context;
 
-        self.close_door(session);
         let _ = std::fs::remove_file(path);
         let std_listener = std::os::unix::net::UnixListener::bind(path)
             .with_context(|| format!("opening the session's door {}", path.display()))?;
@@ -63,20 +63,11 @@ impl Daemon {
                 }
             }
         });
-        self.doors.lock().unwrap().insert(session, (task.abort_handle(), path.to_path_buf()));
-        Ok(())
+        Ok(task.abort_handle())
     }
 
     #[cfg(not(unix))]
-    pub(crate) fn open_door(self: &Arc<Self>, _session: SessionId, _path: &Path) -> Result<()> {
+    pub(crate) fn open_door(self: &Arc<Self>, _session: SessionId, _path: &Path) -> Result<tokio::task::AbortHandle> {
         bail!("Isolated sessions need Linux.")
-    }
-
-    /// Closes the door when the session ended.
-    pub(crate) fn close_door(&self, session: SessionId) {
-        if let Some((task, path)) = self.doors.lock().unwrap().remove(&session) {
-            task.abort();
-            let _ = std::fs::remove_file(path);
-        }
     }
 }

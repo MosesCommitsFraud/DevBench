@@ -39,8 +39,8 @@ pub struct Daemon {
     pub(crate) pulls: crate::pulls::PrCache,
     /// Prepared tasks waiting for their session to take input.
     pub(crate) prefills: crate::handoff::Prefills,
-    /// Isolated sessions' doors to devbenchd (door.rs), and their sockets.
-    pub(crate) doors: Mutex<HashMap<SessionId, (tokio::task::AbortHandle, PathBuf)>>,
+    /// Isolated sessions' sandboxes: their limits, door, network proxy and refusals.
+    pub(crate) isolations: Mutex<HashMap<SessionId, crate::sandbox::Isolation>>,
 }
 
 /// What a daemon is opened with besides its store.
@@ -69,7 +69,7 @@ impl Daemon {
             vcs: Default::default(),
             pulls: Default::default(),
             prefills: Default::default(),
-            doors: Default::default(),
+            isolations: Default::default(),
         }))
     }
 
@@ -399,7 +399,7 @@ impl Daemon {
     fn ended(&self, id: SessionId, code: Option<i32>) {
         self.live.lock().unwrap().remove(&id);
         self.vcs_unwatch(id);
-        self.close_door(id);
+        self.end_isolation(id);
         log::info!("session {id} ended with {code:?}");
         // A shutdown sets the status itself; a session removed meanwhile has none to set.
         let Ok(info) = self.info(id) else { return };

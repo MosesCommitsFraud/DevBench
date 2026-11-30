@@ -277,6 +277,17 @@ async fn nothing_gets_out_of_an_isolated_session() {
     let srt: serde_json::Value =
         serde_json::from_slice(&std::fs::read(w.data.join(format!("sessions/{id}/srt.json"))).unwrap()).unwrap();
     eprintln!("{}", serde_json::to_string_pretty(&srt).unwrap());
+
+    // The refused address is in the activity log and in the session's sandbox, with its limits.
+    let log = std::fs::read_to_string(w.config.join("activity.log")).unwrap_or_default();
+    assert!(log.contains("sandbox: network") && log.contains("example.com:443"), "{log}");
+    let Outcome::Ok(Response::Sandbox(sandbox)) = request(&mut ws, 3, Request::SessionSandbox { session: id }).await
+    else {
+        panic!("no sandbox info")
+    };
+    assert!(sandbox.refused.iter().any(|r| r.what == "example.com:443"), "{:?}", sandbox.refused);
+    assert!(sandbox.network.iter().any(|n| n == "crates.io"));
+    assert!(sandbox.hidden.contains(&w.home.display().to_string()), "{:?}", sandbox.hidden);
 }
 
 #[tokio::test]

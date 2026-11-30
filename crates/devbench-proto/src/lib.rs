@@ -26,6 +26,7 @@ pub mod issue;
 pub mod lane;
 pub mod pr;
 pub mod project;
+pub mod sandbox;
 pub mod vcs;
 
 pub use frame::{Frame, FrameError};
@@ -39,6 +40,7 @@ pub use pr::{
     PrTask, ReviewComment, ReviewDecision,
 };
 pub use project::{App, Cargo, Prewarm, Project, Proof, RepoId, RepoInfo, Sandbox, Ticket, TicketWhen};
+pub use sandbox::{Refusal, RefusalKind, SandboxInfo};
 pub use vcs::{ChangeKind, CommitRequest, Diff, DiffScope, FileChange, FileDiff, VcsState};
 
 /// Bumped whenever a message changes in a way an older peer would misread.
@@ -288,6 +290,10 @@ pub enum Request {
         #[serde(default)]
         brief: Option<Brief>,
     },
+    /// What an isolated session may read, write and reach, and what it was refused. Answer:
+    /// [`Response::Sandbox`]; an error for a session without the isolated runner.
+    #[serde(rename = "session.sandbox")]
+    SessionSandbox { session: SessionId },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -321,6 +327,7 @@ pub enum Response {
     Prs(PrList),
     Pr(Box<PrDetail>),
     HandOff(Box<HandOff>),
+    Sandbox(Box<SandboxInfo>),
     IssueList(IssueList),
     Issue(Box<IssueDetail>),
     /// A sentence for the agent.
@@ -368,6 +375,9 @@ pub enum Event {
     /// devbenchd woke a session watching a pull request, with the reason.
     #[serde(rename = "pr.woke")]
     PrWoke { session: SessionId, pr: PrRef, reason: String },
+    /// An isolated session's sandbox refused something (see [`Request::SessionSandbox`]).
+    #[serde(rename = "session.refused")]
+    Refused { session: SessionId, refusal: Refusal },
 }
 
 /// What to start.
