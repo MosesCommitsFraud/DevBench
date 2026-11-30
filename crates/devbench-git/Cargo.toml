@@ -1,0 +1,13 @@
+[package]
+name = "devbench-git"
+description = "Git and GitHub for DevBench's lanes: worktrees, branches, status, issues and pull requests through git and gh"
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
