@@ -224,7 +224,15 @@ impl Conn {
             | Request::LaneOfSession { .. }
             | Request::LaneTicket { .. }
             | Request::LaneReview { .. }
-            | Request::Hook { .. }) => {
+            | Request::Hook { .. }
+            | Request::ProofBegin { .. }
+            | Request::ProofShot { .. }
+            | Request::ProofAdd { .. }
+            | Request::ProofEnd { .. }
+            | Request::ProofList { .. }
+            | Request::ProofImage { .. }
+            | Request::ProofLeases
+            | Request::ProofRelease { .. }) => {
                 // These may wait for git or GitHub (a hook may file a lane's ticket): answered from
                 // a blocking thread, later.
                 let (d, tx) = (self.daemon.clone(), self.tx.clone());
@@ -251,6 +259,14 @@ impl Conn {
                         | Request::PrComment { .. }
                         | Request::PrWatch { .. }
                         | Request::PrHand { .. } => d.pr_request(request),
+                        Request::ProofBegin { .. }
+                        | Request::ProofShot { .. }
+                        | Request::ProofAdd { .. }
+                        | Request::ProofEnd { .. }
+                        | Request::ProofList { .. }
+                        | Request::ProofImage { .. }
+                        | Request::ProofLeases
+                        | Request::ProofRelease { .. } => d.proof_request(request),
                         _ => d.lane_request(request),
                     };
                     let outcome = match tokio::task::spawn_blocking(work).await {

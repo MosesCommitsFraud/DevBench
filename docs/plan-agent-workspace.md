@@ -590,12 +590,12 @@ Die GPUI-App baut die Tauri-Oberfläche nicht nach. Sie wird neu und deutlich sc
 - [ ] Dasselbe mit dem Ziel „dieser PC“ und mit dem Server-Desktop.
 - [ ] Die Proof-Rollen in `.devbench/project.toml` enthalten keinen Maschinennamen. Ein zweiter Nutzer mit anderer VM kann dieselbe Datei ohne Änderung verwenden.
 - [ ] Zwei Lanes mit demselben VM-Ziel: Die zweite wartet, bis die erste fertig ist, und bekommt danach die Lease (Test mit zwei echten Sitzungen).
-- [ ] Eine Lane, deren Sitzung während des Proofs abstürzt, gibt die Lease spätestens nach Ablauf frei.
+- [x] Eine Lane, deren Sitzung während des Proofs abstürzt, gibt die Lease spätestens nach Ablauf frei.
 - [ ] Mit Snapshot-Zurücksetzen startet jeder Proof vom selben VM-Zustand.
-- [ ] Ein neuer Commit markiert den Proof als veraltet, und Ship verweigert bei `required`.
-- [ ] Das Issue der Lane hat einen Proof-Kommentar mit Urteil, Notiz, Anzahl der Bilder und Branch. Er enthält keinen lokalen Pfad, keinen Rechnernamen und keine Adresse.
-- [ ] Der PR enthält den Proof-Abschnitt mit Urteil, Notiz und Alter. Die Bilder sind in DevBench über die Lane erreichbar.
-- [ ] Tests für Lease-Regeln (Warten, Ablauf, Übernahme) und Veraltet-Erkennung.
+- [x] Ein neuer Commit markiert den Proof als veraltet, und Ship verweigert bei `required`.
+- [x] Das Issue der Lane hat einen Proof-Kommentar mit Urteil, Notiz, Anzahl der Bilder und Branch. Er enthält keinen lokalen Pfad, keinen Rechnernamen und keine Adresse.
+- [x] Der PR enthält den Proof-Abschnitt mit Urteil, Notiz und Alter. Die Bilder sind in DevBench über die Lane erreichbar.
+- [x] Tests für Lease-Regeln (Warten, Ablauf, Übernahme) und Veraltet-Erkennung.
 
 ---
 

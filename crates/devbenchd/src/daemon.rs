@@ -41,6 +41,8 @@ pub struct Daemon {
     pub(crate) prefills: crate::handoff::Prefills,
     /// Isolated sessions' sandboxes: their limits, door, network proxy and refusals.
     pub(crate) isolations: Mutex<HashMap<SessionId, crate::sandbox::Isolation>>,
+    /// Who proves on which target (proofs.rs).
+    pub(crate) proofs: crate::proofs::Proofs,
 }
 
 /// What a daemon is opened with besides its store.
@@ -70,6 +72,7 @@ impl Daemon {
             pulls: Default::default(),
             prefills: Default::default(),
             isolations: Default::default(),
+            proofs: Default::default(),
         }))
     }
 
@@ -400,6 +403,7 @@ impl Daemon {
         self.live.lock().unwrap().remove(&id);
         self.vcs_unwatch(id);
         self.end_isolation(id);
+        self.proof_session_ended(id);
         log::info!("session {id} ended with {code:?}");
         // A shutdown sets the status itself; a session removed meanwhile has none to set.
         let Ok(info) = self.info(id) else { return };
