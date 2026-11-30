@@ -173,7 +173,7 @@ impl Daemon {
 
     fn launch(self: &Arc<Self>, info: &SessionInfo, argv: Vec<String>) -> Result<SessionInfo> {
         let id = info.id;
-        let env = vec![
+        let mut env = vec![
             ("TERM".into(), "xterm-256color".into()),
             ("COLORTERM".into(), "truecolor".into()),
             ("DEVBENCH_SESSION".into(), id.to_string()),
@@ -181,6 +181,9 @@ impl Daemon {
             // The hooks must reach this daemon, also when it runs on another endpoint.
             (devbench_proto::endpoint::ENV_OVERRIDE.into(), devbench_proto::endpoint::default().to_string()),
         ];
+        if let Some(lane) = info.lane {
+            env.extend(self.lane_env(lane));
+        }
         let spawn =
             Spawn { argv, cwd: info.cwd.clone(), env, cols: info.cols, rows: info.rows, scrollback: self.scrollback };
         let me = self.clone();
