@@ -76,6 +76,8 @@ struct VmDraft {
     vnc_password: Entity<InputState>,
     agent_access: bool,
     agent_exec: bool,
+    /// The colour key, empty to follow the name.
+    color: String,
 }
 
 impl VmDraft {
@@ -95,6 +97,7 @@ impl VmDraft {
             vnc_password: input(vm.vnc_password.clone(), "None", window, cx),
             agent_access: vm.agent_access,
             agent_exec: vm.agent_exec,
+            color: vm.color.clone(),
             base: vm,
         }
     }
@@ -120,6 +123,7 @@ impl VmDraft {
             vnc_password: self.vnc_password.read(cx).value().to_string(),
             agent_access: self.agent_access,
             agent_exec: self.agent_access && self.agent_exec,
+            color: self.color.clone(),
             ..self.base.clone()
         })
     }
@@ -146,6 +150,8 @@ pub struct ServerForm {
     agent_exec: bool,
     agent_power: bool,
     vms: Vec<VmDraft>,
+    /// The colour key, empty to follow the name.
+    color: String,
     busy: bool,
     error: Option<String>,
 }
@@ -178,6 +184,7 @@ impl ServerForm {
             agent_exec: m.agent_exec,
             agent_power: m.agent_power,
             vms,
+            color: m.color.clone(),
             busy: false,
             error: None,
             base: m,
@@ -207,6 +214,7 @@ impl ServerForm {
             agent_exec: self.agent_access && self.agent_exec,
             agent_power: self.agent_access && self.agent_power,
             vms,
+            color: self.color.clone(),
             ..self.base.clone()
         })
     }
@@ -289,6 +297,22 @@ impl ServerForm {
             .child(Input::new(input).small())
     }
 
+    /// "Colour" and the swatches to choose it.
+    fn colors(
+        id: (&'static str, usize),
+        chosen: &str,
+        name: &str,
+        p: &Palette,
+        cx: &mut Context<Self>,
+        set: impl Fn(&mut Self, String, &mut Context<Self>) + Clone + 'static,
+    ) -> Div {
+        h_flex()
+            .gap_3()
+            .child(div().text_xs().text_color(color(p.faint)).child("Colour"))
+            .child(crate::identity::tile(name, chosen, 20., p))
+            .child(crate::identity::picker(format!("{}-{}", id.0, id.1), chosen, name, p, cx, set))
+    }
+
     fn vm_block(&self, i: usize, v: &VmDraft, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
         let title = {
             let name = v.name.read(cx).value();
@@ -345,6 +369,9 @@ impl ServerForm {
                         .child(Self::field("libvirt name", &v.libvirt_name, p))
                         .child(Self::field("libvirt URI", &v.libvirt_uri, p)),
                 )
+                .child(Self::colors(("vm-color", i), &v.color, &title, p, cx, move |this, key, _| {
+                    this.vms[i].color = key
+                }))
                 .child(
                     h_flex()
                         .gap_2()
@@ -446,6 +473,13 @@ impl Render for ServerForm {
                             .child(Self::field("Jump host", &self.jump_host, &p)),
                     )
                     .child(h_flex().gap_2().child(Self::field("SSH key", &self.ssh_key, &p)))
+                    .child({
+                        let name = self.name.read(cx).value().trim().to_string();
+                        let name =
+                            if name.is_empty() { self.ssh_host.read(cx).value().trim().to_string() } else { name };
+                        let chosen = self.color.clone();
+                        Self::colors(("server-color", 0), &chosen, &name, &p, cx, |this, key, _| this.color = key)
+                    })
                     .child(Self::section("Wake-on-LAN", &p))
                     .child(
                         h_flex()
@@ -641,10 +675,27 @@ pub fn general(
         let error = machines.read(cx).config_error.clone();
         let reveal = path.clone();
         let agents = agents.clone();
+        let theme = crate::theme::choice(cx);
+        let theme_button = |id: &'static str, label: &'static str, c: crate::theme::Choice| {
+            Button::new(id)
+                .xsmall()
+                .ghost()
+                .selected(theme == c)
+                .label(label)
+                .on_click(move |_, window, cx| crate::theme::choose(c, window, cx))
+        };
         dialog.title("Settings").w(px(520.)).child(
             v_flex()
                 .gap_3()
                 .text_sm()
+                .child(
+                    h_flex()
+                        .gap_1()
+                        .child(div().flex_1().child("Theme"))
+                        .child(theme_button("theme-system", "System", crate::theme::Choice::System))
+                        .child(theme_button("theme-light", "Light", crate::theme::Choice::Light))
+                        .child(theme_button("theme-dark", "Dark", crate::theme::Choice::Dark)),
+                )
                 .child(
                     h_flex()
                         .gap_2()

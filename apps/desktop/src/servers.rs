@@ -653,6 +653,7 @@ impl ServersView {
                 h_flex()
                     .gap_2()
                     .child(div().size(size::DOT).flex_shrink_0().rounded_full().bg(color(dot)))
+                    .child(crate::identity::tile(&m.name, &m.color, 20., p))
                     .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(m.name.clone()))
                     .child(
                         div()
@@ -774,6 +775,7 @@ impl ServersView {
             .gap_2()
             .text_sm()
             .child(div().size(px(6.)).flex_shrink_0().rounded_full().bg(color(dot)))
+            .child(crate::identity::tile(&vm.name, &vm.color, 18., p))
             .child(div().w(px(140.)).flex_shrink_0().truncate().child(vm.name.clone()))
             .child(
                 div()
