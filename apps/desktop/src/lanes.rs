@@ -227,6 +227,12 @@ impl NewLane {
         form
     }
 
+    /// Starts from issue `number` of the chosen repository.
+    pub fn preset_issue(&mut self, number: u64, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_from(From::Issue, window, cx);
+        self.text.update(cx, |input, cx| input.set_value(number.to_string(), window, cx));
+    }
+
     fn set_from(&mut self, from: From, window: &mut Window, cx: &mut Context<Self>) {
         self.from = from;
         let placeholder = match from {

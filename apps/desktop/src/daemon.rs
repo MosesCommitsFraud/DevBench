@@ -18,6 +18,14 @@ use gpui_kit::*;
 
 use crate::terminal::TerminalView;
 
+/// What views with their own data (the issue tracker) hear from devbenchd.
+#[derive(Clone, Debug)]
+pub enum DaemonEvent {
+    IssueUpdated(devbench_proto::IssueInfo),
+}
+
+impl EventEmitter<DaemonEvent> for Daemon {}
+
 /// Something for the open terminals.
 enum Delivery {
     Frame(Entity<TerminalView>, Vec<u8>),
@@ -164,7 +172,8 @@ impl Daemon {
                 self.vcs.insert(state.session, *state);
                 cx.notify();
             }
-            // Issues and pull requests: their views ask for them; more events will come.
+            Incoming::Event(Event::IssueUpdated(info)) => cx.emit(DaemonEvent::IssueUpdated(info)),
+            // Pull requests: their view asks for them; more events will come.
             Incoming::Event(_) => {}
             Incoming::Frame { session, bytes } => {
                 return self.terminals.get(&session).and_then(|v| v.upgrade()).map(|v| Delivery::Frame(v, bytes));
