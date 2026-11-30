@@ -36,16 +36,29 @@ impl Daemon {
         } else {
             data.join("d.sock").display().to_string()
         };
-        // One open issue in the in-memory GitHub.
         std::fs::create_dir_all(&data).unwrap();
-        let issue = serde_json::json!([{
-            "number": 7, "title": "Fix the Lögin – für alle", "body": "The login fails with umlauts.",
-            "url": "https://github.com/octo/devbench-test/issues/7", "state": "OPEN", "labels": [], "assignees": []
-        }]);
-        std::fs::write(data.join("issues.json"), issue.to_string()).unwrap();
+        seed(&data, serde_json::json!([]));
         let child = spawn(&endpoint, &data);
         Daemon { child, endpoint, data }
     }
+
+    /// Stops the daemon and starts it again on the same data, with these pull requests on GitHub.
+    fn restart(&mut self, prs: serde_json::Value) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        seed(&self.data, prs);
+        self.child = spawn(&self.endpoint, &self.data);
+    }
+}
+
+/// The in-memory GitHub: one open issue, and the pull requests given (`{"branch", "pr"}` each).
+fn seed(data: &std::path::Path, prs: serde_json::Value) {
+    let issue = serde_json::json!({
+        "number": 7, "title": "Fix the Lögin – für alle", "body": "The login fails with umlauts.",
+        "url": "https://github.com/octo/devbench-test/issues/7", "state": "OPEN", "labels": [], "assignees": []
+    });
+    let all = serde_json::json!({ "issues": [issue], "prs": prs });
+    std::fs::write(data.join("issues.json"), all.to_string()).unwrap();
 }
 
 fn spawn(endpoint: &str, data: &std::path::Path) -> Child {
@@ -743,5 +756,107 @@ async fn a_reviewed_ticket_becomes_an_issue_before_the_pull_request() {
     let filed = &lanes[0].lane;
     assert_eq!((filed.issue, filed.title.as_str()), (Some(2), "Tidy up the logs"));
     assert!(filed.branch.starts_with("2-"), "{}", filed.branch);
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+fn git_in(dir: &str, args: &[&str]) -> String {
+    let out = Command::new("git").current_dir(dir).args(args).output().unwrap();
+    assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+fn pr(branch: &str, number: u64, state: &str, head: &str) -> serde_json::Value {
+    serde_json::json!({ "branch": branch, "pr": {
+        "number": number, "url": format!("https://github.com/octo/devbench-test/pull/{number}"), "title": branch,
+        "state": state, "isDraft": false, "headRefOid": head,
+        "statusCheckRollup": [{ "name": "build", "status": "COMPLETED", "conclusion": "SUCCESS" },
+                              { "name": "lint", "status": "IN_PROGRESS" }] } })
+}
+
+#[tokio::test]
+async fn merged_lanes_go_unless_something_would_be_lost_and_a_lane_can_take_an_issue() {
+    let mut d = Daemon::start();
+    let repo = lane_repo("merged lanes");
+    let mut a = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Repo(info)) =
+        request(&mut a, 1, Request::RepoAdd { source: repo.display().to_string() }).await
+    else {
+        panic!()
+    };
+    let mut lanes = Vec::new();
+    for (i, from) in [
+        devbench_proto::LaneFrom::Issue { number: 7 },
+        devbench_proto::LaneFrom::Free { name: "Keep me".into() },
+        devbench_proto::LaneFrom::Free { name: "Not merged".into() },
+        devbench_proto::LaneFrom::Free { name: "Later work".into() },
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let create = devbench_proto::CreateLane {
+            repo: info.id,
+            from,
+            agent: None,
+            confirmed_direct: false,
+            cols: 80,
+            rows: 24,
+        };
+        let Outcome::Ok(Response::Lane(l)) = request(&mut a, 10 + i as u64, Request::LaneCreate(create)).await else {
+            panic!()
+        };
+        lanes.push(l);
+    }
+    let [done, keep, open, later] = &lanes[..] else { panic!() };
+    // Merged with its one commit; GitHub deleted the remote branch, as it does.
+    git_in(&done.path, &["commit", "--quiet", "--allow-empty", "-m", "the fix"]);
+    let done_head = git_in(&done.path, &["rev-parse", "HEAD"]);
+    std::fs::write(std::path::Path::new(&keep.path).join("notes.txt"), "not committed").unwrap();
+    let keep_head = git_in(&keep.path, &["rev-parse", "HEAD"]);
+    // Merged, but a commit came after the pull request.
+    git_in(&later.path, &["commit", "--quiet", "--allow-empty", "-m", "merged part"]);
+    let later_head = git_in(&later.path, &["rev-parse", "HEAD"]);
+    git_in(&later.path, &["commit", "--quiet", "--allow-empty", "-m", "after the merge"]);
+    drop(a);
+
+    d.restart(serde_json::json!([
+        pr(&done.branch, 40, "MERGED", &done_head),
+        pr(&keep.branch, 41, "MERGED", &keep_head),
+        pr(&open.branch, 42, "OPEN", "0000000000000000000000000000000000000000"),
+        pr(&later.branch, 43, "MERGED", &later_head),
+    ]));
+    let mut a = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Cleanup(cleanup)) = request(&mut a, 20, Request::LaneRemoveMerged).await else {
+        panic!()
+    };
+    let kept = |id| cleanup.iter().find(|c| c.lane == id).map(|c| c.kept.clone());
+    assert_eq!(kept(done.id), Some(None), "{cleanup:?}");
+    assert!(kept(keep.id).flatten().unwrap().contains("1 new files"), "{cleanup:?}");
+    assert!(kept(later.id).flatten().unwrap().contains("1 commits"), "{cleanup:?}");
+    assert_eq!(kept(open.id), None, "an open pull request is not touched");
+    assert!(!std::path::Path::new(&done.path).exists());
+    assert_eq!(git_in(&repo.display().to_string(), &["branch", "--list", &done.branch]), "");
+
+    // The overview has each lane's pull request and checks.
+    let Outcome::Ok(Response::Lanes(left)) = request(&mut a, 21, Request::LaneList).await else { panic!() };
+    assert_eq!(left.iter().map(|l| l.lane.id).collect::<Vec<_>>(), [keep.id, open.id, later.id]);
+    let open_pr = left[1].lane.pr.clone().unwrap();
+    assert_eq!((open_pr.number, open_pr.state), (42, devbench_proto::PrState::Open));
+    assert_eq!(open_pr.checks, devbench_proto::Checks { passed: 1, failed: 0, pending: 1 });
+    let cli = Command::new(env!("CARGO_BIN_EXE_devbenchd"))
+        .arg("lanes")
+        .env("DEVBENCHD_ENDPOINT", &d.endpoint)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&cli.stdout);
+    assert!(text.contains("not-merged") && text.contains("PR #42 open, checks 1 passed 0 failed 1 running"), "{text}");
+
+    // Issue 7 is free again: the lane without an issue takes it.
+    let attach = Request::LaneAttach { lane: open.id, issue: 7 };
+    let Outcome::Ok(Response::Lane(attached)) = request(&mut a, 22, attach).await else { panic!() };
+    assert_eq!((attached.issue, attached.branch.as_str()), (Some(7), "7-not-merged"));
+    assert_eq!(attached.title, "Fix the Lögin – für alle");
+    assert_eq!(git_in(&attached.path, &["branch", "--show-current"]), "7-not-merged");
+    let again = request(&mut a, 23, Request::LaneAttach { lane: keep.id, issue: 7 }).await;
+    assert!(matches!(&again, Outcome::Err(e) if e.message.contains("has a lane already")), "{again:?}");
     let _ = std::fs::remove_dir_all(&repo);
 }

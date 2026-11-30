@@ -82,11 +82,11 @@ impl Daemon {
             .ok_or_else(|| anyhow!("Session {session} does not work in a lane."))
     }
 
-    fn lane(&self, id: LaneId) -> Result<LaneInfo> {
+    pub(crate) fn lane(&self, id: LaneId) -> Result<LaneInfo> {
         self.store.lanes()?.into_iter().find(|l| l.id == id).ok_or_else(|| anyhow!("There is no lane {id}."))
     }
 
-    fn save_lane(&self, lane: &LaneInfo) -> Result<()> {
+    pub(crate) fn save_lane(&self, lane: &LaneInfo) -> Result<()> {
         self.store.save_lane(lane)?;
         let _ = self.events.send(Event::LaneUpdated(lane.clone()));
         Ok(())
@@ -159,21 +159,28 @@ impl Daemon {
             info.github.ok_or_else(|| anyhow!("{} has no GitHub remote, so the ticket cannot be filed.", info.name))?;
         let labels = self.repo_project(lane.repo)?.ticket.labels;
         let issue = self.github.create_issue(&slug, &brief.title, &brief.body(), &labels)?;
-        lane.issue = Some(issue.number);
-        lane.title = issue.title.clone();
-        let pushed =
-            repo.git(&["rev-parse", "--verify", "--quiet", &format!("refs/remotes/origin/{}", lane.branch)]).is_ok();
-        if !pushed {
-            let renamed = names::with_issue(&lane.branch, issue.number);
-            if renamed != lane.branch && devbench_git::rename_branch(Path::new(&lane.path), &renamed).is_ok() {
-                lane.branch = renamed;
-            }
-        }
-        lane.brief = None;
-        lane.brief_approved = false;
+        give_issue(&repo, lane, issue.number, &issue.title);
         self.save_lane(lane)?;
         log::info!("lane {}: filed issue #{}", lane.id, issue.number);
         Ok(issue.number)
+    }
+
+    /// The user gave a lane without an issue an existing one.
+    pub fn lane_attach(&self, id: LaneId, number: u64) -> Result<LaneInfo> {
+        let mut lane = self.lane(id)?;
+        if let Some(n) = lane.issue {
+            bail!("The lane works on issue #{n} already.");
+        }
+        let (info, repo) = self.repo(lane.repo)?;
+        let slug = info.github.ok_or_else(|| anyhow!("{} has no GitHub remote.", info.name))?;
+        let issue = self.github.issue(&slug, number)?;
+        if let Some(other) = self.store.lanes()?.iter().find(|l| l.repo == lane.repo && l.issue == Some(number)) {
+            bail!("Issue #{number} has a lane already: {}.", other.branch);
+        }
+        give_issue(&repo, &mut lane, number, &issue.title);
+        self.save_lane(&lane)?;
+        log::info!("lane {}: attached to issue #{number}", lane.id);
+        Ok(lane)
     }
 
     /// Before a shell command of an agent in a lane: refuses a push or a pull request that needs
@@ -221,6 +228,23 @@ impl Daemon {
                 Err(e) => format!("Filing this lane's ticket failed: {e:#}"),
             },
         })
+    }
+}
+
+/// The lane works on issue `number` now: its title, no ticket left to write, and the number in
+/// front of the branch's name as long as the branch is not on the remote yet.
+fn give_issue(repo: &devbench_git::Repo, lane: &mut LaneInfo, number: u64, title: &str) {
+    lane.issue = Some(number);
+    lane.title = title.to_string();
+    lane.brief = None;
+    lane.brief_approved = false;
+    let pushed =
+        repo.git(&["rev-parse", "--verify", "--quiet", &format!("refs/remotes/origin/{}", lane.branch)]).is_ok();
+    if !pushed {
+        let renamed = names::with_issue(&lane.branch, number);
+        if renamed != lane.branch && devbench_git::rename_branch(Path::new(&lane.path), &renamed).is_ok() {
+            lane.branch = renamed;
+        }
     }
 }
 

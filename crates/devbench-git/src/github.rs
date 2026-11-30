@@ -45,6 +45,9 @@ pub struct PullRequest {
     pub draft: bool,
     #[serde(rename = "statusCheckRollup", default)]
     pub checks: Vec<Check>,
+    /// The commit the pull request's branch pointed at last.
+    #[serde(rename = "headRefOid", default)]
+    pub head: String,
 }
 
 /// One CI check of a pull request. GitHub reports check runs and commit statuses with
@@ -151,7 +154,7 @@ impl GitHub for Gh {
     }
 
     fn pr_for_branch(&self, repo: &str, branch: &str) -> Result<Option<PullRequest>> {
-        let fields = "number,url,title,state,isDraft,statusCheckRollup";
+        let fields = "number,url,title,state,isDraft,statusCheckRollup,headRefOid";
         let json = gh(
             &["pr", "list", "-R", repo, "--head", branch, "--state", "all", "--limit", "1", "--json", fields],
             None,
