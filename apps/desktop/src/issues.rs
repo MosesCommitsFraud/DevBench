@@ -147,7 +147,8 @@ impl IssuesView {
                 }
             }),
             cx.subscribe(&daemon, |this, _, event: &DaemonEvent, cx| match event {
-                DaemonEvent::IssueUpdated(info) => this.updated(info.clone(), cx),
+                DaemonEvent::IssueUpdated(info) => this.updated((**info).clone(), cx),
+                DaemonEvent::VcsUpdated(_) => {}
             }),
             cx.observe(&daemon, |_, _, cx| cx.notify()),
         ];

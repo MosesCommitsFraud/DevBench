@@ -23,6 +23,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::assets::LOGO;
+use crate::changes::ChangesView;
 use crate::daemon::{Daemon, State};
 use crate::issues::IssuesView;
 use crate::lanes::{AddRepo, NewLane};
@@ -48,6 +49,8 @@ pub struct Workspace {
     page: Page,
     /// The issue tracker, made the first time it is shown and kept, with its filters.
     issues: Option<Entity<IssuesView>>,
+    /// The selected session's changes, while that tab is shown instead of its terminal.
+    changes: Option<Entity<ChangesView>>,
     updates: Entity<Updates>,
     selected: Option<SessionId>,
     /// The selected session's terminal, while it runs or after it ended in view. Switching
@@ -89,6 +92,7 @@ impl Workspace {
             daemon,
             page: Page::Session,
             issues: None,
+            changes: None,
             updates,
             selected: None,
             terminal: None,
@@ -126,8 +130,27 @@ impl Workspace {
         window.open_dialog(cx, move |dialog, _, _| dialog.title("New lane").w(px(560.)).child(form.clone()));
     }
 
+    fn show_changes(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        match (on, self.selected) {
+            (true, Some(session)) => {
+                let daemon = self.daemon.clone();
+                self.changes = Some(cx.new(|cx| ChangesView::new(daemon, session, window, cx)));
+            }
+            _ => {
+                self.changes = None;
+                if let Some(view) = &self.terminal {
+                    window.focus(&view.focus_handle(cx), cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+
     pub fn open(&mut self, session: SessionId, window: &mut Window, cx: &mut Context<Self>) {
         self.page = Page::Session;
+        if self.selected != Some(session) {
+            self.changes = None;
+        }
         self.selected = Some(session);
         if let Some(view) = self.terminal.as_ref().filter(|t| t.read(cx).session == session) {
             window.focus(&view.focus_handle(cx), cx);
@@ -861,9 +884,10 @@ impl Workspace {
     fn session_area(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
         let info = self.selected.and_then(|id| self.session(id, cx));
         let ended = info.as_ref().and_then(|s| ended_text(s.status).map(|text| (s.id, s.status, text)));
-        let body = match (&self.terminal, &info) {
-            (Some(view), _) => view.clone().into_any_element(),
-            (None, Some(s)) if !s.status.is_live() => v_flex()
+        let body = match (&self.changes, &self.terminal, &info) {
+            (Some(changes), _, _) => changes.clone().into_any_element(),
+            (None, Some(view), _) => view.clone().into_any_element(),
+            (None, None, Some(s)) if !s.status.is_live() => v_flex()
                 .size_full()
                 .items_center()
                 .justify_center()
@@ -882,8 +906,47 @@ impl Workspace {
                 .child(div().text_xs().text_color(color(p.faint)).child("Pick one on the left, or start one with +."))
                 .into_any_element(),
         };
-        v_flex().flex_1().min_w_0().h_full().child(div().flex_1().min_h_0().child(body)).children(ended.map(
-            |(id, status, text)| {
+        let tabs = info.as_ref().and_then(|s| {
+            let vcs = self.daemon.read(cx).vcs.get(&s.id)?;
+            let changed = vcs.files.len();
+            let on = self.changes.is_some();
+            let tab = |id: &'static str, text: String, selected: bool| {
+                div()
+                    .id(id)
+                    .px_2()
+                    .py_1()
+                    .rounded(size::RADIUS)
+                    .text_xs()
+                    .cursor_pointer()
+                    .text_color(color(if selected { p.text } else { p.muted }))
+                    .when(selected, |d| d.bg(color(p.active)))
+                    .when(!selected, |d| d.hover(|d| d.bg(color(p.hover))))
+                    .child(text)
+            };
+            Some(
+                h_flex()
+                    .flex_shrink_0()
+                    .gap_1()
+                    .px_2()
+                    .py_1()
+                    .border_b_1()
+                    .border_color(color(p.border))
+                    .child(
+                        tab("tab-terminal", "Terminal".into(), !on)
+                            .on_click(cx.listener(|this, _, window, cx| this.show_changes(false, window, cx))),
+                    )
+                    .child(
+                        tab(
+                            "tab-changes",
+                            if changed == 0 { "Changes".into() } else { format!("Changes {changed}") },
+                            on,
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| this.show_changes(true, window, cx))),
+                    ),
+            )
+        });
+        v_flex().flex_1().min_w_0().h_full().children(tabs).child(div().flex_1().min_h_0().child(body)).children(
+            ended.map(|(id, status, text)| {
                 h_flex()
                     .flex_shrink_0()
                     .h(px(44.))
@@ -917,8 +980,8 @@ impl Workspace {
                             )
                         },
                     )))
-            },
-        ))
+            }),
+        )
     }
 }
 

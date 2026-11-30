@@ -47,6 +47,9 @@ pub struct Palette {
     pub ended: u32,
     /// The terminal's scrollbar thumb.
     pub scrollbar: u32,
+    /// Behind added and removed lines in a diff: the only colour in it.
+    pub diff_added: Rgba,
+    pub diff_removed: Rgba,
     pub terminal: TerminalColors,
 }
 
@@ -68,6 +71,8 @@ pub const DARK: Palette = Palette {
     done: 0x4cb782,
     ended: 0x4a4a50,
     scrollbar: 0x3a3a40,
+    diff_added: Rgba { r: 0.30, g: 0.72, b: 0.51, a: 0.14 },
+    diff_removed: Rgba { r: 0.92, g: 0.34, b: 0.34, a: 0.14 },
     terminal: TerminalColors {
         ansi: [
             0x2a2a2e, 0xeb6f6f, 0x7cc48f, 0xe2c27a, 0x7aa7f0, 0xc49bea, 0x6cc7c7, 0xc9cbd0, // normal
@@ -98,6 +103,8 @@ pub const LIGHT: Palette = Palette {
     done: 0x2f9a62,
     ended: 0xc4c4ca,
     scrollbar: 0xc8c8ce,
+    diff_added: Rgba { r: 0.18, g: 0.60, b: 0.38, a: 0.12 },
+    diff_removed: Rgba { r: 0.82, g: 0.23, b: 0.23, a: 0.10 },
     terminal: TerminalColors {
         ansi: [
             0x1f2023, 0xc4383f, 0x2f7d4a, 0x8f6a00, 0x2f5fc4, 0x8a45b8, 0x18797f, 0x6b6e76, // normal
