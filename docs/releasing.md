@@ -2,19 +2,13 @@
 
 *English summary at the end.*
 
-Installierte DevBench-Kopien aktualisieren sich selbst über GitHub Releases. Beim Start fragt die App still die Datei `latest.json` des neuesten Releases ab. Gibt es eine neuere Version, erscheint an **Einstellungen** in der Seitenleiste ein Badge „Update“, und die Karte **Version** in den Einstellungen zeigt Version und Änderungen mit **Jetzt aktualisieren**. Ein Klick lädt das Update (mit Fortschritt), prüft seine Signatur, installiert es und startet DevBench neu. Dort gibt es auch **Nach Updates suchen**.
+Installierte DevBench-Kopien aktualisieren sich selbst über GitHub Releases. Die App fragt 10 Sekunden nach dem Start und danach alle sechs Stunden still die Datei `latest.json` des neuesten Releases ab. Gibt es eine neuere Version, steht unten in der Seitenleiste „Version x.y.z is available“ mit **Install**: Die App lädt das Update mit Fortschritt, prüft seine Signatur, installiert es und startet neu.
 
-Dahinter steckt das [Tauri-Updater-Plugin](https://v2.tauri.app/plugin/updater/). Jedes Update ist mit einem privaten Schlüssel signiert; die App enthält den passenden öffentlichen Schlüssel (`plugins.updater.pubkey` in [`src-tauri/tauri.conf.json`](../src-tauri/tauri.conf.json)) und lehnt alles ab, was nicht damit signiert ist.
+Jedes Update ist mit einem privaten Schlüssel signiert. Die App enthält den passenden öffentlichen Schlüssel ([`apps/desktop/resources/update-key.pub`](../apps/desktop/resources/update-key.pub)) und lehnt alles ab, was nicht damit signiert ist. Es ist derselbe Schlüssel, mit dem die frühere Tauri-App ihre Updates signiert bekam; ein Test prüft, dass beide öffentlichen Schlüssel gleich sind.
 
 ## Einmalig einrichten
 
-1. **Signaturschlüssel** (schon erledigt, liegt unter `~/.tauri/devbench.key`, der öffentliche Teil steht in `tauri.conf.json`). Neu erzeugen nur, wenn er verloren ist:
-
-   ```sh
-   npm run tauri signer generate -- --ci -w ~/.tauri/devbench.key
-   ```
-
-   Den privaten Schlüssel `~/.tauri/devbench.key` **nie** committen und sicher aufbewahren (z. B. im Passwort-Manager). Geht er verloren, können installierte Kopien keine Updates mehr annehmen und müssen einmal von Hand neu installiert werden. Nach einem neuen Schlüssel den Inhalt von `devbench.key.pub` in `tauri.conf.json` eintragen.
+1. **Signaturschlüssel** (schon erledigt, liegt unter `~/.tauri/devbench.key`, der öffentliche Teil steht in `update-key.pub` und `tauri.conf.json`). Geht er verloren, können installierte Kopien keine Updates mehr annehmen und müssen einmal von Hand neu installiert werden. Den privaten Schlüssel **nie** committen und sicher aufbewahren (z. B. im Passwort-Manager).
 
 2. **Secret im GitHub-Repository:** *Settings* → *Secrets and variables* → *Actions* → *New repository secret*, Name `TAURI_SIGNING_PRIVATE_KEY`, Wert: der Inhalt von `~/.tauri/devbench.key`. Oder mit der GitHub CLI:
 
@@ -24,37 +18,42 @@ Dahinter steckt das [Tauri-Updater-Plugin](https://v2.tauri.app/plugin/updater/)
 
    Hat der Schlüssel ein Passwort, zusätzlich `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Ein beim Kopieren aus PowerShell eingeschleppter BOM oder Zeilenumbruch wird im Workflow entfernt.
 
-Ein lokales `npm run tauri build` signiert die Update-Dateien ebenfalls und braucht dafür den Schlüssel in der Umgebung: `$env:TAURI_SIGNING_PRIVATE_KEY = Get-Content ~/.tauri/devbench.key -Raw`.
-
 ## Eine neue Version veröffentlichen
 
 master ist geschützt: Auch die Version kommt per Pull Request.
 
-1. Auf einem Branch die Version setzen: `npm run set-version 0.2.0`. Das ändert `package.json`, `tauri.conf.json`, `Cargo.toml` und `Cargo.lock`.
-2. Committen, pushen und einen PR mit dem Titel `Version 0.2.0` öffnen. Ist die CI grün, mergen.
-3. Nach dem Merge merkt der Workflow ([`.github/workflows/release.yml`](../.github/workflows/release.yml)), dass es für die Version in `tauri.conf.json` noch keinen Tag gibt. Er legt den Tag `v0.2.0` auf den Merge-Commit, sammelt die Commits seit dem letzten Release als Änderungsliste und baut für Windows, Linux und macOS (Apple Silicon und Intel). Ergebnis ist ein **Entwurf** (Draft) mit allen Installern, den signierten Update-Dateien und `latest.json`. Das dauert etwa 15–25 Minuten.
+1. Auf einem Branch die Version setzen: `npm run set-version 0.5.0`. Das ändert `Cargo.toml` und `Cargo.lock` (und, solange es sie gibt, `package.json` und `tauri.conf.json`).
+2. Committen, pushen und einen PR mit dem Titel `Version 0.5.0` öffnen. Ist die CI grün, mergen.
+3. Nach dem Merge merkt der Workflow ([`.github/workflows/release.yml`](../.github/workflows/release.yml)), dass es für die Version in `Cargo.toml` noch keinen Tag gibt. Er legt den Tag `v0.5.0` auf den Merge-Commit, sammelt die Commits seit dem letzten Release als Änderungsliste und öffnet einen **Entwurf** (Draft). Dann baut er die App mit [cargo-packager](https://github.com/crabnebula-dev/cargo-packager) für Windows, Linux und macOS (Apple Silicon und Intel), signiert die Update-Dateien und hängt Installer, Signaturen und `latest.json` an.
 4. Unter *Releases* den Entwurf prüfen und **Publish release** klicken. Erst dann sehen installierte Apps das Update: `releases/latest/download/…` zeigt nur auf veröffentlichte Releases.
 
-Schlägt ein Build fehl: *Actions* → **Release** → **Run workflow** baut die aktuelle Version noch einmal. Einen Tag `v0.2.0` von Hand zu pushen geht ebenfalls.
+Schlägt ein Build fehl: *Actions* → **Release** → **Run workflow** baut die aktuelle Version noch einmal. Einen Tag `v0.5.0` von Hand zu pushen geht ebenfalls.
 
-## Die native App (DevBench Preview)
+## Der Wechsel von der Tauri-App
 
-Die GPUI-App aus `apps/desktop` läuft bis Phase 8 neben der Tauri-App und heißt so lange **DevBench Preview**: eigener Installationsordner (`%LOCALAPPDATA%\DevBench Preview`), eigener Startmenü-Eintrag, eigener Deinstallations-Eintrag. Sie kommt mit demselben Release und demselben Signaturschlüssel, aber mit einer eigenen Update-Datei `latest-app.json`, damit die Tauri-App ihr `latest.json` behält.
+Bis Version 0.4 war DevBench eine Tauri-App, die native App lief daneben als **DevBench Preview**. Ab dem ersten Release mit diesem Workflow gibt es nur noch die native App, und sie heißt **DevBench**:
 
-- Der Workflow baut sie nach der Tauri-App für Windows (NSIS pro Benutzer, ohne Admin-Rechte) und Linux (AppImage) mit [cargo-packager](https://github.com/crabnebula-dev/cargo-packager), signiert mit `TAURI_SIGNING_PRIVATE_KEY` und hängt Installer, Signaturen und `latest-app.json` an den Entwurf. devbenchd liegt im selben Paket.
-- Die App sucht beim Start (nach 10 Sekunden) und danach alle sechs Stunden nach `releases/latest/download/latest-app.json`. Gibt es eine neuere Version, steht unten in der Seitenleiste „Version x.y.z is available“ mit **Install**: Die App lädt das Update mit Fortschritt, prüft die Signatur gegen `apps/desktop/resources/update-key.pub` (der öffentliche Teil desselben Schlüssels, ein Test prüft, dass er zu `tauri.conf.json` passt), installiert es und startet neu.
-- Lokal bauen: `cargo build --release -p devbench-app -p devbenchd`, dann `cargo packager -p devbench-app --release --formats nsis` (unter Linux `appimage`). Signiert wird nur, wenn `CARGO_PACKAGER_SIGN_PRIVATE_KEY` gesetzt ist.
-- Ein Update lokal ausprobieren (nur Debug-Builds): `DEVBENCH_UPDATE_URL` zeigt auf eine eigene `latest-app.json`, `DEVBENCH_UPDATE_KEY` auf einen eigenen öffentlichen Schlüssel, und `DEVBENCH_PRETEND_VERSION` lässt die App älter aussehen.
+- **`latest.json`** ist die Datei, die auch installierte Tauri-Kopien lesen. Sie zeigt jetzt auf die native App. Damit wechseln sie mit ihrem nächsten Update von selbst:
+  - **Windows:** Die Tauri-App führt den neuen Installer still aus (`/P`, danach `/R`). Er installiert in denselben Ordner (`%LOCALAPPDATA%\DevBench`), übernimmt Startmenü- und Deinstallations-Eintrag und startet die native App. Die alte `devbench.exe` bleibt liegen, so funktioniert `devbench.exe mcp` in bestehenden Agent-Einstellungen weiter.
+  - **macOS:** Das Update ersetzt `DevBench.app` an seinem Platz. Die macOS-Einträge stehen in `latest.json` doppelt, als `macos-…` für die native App und als `darwin-…` für den Updater der Tauri-App. Der Neustart danach liest das Programm aus der `Info.plist` des neuen Bundles und startet so die native App.
+  - **Linux (AppImage):** Das Update ersetzt die AppImage-Datei. `.deb` und `.rpm` gibt es nicht mehr; wer sie installiert hat, lädt einmal das AppImage.
+  - Eine per `.msi` installierte Tauri-Kopie bekommt den Installer für den Benutzer-Ordner. Die alte Installation unter *Programme* entfernt man danach von Hand.
+- **Server, VMs und Einstellungen** bleiben, wie sie sind: Beide Apps lesen dieselbe `config.toml` im Config-Ordner von DevBench. Nur die Theme-Wahl der Tauri-App (Hell/Dunkel) wird nicht übernommen.
+- **`latest-app.json`** gibt es weiter, mit demselben Inhalt, für Kopien von DevBench Preview. Sie installieren sich als DevBench in `%LOCALAPPDATA%\DevBench`; der Ordner `DevBench Preview` und sein Eintrag bleiben und lassen sich deinstallieren.
+- `devbench-app mcp` startet den MCP-Server ebenfalls, für Agenten, die mit dem Pfad der App (unter Linux dem AppImage) eingerichtet sind.
+
+## Lokal bauen und ein Update ausprobieren
+
+- `cargo build --release -p devbench-app -p devbenchd`, dann `cargo packager -p devbench-app --release --formats nsis` (unter Linux `appimage`, unter macOS `app,dmg`). Signiert wird nur, wenn `CARGO_PACKAGER_SIGN_PRIVATE_KEY` gesetzt ist.
+- Ein Update lokal ausprobieren (nur Debug-Builds): `DEVBENCH_UPDATE_URL` zeigt auf eine eigene `latest.json`, `DEVBENCH_UPDATE_KEY` auf einen eigenen öffentlichen Schlüssel, und `DEVBENCH_PRETEND_VERSION` lässt die App älter aussehen.
 
 ## Was Nutzer bekommen
 
 | System | Erstinstallation | Update |
 |--------|------------------|--------|
-| Windows | `DevBench_x.y.z_x64-setup.exe` (NSIS) oder `.msi` | automatisch in der App (stiller Installer) |
-| macOS | `.dmg` | automatisch in der App |
-| Linux | `.AppImage`, `.deb`, `.rpm` | automatisch nur beim **AppImage**; `.deb`/`.rpm` neu herunterladen |
-| Windows, DevBench Preview | `DevBench-Preview_x.y.z_x64-setup.exe` (NSIS, pro Benutzer) | automatisch in der App |
-| Linux, DevBench Preview | `DevBench-Preview_x.y.z_amd64.AppImage` | automatisch in der App |
+| Windows | `DevBench_x.y.z_x64-setup.exe` (NSIS, pro Benutzer, ohne Admin-Rechte) | automatisch in der App |
+| macOS | `DevBench_x.y.z_aarch64.dmg` oder `…_x86_64.dmg` | automatisch in der App |
+| Linux | `DevBench_x.y.z_amd64.AppImage` | automatisch in der App |
 
 ### Code-Signierung des Betriebssystems
 
@@ -67,10 +66,10 @@ Die Update-Signatur oben ist etwas anderes als die Code-Signierung durch Microso
 
 ## English summary
 
-Installed copies update themselves from GitHub Releases via the Tauri updater plugin. On start the app checks quietly; an available update shows a badge on Settings and a Version card with release notes, "Update now" (with progress) and "Check for updates". Updates are verified against the public key in `tauri.conf.json`.
+Installed copies update themselves from GitHub Releases: the app checks `latest.json` 10 seconds after start and every six hours, shows an available version at the bottom of the sidebar and installs it with progress after checking its signature against `apps/desktop/resources/update-key.pub` (the same key the former Tauri app's updates were signed with).
 
-The native app (`apps/desktop`) ships as "DevBench Preview" until phase 8, in the same release and signed with the same key, built with cargo-packager (NSIS per user, AppImage). It reads its own `latest-app.json`, offers a new version at the bottom of the sidebar and installs it with progress after checking the signature.
+**One-time setup:** the signing key lives in `~/.tauri/devbench.key` (never commit it; losing it means installed copies cannot update). Add its content as the repository secret `TAURI_SIGNING_PRIVATE_KEY`.
 
-**One-time setup:** the signing key lives in `~/.tauri/devbench.key` (never commit it; losing it means installed copies cannot update). Add its content as the repository secret `TAURI_SIGNING_PRIVATE_KEY` (`gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/devbench.key`).
+**Each release:** run `npm run set-version 0.5.0` on a branch, open a PR titled `Version 0.5.0` and merge it once CI is green. The release workflow tags the merge commit, opens a draft with the commit list and builds the app with cargo-packager for Windows (NSIS per user), Linux (AppImage) and macOS (Apple Silicon and Intel, app bundle and disk image), with signed update bundles and `latest.json`. Publish the draft to roll it out.
 
-**Each release:** master is protected, so the version comes in a pull request too. Run `npm run set-version 0.2.0` on a branch (package.json, tauri.conf.json, Cargo.toml, Cargo.lock), open a PR titled `Version 0.2.0` and merge it once CI is green. The release workflow then sees the untagged version, tags the merge commit, collects the commit list as release notes and builds Windows, Linux and macOS into a draft release with `latest.json`. Publish the draft to roll it out. "Run workflow" rebuilds the current version; pushing a `vX.Y.Z` tag by hand still works. Linux auto-update works for the AppImage only.
+**Switching from the Tauri app:** `latest.json` is the file installed Tauri copies read, and it now points at the native app, so they move over with their next update. On Windows the new installer goes into the same folder (`%LOCALAPPDATA%\DevBench`), takes over the Start menu and uninstall entries, and leaves the old `devbench.exe`, so `devbench.exe mcp` in existing agent setups keeps working. On macOS the update replaces `DevBench.app` (macOS entries appear as both `macos-…` and `darwin-…`); on Linux it replaces the AppImage (no more `.deb`/`.rpm`). Servers, VMs and settings stay, since both apps read the same `config.toml`. `latest-app.json` stays for copies of DevBench Preview, with the same content. `devbench-app mcp` starts the MCP server too.

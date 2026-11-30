@@ -27,7 +27,7 @@ A desktop app that is the control center for your home servers and their virtual
 
 ### Ready-made builds
 
-Installers for Windows, macOS and Linux are attached to the [GitHub Releases](https://github.com/MosesCommitsFraud/DevBench/releases). Once installed, DevBench looks for new versions on start; when one is available, a badge appears on **Settings**, and the **Version** card there installs it and restarts the app. On Linux this works for the AppImage. How releases are made: [`docs/releasing.md`](docs/releasing.md).
+Installers for Windows, macOS and Linux are attached to the [GitHub Releases](https://github.com/MosesCommitsFraud/DevBench/releases). Once installed, DevBench looks for new versions on start; when one is available, the bottom of the sidebar offers it and installs it with a restart. Installed copies of the earlier Tauri app move to the native app with their next update; servers, VMs and settings stay. How releases are made: [`docs/releasing.md`](docs/releasing.md).
 
 ### Building from source
 

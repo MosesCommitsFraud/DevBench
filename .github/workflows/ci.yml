@@ -120,6 +120,29 @@ jobs:
           command -v sshd >/dev/null || [ -x /usr/sbin/sshd ] || sudo apt-get install -y openssh-server
           cargo test -p devbenchd --test remote --locked -- --ignored --nocapture
 
+  # The app and devbenchd are released for macOS too (Apple Silicon and Intel): they must build
+  # there. The Tauri app is left out; its frontend is not built here.
+  macos:
+    name: Build the app (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          key: macos
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: clippy
+        run: cargo clippy -p devbench-app -p devbenchd --all-targets --locked -- -D warnings
+
+      - name: Tests
+        run: cargo test -p devbench-app --locked
+
   attribution:
     name: Attribution
     if: github.event_name == 'pull_request'

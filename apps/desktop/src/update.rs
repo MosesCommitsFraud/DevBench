@@ -1,15 +1,17 @@
 //! Updates from GitHub releases, signed.
 //!
-//! The release workflow attaches `latest-app.json` to every release next to the Tauri app's
-//! `latest.json`: the version, the notes and one download per platform (`windows-x86_64`,
-//! `linux-x86_64`), each with a minisign signature. The app asks for it under
-//! `releases/latest/download/`, which only points at a published release, so a draft reaches
-//! nobody until it is published by hand.
+//! The release workflow attaches `latest.json` to every release: the version, the notes and one
+//! download per platform (`windows-x86_64`, `linux-x86_64`, `macos-aarch64`, `macos-x86_64`,
+//! and the same for macOS as `darwin-…`, the names the Tauri app looked for), each with a
+//! minisign signature. It is the file installed copies of the Tauri app read too, so they update
+//! to this app. The app asks for it under `releases/latest/download/`, which only points at a
+//! published release, so a draft reaches nobody until it is published by hand.
 //!
 //! Downloads are checked against the public key in `resources/update-key.pub` (the same key
 //! the Tauri app's updates are signed with) and refused if the signature does not match.
 //! Installing is done by cargo-packager's updater: on Windows it runs the new NSIS installer,
-//! which closes the app and starts it again; on Linux it replaces the AppImage.
+//! which closes the app and starts it again; on Linux it replaces the AppImage; on macOS the
+//! app bundle.
 //!
 //! Debug builds take `DEVBENCH_UPDATE_URL`, `DEVBENCH_UPDATE_KEY` (a public key) and
 //! `DEVBENCH_PRETEND_VERSION`, to try an update against a local server.
@@ -23,7 +25,7 @@ use cargo_packager_updater::{Config, Update, UpdaterBuilder, WindowsConfig, Wind
 use gpui_kit::*;
 use semver::Version;
 
-const MANIFEST_URL: &str = "https://github.com/MosesCommitsFraud/DevBench/releases/latest/download/latest-app.json";
+const MANIFEST_URL: &str = "https://github.com/MosesCommitsFraud/DevBench/releases/latest/download/latest.json";
 /// The public half of the signing key; the private half is the `TAURI_SIGNING_PRIVATE_KEY` secret.
 const PUBLIC_KEY: &str = include_str!("../resources/update-key.pub");
 /// How often a running app looks for a new version.

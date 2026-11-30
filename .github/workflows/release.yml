@@ -1,14 +1,15 @@
-# Builds DevBench for Windows, Linux and macOS and attaches the installers, the signed
-# update bundles and latest.json to a DRAFT GitHub release. The native app (apps/desktop,
-# "DevBench Preview") goes into the same release for Windows and Linux, with its own
-# latest-app.json. Nothing is published automatically: only once the draft is published by
-# hand does releases/latest/download/… hand the update to installed copies.
+# Builds DevBench (apps/desktop) for Windows, Linux and macOS and attaches the installers,
+# the signed update bundles and latest.json to a DRAFT GitHub release. latest.json is also the
+# file installed copies of the old Tauri app read, so they update to this app; copies of
+# "DevBench Preview" read latest-app.json, the same file. Nothing is published automatically:
+# only once the draft is published by hand does releases/latest/download/… hand the update to
+# installed copies.
 #
 # master is protected, so the workflow never commits. A release starts with a pull request
 # "Version x.y.z" made with `npm run set-version x.y.z`. Once it is merged, this workflow
-# sees that the version in tauri.conf.json has no tag yet, creates the tag on that commit
-# and builds. Pushing a tag "v*" by hand works too. "Run workflow" builds the current
-# version again (e.g. after a failed build); it creates the tag if it is missing.
+# sees that the version in Cargo.toml has no tag yet, creates the tag on that commit and
+# builds. Pushing a tag "v*" by hand works too. "Run workflow" builds the current version
+# again (e.g. after a failed build); it creates the tag if it is missing.
 #
 # Secrets: TAURI_SIGNING_PRIVATE_KEY (content of ~/.tauri/devbench.key),
 # optionally TAURI_SIGNING_PRIVATE_KEY_PASSWORD. See docs/releasing.md.
@@ -17,7 +18,7 @@ name: Release
 on:
   push:
     branches: [master]
-    paths: [src-tauri/tauri.conf.json]
+    paths: [Cargo.toml]
     tags:
       - "v*"
   workflow_dispatch:
@@ -51,7 +52,11 @@ jobs:
             echo "build=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          if [ -z "$version" ]; then
+            echo "::error::No version in [workspace.package] of Cargo.toml"
+            exit 1
+          fi
           tag="v$version"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           git fetch --tags --force
@@ -87,85 +92,28 @@ jobs:
             echo "NOTES"
           } >> "$GITHUB_OUTPUT"
 
-  build:
+  # Opens the draft the builds attach to, with the changes as its text.
+  draft:
     needs: prepare
     if: needs.prepare.outputs.build == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: windows-latest
-            args: ""
-          - platform: ubuntu-22.04
-            args: ""
-          - platform: macos-latest
-            args: "--target aarch64-apple-darwin"
-          - platform: macos-latest
-            args: "--target x86_64-apple-darwin"
-
-    runs-on: ${{ matrix.platform }}
-
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.prepare.outputs.tag }}
-
-      - name: Install Linux build dependencies
-        if: matrix.platform == 'ubuntu-22.04'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: lts/*
-          cache: npm
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: ". -> target"
-
-      # Copying the key out of PowerShell often adds a BOM or a line break to the secret;
-      # signing then fails with "Invalid symbol 239".
-      - name: Clean up the signing key
-        shell: bash
+      - name: Open the draft release
         env:
-          RAW_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ needs.prepare.outputs.notes }}
         run: |
-          key=$(printf '%s' "$RAW_KEY" | sed $'s/\xEF\xBB\xBF//g' | tr -d '\r\n\t ')
-          if [ -z "$key" ]; then
-            echo "::error::Secret TAURI_SIGNING_PRIVATE_KEY is missing"
-            exit 1
+          tag="${{ needs.prepare.outputs.tag }}"
+          if gh release view "$tag" -R "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "The release $tag is there already."
+          else
+            gh release create "$tag" -R "${{ github.repository }}" --draft --verify-tag --title "DevBench $tag" --notes "$NOTES"
           fi
-          echo "::add-mask::$key"
-          echo "TAURI_SIGNING_PRIVATE_KEY=$key" >> "$GITHUB_ENV"
 
-      - name: Install frontend dependencies
-        run: npm ci
-
-      - uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          tagName: ${{ needs.prepare.outputs.tag }}
-          releaseName: "DevBench ${{ needs.prepare.outputs.tag }}"
-          releaseBody: ${{ needs.prepare.outputs.notes }}
-          releaseDraft: true
-          prerelease: false
-          includeUpdaterJson: true
-          args: ${{ matrix.args }}
-
-  # The native app (apps/desktop, "DevBench Preview" until it replaces the Tauri app): built
-  # after the Tauri app, attached to the same draft, signed with the same key, with its own
-  # latest-app.json, so the Tauri app's latest.json stays as it is.
+  # The app (apps/desktop), with cargo-packager, signed with the key installed copies trust.
   native:
-    needs: [prepare, build]
-    if: ${{ !cancelled() && needs.prepare.outputs.build == 'true' }}
+    needs: [prepare, draft]
+    if: needs.prepare.outputs.build == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -173,9 +121,19 @@ jobs:
           - os: windows-latest
             platform: windows-x86_64
             formats: nsis
+            target: ""
           - os: ubuntu-22.04
             platform: linux-x86_64
             formats: appimage
+            target: ""
+          - os: macos-latest
+            platform: macos-aarch64
+            formats: app,dmg
+            target: aarch64-apple-darwin
+          - os: macos-latest
+            platform: macos-x86_64
+            formats: app,dmg
+            target: x86_64-apple-darwin
 
     runs-on: ${{ matrix.os }}
 
@@ -191,14 +149,18 @@ jobs:
           sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev libvulkan-dev libfontconfig-dev libfreetype-dev libfuse2 file
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
 
       - uses: swatinem/rust-cache@v2
         with:
-          key: native
+          key: native-${{ matrix.platform }}
 
       - name: Install cargo-packager
         run: cargo install cargo-packager --version 0.11.8 --locked
 
+      # Copying the key out of PowerShell often adds a BOM or a line break to the secret;
+      # signing then fails with "Invalid symbol 239".
       - name: Clean up the signing key
         shell: bash
         env:
@@ -213,7 +175,8 @@ jobs:
           echo "CARGO_PACKAGER_SIGN_PRIVATE_KEY=$key" >> "$GITHUB_ENV"
 
       - name: Build
-        run: cargo build --release --locked -p devbench-app -p devbenchd
+        shell: bash
+        run: cargo build --release --locked -p devbench-app -p devbenchd ${{ matrix.target && format('--target {0}', matrix.target) || '' }}
 
       - name: Package and sign
         shell: bash
@@ -222,7 +185,7 @@ jobs:
           # linuxdeploy and appimagetool are AppImages themselves; there is no FUSE on the runner.
           APPIMAGE_EXTRACT_AND_RUN: "1"
           NO_STRIP: "1"
-        run: cargo packager -p devbench-app --release --formats ${{ matrix.formats }}
+        run: cargo packager -p devbench-app --release --formats ${{ matrix.formats }} ${{ matrix.target && format('--target {0}', matrix.target) || '' }}
 
       - name: Upload to the draft release
         shell: bash
@@ -231,11 +194,11 @@ jobs:
         run: |
           tag="${{ needs.prepare.outputs.tag }}"
           version="${tag#v}"
-          node .github/scripts/app-release.mjs collect --dir target/release --platform "${{ matrix.platform }}" \
+          dir="target/${{ matrix.target }}/release"
+          [ -d "$dir" ] || dir=target/release
+          node .github/scripts/app-release.mjs collect --dir "$dir" --platform "${{ matrix.platform }}" \
             --version "$version" --tag "$tag" --repo "${{ github.repository }}" --out upload
-          # The Tauri build opens the draft; should it have failed, open one here.
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --draft --verify-tag --title "DevBench $tag"
-          # The platform entry only feeds latest-app.json; it is not for download.
+          # The platform entry only feeds the manifest; it is not for download.
           find upload -type f ! -name '*.platform.json' -print0 | xargs -0 gh release upload "$tag" --clobber
 
       - uses: actions/upload-artifact@v4
@@ -244,7 +207,9 @@ jobs:
           path: upload/*.platform.json
           if-no-files-found: ignore
 
-  # Puts the platforms the native app built for into latest-app.json and attaches it.
+  # Puts the platforms that were built into latest.json, the file installed copies read (the
+  # Tauri app's too, which so updates to this app), and into latest-app.json for copies of
+  # "DevBench Preview".
   native-manifest:
     needs: [prepare, native]
     if: ${{ !cancelled() && needs.prepare.outputs.build == 'true' }}
@@ -260,12 +225,13 @@ jobs:
           path: parts
           merge-multiple: true
 
-      - name: Write and attach latest-app.json
+      - name: Write and attach latest.json
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="${{ needs.prepare.outputs.tag }}"
           gh release view "$tag" --json body --jq .body > notes.md
-          node .github/scripts/app-release.mjs manifest --version "${tag#v}" --notes notes.md --parts parts --out latest-app.json
-          cat latest-app.json
-          gh release upload "$tag" latest-app.json --clobber
+          node .github/scripts/app-release.mjs manifest --version "${tag#v}" --notes notes.md --parts parts --out latest.json
+          cat latest.json
+          cp latest.json latest-app.json
+          gh release upload "$tag" latest.json latest-app.json --clobber

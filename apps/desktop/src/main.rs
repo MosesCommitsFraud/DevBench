@@ -37,6 +37,15 @@ use gpui_kit::*;
 const APP_ID: &str = "io.github.devbench.app";
 
 fn main() {
+    // `devbench-app mcp`: the MCP server on stdio. Agents set up with the app's own path (the
+    // Linux AppImage runs only this program) keep working.
+    if std::env::args().nth(1).as_deref() == Some("mcp") {
+        if let Err(e) = devbench_mcp::run() {
+            eprintln!("devbench mcp: {e:#}");
+            std::process::exit(1);
+        }
+        return;
+    }
     timing::start();
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("devbench_app=info,warn")).init();
 

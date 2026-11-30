@@ -14,6 +14,8 @@ path = "src/main.rs"
 [dependencies]
 devbench-client.workspace = true
 devbench-core.workspace = true
+# `devbench-app mcp`: the MCP server, for agents set up with the app's own path.
+devbench-mcp.workspace = true
 devbench-proto.workspace = true
 alacritty_terminal.workspace = true
 anyhow.workspace = true
@@ -40,13 +42,15 @@ windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_System_
 embed-resource = "3"
 
 # Installers and update bundles, made by cargo-packager in the release workflow (see
-# docs/releasing.md): NSIS per user on Windows, AppImage on Linux. devbenchd ships in the
-# same folder; the app starts its own copy of it from there.
+# docs/releasing.md): NSIS per user on Windows, AppImage on Linux, an app bundle and a disk
+# image on macOS. devbenchd ships in the same folder; the app starts its own copy of it from
+# there.
 #
-# Until the native app replaces the Tauri app (phase 8), it installs as "DevBench Preview",
-# so the two do not share an installation folder or an uninstall entry.
+# "DevBench": the native app takes the place of the Tauri app. On Windows it installs into the
+# same folder (%LOCALAPPDATA%\DevBench) and takes over the Start menu and uninstall entries; on
+# macOS its bundle is DevBench.app, so an update replaces the old app in place.
 [package.metadata.packager]
-product-name = "DevBench Preview"
+product-name = "DevBench"
 # Also the app's identity towards the system (main.rs APP_ID): notifications and the Start
 # menu shortcut use it.
 identifier = "io.github.devbench.app"
@@ -57,6 +61,7 @@ icons = [
     "resources/app-icon/128x128.png",
     "resources/app-icon/256x256.png",
     "resources/app-icon.ico",
+    "resources/app-icon.icns",
 ]
 binaries = [{ path = "devbench-app", main = true }, { path = "devbenchd" }]
 
