@@ -6,7 +6,9 @@
 mod app;
 mod assets;
 mod daemon;
+mod lanes;
 mod new_session;
+mod sidebar;
 mod terminal;
 mod theme;
 mod update;
