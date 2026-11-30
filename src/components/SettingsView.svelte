@@ -9,6 +9,7 @@
   import Tile from "./Tile.svelte";
   import ColorPicker from "./ColorPicker.svelte";
   import UpdateCard from "./UpdateCard.svelte";
+  import { sessions, setSessionsEnabled } from "../lib/sessions.svelte";
 
   const themes: [ThemeChoice, string][] = [
     ["system", "theme.system"],
@@ -250,6 +251,13 @@
           {#each [["auto", t("settings.language.auto")], ["de", "Deutsch"], ["en", "English"]] as [value, label] (value)}
             <button type="button" aria-pressed={langChoice() === value} onclick={() => setLang(value as "auto" | "de" | "en")}>{label}</button>
           {/each}
+        </span>
+      </div>
+      <div class="field">
+        <span>{t("settings.experimental")}: {t("settings.experimental.sessions")}</span>
+        <span class="seg">
+          <button type="button" aria-pressed={!sessions.enabled} onclick={() => setSessionsEnabled(false)}>{t("settings.off")}</button>
+          <button type="button" aria-pressed={sessions.enabled} onclick={() => setSessionsEnabled(true)}>{t("settings.on")}</button>
         </span>
       </div>
       <div class="field wide">

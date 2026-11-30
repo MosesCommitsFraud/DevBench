@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { Server, Activity, Settings, FolderOpen, Sun, Moon, Search, SquareTerminal, Monitor, Play, Zap, Palette, ArrowUpCircle } from "@lucide/svelte";
+  import { Server, Activity, Settings, FolderOpen, Sun, Moon, Search, SquareTerminal, Monitor, Play, Zap, Palette, ArrowUpCircle, Bot } from "@lucide/svelte";
   import { api, type Machine, type SetupStep, type Vm } from "./lib/api";
   import { checkServer, startServerChecks } from "./lib/server.svelte";
   import { t } from "./lib/i18n.svelte";
@@ -24,8 +24,11 @@
   import CommandPalette, { type Command } from "./components/CommandPalette.svelte";
   import Sketch from "./components/Sketch.svelte";
   import Tile from "./components/Tile.svelte";
+  import SessionsView from "./components/SessionsView.svelte";
+  import SessionTerm from "./components/SessionTerm.svelte";
+  import { connectSessions, isLive, sessions, statusDot, waitingCount } from "./lib/sessions.svelte";
 
-  type View = "machines" | "files" | "activity" | "settings";
+  type View = "machines" | "sessions" | "files" | "activity" | "settings";
   let view = $state<View>("machines");
   /** A screen (VNC) or terminal covering the window; vm null = the machine itself. */
   let session = $state<{ kind: "screen" | "terminal"; machine: Machine; vm: Vm | null; step?: SetupStep | null } | null>(null);
@@ -41,9 +44,15 @@
     void initUpdates();
     void startForwards(store.config.machines.map((m) => m.id));
     startServerChecks();
+    if (sessions.enabled) void connectSessions();
   });
 
   // Screen pictures only while the dashboard is in front
+  // Switched off in Settings while it was shown
+  $effect(() => {
+    if (!sessions.enabled && view === "sessions") view = "machines";
+  });
+
   $effect(() => {
     wantPreviews(ready && view === "machines" && !session);
     wantGuests(ready && view === "machines" && !session);
@@ -79,6 +88,7 @@
     out.push(
       { id: "v:machines", group: go, label: t("nav.machines"), icon: Server, run: () => (view = "machines") },
       { id: "v:files", group: go, label: t("nav.files"), icon: FolderOpen, run: () => (view = "files") },
+      ...(sessions.enabled ? [{ id: "v:sessions", group: go, label: t("nav.sessions"), icon: Bot, run: () => (view = "sessions") }] : []),
       { id: "v:activity", group: go, label: t("nav.activity"), icon: Activity, run: () => (view = "activity") },
       { id: "v:settings", group: go, label: t("nav.settings"), icon: Settings, run: () => (view = "settings") },
       { id: "theme", group: go, label: t("theme.toggle"), icon: Palette, run: toggleTheme },
@@ -156,6 +166,21 @@
           {/each}
         </div>
 
+        {#if sessions.enabled}
+          <button class="nav" class:active={view === "sessions"} onclick={() => (view = "sessions")}>
+            <Bot size={16} strokeWidth={1.5} />{t("nav.sessions")}
+            {#if waitingCount()}<span class="count wait">{waitingCount()}</span>{/if}
+          </button>
+          <div class="tree">
+            {#each sessions.list.filter((x) => isLive(x.status)) as s (s.id)}
+              <button class="node session" onclick={() => (sessions.open = s.id)}>
+                <span class="dot {statusDot(s.status)}"></span>
+                <span class="label">{s.title}</span>
+              </button>
+            {/each}
+          </div>
+        {/if}
+
         <button class="nav" class:active={view === "files"} onclick={() => (view = "files")}>
           <FolderOpen size={16} strokeWidth={1.5} />{t("nav.files")}
         </button>
@@ -201,6 +226,8 @@
             {/each}
           </div>
         {/if}
+      {:else if view === "sessions"}
+        <SessionsView onOpen={(id) => (sessions.open = id)} />
       {:else if view === "files"}
         <FilesView />
       {:else if view === "activity"}
@@ -216,6 +243,12 @@
   <VncView machine={session.machine} vm={session.vm} onClose={closeSession} />
 {:else if session?.kind === "terminal"}
   <TermView machine={session.machine} vm={session.vm} step={session.step ?? null} onClose={closeSession} />
+{/if}
+
+{#if sessions.open !== null}
+  {#key sessions.open}
+    <SessionTerm id={sessions.open} onClose={() => (sessions.open = null)} />
+  {/key}
 {/if}
 
 <CommandPalette bind:open={palette} {commands} />
@@ -366,6 +399,16 @@
   .count.live {
     color: var(--on);
     background: var(--on-soft);
+  }
+  .count.wait {
+    color: var(--accent-text);
+    background: var(--raised);
+  }
+  .node.session {
+    height: 28px;
+    margin-left: 12px;
+    color: var(--text-2);
+    font-size: 13px;
   }
   .update-line {
     color: var(--text);

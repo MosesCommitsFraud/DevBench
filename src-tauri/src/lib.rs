@@ -1,6 +1,7 @@
 //! DevBench: a control center for home servers and their virtual machines.
 
 mod error;
+mod sessions;
 
 use std::sync::Arc;
 
@@ -342,6 +343,104 @@ fn local_places() -> Vec<(String, String)> {
     v
 }
 
+// Sessions in devbenchd (experimental): terminals and agents that keep running without the window.
+
+/// Connects to devbenchd, starting it when it does not run; answers with its version.
+#[tauri::command]
+async fn sessions_connect(app: tauri::AppHandle, sessions: State<'_, sessions::Sessions>) -> CmdResult<String> {
+    Ok(sessions.conn(&app).await?.server.clone())
+}
+
+#[tauri::command]
+async fn sessions_list(
+    app: tauri::AppHandle,
+    sessions: State<'_, sessions::Sessions>,
+) -> CmdResult<Vec<devbench_proto::SessionInfo>> {
+    Ok(sessions.list(&app).await?)
+}
+
+#[tauri::command]
+async fn session_create(
+    app: tauri::AppHandle,
+    sessions: State<'_, sessions::Sessions>,
+    request: devbench_proto::CreateSession,
+) -> CmdResult<devbench_proto::SessionInfo> {
+    Ok(sessions.create(&app, request).await?)
+}
+
+#[tauri::command]
+async fn session_resume(
+    app: tauri::AppHandle,
+    sessions: State<'_, sessions::Sessions>,
+    id: devbench_proto::SessionId,
+) -> CmdResult<devbench_proto::SessionInfo> {
+    Ok(sessions.session(&app, devbench_proto::Request::Resume { session: id }).await?)
+}
+
+#[tauri::command]
+async fn session_kill(
+    app: tauri::AppHandle,
+    sessions: State<'_, sessions::Sessions>,
+    id: devbench_proto::SessionId,
+) -> CmdResult<()> {
+    sessions.request(&app, devbench_proto::Request::Kill { session: id }).await?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn session_remove(
+    app: tauri::AppHandle,
+    sessions: State<'_, sessions::Sessions>,
+    id: devbench_proto::SessionId,
+) -> CmdResult<()> {
+    sessions.request(&app, devbench_proto::Request::Remove { session: id }).await?;
+    Ok(())
+}
+
+/// Sends the session's screen, then its output, to `channel` as protocol frames.
+#[tauri::command]
+async fn session_attach(
+    app: tauri::AppHandle,
+    sessions: State<'_, sessions::Sessions>,
+    id: devbench_proto::SessionId,
+    cols: u16,
+    rows: u16,
+    channel: tauri::ipc::Channel<tauri::ipc::InvokeResponseBody>,
+) -> CmdResult<devbench_proto::SessionInfo> {
+    Ok(sessions.attach(&app, id, cols, rows, channel).await?)
+}
+
+#[tauri::command]
+async fn session_detach(
+    app: tauri::AppHandle,
+    sessions: State<'_, sessions::Sessions>,
+    id: devbench_proto::SessionId,
+) -> CmdResult<()> {
+    Ok(sessions.detach(&app, id).await?)
+}
+
+#[tauri::command]
+async fn session_input(
+    app: tauri::AppHandle,
+    sessions: State<'_, sessions::Sessions>,
+    id: devbench_proto::SessionId,
+    data: Vec<u8>,
+) -> CmdResult<()> {
+    Ok(sessions.input(&app, id, &data).await?)
+}
+
+#[tauri::command]
+async fn session_resize(
+    app: tauri::AppHandle,
+    sessions: State<'_, sessions::Sessions>,
+    id: devbench_proto::SessionId,
+    cols: u16,
+    rows: u16,
+) -> CmdResult<()> {
+    sessions.request(&app, devbench_proto::Request::Resize { session: id, cols, rows }).await?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let (core, load_error) = Core::load();
@@ -364,6 +463,7 @@ pub fn run() {
             startup_error: load_error,
             previews: Default::default(),
         })
+        .manage(sessions::Sessions::default())
         .invoke_handler(tauri::generate_handler![
             get_config,
             startup_error,
@@ -399,6 +499,16 @@ pub fn run() {
             fs_delete,
             fs_copy,
             fs_cancel,
+            sessions_connect,
+            sessions_list,
+            session_create,
+            session_resume,
+            session_kill,
+            session_remove,
+            session_attach,
+            session_detach,
+            session_input,
+            session_resize,
         ])
         .run(tauri::generate_context!())
         .expect("error while running DevBench");

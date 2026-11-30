@@ -100,3 +100,108 @@ impl Client {
         }
     }
 }
+
+/// What arrives on a [`Connection`] besides answers.
+#[derive(Debug)]
+pub enum Incoming {
+    Event(devbench_proto::Event),
+    /// A terminal frame as the daemon sent it (see [`devbench_proto::Frame`]), with its session.
+    Frame {
+        session: devbench_proto::SessionId,
+        bytes: Vec<u8>,
+    },
+    /// The daemon closed the connection or stopped.
+    Closed,
+}
+
+type Pending = std::sync::Arc<std::sync::Mutex<std::collections::HashMap<u64, tokio::sync::oneshot::Sender<Outcome>>>>;
+
+/// A long-lived connection for an app: several requests at once, events and terminal output as
+/// they come.
+pub struct Connection {
+    tx: tokio::sync::mpsc::UnboundedSender<Message>,
+    pending: Pending,
+    next_id: std::sync::atomic::AtomicU64,
+    /// The daemon's version.
+    pub server: String,
+}
+
+impl Connection {
+    pub async fn connect(
+        endpoint: &Endpoint,
+        name: &str,
+    ) -> Result<(std::sync::Arc<Connection>, tokio::sync::mpsc::UnboundedReceiver<Incoming>)> {
+        let client = Client::connect(endpoint, name).await?;
+        let (mut sink, mut source) = client.socket.split();
+        let (tx, mut outgoing) = tokio::sync::mpsc::unbounded_channel::<Message>();
+        let (incoming_tx, incoming) = tokio::sync::mpsc::unbounded_channel();
+        let pending: Pending = Default::default();
+        tokio::spawn(async move {
+            while let Some(m) = outgoing.recv().await {
+                if sink.send(m).await.is_err() {
+                    break;
+                }
+            }
+        });
+        let waiting = pending.clone();
+        tokio::spawn(async move {
+            while let Some(Ok(msg)) = source.next().await {
+                match msg {
+                    Message::Text(t) => match serde_json::from_str::<ServerMessage>(&t) {
+                        Ok(ServerMessage::Response { id, outcome }) => {
+                            if let Some(w) = waiting.lock().unwrap().remove(&id) {
+                                let _ = w.send(outcome);
+                            }
+                        }
+                        Ok(ServerMessage::Event { event }) => {
+                            let _ = incoming_tx.send(Incoming::Event(event));
+                        }
+                        _ => {}
+                    },
+                    Message::Binary(b) => {
+                        if let Ok(frame) = devbench_proto::Frame::decode(&b) {
+                            let _ = incoming_tx.send(Incoming::Frame { session: frame.session(), bytes: b.to_vec() });
+                        }
+                    }
+                    Message::Close(_) => break,
+                    _ => {}
+                }
+            }
+            // Requests still waiting fail with "closed".
+            waiting.lock().unwrap().clear();
+            let _ = incoming_tx.send(Incoming::Closed);
+        });
+        let conn = Connection { tx, pending, next_id: 1.into(), server: client.server };
+        Ok((std::sync::Arc::new(conn), incoming))
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.tx.is_closed()
+    }
+
+    pub async fn request(&self, request: Request) -> Result<Response> {
+        let id = self.next_id.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let (answer_tx, answer) = tokio::sync::oneshot::channel();
+        self.pending.lock().unwrap().insert(id, answer_tx);
+        let msg = ClientMessage::Request { id, request };
+        if self.tx.send(Message::text(serde_json::to_string(&msg)?)).is_err() {
+            self.pending.lock().unwrap().remove(&id);
+            bail!("devbenchd closed the connection");
+        }
+        match tokio::time::timeout(Duration::from_secs(30), answer).await {
+            Ok(Ok(Outcome::Ok(r))) => Ok(r),
+            Ok(Ok(Outcome::Err(e))) => Err(anyhow!(e.message)),
+            Ok(Err(_)) => bail!("devbenchd closed the connection"),
+            Err(_) => {
+                self.pending.lock().unwrap().remove(&id);
+                bail!("devbenchd did not answer within 30 seconds")
+            }
+        }
+    }
+
+    /// Keyboard input for a session.
+    pub fn input(&self, session: devbench_proto::SessionId, data: &[u8]) -> Result<()> {
+        let frame = devbench_proto::Frame::Input { session, data }.encode();
+        self.tx.send(Message::binary(frame)).map_err(|_| anyhow!("devbenchd closed the connection"))
+    }
+}
