@@ -82,6 +82,8 @@ fn spawn(endpoint: &str, data: &std::path::Path) -> Child {
         .env("DEVBENCHD_FAKE_GITHUB", data.join("issues.json"))
         .env("DEVBENCHD_OFFLINE", "1")
         .env("DEVBENCHD_SANDBOX", data.join("sandbox"))
+        // Proofs take pictures of this file instead of the screen.
+        .env("DEVBENCHD_FAKE_SCREEN", data.join("screen.png"))
         // A stand-in for Claude Code that keeps running and ignores its arguments.
         .env("DEVBENCHD_CLAUDE", fake_claude(data))
         .stdin(Stdio::null())
@@ -1523,4 +1525,129 @@ async fn pull_request_work_is_handed_to_agents() {
         request(&mut a, n, Request::Kill { session: s }).await;
     }
     let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// A PNG of `w` × `h` pixels in one color.
+fn png_of(w: u32, h: u32, rgba: [u8; 4]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut enc = png::Encoder::new(&mut out, w, h);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    let mut writer = enc.write_header().unwrap();
+    writer.write_image_data(&rgba.repeat((w * h) as usize)).unwrap();
+    drop(writer);
+    out
+}
+
+#[tokio::test]
+async fn a_lane_proves_its_change_and_ship_wants_a_proof_of_the_latest_commit() {
+    use base64::Engine;
+    use devbench_proto::{IssueRef, Verdict};
+    let d = Daemon::start();
+    let repo = lane_repo_with(
+        "proof",
+        "checks = [\"echo checked\"]\n[proof]\ntarget = \"local\"\nrequired = true\nwait = 0\n",
+    );
+    let remote = repo.with_extension("remote.git");
+    let _ = std::fs::remove_dir_all(&remote);
+    git_in(&repo.display().to_string(), &["init", "--quiet", "--bare", &remote.display().to_string()]);
+    git_in(&repo.display().to_string(), &["remote", "set-url", "--push", "origin", &remote.display().to_string()]);
+    let mut a = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Repo(info)) =
+        request(&mut a, 1, Request::RepoAdd { source: repo.display().to_string() }).await
+    else {
+        panic!()
+    };
+    let Outcome::Ok(Response::Lane(lane)) = request(&mut a, 2, issue_lane(info.id, Some(Runner::ClaudeSandbox))).await
+    else {
+        panic!()
+    };
+    let session = lane.session.expect("the lane's agent");
+    std::fs::write(std::path::Path::new(&lane.path).join("fix.txt"), "fixed\n").unwrap();
+    git_in(&lane.path, &["add", "fix.txt"]);
+    git_in(&lane.path, &["commit", "-q", "-m", "Fix the login"]);
+    let ship = Request::LaneShip { lane: lane.id };
+    let refused = |o: Outcome| match o {
+        Outcome::Err(e) => e.message,
+        other => panic!("not refused: {other:?}"),
+    };
+    assert!(refused(request(&mut a, 3, ship.clone()).await).contains("requires a proof"));
+
+    // The agent proves: begin, a screenshot, the end.
+    std::fs::write(d.data.join("screen.png"), png_of(40, 30, [10, 200, 30, 255])).unwrap();
+    let said = mcp_calls(
+        &d,
+        session,
+        &[
+            ("proof_end", serde_json::json!({ "pass": true, "note": "early" })),
+            ("proof_begin", serde_json::json!({})),
+            ("proof_end", serde_json::json!({ "pass": true, "note": "nothing shown" })),
+            ("proof_shot", serde_json::json!({ "label": "The login works" })),
+            ("proof_end", serde_json::json!({ "pass": true, "note": "Umlauts log in." })),
+        ],
+    );
+    assert!(said[0].contains("no proof going on"), "{said:?}");
+    assert!(said[1].contains("began on this PC"), "{said:?}");
+    assert!(said[2].contains("take a screenshot"), "a passing proof shows something: {said:?}");
+    assert!(said[3].contains("Picture 1 of the proof: The login works"), "{said:?}");
+    assert!(said[4].contains("passed, 1 pictures") && said[4].contains("issue has a comment"), "{said:?}");
+
+    let Outcome::Ok(Response::Proofs(proofs)) = request(&mut a, 4, Request::ProofList { lane: Some(lane.id) }).await
+    else {
+        panic!()
+    };
+    let p = &proofs[0];
+    assert_eq!((p.verdict, p.shots.len(), p.stale, p.posted), (Some(Verdict::Pass), 1, false, true), "{p:?}");
+    assert_eq!(p.target, "local");
+    let Outcome::Ok(Response::ProofImage(img)) = request(&mut a, 5, Request::ProofImage { proof: p.id, n: 1 }).await
+    else {
+        panic!()
+    };
+    let png = base64::engine::general_purpose::STANDARD.decode(&img.png_base64).unwrap();
+    assert_eq!(png, png_of(40, 30, [10, 200, 30, 255]), "kept as taken");
+    let issue = IssueRef { repo: info.id, number: 7 };
+    let Outcome::Ok(Response::Issue(detail)) = request(&mut a, 6, Request::IssueView { issue, refresh: true }).await
+    else {
+        panic!()
+    };
+    let comment = detail.comments.iter().map(|c| c.body.clone()).find(|b| b.contains("Proof passed")).expect("told");
+    assert!(comment.contains("Umlauts log in.") && !comment.contains(&lane.path), "{comment}");
+
+    let Outcome::Ok(Response::Ship(shipped)) = request(&mut a, 7, ship.clone()).await else { panic!() };
+    assert!(shipped.pushed, "{shipped:?}");
+
+    // A newer commit makes the proof stale, and shipping waits for a new one.
+    git_in(&lane.path, &["commit", "-q", "--allow-empty", "-m", "One more thing"]);
+    let Outcome::Ok(Response::Proofs(proofs)) = request(&mut a, 8, Request::ProofList { lane: Some(lane.id) }).await
+    else {
+        panic!()
+    };
+    assert!(proofs[0].stale);
+    assert!(refused(request(&mut a, 9, ship).await).contains("older than the latest commit"));
+
+    // While this lane proves, another lane of the repository finds the target busy.
+    let said = mcp_calls(&d, session, &[("proof_begin", serde_json::json!({}))]);
+    assert!(said[0].contains("began"), "{said:?}");
+    let other = devbench_proto::CreateLane {
+        repo: info.id,
+        from: devbench_proto::LaneFrom::Free { name: "other".into() },
+        agent: Some(Runner::ClaudeSandbox),
+        confirmed_direct: false,
+        cols: 80,
+        rows: 24,
+    };
+    let Outcome::Ok(Response::Lane(other)) = request(&mut a, 10, Request::LaneCreate(other)).await else { panic!() };
+    let said = mcp_calls(&d, other.session.unwrap(), &[("proof_begin", serde_json::json!({}))]);
+    assert!(said[0].contains("this PC is busy"), "{said:?}");
+    let Outcome::Ok(Response::ProofLeases(leases)) = request(&mut a, 11, Request::ProofLeases).await else { panic!() };
+    assert_eq!(leases.iter().map(|l| l.lane).collect::<Vec<_>>(), [lane.id]);
+    // The user frees it; then the other lane may prove.
+    request(&mut a, 12, Request::ProofRelease { target: "local".into() }).await;
+    let said = mcp_calls(&d, other.session.unwrap(), &[("proof_begin", serde_json::json!({}))]);
+    assert!(said[0].contains("began"), "{said:?}");
+    for (n, s) in [(13, session), (14, other.session.unwrap())] {
+        request(&mut a, n, Request::Kill { session: s }).await;
+    }
+    let _ = std::fs::remove_dir_all(&repo);
+    let _ = std::fs::remove_dir_all(&remote);
 }
