@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/devbench-core", "crates/devbench-mcp", "crates/devbench-client", "crates/devbench-git", "crates/devbench-proto", "crates/devbenchd", "src-tauri"]
+members = ["crates/devbench-core", "crates/devbench-mcp", "crates/devbench-client", "crates/devbench-git", "crates/devbench-proto", "crates/devbenchd", "apps/desktop", "src-tauri"]
 
 [workspace.package]
 version = "0.4.2"
@@ -16,6 +16,7 @@ devbench-mcp = { path = "crates/devbench-mcp" }
 devbench-proto = { path = "crates/devbench-proto" }
 devbench-client = { path = "crates/devbench-client" }
 devbench-git = { path = "crates/devbench-git" }
+alacritty_terminal = "0.26.0"
 anyhow = "1.0.105"
 base64 = "0.23.1"
 dirs = "7.0.0"
@@ -35,6 +36,11 @@ tokio-tungstenite = "0.30.0"
 toml = "1.2.3"
 vnc-rs = "0.6.1"
 windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+
+# Dependencies are built optimized even in debug builds: GPUI is far too slow unoptimized, and
+# DevBench's own code still compiles fast.
+[profile.dev.package."*"]
+opt-level = 2
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

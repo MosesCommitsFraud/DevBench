@@ -1,0 +1,25 @@
+[package]
+name = "devbench-app"
+description = "DevBench's native desktop app: agent sessions in devbenchd, in GPUI"
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "devbench-app"
+path = "src/main.rs"
+
+[dependencies]
+devbench-client.workspace = true
+devbench-proto.workspace = true
+alacritty_terminal.workspace = true
+anyhow.workspace = true
+env_logger = "0.11"
+gpui-kit = "0.11.0"
+log.workspace = true
+tokio.workspace = true
+
+[build-dependencies]
+embed-resource = "3"

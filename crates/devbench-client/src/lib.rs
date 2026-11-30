@@ -13,6 +13,7 @@ use tokio_tungstenite::tungstenite::Message;
 pub mod winsec;
 
 pub mod autostart;
+pub mod daemon;
 
 pub trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}

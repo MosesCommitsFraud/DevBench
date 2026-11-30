@@ -1,0 +1,51 @@
+//! DevBench's native desktop app: agent sessions that run in devbenchd, shown in GPUI.
+
+// Release builds start without a console window.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod app;
+mod assets;
+mod daemon;
+mod terminal;
+mod theme;
+
+use gpui_kit::component::TitleBar;
+use gpui_kit::*;
+
+fn main() {
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("devbench_app=info,warn")).init();
+
+    // devbench-client runs on tokio; a small runtime of its own, alive as long as the app.
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .thread_name("devbench-io")
+        .enable_all()
+        .build()
+        .expect("failed to start the I/O runtime");
+    let handle = runtime.handle().clone();
+
+    gpui_kit::application().with_assets(assets::Assets).run(move |cx| {
+        gpui_kit::init(cx);
+        theme::load_fonts(cx);
+        theme::apply(cx.window_appearance(), cx);
+
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1200.), px(780.)), cx))),
+            window_min_size: Some(size(px(640.), px(400.))),
+            // The app draws its own title bar (see `app::Workspace::title_bar`).
+            ..TitleBar::window_options()
+        };
+        let daemon = cx.new(|cx| daemon::Daemon::new(handle.clone(), cx));
+        gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| app::Workspace::new(daemon, window, cx)))
+            .expect("failed to open the main window");
+        // The app is its window: closing it quits. Sessions go on in devbenchd.
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
+        cx.activate(true);
+    });
+    drop(runtime);
+}
