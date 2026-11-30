@@ -1,0 +1,241 @@
+//! Runs the real devbenchd on a private endpoint and talks to it the way the app does.
+
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
+
+use devbench_proto::{
+    ClientMessage, CreateSession, Event, Frame, NewSessionKind, Outcome, PROTOCOL_VERSION, Request, Response, Runner,
+    ServerMessage, SessionId, SessionInfo, Status,
+};
+use futures_util::{SinkExt, StreamExt};
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio_tungstenite::WebSocketStream;
+use tokio_tungstenite::tungstenite::Message;
+
+trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
+impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}
+type Ws = WebSocketStream<Box<dyn Io>>;
+
+static COUNT: AtomicU32 = AtomicU32::new(0);
+
+struct Daemon {
+    child: Child,
+    endpoint: String,
+    data: std::path::PathBuf,
+}
+
+impl Daemon {
+    fn start() -> Daemon {
+        let n = COUNT.fetch_add(1, Ordering::SeqCst);
+        let tag = format!("test-{}-{n}", std::process::id());
+        let data = std::env::temp_dir().join(format!("devbenchd-{tag}"));
+        let _ = std::fs::remove_dir_all(&data);
+        let endpoint = if cfg!(windows) {
+            format!(r"\\.\pipe\devbenchd-{tag}")
+        } else {
+            data.join("d.sock").display().to_string()
+        };
+        let child = spawn(&endpoint, &data);
+        Daemon { child, endpoint, data }
+    }
+}
+
+fn spawn(endpoint: &str, data: &std::path::Path) -> Child {
+    Command::new(env!("CARGO_BIN_EXE_devbenchd"))
+        .env("DEVBENCHD_ENDPOINT", endpoint)
+        .env("DEVBENCHD_DATA", data)
+        .env("DEVBENCHD_LOG", "warn")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("devbenchd starts")
+}
+
+impl Drop for Daemon {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let _ = std::fs::remove_dir_all(&self.data);
+    }
+}
+
+async fn open(endpoint: &str) -> Box<dyn Io> {
+    for _ in 0..100 {
+        #[cfg(windows)]
+        if let Ok(p) = tokio::net::windows::named_pipe::ClientOptions::new().open(endpoint) {
+            return Box::new(p);
+        }
+        #[cfg(unix)]
+        if let Ok(s) = tokio::net::UnixStream::connect(endpoint).await {
+            return Box::new(s);
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("devbenchd did not open {endpoint}");
+}
+
+async fn connect_raw(endpoint: &str, protocol: u32) -> (Ws, ServerMessage) {
+    let (mut ws, _) = tokio_tungstenite::client_async("ws://devbenchd/", open(endpoint).await).await.unwrap();
+    send(&mut ws, &ClientMessage::Hello { protocol, client: "test".into() }).await;
+    let answer = next_text(&mut ws).await;
+    (ws, answer)
+}
+
+async fn connect(endpoint: &str) -> Ws {
+    let (ws, answer) = connect_raw(endpoint, PROTOCOL_VERSION).await;
+    assert!(matches!(answer, ServerMessage::Welcome { .. }), "{answer:?}");
+    ws
+}
+
+async fn send(ws: &mut Ws, msg: &ClientMessage) {
+    ws.send(Message::text(serde_json::to_string(msg).unwrap())).await.unwrap();
+}
+
+/// The next message, text or binary, within five seconds.
+async fn next(ws: &mut Ws) -> Message {
+    tokio::time::timeout(Duration::from_secs(5), ws.next()).await.expect("an answer in time").unwrap().unwrap()
+}
+
+async fn next_text(ws: &mut Ws) -> ServerMessage {
+    loop {
+        if let Message::Text(t) = next(ws).await {
+            return serde_json::from_str(&t).unwrap();
+        }
+    }
+}
+
+/// Sends a request and returns its answer, skipping events and frames that come first.
+async fn request(ws: &mut Ws, id: u64, request: Request) -> Outcome {
+    send(ws, &ClientMessage::Request { id, request }).await;
+    loop {
+        if let ServerMessage::Response { id: got, outcome } = next_text(ws).await
+            && got == id
+        {
+            return outcome;
+        }
+    }
+}
+
+/// Reads terminal frames of `session` until their text contains `needle`; a snapshot replaces
+/// what came before. Like any terminal, it answers the program's cursor position query (ConPTY
+/// asks at start and waits).
+async fn read_until(ws: &mut Ws, session: SessionId, needle: &str) -> String {
+    let mut seen = String::new();
+    while !seen.contains(needle) {
+        if let Message::Binary(b) = next(ws).await {
+            match Frame::decode(&b).unwrap() {
+                Frame::Snapshot { session: s, data } if s == session => seen = String::from_utf8_lossy(data).into(),
+                Frame::Output { session: s, data } if s == session => {
+                    if data.windows(4).any(|w| w == b"\x1b[6n") {
+                        let answer = Frame::Input { session, data: b"\x1b[1;1R" }.encode();
+                        ws.send(Message::binary(answer)).await.unwrap();
+                    }
+                    seen.push_str(&String::from_utf8_lossy(data));
+                }
+                _ => {}
+            }
+        }
+    }
+    seen
+}
+
+fn shell(argv_windows: &[&str], argv_unix: &[&str]) -> NewSessionKind {
+    let argv = if cfg!(windows) { argv_windows } else { argv_unix };
+    NewSessionKind::Shell { argv: argv.iter().map(|s| s.to_string()).collect() }
+}
+
+#[tokio::test]
+async fn refuses_other_protocol_versions() {
+    let d = Daemon::start();
+    let (_, answer) = connect_raw(&d.endpoint, PROTOCOL_VERSION + 1).await;
+    match answer {
+        ServerMessage::Rejected { protocol, message } => {
+            assert_eq!(protocol, PROTOCOL_VERSION);
+            assert!(message.contains("newer"), "{message}");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_second_daemon_refuses_to_start() {
+    let d = Daemon::start();
+    let _ = connect(&d.endpoint).await; // the first one is up
+    let second = spawn(&d.endpoint, &d.data.join("second")).wait_with_output().unwrap();
+    assert!(!second.status.success());
+    let err = String::from_utf8_lossy(&second.stderr);
+    assert!(err.contains("already running"), "{err}");
+}
+
+#[tokio::test]
+async fn a_session_outlives_its_client() {
+    let d = Daemon::start();
+    let cwd = std::env::temp_dir().display().to_string();
+    let mut a = connect(&d.endpoint).await;
+    let create = CreateSession {
+        cwd,
+        kind: shell(&["cmd.exe", "/k", "echo hello-devbench"], &["sh", "-c", "echo hello-devbench; exec cat"]),
+        runner: Runner::Direct,
+        title: Some("test".into()),
+        cols: 80,
+        rows: 24,
+        confirmed_direct: false,
+    };
+    let Outcome::Ok(Response::Session(info)) = request(&mut a, 1, Request::Create(create)).await else {
+        panic!("session not created")
+    };
+    assert_eq!(info.status, Status::Running);
+    let id = info.id;
+
+    assert!(matches!(request(&mut a, 2, Request::Attach { session: id }).await, Outcome::Ok(Response::Session(_))));
+    read_until(&mut a, id, "hello-devbench").await;
+    let input = if cfg!(windows) { "echo second-line\r" } else { "second-line\n" };
+    a.send(Message::binary(Frame::Input { session: id, data: input.as_bytes() }.encode())).await.unwrap();
+    read_until(&mut a, id, "second-line").await;
+    drop(a); // the window closes
+
+    // A new client finds the session running and its screen as it was.
+    let mut b = connect(&d.endpoint).await;
+    let Outcome::Ok(Response::Sessions(list)) = request(&mut b, 1, Request::List).await else { panic!() };
+    assert_eq!(list.iter().map(|s: &SessionInfo| (s.id, s.status)).collect::<Vec<_>>(), [(id, Status::Running)]);
+    assert!(matches!(request(&mut b, 2, Request::Attach { session: id }).await, Outcome::Ok(_)));
+    let screen = read_until(&mut b, id, "second-line").await;
+    assert!(screen.contains("hello-devbench"), "{screen:?}");
+
+    // Running sessions cannot be removed; ended ones can.
+    assert!(matches!(request(&mut b, 3, Request::Remove { session: id }).await, Outcome::Err(_)));
+    let killed = request(&mut b, 4, Request::Kill { session: id }).await;
+    assert!(matches!(killed, Outcome::Ok(Response::Done)), "{killed:?}");
+    loop {
+        if let ServerMessage::Event { event: Event::Updated(i) } = next_text(&mut b).await
+            && i.id == id
+            && !i.status.is_live()
+        {
+            break;
+        }
+    }
+    assert!(matches!(request(&mut b, 5, Request::Remove { session: id }).await, Outcome::Ok(Response::Done)));
+    let Outcome::Ok(Response::Sessions(list)) = request(&mut b, 6, Request::List).await else { panic!() };
+    assert!(list.is_empty());
+}
+
+#[tokio::test]
+async fn agents_without_a_sandbox_need_confirmation() {
+    let d = Daemon::start();
+    let mut a = connect(&d.endpoint).await;
+    let create = CreateSession {
+        cwd: std::env::temp_dir().display().to_string(),
+        kind: NewSessionKind::Claude { prompt: None },
+        runner: Runner::Direct,
+        title: None,
+        cols: 80,
+        rows: 24,
+        confirmed_direct: false,
+    };
+    match request(&mut a, 1, Request::Create(create)).await {
+        Outcome::Err(e) => assert!(e.message.contains("Confirm"), "{}", e.message),
+        other => panic!("{other:?}"),
+    }
+}

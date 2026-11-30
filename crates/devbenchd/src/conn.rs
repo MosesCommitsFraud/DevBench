@@ -1,0 +1,209 @@
+//! One client connection: WebSocket over the local socket, the hello first, then requests,
+//! events and terminal frames.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use anyhow::{Result, anyhow, bail};
+use devbench_proto::{ClientMessage, ErrorInfo, Frame, Outcome, Request, Response, ServerMessage, SessionId, welcome};
+use futures_util::{SinkExt, StreamExt};
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::sync::{broadcast, mpsc};
+use tokio::task::JoinHandle;
+use tokio_tungstenite::tungstenite::Message;
+
+use crate::daemon::Daemon;
+
+pub async fn handle<S>(daemon: Arc<Daemon>, stream: S)
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    if let Err(e) = serve(daemon, stream).await {
+        log::debug!("connection closed: {e:#}");
+    }
+}
+
+async fn serve<S>(daemon: Arc<Daemon>, stream: S) -> Result<()>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let ws = tokio_tungstenite::accept_async(stream).await?;
+    let (mut sink, mut source) = ws.split();
+
+    // The hello comes first; a client of another protocol version gets told why and is closed.
+    let client = loop {
+        match source.next().await.ok_or_else(|| anyhow!("closed before hello"))?? {
+            Message::Text(t) => match serde_json::from_str::<ClientMessage>(&t) {
+                Ok(ClientMessage::Hello { protocol, client }) => {
+                    let answer = welcome(protocol, env!("CARGO_PKG_VERSION"));
+                    let rejected = matches!(answer, ServerMessage::Rejected { .. });
+                    sink.send(Message::text(serde_json::to_string(&answer)?)).await?;
+                    if rejected {
+                        sink.close().await?;
+                        bail!("{client} speaks protocol {protocol}");
+                    }
+                    break client;
+                }
+                _ => bail!("the first message was not a hello"),
+            },
+            Message::Ping(_) | Message::Pong(_) => continue,
+            _ => bail!("the first message was not a hello"),
+        }
+    };
+    log::debug!("{client} connected");
+
+    // Everything to the client goes through one queue, so responses, snapshots and output keep
+    // their order.
+    let (tx, mut rx) = mpsc::unbounded_channel::<Message>();
+    let writer = tokio::spawn(async move {
+        while let Some(m) = rx.recv().await {
+            if sink.send(m).await.is_err() {
+                break;
+            }
+        }
+    });
+    let mut events = daemon.subscribe();
+    let etx = tx.clone();
+    let event_task = tokio::spawn(async move {
+        loop {
+            match events.recv().await {
+                Ok(event) => {
+                    let msg = ServerMessage::Event { event };
+                    if etx.send(Message::text(serde_json::to_string(&msg).unwrap_or_default())).is_err() {
+                        break;
+                    }
+                }
+                Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(broadcast::error::RecvError::Closed) => break,
+            }
+        }
+    });
+
+    let mut conn = Conn { daemon, tx, attached: HashMap::new() };
+    while let Some(msg) = source.next().await {
+        match msg? {
+            Message::Text(t) => conn.text(&t),
+            Message::Binary(b) => conn.binary(&b),
+            Message::Close(_) => break,
+            _ => {}
+        }
+    }
+    for (_, task) in conn.attached.drain() {
+        task.abort();
+    }
+    event_task.abort();
+    drop(conn.tx);
+    let _ = writer.await;
+    log::debug!("{client} disconnected");
+    Ok(())
+}
+
+struct Conn {
+    daemon: Arc<Daemon>,
+    tx: mpsc::UnboundedSender<Message>,
+    attached: HashMap<SessionId, JoinHandle<()>>,
+}
+
+impl Conn {
+    fn send(&self, msg: &ServerMessage) {
+        let _ = self.tx.send(Message::text(serde_json::to_string(msg).unwrap_or_default()));
+    }
+
+    fn text(&mut self, text: &str) {
+        let (id, request) = match serde_json::from_str::<ClientMessage>(text) {
+            Ok(ClientMessage::Request { id, request }) => (id, request),
+            Ok(ClientMessage::Hello { .. }) => return,
+            Err(e) => {
+                log::warn!("unreadable message: {e}");
+                return;
+            }
+        };
+        let outcome = match self.request(id, request) {
+            Ok(Some(r)) => Outcome::Ok(r),
+            Ok(None) => return, // answered already (attach)
+            Err(e) => Outcome::Err(ErrorInfo { message: format!("{e:#}") }),
+        };
+        self.send(&ServerMessage::Response { id, outcome });
+    }
+
+    fn request(&mut self, id: u64, request: Request) -> Result<Option<Response>> {
+        let d = &self.daemon;
+        Ok(Some(match request {
+            Request::Create(req) => Response::Session(d.create(req)?),
+            Request::List => Response::Sessions(d.list()),
+            Request::Attach { session } => {
+                let live = d.live(session)?;
+                let info = d.info(session)?;
+                if let Some(old) = self.attached.remove(&session) {
+                    old.abort();
+                }
+                let (snapshot, output) = live.attach();
+                self.send(&ServerMessage::Response { id, outcome: Outcome::Ok(Response::Session(info)) });
+                let _ = self.tx.send(Message::binary(Frame::Snapshot { session, data: &snapshot }.encode()));
+                let task = tokio::spawn(forward(session, Arc::downgrade(&live), output, self.tx.clone()));
+                self.attached.insert(session, task);
+                return Ok(None);
+            }
+            Request::Detach { session } => {
+                if let Some(task) = self.attached.remove(&session) {
+                    task.abort();
+                }
+                Response::Done
+            }
+            Request::Resize { session, cols, rows } => {
+                d.resize(session, cols, rows)?;
+                Response::Done
+            }
+            Request::Kill { session } => {
+                d.kill(session)?;
+                Response::Done
+            }
+            Request::Remove { session } => {
+                d.remove(session)?;
+                Response::Done
+            }
+            Request::Resume { .. } => bail!("Resuming sessions is not supported by this devbenchd yet."),
+            Request::Hook { .. } => Response::Hook(None),
+        }))
+    }
+
+    fn binary(&self, bytes: &[u8]) {
+        match Frame::decode(bytes) {
+            Ok(Frame::Input { session, data }) => {
+                if let Err(e) = self.daemon.live(session).and_then(|l| l.input(data)) {
+                    log::debug!("input for session {session}: {e:#}");
+                }
+            }
+            Ok(_) => log::warn!("a client sent a frame only the daemon sends"),
+            Err(e) => log::warn!("{e}"),
+        }
+    }
+}
+
+/// Sends a session's output to one client. A client that fell too far behind gets a fresh
+/// snapshot instead of the output it missed.
+async fn forward(
+    session: SessionId,
+    live: std::sync::Weak<crate::session::Live>,
+    mut output: broadcast::Receiver<Arc<[u8]>>,
+    tx: mpsc::UnboundedSender<Message>,
+) {
+    loop {
+        match output.recv().await {
+            Ok(data) => {
+                if tx.send(Message::binary(Frame::Output { session, data: &data }.encode())).is_err() {
+                    return;
+                }
+            }
+            Err(broadcast::error::RecvError::Lagged(_)) => {
+                let Some(live) = live.upgrade() else { return };
+                let (snapshot, fresh) = live.attach();
+                output = fresh;
+                if tx.send(Message::binary(Frame::Snapshot { session, data: &snapshot }.encode())).is_err() {
+                    return;
+                }
+            }
+            Err(broadcast::error::RecvError::Closed) => return,
+        }
+    }
+}

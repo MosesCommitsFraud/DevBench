@@ -1,0 +1,124 @@
+//! The sessions the daemon knows, kept in SQLite so the list survives the daemon and the
+//! computer. A row holds the session's info as JSON; the terminal contents stay in memory.
+
+use std::path::Path;
+use std::sync::Mutex;
+
+use anyhow::{Context, Result};
+use devbench_proto::{SessionId, SessionInfo, SessionKind, Status};
+use rusqlite::{Connection, params};
+
+pub struct Store {
+    db: Mutex<Connection>,
+}
+
+impl Store {
+    pub fn open(path: &Path) -> Result<Store> {
+        let db = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
+        db.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             CREATE TABLE IF NOT EXISTS sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, info TEXT NOT NULL);",
+        )?;
+        Ok(Store { db: Mutex::new(db) })
+    }
+
+    /// A fresh id for a new session (never one used before, even after removals).
+    pub fn new_id(&self) -> Result<SessionId> {
+        let db = self.db.lock().unwrap();
+        db.execute("INSERT INTO sessions (info) VALUES ('{}')", [])?;
+        Ok(db.last_insert_rowid() as SessionId)
+    }
+
+    pub fn save(&self, info: &SessionInfo) -> Result<()> {
+        let json = serde_json::to_string(info)?;
+        self.db
+            .lock()
+            .unwrap()
+            .execute("UPDATE sessions SET info = ?1 WHERE id = ?2", params![json, info.id as i64])?;
+        Ok(())
+    }
+
+    pub fn remove(&self, id: SessionId) -> Result<()> {
+        self.db.lock().unwrap().execute("DELETE FROM sessions WHERE id = ?1", params![id as i64])?;
+        Ok(())
+    }
+
+    /// Every stored session, oldest first. Rows that cannot be read (a session that never got
+    /// its info) are skipped.
+    pub fn all(&self) -> Result<Vec<SessionInfo>> {
+        let db = self.db.lock().unwrap();
+        let mut stmt = db.prepare("SELECT info FROM sessions ORDER BY id")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        Ok(rows.filter_map(|r| r.ok()).filter_map(|json| serde_json::from_str(&json).ok()).collect())
+    }
+
+    /// After the daemon starts, nothing runs yet: sessions that were running ended with the
+    /// daemon or the computer. Agents can continue where they left off, other programs cannot.
+    pub fn mark_ended(&self) -> Result<()> {
+        for mut info in self.all()? {
+            if info.status.is_live() {
+                info.status = ended_status(&info.kind);
+                self.save(&info)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// What a session that stopped with the daemon becomes.
+pub fn ended_status(kind: &SessionKind) -> Status {
+    match kind {
+        SessionKind::Claude { .. } => Status::Resumable,
+        SessionKind::Shell { .. } => Status::Exited { code: None },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use devbench_proto::Runner;
+
+    fn info(id: SessionId, kind: SessionKind, status: Status) -> SessionInfo {
+        SessionInfo {
+            id,
+            title: "t".into(),
+            cwd: "/w".into(),
+            kind,
+            runner: Runner::Direct,
+            status,
+            cols: 80,
+            rows: 24,
+            created: 1,
+        }
+    }
+
+    #[test]
+    fn keeps_sessions_and_ends_them_on_restart() {
+        let dir = std::env::temp_dir().join(format!("devbenchd-store-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("test.db");
+        let _ = std::fs::remove_file(&path);
+        {
+            let store = Store::open(&path).unwrap();
+            let a = store.new_id().unwrap();
+            let b = store.new_id().unwrap();
+            let c = store.new_id().unwrap();
+            assert!(a < b && b < c);
+            store.save(&info(a, SessionKind::Shell { argv: vec![] }, Status::Running)).unwrap();
+            store.save(&info(b, SessionKind::Claude { claude_session: "x".into() }, Status::Working)).unwrap();
+            store.save(&info(c, SessionKind::Shell { argv: vec![] }, Status::Exited { code: Some(1) })).unwrap();
+        }
+        let store = Store::open(&path).unwrap();
+        store.mark_ended().unwrap();
+        let all = store.all().unwrap();
+        assert_eq!(
+            all.iter().map(|i| i.status).collect::<Vec<_>>(),
+            [Status::Exited { code: None }, Status::Resumable, Status::Exited { code: Some(1) }]
+        );
+        store.remove(all[0].id).unwrap();
+        assert_eq!(store.all().unwrap().len(), 2);
+        assert!(store.new_id().unwrap() > all[2].id, "ids are never reused");
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
