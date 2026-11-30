@@ -219,7 +219,7 @@ mod tests {
 
     #[test]
     fn folder_names_on_both_systems() {
-        assert_eq!(folder_name("/home/a/project/"), "project");
+        assert_eq!(folder_name("/srv/project/"), "project");
         assert_eq!(folder_name(r"C:\work\DevBench"), "DevBench");
         assert_eq!(folder_name("relative"), "relative");
     }
