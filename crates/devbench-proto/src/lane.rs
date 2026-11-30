@@ -30,8 +30,47 @@ pub struct LaneInfo {
     /// The user accepted the brief (or the project needs no review).
     #[serde(default)]
     pub brief_approved: bool,
+    /// The lane's pull request as devbenchd last saw it on GitHub.
+    #[serde(default)]
+    pub pr: Option<LanePr>,
     /// Seconds since 1970 (UTC).
     pub created: u64,
+}
+
+/// A lane's pull request and its checks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LanePr {
+    pub number: u64,
+    pub url: String,
+    pub state: PrState,
+    pub draft: bool,
+    pub checks: Checks,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PrState {
+    Open,
+    Merged,
+    Closed,
+}
+
+/// How many of a pull request's checks passed, failed, or are still running (skipped ones
+/// are not counted).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Checks {
+    pub passed: u32,
+    pub failed: u32,
+    pub pending: u32,
+}
+
+/// What `lane.remove_merged` did with one lane whose pull request is merged.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cleanup {
+    pub lane: LaneId,
+    pub branch: String,
+    /// Why it stayed; `None` when it was removed.
+    pub kept: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

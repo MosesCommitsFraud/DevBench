@@ -30,6 +30,12 @@ impl Daemon {
                 self.lane_remove(lane, force)?;
                 Response::Done
             }
+            Request::LaneRemoveMerged => Response::Cleanup(self.lane_remove_merged()?),
+            Request::LaneRefresh => {
+                self.refresh_prs()?;
+                Response::Lanes(self.lane_list()?)
+            }
+            Request::LaneAttach { lane, issue } => Response::Lane(self.lane_attach(lane, issue)?),
             Request::LaneOfSession { session } => Response::Lane(self.lane_of_session(session)?),
             Request::LaneTicket { session, brief } => Response::Message(self.lane_ticket(session, brief)?),
             Request::LaneReview { lane, approve, brief } => Response::Lane(self.lane_review(lane, approve, brief)?),
@@ -122,6 +128,7 @@ impl Daemon {
             setup_session: None,
             brief: None,
             brief_approved: false,
+            pr: None,
             created: now(),
         })?;
         let _ = self.events.send(Event::LaneCreated(lane.clone()));
@@ -179,11 +186,23 @@ impl Daemon {
     }
 
     fn lane_remove(&self, id: LaneId, force: bool) -> Result<()> {
+        self.lane_remove_checked(id, force, None)
+    }
+
+    /// Removes a lane. `merged` is the head commit of its merged pull request: commits in it are
+    /// not lost even when the remote branch is gone (GitHub deletes it after merging).
+    pub(crate) fn lane_remove_checked(&self, id: LaneId, force: bool, merged: Option<&str>) -> Result<()> {
         let lane =
             self.store.lanes()?.into_iter().find(|l| l.id == id).ok_or_else(|| anyhow!("There is no lane {id}."))?;
         let path = PathBuf::from(&lane.path);
         let (_, repo) = self.repo(lane.repo)?;
-        let st = if path.exists() { devbench_git::status(&path, "HEAD")? } else { Default::default() };
+        let mut st = if path.exists() { devbench_git::status(&path, "HEAD")? } else { Default::default() };
+        if let Some(head) = merged.filter(|_| path.exists()) {
+            let rest = repo.git(&["-C", &lane.path, "rev-list", "--count", "HEAD", "--not", head, "--remotes"]);
+            if let Some(n) = rest.ok().and_then(|n| n.trim().parse().ok()) {
+                st.unpushed = n;
+            }
+        }
         if !st.is_clean() && !force {
             let mut what = Vec::new();
             if st.changed > 0 {
@@ -385,6 +404,7 @@ mod tests {
             setup_session: None,
             brief: None,
             brief_approved: false,
+            pr: None,
             created: 0,
         };
         let project = Project {

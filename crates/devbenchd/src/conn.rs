@@ -171,6 +171,9 @@ impl Conn {
             | Request::LaneCreate(_)
             | Request::LaneList
             | Request::LaneRemove { .. }
+            | Request::LaneRemoveMerged
+            | Request::LaneRefresh
+            | Request::LaneAttach { .. }
             | Request::LaneOfSession { .. }
             | Request::LaneTicket { .. }
             | Request::LaneReview { .. }

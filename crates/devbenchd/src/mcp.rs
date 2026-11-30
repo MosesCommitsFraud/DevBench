@@ -61,6 +61,7 @@ impl LaneTools {
                 "folder": lane.path,
                 "branch": lane.branch,
                 "issue": lane.issue,
+                "pull_request": lane.pr,
                 "ticket_waiting_for_review": lane.brief.is_some() && !lane.brief_approved,
                 "ports": lane.ports.iter().map(|p| serde_json::json!({ "app": p.app, "port": p.port })).collect::<Vec<_>>(),
                 "checks": project.checks,
