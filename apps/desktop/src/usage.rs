@@ -976,6 +976,7 @@ mod tests {
             read_at: 0,
             buckets,
             sources: Vec::new(),
+            sessions: Vec::new(),
             pricing: devbench_proto::UsagePricing { status: PricingStatus::Fresh, fetched_at: None, known_models: 1 },
             scan_ms: 0,
         }
