@@ -95,6 +95,47 @@ do yet.
 - **The WSL backend does not run yet.** The host reports the distros and saves the settings, but
   turning the backend on fails with a message, and a backend another shell enabled shows that
   message in Settings. Running it needs the backend pool and its runtime archive in the host.
+- **The app's own origin reads the clipboard without asking.** WebView2 prompts before
+  `navigator.clipboard.readText`, which the terminal's paste and the edit menu use. The shell
+  allows that one permission while the window shows an app origin; Chromium already refuses
+  clipboard reads from cross-origin frames the page does not delegate them to.
+
+## Browser tabs
+
+Browser tabs in the Tauri app stream from the server's headless browser, as on the web. The shell
+does not embed a browser of its own, unlike the Electron shell's `<webview>` tags.
+
+Tauri 2 can put a second WebView2 inside the window (`Window::add_child` behind the `unstable`
+feature), and most of what the `preview` bridge needs is there: navigation and title events,
+`on_download` to refuse downloads, a `data_directory` that gives the guest its own WebView2
+browser process and profile (no shared cookies or storage), and through `with_webview` the
+`ICoreWebView2` for history, favicons and in-process CDP (`CallDevToolsProtocolMethod`), which
+needs no debugging port. Isolation is possible but not free: Tauri injects its IPC script into
+every webview it creates, so the guest has `__TAURI_INTERNALS__` and only the grant keeps it out,
+and a grant matches a webview through its window label as well as its own
+(`ipc/authority.rs`). The bridge grant would have to name the main webview, the guest would have
+to be kept off the app's origins, and `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` (process-wide) must
+not carry a debugging port.
+
+It is not done because of what the guest would look like, not because of security:
+
+- **Nothing draws over a child webview.** It is a native surface above the app's page. Menus,
+  pickers, dialogs and toasts that overlap the browser pane, the floating preview over chat,
+  rounded corners and the scaled device viewports all depend on the browser being part of the
+  page, as the `<webview>` tag and the streamed canvas are. Hiding the guest whenever an overlay
+  opens would touch every overlay in the app.
+- **The port is large.** The CDP relay is plain TypeScript and could run in the desktop host
+  over WebView2's in-process CDP, but the Electron tab manager and browser host (several
+  thousand lines) are written against `webContents` and its debugger, and the web side's
+  `<webview>` component would become a rectangle the shell follows. All of it would sit on an
+  `unstable` Tauri feature.
+
+The server browser already does what the shell would: agents drive it through the `preview_*`
+tools, the person types, pastes, picks files and saves downloads through the stream, and the
+page never runs in the app's WebView2. What the Tauri app lacks next to Electron is the same as on
+the web: find in page, the element picker and annotations, and the preview tunnel for remote
+environments (their tabs stream from their own server). Revisit if Tauri can composite a child
+webview into the page or these features need a local browser.
 
 ## Bridge coverage
 
@@ -115,7 +156,7 @@ handles in browsers: empty lists, a disabled state, or a rejected promise for ac
 | SSH environments                      | `discoverSshHosts`, `resolveSshHost`, `ensureSshEnvironment`, `fetchSshEnvironmentDescriptor`, `bootstrapSshBearerSession`, `fetchSshSessionState`, `releaseSshTunnelClaim`, `disconnectSshEnvironment`, `resolveSshPasswordPrompt`, prompt events | Implemented (host)                           |
 | WSL                                   | `getWslState`, `setWslDistro`, `setWslOnly`; `setWslBackendEnabled(true)` rejects                                                                                                                                                                  | State and settings (host); backend pending   |
 | Network access                        | `getServerExposureState`, `getAdvertisedEndpoints`, `setServerExposureMode`, `setTailscaleServeEnabled`                                                                                                                                            | Implemented (host)                           |
-| Embedded browser                      | `preview` is absent; tabs stream from the server's browser as on the web                                                                                                                                                                           | Pending                                      |
+| Embedded browser                      | `preview` is absent; tabs stream from the server's browser as on the web, see [Browser tabs](#browser-tabs)                                                                                                                                        | Not planned for now                          |
 | Turning off the local environment     | `setLocalEnvironmentEnabled` (relaunches)                                                                                                                                                                                                          | Implemented (host)                           |
 | Provider sign-in through the app      | `receiveProviderAuthCallback`, `cancelProviderAuthCallback` (loopback callback as in Electron)                                                                                                                                                     | Implemented (host)                           |
 | CLI command, drag-out, media, editors | `cliCommand.*` and `probeRemoteEditors` (host), `readMedia` (shell, without the page's cookies); `startFileDrag` (false), `getPathForFile` (empty string)                                                                                          | Implemented; drag-out and file paths pending |
