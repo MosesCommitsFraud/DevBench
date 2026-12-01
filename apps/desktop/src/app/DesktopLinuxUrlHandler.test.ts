@@ -211,7 +211,11 @@ describe("DesktopLinuxUrlHandler", () => {
       to: "DevBench-Nightly-arm64.AppImage",
       restored: true,
     },
-    { from: "DevBench-0.1.8-x86_64.AppImage", to: "DevBench-0.1.9-x86_64.AppImage", restored: false },
+    {
+      from: "DevBench-0.1.8-x86_64.AppImage",
+      to: "DevBench-0.1.9-x86_64.AppImage",
+      restored: false,
+    },
     { from: "devbench.AppImage", to: "DevBench-x86_64.AppImage", restored: false },
     { from: "DevBench-x86_64.AppImage", to: "DevBench-x86_64.AppImage", restored: false },
     { from: "../DevBench-0.1.8-x86_64.AppImage", to: "DevBench-x86_64.AppImage", restored: false },
@@ -289,10 +293,10 @@ describe("DesktopLinuxUrlHandler", () => {
 
     return Effect.gen(function* () {
       yield* runRegister(recorded, {
-        environment: { desktopLauncherPath: Option.some("/opt/DevBench/devbench") },
+        environment: { desktopLauncherPath: Option.some("/opt/Dev Bench/devbench") },
       });
 
-      assert.include(recorded.files[0]?.content, 'Exec="/opt/DevBench/devbench" %U');
+      assert.include(recorded.files[0]?.content, 'Exec="/opt/Dev Bench/devbench" %U');
     });
   });
 
@@ -616,16 +620,16 @@ it.layer(NodeServices.layer)("DesktopLinuxUrlHandler theme icons", (it) => {
       yield* registerWithRealFileSystem(run);
       assert.deepEqual([...(yield* fileSystem.readDirectory(fixture.appsDir))].sort(), [
         "com.t3tools.DevBench.png",
-        "dev.devbench.app.png",
+        "com.t3tools.devbench.png",
       ]);
-      for (const name of ["dev.devbench.app", "com.t3tools.DevBench"]) {
+      for (const name of ["com.t3tools.devbench", "com.t3tools.DevBench"]) {
         const target = path.join(fixture.appsDir, `${name}.png`);
         assert.deepEqual([...(yield* fileSystem.readFile(target))], [...icon]);
         yield* fileSystem.utimes(target, fixture.pastSeconds, fixture.pastSeconds);
       }
 
       yield* registerWithRealFileSystem(run);
-      for (const name of ["dev.devbench.app", "com.t3tools.DevBench"]) {
+      for (const name of ["com.t3tools.devbench", "com.t3tools.DevBench"]) {
         const info = yield* fileSystem.stat(path.join(fixture.appsDir, `${name}.png`));
         assert.equal(Option.getOrThrow(info.mtime).getTime(), fixture.pastSeconds * 1000);
       }
@@ -640,7 +644,7 @@ it.layer(NodeServices.layer)("DesktopLinuxUrlHandler theme icons", (it) => {
       const path = yield* Path.Path;
       const fixture = yield* themeIconFixture(new Uint8Array([1, 2, 3]));
       yield* fixture.seedCache;
-      const lower = path.join(fixture.appsDir, "dev.devbench.app.png");
+      const lower = path.join(fixture.appsDir, "com.t3tools.devbench.png");
       const upper = path.join(fixture.appsDir, "com.t3tools.DevBench.png");
       yield* fileSystem.writeFile(lower, new Uint8Array([3, 2, 1]));
       yield* fileSystem.writeFile(upper, new Uint8Array([1, 2, 3]));
@@ -682,7 +686,9 @@ it.layer(NodeServices.layer)("DesktopLinuxUrlHandler theme icons", (it) => {
 
       yield* registerWithRealFileSystem(run);
 
-      assert.isTrue(yield* fileSystem.exists(path.join(fixture.appsDir, "com.t3tools.DevBench.png")));
+      assert.isTrue(
+        yield* fileSystem.exists(path.join(fixture.appsDir, "com.t3tools.DevBench.png")),
+      );
       assert.equal(iconCacheRuns(run), 1);
     }),
   );

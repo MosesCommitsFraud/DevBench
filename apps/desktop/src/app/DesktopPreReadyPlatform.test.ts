@@ -144,7 +144,8 @@ describe("DesktopPreReadyPlatform", () => {
       desktopName = name;
     });
     writeFileSyncMock.mockImplementation((path: string, contents: string | Buffer) => {
-      if (path === "/xdg/applications/com.t3tools.DevBench.desktop") desktopEntry = String(contents);
+      if (path === "/xdg/applications/com.t3tools.DevBench.desktop")
+        desktopEntry = String(contents);
       if (path === iconPath) iconInstalled = Buffer.compare(Buffer.from(contents), iconBytes) === 0;
     });
 
@@ -194,7 +195,9 @@ describe("DesktopPreReadyPlatform", () => {
       vi.stubEnv("VITE_DEV_SERVER_URL", "");
       getSwitchValueMock.mockReturnValue("");
       const entryPath = "/xdg/applications/com.t3tools.DevBench.desktop";
-      const files = new Map([[entryPath, "Exec=/Applications/DevBench-0.1.8-x86_64.AppImage %U\n"]]);
+      const files = new Map([
+        [entryPath, "Exec=/Applications/DevBench-0.1.8-x86_64.AppImage %U\n"],
+      ]);
       readFileSyncMock.mockImplementation((path: string) => files.get(path) ?? "{}");
       writeFileSyncMock.mockImplementation((path: string, contents: string | Buffer) => {
         files.set(path, String(contents));
@@ -239,7 +242,7 @@ describe("DesktopPreReadyPlatform", () => {
               DesktopConfig.layerTest({
                 XDG_DATA_HOME: "/xdg",
                 APPIMAGE: "/Applications/current.AppImage",
-                DEVBENCH_DESKTOP_LAUNCHER_PATH: " /opt/DevBench/devbench ",
+                DEVBENCH_DESKTOP_LAUNCHER_PATH: " /opt/Dev Bench/devbench ",
               }),
             ),
           ),
@@ -247,59 +250,57 @@ describe("DesktopPreReadyPlatform", () => {
         const entry = writeFileSyncMock.mock.calls.find(
           ([path]) => path === "/xdg/applications/com.t3tools.DevBench.desktop",
         )?.[1];
-        assert.include(entry, 'Exec="/opt/DevBench/devbench" %U');
+        assert.include(entry, 'Exec="/opt/Dev Bench/devbench" %U');
       }),
     ).pipe(Effect.ensuring(Effect.sync(() => vi.unstubAllEnvs())));
   });
 
-  it.effect(
-    "acquires a synchronous pre-ready layer before an asynchronous later layer",
-    () =>
-      Effect.gen(function* () {
-        class AsyncShaped extends Context.Service<AsyncShaped, { readonly ready: true }>()(
-          "@devbench/desktop/app/DesktopPreReadyPlatform.test/AsyncShaped",
-        ) {}
+  it.effect("acquires a synchronous pre-ready layer before an asynchronous later layer", () =>
+    Effect.gen(function* () {
+      class AsyncShaped extends Context.Service<AsyncShaped, { readonly ready: true }>()(
+        "@devbench/desktop/app/DesktopPreReadyPlatform.test/AsyncShaped",
+      ) {}
 
-        const events: Array<string> = [];
-        registerSchemesMock.mockImplementation(() => {
-          events.push("pre-ready");
-        });
+      const events: Array<string> = [];
+      registerSchemesMock.mockImplementation(() => {
+        events.push("pre-ready");
+      });
 
-        const layerPreReady = DesktopPreReadyPlatform.layer.pipe(
-          Layer.provide(Layer.succeed(HostProcess.Platform, "darwin")),
-        );
+      const layerPreReady = DesktopPreReadyPlatform.layer.pipe(
+        Layer.provide(Layer.succeed(HostProcess.Platform, "darwin")),
+      );
 
-        const layerAsyncShaped = Layer.effect(
-          AsyncShaped,
-          Effect.promise(() => Promise.resolve()).pipe(
-            Effect.map(() => {
-              events.push("async");
-              return { ready: true as const };
-            }),
-          ),
-        );
+      const layerAsyncShaped = Layer.effect(
+        AsyncShaped,
+        Effect.promise(() => Promise.resolve()).pipe(
+          Effect.map(() => {
+            events.push("async");
+            return { ready: true as const };
+          }),
+        ),
+      );
 
-        const layerRuntime = layerAsyncShaped.pipe(
-          Layer.flatMap((asyncContext) => Layer.succeedContext(asyncContext)),
-          Layer.provideMerge(layerPreReady),
-        );
+      const layerRuntime = layerAsyncShaped.pipe(
+        Layer.flatMap((asyncContext) => Layer.succeedContext(asyncContext)),
+        Layer.provideMerge(layerPreReady),
+      );
 
-        const result = yield* Effect.all({
-          later: AsyncShaped,
-          preReady: DesktopPreReadyPlatform.DesktopPreReadyElectronOptions,
-        }).pipe(Effect.provide(layerRuntime));
+      const result = yield* Effect.all({
+        later: AsyncShaped,
+        preReady: DesktopPreReadyPlatform.DesktopPreReadyElectronOptions,
+      }).pipe(Effect.provide(layerRuntime));
 
-        assert.deepEqual(result, {
-          later: { ready: true },
-          preReady: {
-            linux: null,
-            linuxPasswordStoreCommandLine: null,
-          },
-        });
-        assert.deepEqual(events, ["pre-ready", "async"]);
-        assert.equal(registerSchemesMock.mock.calls.length, 1);
-        assert.equal(appendSwitchMock.mock.calls.length, 0);
-        assert.equal(setDesktopNameMock.mock.calls.length, 0);
-      }),
+      assert.deepEqual(result, {
+        later: { ready: true },
+        preReady: {
+          linux: null,
+          linuxPasswordStoreCommandLine: null,
+        },
+      });
+      assert.deepEqual(events, ["pre-ready", "async"]);
+      assert.equal(registerSchemesMock.mock.calls.length, 1);
+      assert.equal(appendSwitchMock.mock.calls.length, 0);
+      assert.equal(setDesktopNameMock.mock.calls.length, 0);
+    }),
   );
 });
