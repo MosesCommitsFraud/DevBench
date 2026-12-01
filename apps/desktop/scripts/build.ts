@@ -37,6 +37,18 @@ const version = process.env.DEVBENCH_TAURI_BUILD_VERSION?.trim() || packageJson.
 const resourcesServer = NodePath.join(appDir, "resources", "server");
 // Matches WSL_RUNTIME_ARCHIVE_NAME in @devbench/desktop-core/DesktopWslLaunch.
 const resourcesWslRuntime = NodePath.join(appDir, "resources", "wsl-runtime.tar.gz");
+// The temp folder and the checkout can sit on different drives (CI runners use C: and D:),
+// where a rename fails with EXDEV; copy and delete then.
+function moveDirectory(from: string, to: string): void {
+  try {
+    NodeFS.renameSync(from, to);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EXDEV") throw error;
+    NodeFS.cpSync(from, to, { recursive: true });
+    NodeFS.rmSync(from, { recursive: true, force: true });
+  }
+}
+
 // bsdtar from System32 reads zip archives; a Git Bash `tar` on PATH would not.
 const systemTar = NodePath.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
 
@@ -137,7 +149,7 @@ try {
   if (root === undefined) throw new Error("The CLI archive was empty.");
   NodeFS.rmSync(resourcesServer, { recursive: true, force: true });
   NodeFS.mkdirSync(NodePath.dirname(resourcesServer), { recursive: true });
-  NodeFS.renameSync(NodePath.join(extractDir, root), resourcesServer);
+  moveDirectory(NodePath.join(extractDir, root), resourcesServer);
   NodeFS.rmSync(resourcesWslRuntime, { force: true });
   NodeFS.rmSync(`${resourcesWslRuntime}.sha256`, { force: true });
   if (wslRuntime) {
