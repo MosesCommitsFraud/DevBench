@@ -17,7 +17,7 @@ use std::time::Duration;
 use base64::Engine;
 use serde_json::json;
 use tauri::ipc::CapabilityBuilder;
-use tauri::webview::{NewWindowResponse, PageLoadEvent};
+use tauri::webview::{NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse};
 use tauri::window::Color;
 use tauri::{
     App, AppHandle, Manager, RunEvent, Theme, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
@@ -216,6 +216,23 @@ fn bridge_capability(server_origin: &str) -> CapabilityBuilder {
         })
 }
 
+/// WebView2 asks the person before a page reads the clipboard, and the app reads it for its own
+/// paste actions (the terminal, the edit menu). The handler is not told which frame asks, but
+/// Chromium keeps clipboard reads from cross-origin frames unless the parent delegates them,
+/// which the app never does; so a read while the window shows the app's origin is the app's.
+fn clipboard_read_permission(
+    app_origins: &[String],
+    page: Option<&Url>,
+    kind: PermissionKind,
+) -> PermissionResponse {
+    match (kind, page) {
+        (PermissionKind::ClipboardRead, Some(page)) if app_origins.contains(&origin_of(page)) => {
+            PermissionResponse::Allow
+        }
+        _ => PermissionResponse::Default,
+    }
+}
+
 fn bridge_script(
     app: &App,
     backend: &Backend,
@@ -365,6 +382,7 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         &app_origins,
         startup.local_environment_enabled,
     );
+    let clipboard_origins = app_origins.clone();
     let allowed_origins = app_origins;
     let opener = app.handle().clone();
     let popup_opener = app.handle().clone();
@@ -400,6 +418,9 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
                 let _ = opener.opener().open_url(url.as_str(), None::<&str>);
             }
             false
+        })
+        .on_permission_request(move |webview, kind| {
+            clipboard_read_permission(&clipboard_origins, webview.url().ok().as_ref(), kind)
         })
         .on_new_window(move |url, _features| {
             if commands::is_external_url(url.as_str()) {
@@ -630,4 +651,32 @@ pub fn run() {
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_app_origin_reads_the_clipboard_without_a_prompt() {
+        let origins = vec!["http://127.0.0.1:3773".to_string()];
+        let app = Url::parse("http://127.0.0.1:3773/#/thread").unwrap();
+        let other = Url::parse("http://127.0.0.1:5173/").unwrap();
+        assert_eq!(
+            clipboard_read_permission(&origins, Some(&app), PermissionKind::ClipboardRead),
+            PermissionResponse::Allow
+        );
+        assert_eq!(
+            clipboard_read_permission(&origins, Some(&other), PermissionKind::ClipboardRead),
+            PermissionResponse::Default
+        );
+        assert_eq!(
+            clipboard_read_permission(&origins, Some(&app), PermissionKind::Camera),
+            PermissionResponse::Default
+        );
+        assert_eq!(
+            clipboard_read_permission(&origins, None, PermissionKind::ClipboardRead),
+            PermissionResponse::Default
+        );
+    }
 }
