@@ -277,8 +277,13 @@ function createBridge(config: DesktopShellConfig): DesktopBridge {
 
 const shellWindow = window as unknown as DesktopShellWindow;
 const config = shellWindow.__DEVBENCH_DESKTOP__;
-// Only the app's own pages get the bridge, never a page the window was sent to by mistake.
-if (config !== undefined && config.appOrigins.includes(window.location.origin)) {
+// Only the app's own top-level page gets the bridge, never a frame or a page the window was sent
+// to by mistake. The shell also grants its commands to that one origin only.
+if (
+  config !== undefined &&
+  window.top === window &&
+  config.appOrigins.includes(window.location.origin)
+) {
   installNotifications();
   shellWindow.desktopBridge = createBridge(config);
 }

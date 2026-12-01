@@ -16,8 +16,8 @@ do yet.
   runtime from the CLI archive (`resources/server/devbench.exe` with its `client/`,
   `resource-monitor/` and native `node_modules`), so the app needs no separate Node install.
 - **Bridge** (`src/bridge.ts`): a classic script, bundled with `vp pack` and injected into the
-  window as an initialization script. It installs `window.desktopBridge` only on the app's own
-  origins.
+  window as an initialization script. It installs `window.desktopBridge` only in the top-level
+  page of the app's own origin.
 
 ## Decisions
 
@@ -38,9 +38,15 @@ do yet.
   has synchronous methods (`getLocalEnvironmentBootstraps`, `getAppBranding`, the locale). The
   shell chooses the port before it creates the window and injects that data with the bridge as
   `window.__DEVBENCH_DESKTOP__`.
-- **Commands are allow-listed.** `build.rs` lists every command, which makes Tauri require a
-  permission per command; `capabilities/main.json` grants them to the window for loopback origins
-  only. Navigation to any other origin is cancelled and web links open in the system browser.
+- **Commands are granted to one origin.** `build.rs` lists every command, which makes Tauri
+  require a permission per command. Tauri checks a call against the Origin of the frame that
+  makes it, and on Windows its IPC script also runs in subframes, so a grant for every loopback
+  port would hand the session token to any local page the app frames (a project's dev server, an
+  MCP app). The shell therefore has no static capability: at startup, once the port is chosen, it
+  grants the commands (`BRIDGE_PERMISSIONS` in `lib.rs`) to the window for exactly the origin it
+  loads, the server's in packaged builds and the Vite server's in development. The server keeps
+  that port across restarts; if it cannot, it fails instead of moving to an origin without the
+  grant. Navigation to any other origin is cancelled and web links open in the system browser.
 - **The server dies with the app.** On Windows the server runs in a job object that kills its
   whole process tree when the app exits, even if the app crashes. The shell restarts a crashed
   server on the same port, at most three times in two minutes; the local bearer session survives
@@ -91,3 +97,8 @@ handles in browsers: empty lists, a disabled state, or a rejected promise for ac
   `ring` provider before it creates any HTTP client.
 - `tauri dev` watches `src-tauri` only. After changing `src/`, rebuild the bridge (`vp pack`) and
   touch `src-tauri/build.rs`, or restart `vp run dev:tauri`, which does both.
+- After changing the grant, check it by hand: start the app with WebView2 remote debugging (see
+  the [development runbook](../operations/00_development.md#tauri-desktop-shell)), serve any page
+  on another loopback port, add it to the app as an iframe, and call
+  `window.__TAURI_INTERNALS__.invoke("local_bearer_token")` from both frames over the DevTools
+  protocol. The app's page must get the token and the framed page "not allowed".

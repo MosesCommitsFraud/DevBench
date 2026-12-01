@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use serde_json::json;
+use tauri::ipc::CapabilityBuilder;
 use tauri::webview::NewWindowResponse;
 use tauri::window::Color;
 use tauri::{
@@ -34,6 +35,34 @@ const APP_SCHEME: &str = "devbench";
 const SPLASH_PAGE: &str = include_str!("../../splash/index.html");
 const BRIDGE_SCRIPT: &str = include_str!(concat!(env!("OUT_DIR"), "/bridge.js"));
 const IS_DEV: bool = cfg!(debug_assertions);
+/// What the app's own page may call. Granted at startup to exactly the origin the window loads,
+/// because the server's port is only known then; see `bridge_capability`.
+const BRIDGE_PERMISSIONS: &[&str] = &[
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "notification:allow-notify",
+    "notification:allow-is-permission-granted",
+    "allow-local-bearer-token",
+    "allow-migration-progress",
+    "allow-client-settings-get",
+    "allow-client-settings-set",
+    "allow-connection-catalog-get",
+    "allow-connection-catalog-set",
+    "allow-pick-folder",
+    "allow-pick-file",
+    "allow-pick-theme-files",
+    "allow-open-external",
+    "allow-set-theme",
+    "allow-reveal-window",
+    "allow-window-control",
+    "allow-window-state",
+    "allow-set-notification-badge",
+    "allow-web-links-set-ready",
+    "allow-update-get-state",
+    "allow-update-check",
+    "allow-update-download",
+    "allow-update-install",
+];
 /// Frameless on Windows: the app draws its own title bar, as the Electron shell does.
 const FRAMELESS: bool = cfg!(windows);
 
@@ -111,6 +140,26 @@ fn origin_of(url: &Url) -> String {
     url.origin().ascii_serialization()
 }
 
+/// Tauri checks each call against the Origin of the calling frame, and on Windows its scripts
+/// also run in subframes. A wildcard loopback grant would let a page from any other local port,
+/// framed inside the app (a project's dev server, an MCP app), read the session token. So the
+/// commands are granted to the one origin the window loads: the Vite server in development (Tauri
+/// treats the dev URL as local) or the server's own origin in packaged builds. The server keeps
+/// its port across restarts; if the port is lost, the server fails and no new origin is granted.
+fn bridge_capability(server_origin: &str) -> CapabilityBuilder {
+    let capability = CapabilityBuilder::new("main").window(MAIN_WINDOW);
+    let capability = if IS_DEV {
+        capability.local(true)
+    } else {
+        capability.local(false).remote(server_origin.to_string())
+    };
+    BRIDGE_PERMISSIONS
+        .iter()
+        .fold(capability, |capability, permission| {
+            capability.permission(*permission)
+        })
+}
+
 fn bridge_script(app: &App, backend: &Backend, app_origins: &[String]) -> String {
     let version = app.package_info().version.to_string();
     let stage = if IS_DEV {
@@ -145,7 +194,13 @@ fn bridge_script(app: &App, backend: &Backend, app_origins: &[String]) -> String
         },
         "frameless": FRAMELESS,
     });
-    format!("window.__DEVBENCH_DESKTOP__ = {config};\n{BRIDGE_SCRIPT}")
+    let origins = serde_json::to_string(app_origins).unwrap_or_else(|_| "[]".to_string());
+    // Windows runs initialization scripts in subframes too; only the app's own top-level page
+    // gets the configuration and the bridge.
+    format!(
+        "if (window.top === window && {origins}.includes(window.location.origin)) {{\n\
+         window.__DEVBENCH_DESKTOP__ = {config};\n{BRIDGE_SCRIPT}\n}}"
+    )
 }
 
 fn reveal(window: &WebviewWindow) {
@@ -216,6 +271,7 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(backend.clone());
     tauri::async_runtime::spawn(backend.clone().supervise());
 
+    app.add_capability(bridge_capability(&origin_of(&server_url)))?;
     let script = bridge_script(app, &backend, &app_origins);
     let allowed_origins = app_origins;
     let opener = app.handle().clone();
