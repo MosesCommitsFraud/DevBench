@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { createPreviewStreamClient, type PreviewStreamControl } from "./serverBrowserStream.ts";
+import {
+  createPreviewStreamClient,
+  previewStreamDownloadUrl,
+  type PreviewStreamControl,
+  uploadPreviewStreamFiles,
+} from "./serverBrowserStream.ts";
 
 class FakeSocket extends EventTarget {
   static readonly OPEN = 1;
@@ -170,12 +175,12 @@ describe("preview stream downloads", () => {
   beforeEach(() => vi.stubGlobal("WebSocket", FakeSocket));
   afterEach(() => vi.unstubAllGlobals());
 
-  it("offers a download at a URL carrying the stream's ticket", () => {
+  it("offers a download that a later ticket can fetch", () => {
     const onDownload = vi.fn();
     createPreviewStreamClient(
       {
         ...target,
-        access: { ...target.access, query: { wsTicket: "ticket" }, credentials: false },
+        access: { ...target.access, query: { wsTicket: "stream-ticket" }, credentials: false },
       },
       {
         onFrame: vi.fn(),
@@ -189,10 +194,29 @@ describe("preview stream downloads", () => {
       JSON.stringify({ type: "download", id: "d1", fileName: "a b.csv", sizeBytes: 3 }),
     );
     expect(onDownload).toHaveBeenCalledExactlyOnceWith({
+      id: "d1",
       fileName: "a b.csv",
       sizeBytes: 3,
-      url: "http://preview.test/api/preview-stream/download?threadId=thread&tabId=tab&id=d1&wsTicket=ticket",
     });
+    const later = { ...target.access, query: { wsTicket: "later-ticket" }, credentials: false };
+    expect(previewStreamDownloadUrl({ ...target, access: later }, "d1")).toBe(
+      "http://preview.test/api/preview-stream/download?threadId=thread&tabId=tab&id=d1&wsTicket=later-ticket",
+    );
+  });
+});
+
+describe("preview stream uploads", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("posts the files with the access it is given", async () => {
+    const fetch = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetch);
+    const access = { ...target.access, query: { wsTicket: "fresh" }, credentials: false };
+    await uploadPreviewStreamFiles({ ...target, access }, "c1", [new Blob(["x"])]);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      "http://preview.test/api/preview-stream/upload?threadId=thread&tabId=tab&chooser=c1&wsTicket=fresh",
+      expect.objectContaining({ method: "POST", credentials: "omit" }),
+    );
   });
 });
 

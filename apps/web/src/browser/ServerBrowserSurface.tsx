@@ -45,7 +45,12 @@ import { thrownErrorMessage } from "@devbench/client-runtime/errors";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { m } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
-import { refreshPreviewStreamAccess, usePreviewStreamAccess } from "~/state/previewStream";
+import {
+  readFreshPreviewStreamAccess,
+  refreshPreviewStreamAccess,
+  savePreviewStreamDownload,
+  usePreviewStreamAccess,
+} from "~/state/previewStream";
 import { observeResize } from "~/lib/observeResize";
 
 export interface ServerBrowserHandle {
@@ -131,7 +136,26 @@ async function copyPageText(text: string) {
   }
 }
 
-function offerDownload(download: PreviewStreamDownload) {
+interface ServerTab {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: string;
+  readonly tabId: string;
+}
+
+export function saveServerTabDownload(
+  tab: ServerTab,
+  download: { readonly id: string; readonly fileName: string },
+) {
+  void savePreviewStreamDownload(tab, download).then((saved) => {
+    if (saved) return;
+    toastManager.add({
+      type: "error",
+      title: m(msg("Could not download {name}", { name: download.fileName })),
+    });
+  });
+}
+
+function offerDownload(tab: ServerTab, download: PreviewStreamDownload) {
   const id = toastManager.add({
     type: "info",
     title: m(msg("Downloaded {fileName}", { fileName: download.fileName })),
@@ -139,10 +163,7 @@ function offerDownload(download: PreviewStreamDownload) {
       children: m(msg("Save", { $context: "verb, saves a downloaded file" })),
       onClick: () => {
         toastManager.close(id);
-        const anchor = document.createElement("a");
-        anchor.href = download.url;
-        anchor.download = download.fileName;
-        anchor.click();
+        saveServerTabDownload(tab, download);
       },
     },
   });
@@ -201,13 +222,21 @@ export function ServerBrowserSurface(props: {
     const chooser = fileChooser;
     if (!chooser) return;
     setFileChooser(null);
-    void uploadPreviewStreamFiles(chooser, files).catch((cause: unknown) =>
+    const failed = (cause?: unknown) =>
       toastManager.add({
         type: "error",
         title: gt("Could not send the files to the page"),
-        description: thrownErrorMessage(cause, m) ?? undefined,
-      }),
-    );
+        description: cause === undefined ? undefined : (thrownErrorMessage(cause, m) ?? undefined),
+      });
+    void readFreshPreviewStreamAccess(environmentId).then((fresh) => {
+      if (fresh === null) {
+        failed();
+        return;
+      }
+      void uploadPreviewStreamFiles({ access: fresh, threadId, tabId }, chooser.id, files).catch(
+        failed,
+      );
+    });
   };
   const unauthorizedRef = useRef(0);
   const [accessDenied, setAccessDenied] = useState(false);
@@ -427,7 +456,7 @@ export function ServerBrowserSurface(props: {
           if (placed) setAgentCursor(placed);
         },
         onClipboard: (text) => void copyPageText(text),
-        onDownload: offerDownload,
+        onDownload: (download) => offerDownload({ environmentId, threadId, tabId }, download),
         onPopup: popupOpened,
         onFileChooser: setFileChooser,
         onSelectMenu: setSelectMenu,

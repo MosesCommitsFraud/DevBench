@@ -16,12 +16,12 @@ interface Props {
 export function PreviewFileNotShown({
   url,
   fileName,
-  downloadUrl,
+  onDownload,
   onOpen,
 }: {
   url: string;
   fileName: string;
-  downloadUrl: string | null;
+  onDownload: () => void;
   onOpen: () => void;
 }) {
   const host = safeHost(url) ?? url;
@@ -45,11 +45,9 @@ export function PreviewFileNotShown({
           <Button type="button" variant="outline" size="sm" onClick={onOpen}>
             <T>Open in browser</T>
           </Button>
-          {downloadUrl ? (
-            <Button type="button" size="sm" render={<a href={downloadUrl} download={fileName} />}>
-              <T context="verb">Download</T>
-            </Button>
-          ) : null}
+          <Button type="button" size="sm" onClick={onDownload}>
+            <T context="verb">Download</T>
+          </Button>
         </div>
       </div>
     </div>
