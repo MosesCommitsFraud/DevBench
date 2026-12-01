@@ -18,15 +18,15 @@ import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 import { ChildProcessSpawner } from "effect/process";
 
-import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
-import * as DesktopManagedPolicy from "../app/DesktopManagedPolicy.ts";
+import * as DesktopEnvironment from "@devbench/desktop-core/DesktopEnvironment";
+import * as DesktopManagedPolicy from "@devbench/desktop-core/DesktopManagedPolicy";
 import * as DesktopBackendConfiguration from "./DesktopBackendConfiguration.ts";
 import * as DesktopShellEnvironment from "../shell/DesktopShellEnvironment.ts";
-import * as DesktopConfig from "../app/DesktopConfig.ts";
-import * as DesktopServerExposure from "./DesktopServerExposure.ts";
+import * as DesktopConfig from "@devbench/desktop-core/DesktopConfig";
+import * as DesktopServerExposure from "@devbench/desktop-core/DesktopServerExposure";
 import * as DesktopState from "../app/DesktopState.ts";
-import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
-import * as DesktopWslEnvironment from "../wsl/DesktopWslEnvironment.ts";
+import * as DesktopAppSettings from "@devbench/desktop-core/DesktopAppSettings";
+import * as DesktopWslEnvironment from "@devbench/desktop-core/DesktopWslEnvironment";
 import * as DesktopWslServerTree from "../wsl/DesktopWslServerTree.ts";
 
 const layerShellEnvironment = (prepared = true) =>

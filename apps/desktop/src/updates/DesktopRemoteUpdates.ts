@@ -15,7 +15,7 @@ import { compareSemverVersions } from "@devbench/shared/semver";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
-import * as DesktopObservability from "../app/DesktopObservability.ts";
+import * as DesktopObservability from "@devbench/desktop-core/DesktopObservability";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopHostPublisher from "../hostChannel/DesktopHostPublisher.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";

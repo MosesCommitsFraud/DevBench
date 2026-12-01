@@ -7,8 +7,8 @@ import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
 
-import * as DesktopConfig from "../app/DesktopConfig.ts";
-import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import * as DesktopConfig from "@devbench/desktop-core/DesktopConfig";
+import * as DesktopEnvironment from "@devbench/desktop-core/DesktopEnvironment";
 import * as DesktopWslServerTree from "./DesktopWslServerTree.ts";
 
 // Electron's asar-aware fs accepts a plain server.asar directory under Node for extraction checks.

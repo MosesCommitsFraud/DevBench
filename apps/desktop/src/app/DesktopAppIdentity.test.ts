@@ -12,8 +12,8 @@ import type * as Electron from "electron";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as DesktopAppIdentity from "./DesktopAppIdentity.ts";
 import * as DesktopAssets from "./DesktopAssets.ts";
-import * as DesktopConfig from "./DesktopConfig.ts";
-import * as DesktopEnvironment from "./DesktopEnvironment.ts";
+import * as DesktopConfig from "@devbench/desktop-core/DesktopConfig";
+import * as DesktopEnvironment from "@devbench/desktop-core/DesktopEnvironment";
 
 const defaultEnvironmentInput = {
   dirname: "/repo/apps/desktop/dist-electron",

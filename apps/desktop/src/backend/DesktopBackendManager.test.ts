@@ -31,10 +31,10 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import * as DesktopBackendManager from "./DesktopBackendManager.ts";
-import * as DesktopObservability from "../app/DesktopObservability.ts";
+import * as DesktopObservability from "@devbench/desktop-core/DesktopObservability";
 import * as DesktopHostPublisher from "../hostChannel/DesktopHostPublisher.ts";
 import * as DesktopBrowserHost from "../preview/DesktopBrowserHost.ts";
-import * as DesktopWslEnvironment from "../wsl/DesktopWslEnvironment.ts";
+import * as DesktopWslEnvironment from "@devbench/desktop-core/DesktopWslEnvironment";
 
 const decodeDesktopBackendBootstrap = Schema.decodeEffect(
   Schema.fromJsonString(DesktopBackendBootstrap),

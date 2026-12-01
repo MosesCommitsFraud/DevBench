@@ -15,8 +15,8 @@ import * as HostProcess from "@devbench/shared/HostProcess";
 import { buildRemoteNodeEnvScript } from "@devbench/ssh/tunnel";
 import { satisfiesSemverRange } from "@devbench/shared/semver";
 
-import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
-import * as DesktopManagedPolicy from "../app/DesktopManagedPolicy.ts";
+import * as DesktopEnvironment from "./DesktopEnvironment.ts";
+import * as DesktopManagedPolicy from "./DesktopManagedPolicy.ts";
 import { parseWslDistroList, type WslDistro } from "./wslPathParsing.ts";
 
 const PROCESS_TERMINATE_GRACE = Duration.seconds(1);
@@ -124,7 +124,7 @@ export class DesktopWslEnvironment extends Context.Service<
       options?: EnsureWslNodePtyOptions,
     ) => Effect.Effect<EnsureWslNodePtyResult>;
   }
->()("@devbench/desktop/wsl/DesktopWslEnvironment") {}
+>()("@devbench/desktop-core/DesktopWslEnvironment") {}
 
 const buildDistroArgs = (distro: string | null): ReadonlyArray<string> =>
   distro ? ["-d", distro] : [];

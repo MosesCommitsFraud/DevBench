@@ -5,13 +5,13 @@ import * as Path from "effect/Path";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import * as DesktopEnvironment from "../../app/DesktopEnvironment.ts";
+import * as DesktopEnvironment from "@devbench/desktop-core/DesktopEnvironment";
 import * as DesktopLifecycle from "../../app/DesktopLifecycle.ts";
 import * as DesktopShutdown from "../../app/DesktopShutdown.ts";
 import * as DesktopState from "../../app/DesktopState.ts";
 import * as ElectronApp from "../../electron/ElectronApp.ts";
 import * as ElectronTheme from "../../electron/ElectronTheme.ts";
-import * as DesktopAppSettings from "../../settings/DesktopAppSettings.ts";
+import * as DesktopAppSettings from "@devbench/desktop-core/DesktopAppSettings";
 import * as DesktopWindow from "../../window/DesktopWindow.ts";
 import {
   getHostEnvironmentId,

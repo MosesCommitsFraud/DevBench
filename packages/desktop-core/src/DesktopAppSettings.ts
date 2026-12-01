@@ -18,14 +18,14 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as SynchronizedRef from "effect/SynchronizedRef";
 
-import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import {
   DEFAULT_LINUX_PASSWORD_STORE,
   normalizeLinuxPasswordStorePreference,
   type LinuxPasswordStorePreference,
-} from "../linuxSecretStorage.ts";
+} from "./linuxSecretStorage.ts";
 import { desktopUpdateChannelOf } from "@devbench/shared/cliRelease";
-import { isValidDistroName } from "../wsl/wslPathParsing.ts";
+import { isValidDistroName } from "./wslPathParsing.ts";
 
 export interface DesktopSettings {
   readonly localEnvironmentEnabled: boolean;
@@ -185,7 +185,7 @@ export class DesktopAppSettings extends Context.Service<
     >;
     readonly applyWslWindowsFallbackInMemory: Effect.Effect<DesktopSettingsChange>;
   }
->()("@devbench/desktop/settings/DesktopAppSettings") {}
+>()("@devbench/desktop-core/DesktopAppSettings") {}
 
 export function resolveDefaultDesktopSettings(appVersion: string): DesktopSettings {
   return {

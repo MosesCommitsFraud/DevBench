@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 
-import * as DesktopEnvironment from "../../app/DesktopEnvironment.ts";
+import * as DesktopEnvironment from "@devbench/desktop-core/DesktopEnvironment";
 
 export const LinuxBrowserSecretPath = Context.Reference<string | undefined>(
   "@devbench/desktop/preview/BrowserImport/LinuxBrowserSecretPath",

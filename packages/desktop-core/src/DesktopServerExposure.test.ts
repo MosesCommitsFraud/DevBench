@@ -13,12 +13,12 @@ import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
-import * as DesktopConfig from "../app/DesktopConfig.ts";
-import * as DesktopManagedPolicy from "../app/DesktopManagedPolicy.ts";
+import * as DesktopEnvironment from "./DesktopEnvironment.ts";
+import * as DesktopConfig from "./DesktopConfig.ts";
+import * as DesktopManagedPolicy from "./DesktopManagedPolicy.ts";
 import * as DesktopNetworkInterfaces from "./DesktopNetworkInterfaces.ts";
 import * as DesktopServerExposure from "./DesktopServerExposure.ts";
-import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
+import * as DesktopAppSettings from "./DesktopAppSettings.ts";
 
 const encoder = new TextEncoder();
 

@@ -6,12 +6,14 @@ use std::sync::{Arc, Mutex};
 
 use base64::Engine;
 use serde::Serialize;
+use serde_json::{json, Value};
 use tauri::image::Image;
 use tauri::{AppHandle, Emitter, Manager, State, Theme, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::backend::Backend;
+use crate::host::{Host, PAGE_METHODS};
 use crate::storage::Storage;
 use crate::updates::{ActionResult, CheckResult, UpdateState, Updates};
 
@@ -57,12 +59,83 @@ pub fn connection_catalog_get(storage: State<'_, Storage>) -> CommandResult<Opti
     storage.read_connection_catalog().map_err(message)
 }
 
+/// A catalog saved with an SSH tunnel claim keeps that tunnel; the host tracks the claim.
 #[tauri::command]
-pub fn connection_catalog_set(storage: State<'_, Storage>, catalog: String) -> CommandResult<bool> {
-    storage
-        .write_connection_catalog(&catalog)
-        .map(|()| true)
-        .map_err(message)
+pub async fn connection_catalog_set(
+    storage: State<'_, Storage>,
+    host: State<'_, Arc<Host>>,
+    catalog: String,
+    ssh_tunnel_claim: Option<String>,
+) -> CommandResult<bool> {
+    match ssh_tunnel_claim {
+        Some(claim) => Ok(host
+            .call(
+                "connectionCatalog.saveWithClaim",
+                json!({ "catalog": catalog, "claim": claim }),
+            )
+            .await?
+            .as_bool()
+            .unwrap_or(false)),
+        None => storage
+            .write_connection_catalog(&catalog)
+            .map(|()| true)
+            .map_err(message),
+    }
+}
+
+/// Relays a bridge call to the desktop host; only the methods meant for the page get through.
+#[tauri::command]
+pub async fn host_call(
+    host: State<'_, Arc<Host>>,
+    method: String,
+    params: Option<Value>,
+) -> CommandResult<Value> {
+    if !PAGE_METHODS.contains(&method.as_str()) {
+        return Err(format!("Unknown desktop method {method}."));
+    }
+    host.call(&method, params.unwrap_or(Value::Null)).await
+}
+
+const READ_MEDIA_MAX_BYTES: usize = 256 * 1024 * 1024;
+
+/// Reads http(s) media outside the page's CORS and CSP, so Save and Copy work for media the page
+/// can show but not fetch. The body follows a length-prefixed JSON head with status and type.
+#[tauri::command]
+pub async fn read_media(url: String) -> CommandResult<tauri::ipc::Response> {
+    let lower = url.to_ascii_lowercase();
+    if !(lower.starts_with("https://") || lower.starts_with("http://")) {
+        return Err("Only web media can be read.".to_string());
+    }
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(120))
+        .build()
+        .map_err(message)?;
+    let mut response = client.get(&url).send().await.map_err(message)?;
+    let status = response.status().as_u16();
+    let mime_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
+    let mut body = Vec::new();
+    let mut status_out = status;
+    if response.status().is_success() {
+        while let Some(chunk) = response.chunk().await.map_err(message)? {
+            if body.len() + chunk.len() > READ_MEDIA_MAX_BYTES {
+                body.clear();
+                status_out = 413;
+                break;
+            }
+            body.extend_from_slice(&chunk);
+        }
+    }
+    let head = json!({ "status": status_out, "mimeType": mime_type }).to_string();
+    let mut out = Vec::with_capacity(4 + head.len() + body.len());
+    out.extend_from_slice(&(head.len() as u32).to_be_bytes());
+    out.extend_from_slice(head.as_bytes());
+    out.extend_from_slice(&body);
+    Ok(tauri::ipc::Response::new(out))
 }
 
 fn existing_dir(path: Option<String>) -> Option<PathBuf> {

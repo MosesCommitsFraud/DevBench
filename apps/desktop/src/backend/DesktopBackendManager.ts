@@ -33,10 +33,10 @@ import {
 } from "@devbench/shared/databaseMigrationLog";
 import { waitForHttpReady as waitForHttpReadyShared } from "@devbench/shared/httpReadiness";
 
-import * as DesktopObservability from "../app/DesktopObservability.ts";
+import * as DesktopObservability from "@devbench/desktop-core/DesktopObservability";
 import * as DesktopHostPublisher from "../hostChannel/DesktopHostPublisher.ts";
 import * as DesktopBrowserHost from "../preview/DesktopBrowserHost.ts";
-import * as DesktopWslEnvironment from "../wsl/DesktopWslEnvironment.ts";
+import * as DesktopWslEnvironment from "@devbench/desktop-core/DesktopWslEnvironment";
 
 const INITIAL_RESTART_DELAY = Duration.millis(500);
 const MAX_RESTART_DELAY = Duration.seconds(10);

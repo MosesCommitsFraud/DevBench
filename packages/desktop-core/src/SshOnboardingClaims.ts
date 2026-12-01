@@ -1,7 +1,16 @@
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 
-type Renderer = Pick<Electron.WebContents, "on" | "removeListener" | "isDestroyed">;
+/** The page that onboards an SSH environment; a reload or a crash abandons its claims. */
+export interface Renderer {
+  on(event: "did-navigate", listener: () => void): unknown;
+  on(event: "render-process-gone", listener: () => void): unknown;
+  on(event: "destroyed", listener: () => void): unknown;
+  removeListener(event: "did-navigate", listener: () => void): unknown;
+  removeListener(event: "render-process-gone", listener: () => void): unknown;
+  removeListener(event: "destroyed", listener: () => void): unknown;
+  isDestroyed(): boolean;
+}
 
 type Claim = {
   readonly finish: (retain: boolean) => Effect.Effect<void>;

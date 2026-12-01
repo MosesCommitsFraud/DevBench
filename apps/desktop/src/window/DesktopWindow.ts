@@ -15,9 +15,9 @@ import { msg } from "gt-i18n";
 import { type DatabaseMigrationProgress, DEFAULT_CLIENT_SETTINGS } from "@devbench/contracts";
 
 import * as DesktopAssets from "../app/DesktopAssets.ts";
-import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import * as DesktopEnvironment from "@devbench/desktop-core/DesktopEnvironment";
 import * as DesktopPrimaryPaste from "../app/DesktopPrimaryPaste.ts";
-import { makeComponentLogger } from "../app/DesktopObservability.ts";
+import { makeComponentLogger } from "@devbench/desktop-core/DesktopObservability";
 import * as DesktopState from "../app/DesktopState.ts";
 import * as ElectronMenu from "../electron/ElectronMenu.ts";
 import { getDesktopOrigin, getDesktopUrl } from "../electron/ElectronProtocol.ts";
@@ -37,7 +37,7 @@ import {
 } from "../preview/GuestProtocol.ts";
 import * as PreviewManager from "../preview/Manager.ts";
 import * as PreviewPasskeys from "../preview/Passkeys.ts";
-import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
+import * as DesktopAppSettings from "@devbench/desktop-core/DesktopAppSettings";
 import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import { m } from "../i18n/messages.ts";

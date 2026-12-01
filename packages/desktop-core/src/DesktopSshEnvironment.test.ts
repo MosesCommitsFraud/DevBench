@@ -5,8 +5,8 @@ import { CLI_RELEASE_BASE_URL_ENV } from "@devbench/shared/cliRelease";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import * as DesktopConfig from "../app/DesktopConfig.ts";
-import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import * as DesktopConfig from "./DesktopConfig.ts";
+import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import { resolveDesktopSshCliRunner } from "./DesktopSshEnvironment.ts";
 
 const packagedEnvironment = DesktopEnvironment.DesktopEnvironment.pipe(

@@ -60,7 +60,7 @@ vi.mock("node:child_process", () => ({
   execFileSync: execFileSyncMock,
 }));
 
-import * as DesktopConfig from "./DesktopConfig.ts";
+import * as DesktopConfig from "@devbench/desktop-core/DesktopConfig";
 import * as DesktopPreReadyPlatform from "./DesktopPreReadyPlatform.ts";
 
 describe("DesktopPreReadyPlatform", () => {

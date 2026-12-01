@@ -8,12 +8,13 @@ import {
   resolveLinuxPasswordStoreSwitch,
   type LinuxPasswordStoreSwitch,
   type LinuxPasswordStorePreference,
-} from "../linuxSecretStorage.ts";
+} from "@devbench/desktop-core/linuxSecretStorage";
+import { resolveLinuxDesktopEntryName } from "@devbench/desktop-core/DesktopEnvironment";
 import {
   resolveDesktopBaseDir,
   resolveDesktopStateDir,
   type JoinPath,
-} from "./DesktopStatePaths.ts";
+} from "@devbench/desktop-core/DesktopStatePaths";
 
 interface EarlyDesktopSettingsInput {
   readonly env: NodeJS.ProcessEnv;
@@ -29,9 +30,6 @@ export interface EarlyLinuxElectronOptions {
   readonly linuxDesktopEntryName: string;
   readonly passwordStore: LinuxPasswordStoreSwitch | null;
 }
-
-export const resolveLinuxDesktopEntryName = (isDevelopment: boolean): string =>
-  isDevelopment ? "dev.devbench.DevBench.Development.desktop" : "dev.devbench.DevBench.desktop";
 
 const trimNonEmpty = (value: string | undefined): string | null => {
   const trimmed = value?.trim();

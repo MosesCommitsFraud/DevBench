@@ -16,8 +16,8 @@ import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import { m } from "../i18n/messages.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
 import type { BackendStartupFailure } from "../backend/DesktopBackendManager.ts";
-import * as DesktopEnvironment from "./DesktopEnvironment.ts";
-import * as DesktopObservability from "./DesktopObservability.ts";
+import * as DesktopEnvironment from "@devbench/desktop-core/DesktopEnvironment";
+import * as DesktopObservability from "@devbench/desktop-core/DesktopObservability";
 import * as DesktopState from "./DesktopState.ts";
 
 const RELEASES_URL = "https://github.com/MosesCommitsFraud/DevBench/releases";

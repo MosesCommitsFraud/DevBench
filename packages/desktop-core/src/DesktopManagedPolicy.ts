@@ -29,25 +29,27 @@ export class DesktopManagedPolicy extends Context.Service<
     /** The policy on this machine, undefined without one; fails when it cannot be used. */
     readonly read: Effect.Effect<FoundPolicy, ManagedPolicyFileError>;
   }
->()("@devbench/desktop/app/DesktopManagedPolicy") {}
+>()("@devbench/desktop-core/DesktopManagedPolicy") {}
 
-export const layer = Layer.effect(
-  DesktopManagedPolicy,
-  Effect.gen(function* () {
-    const { platform } = yield* DesktopEnvironment.DesktopEnvironment;
-    const read = yield* Effect.cached(
-      readManagedPolicy(platform).pipe(
-        Effect.provideService(FileSystem.FileSystem, yield* FileSystem.FileSystem),
-        Effect.provideService(
-          ChildProcessSpawner.ChildProcessSpawner,
-          yield* ChildProcessSpawner.ChildProcessSpawner,
+/** Native modules load differently per bundle (`import()` in the desktop CommonJS bundle, `require` in executables). */
+export const layer = (loadFfi: () => Promise<typeof import("ffi-rs")>) =>
+  Layer.effect(
+    DesktopManagedPolicy,
+    Effect.gen(function* () {
+      const { platform } = yield* DesktopEnvironment.DesktopEnvironment;
+      const read = yield* Effect.cached(
+        readManagedPolicy(platform).pipe(
+          Effect.provideService(FileSystem.FileSystem, yield* FileSystem.FileSystem),
+          Effect.provideService(
+            ChildProcessSpawner.ChildProcessSpawner,
+            yield* ChildProcessSpawner.ChildProcessSpawner,
+          ),
+          Effect.provideService(WindowsRegistry, yield* WindowsRegistry),
         ),
-        Effect.provideService(WindowsRegistry, yield* WindowsRegistry),
-      ),
-    );
-    return DesktopManagedPolicy.of({ read });
-  }),
-).pipe(Layer.provide(layerWindowsRegistry(() => import("ffi-rs"))));
+      );
+      return DesktopManagedPolicy.of({ read });
+    }),
+  ).pipe(Layer.provide(layerWindowsRegistry(loadFfi)));
 
 /** A machine with `policy` deployed, one whose policy cannot be used, or none. */
 export const layerTest = (policy?: ManagedPolicyDocument | ManagedPolicyFileError) =>

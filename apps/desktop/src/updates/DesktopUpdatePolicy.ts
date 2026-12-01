@@ -14,8 +14,8 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import * as DesktopManagedPolicy from "../app/DesktopManagedPolicy.ts";
-import * as DesktopObservability from "../app/DesktopObservability.ts";
+import * as DesktopManagedPolicy from "@devbench/desktop-core/DesktopManagedPolicy";
+import * as DesktopObservability from "@devbench/desktop-core/DesktopObservability";
 
 export interface UpdatePolicy {
   readonly mode: ManagedUpdatesMode;

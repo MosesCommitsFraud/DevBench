@@ -11,7 +11,7 @@ const { startDrag, getFileIcon } = vi.hoisted(() => ({
 }));
 vi.mock("electron", () => ({ app: { getFileIcon } }));
 
-import * as DesktopEnvironment from "../../app/DesktopEnvironment.ts";
+import * as DesktopEnvironment from "@devbench/desktop-core/DesktopEnvironment";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import { startFileDrag } from "./fileDrag.ts";
 

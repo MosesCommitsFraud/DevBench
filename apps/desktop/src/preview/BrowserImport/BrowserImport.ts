@@ -22,7 +22,7 @@ import { ChildProcessSpawner } from "effect/process";
 import * as HostProcess from "@devbench/shared/HostProcess";
 import type { ManagedPolicyFileError } from "@devbench/shared/managedPolicyFile";
 
-import * as DesktopManagedPolicy from "../../app/DesktopManagedPolicy.ts";
+import * as DesktopManagedPolicy from "@devbench/desktop-core/DesktopManagedPolicy";
 import * as BrowserSession from "../BrowserSession.ts";
 import { ChromiumCookieReadError, readChromiumCookies } from "./ChromiumCookies.ts";
 import type { CookieReadResult } from "./CookieDatabase.ts";

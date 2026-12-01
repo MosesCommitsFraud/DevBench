@@ -4,7 +4,7 @@ Drive DevBench from a browser or another desktop app while your agents run on a 
 
 ## Pair over a LAN or private network
 
-- **Desktop host**: Enable **Settings → Sharing & access → Network access** (restarts desktop) and create a one-time pairing link.
+- **Desktop host**: Enable **Settings → Sharing & access → Network access** (restarts the desktop app's server) and create a one-time pairing link.
 - **CLI host**: Run `devbench up --lan` (background service) or `devbench serve --lan` (foreground), then run `devbench pair` to generate a QR code / pairing URL (`devbench://pair` opens directly in the desktop app).
 - **Browsers**: Open the pairing URL in a browser to use the host's own web app. Features that need a secure context (such as OAuth sign-ins) require HTTPS, for example [Tailscale HTTPS](#tailscale-https).
 - **Session lifetime**: Paired devices stay signed in while active; sessions unused for 30 days must re-pair.

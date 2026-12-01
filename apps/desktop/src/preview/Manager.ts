@@ -64,7 +64,7 @@ import * as Scope from "effect/Scope";
 import * as SynchronizedRef from "effect/SynchronizedRef";
 import { msg } from "gt-i18n";
 
-import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import * as DesktopEnvironment from "@devbench/desktop-core/DesktopEnvironment";
 import { m } from "../i18n/messages.ts";
 import * as DesktopRendererHistory from "../hostChannel/DesktopRendererHistory.ts";
 import {

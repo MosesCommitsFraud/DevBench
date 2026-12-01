@@ -30,9 +30,9 @@ import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Option from "effect/Option";
-import serverPackageJson from "../../../server/package.json" with { type: "json" };
+import serverPackageJson from "../../../apps/server/package.json" with { type: "json" };
 
-import type * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import type * as DesktopEnvironment from "./DesktopEnvironment.ts";
 
 import * as DesktopSshPasswordPrompts from "./DesktopSshPasswordPrompts.ts";
 
@@ -75,7 +75,7 @@ export class DesktopSshEnvironment extends Context.Service<
     ) => Effect.Effect<void, DesktopSshEnvironmentOperationError>;
     readonly closeAllTunnels: Effect.Effect<void>;
   }
->()("@devbench/desktop/ssh/DesktopSshEnvironment") {}
+>()("@devbench/desktop-core/DesktopSshEnvironment") {}
 
 export interface DesktopSshEnvironmentLayerOptions {
   readonly resolveCliRunner?: Effect.Effect<SshTunnel.RemoteDevBenchRunnerOptions>;

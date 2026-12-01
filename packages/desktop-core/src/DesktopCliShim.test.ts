@@ -224,4 +224,15 @@ describe("renderCliShim", () => {
       'set "DEVBENCH_CLI_PATH=C:\\Users\\José\\.devbench\\bin\\devbench.cmd"',
     );
   });
+
+  it("runs a single-executable CLI without an Electron entry", () => {
+    const lines = renderCliShim({
+      target: { kind: "windows-executable", executable: "C:\\Apps\\DevBench\\devbench.exe" },
+      shimPath: "C:\\Users\\Ada\\.devbench\\bin\\devbench.cmd",
+      devbenchHome: "C:\\Users\\Ada\\.devbench",
+    }).split("\r\n");
+    expect(lines).toContain('"C:\\Apps\\DevBench\\devbench.exe" %*');
+    expect(lines.filter((line) => line.includes("ELECTRON_RUN_AS_NODE"))).toEqual([]);
+    expect(lines.filter((line) => line.includes("DEVBENCH_DESKTOP_CLI_LAUNCHER"))).toEqual([]);
+  });
 });

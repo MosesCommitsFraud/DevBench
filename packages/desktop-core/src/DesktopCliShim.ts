@@ -1,3 +1,5 @@
+import * as NodeSea from "node:sea";
+
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -24,7 +26,9 @@ const MOVED = "DevBench has moved or been removed. Open the app once to update t
 export type CliShimTarget =
   | { readonly kind: "appimage"; readonly appImage: string; readonly executableName: string }
   | { readonly kind: "direct"; readonly executable: string; readonly entry: string }
-  | { readonly kind: "windows"; readonly executable: string; readonly entry: string };
+  | { readonly kind: "windows"; readonly executable: string; readonly entry: string }
+  /** The CLI as a single executable, as the desktop app ships it beside its server. */
+  | { readonly kind: "windows-executable"; readonly executable: string };
 
 /** Embed this install's home and executable path so `sudo`, which clears the environment, uses the same install. */
 export const renderCliShim = (input: {
@@ -33,8 +37,9 @@ export const renderCliShim = (input: {
   readonly devbenchHome: string;
 }) => {
   const { target } = input;
-  if (target.kind === "windows") {
-    const utf8 = [target.executable, target.entry, input.shimPath, input.devbenchHome].some(
+  if (target.kind === "windows" || target.kind === "windows-executable") {
+    const entry = target.kind === "windows" ? target.entry : null;
+    const utf8 = [target.executable, entry ?? "", input.shimPath, input.devbenchHome].some(
       (value) => [...value].some((character) => character.codePointAt(0)! > 0x7f),
     );
     const restore = utf8 ? ["chcp %devbench_codepage% >nul"] : [];
@@ -52,16 +57,22 @@ export const renderCliShim = (input: {
         : []),
       `set "DEVBENCH_CLI_PATH=${cmdText(input.shimPath)}"`,
       `if not defined DEVBENCH_HOME set "DEVBENCH_HOME=${cmdText(input.devbenchHome)}"`,
-      'set "ELECTRON_RUN_AS_NODE=1"',
-      // Electron's Windows executable starts without stdin; this tells the CLI to reopen the console.
-      'set "DEVBENCH_DESKTOP_CLI_LAUNCHER=1"',
+      ...(entry === null
+        ? []
+        : [
+            'set "ELECTRON_RUN_AS_NODE=1"',
+            // Electron's Windows executable starts without stdin; this tells the CLI to reopen the console.
+            'set "DEVBENCH_DESKTOP_CLI_LAUNCHER=1"',
+          ]),
       // A goto, not a parenthesized block: "Program Files (x86)" would close the block early.
       `if exist ${cmdWord(target.executable)} goto run`,
       ...restore,
       `echo ${MOVED} 1>&2`,
       "exit /b 127",
       ":run",
-      `${cmdWord(target.executable)} ${cmdWord(target.entry)} %*`,
+      entry === null
+        ? `${cmdWord(target.executable)} %*`
+        : `${cmdWord(target.executable)} ${cmdWord(entry)} %*`,
       'set "devbench_exit=%ERRORLEVEL%"',
       ...restore,
       "exit /b %devbench_exit%",
@@ -155,8 +166,11 @@ export const install = Effect.gen(function* () {
   const windows = environment.platform === "win32";
   const shimPath = launcherPath(environment);
   const entry = path.join(environment.serverRoot, SERVER_ENTRY);
+  // A single executable is the CLI itself; the Electron executable runs the bundled entry.
   const target: CliShimTarget = windows
-    ? { kind: "windows", executable: process.execPath, entry }
+    ? NodeSea.isSea()
+      ? { kind: "windows-executable", executable: process.execPath }
+      : { kind: "windows", executable: process.execPath, entry }
     : Option.match(environment.appImagePath, {
         onSome: (appImage) => ({
           kind: "appimage" as const,
