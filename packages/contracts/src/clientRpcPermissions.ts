@@ -98,6 +98,11 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.threadHandoffStart]: AuthOrchestrationOperateScope,
   [WS_METHODS.threadHandoffCancel]: AuthOrchestrationOperateScope,
   [WS_METHODS.threadHandoffAdopt]: AuthOrchestrationOperateScope,
+  // Powering a machine or a VM on or off acts on hardware, as shutting a device down does.
+  [WS_METHODS.machinesWake]: AuthOrchestrationOperateScope,
+  [WS_METHODS.machinesVmAction]: AuthOrchestrationOperateScope,
+  // Takes an unsaved machine, so it reaches wherever the caller names, as a saved setting would.
+  [WS_METHODS.machinesTestConnection]: AuthSettingsWriteScope,
 } as const;
 export type ClientGuardedRpcTag = keyof typeof CLIENT_GUARDED_RPC_SCOPES;
 

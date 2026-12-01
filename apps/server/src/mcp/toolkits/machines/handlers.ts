@@ -1,0 +1,125 @@
+import { MachineError } from "@devbench/contracts";
+import * as Effect from "effect/Effect";
+
+import * as MachineService from "../../../machine/MachineService.ts";
+import * as McpClientInput from "../../McpClientInput.ts";
+import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import * as McpToolAccess from "../../McpToolAccess.ts";
+import { MachineScreenshotToolkit, MachineStandardToolkit, type MachineToolkit } from "./tools.ts";
+
+const DEFAULT_WAKE_WAIT_SECS = 180;
+const DEFAULT_EXEC_TIMEOUT_SECS = 60;
+
+const agent = McpInvocationContext.requireThreadMcpCapability("machines").pipe(
+  Effect.map((scope): MachineService.MachineActor => ({
+    kind: "agent",
+    threadId: scope.thread.threadId,
+  })),
+  Effect.mapError(
+    () =>
+      new MachineError({
+        kind: "permission-denied",
+        reason:
+          "No machine lets agents use it here. The user allows agents per machine in Settings > Machines; it applies when the agent session next starts.",
+      }),
+  ),
+);
+
+const APPROVAL_REFUSALS = {
+  declined: "The user declined.",
+  unconfirmed: "The user did not confirm this in DevBench.",
+  unavailable:
+    "This needs the user's approval, and this session cannot ask for it. Ask the user to do it in DevBench.",
+  // Never read: the question itself is this call's answer.
+  asked: "Waiting for the user's approval.",
+} as const;
+
+/** The user approves each shutdown, reboot and force-off an agent asks for. */
+const confirmWithUser: MachineService.MachineConfirm = ({ state, question }) =>
+  McpClientInput.askApproval({ key: "machine-power", state, message: question }).pipe(
+    Effect.flatMap((answer) =>
+      answer === "accepted"
+        ? Effect.void
+        : Effect.fail(new MachineError({ kind: "declined", reason: APPROVAL_REFUSALS[answer] })),
+    ),
+  );
+
+const handlers = {
+  machine_list: McpToolAccess.readsAsCaller((input) =>
+    Effect.gen(function* () {
+      const actor = yield* agent;
+      const machines = yield* MachineService.MachineService;
+      return yield* machines.list({ actor, refresh: input.refresh === true });
+    }),
+  ),
+  machine_status: McpToolAccess.readsAsCaller((input) =>
+    Effect.gen(function* () {
+      const actor = yield* agent;
+      const machines = yield* MachineService.MachineService;
+      return yield* machines.status(input.machineId, actor);
+    }),
+  ),
+  machine_wake: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const actor = yield* agent;
+      const machines = yield* MachineService.MachineService;
+      return yield* machines.wake(input.machineId, {
+        actor,
+        waitSecs: input.waitSecs ?? DEFAULT_WAKE_WAIT_SECS,
+      });
+    }),
+  ),
+  machine_exec: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const actor = yield* agent;
+      const machines = yield* MachineService.MachineService;
+      return yield* machines.exec(input.machineId, {
+        actor,
+        command: input.command,
+        vm: input.vmId,
+        timeoutSecs: input.timeoutSecs ?? DEFAULT_EXEC_TIMEOUT_SECS,
+      });
+    }),
+  ),
+  vm_list: McpToolAccess.readsAsCaller((input) =>
+    Effect.gen(function* () {
+      const actor = yield* agent;
+      const machines = yield* MachineService.MachineService;
+      return yield* machines.vmList(input.machineId, actor);
+    }),
+  ),
+  vm_action: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const actor = yield* agent;
+      const machines = yield* MachineService.MachineService;
+      return yield* machines.vmAction(input.machineId, input.vmId, {
+        actor,
+        action: input.action,
+        confirm: confirmWithUser,
+      });
+    }),
+  ),
+  vm_screenshot: McpToolAccess.readsAsCaller((input) =>
+    Effect.gen(function* () {
+      const actor = yield* agent;
+      const machines = yield* MachineService.MachineService;
+      const shot = yield* machines.vmScreenshot(input.machineId, input.vmId, actor);
+      return {
+        machineId: shot.machineId,
+        vmId: shot.vmId,
+        screenshot: {
+          mimeType: "image/png" as const,
+          data: Buffer.from(shot.png).toString("base64"),
+          width: shot.width,
+          height: shot.height,
+        },
+      };
+    }),
+  ),
+} satisfies McpToolAccess.Handlers<typeof MachineToolkit.tools>;
+
+const { vm_screenshot, ...standardHandlers } = handlers;
+
+export const layerStandard = McpToolAccess.toLayer(MachineStandardToolkit, standardHandlers);
+
+export const layerScreenshot = McpToolAccess.toLayer(MachineScreenshotToolkit, { vm_screenshot });

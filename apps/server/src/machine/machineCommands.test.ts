@@ -1,0 +1,124 @@
+import type { MachineConfig } from "@devbench/contracts";
+import { describe, expect, it } from "@effect/vitest";
+
+import {
+  guestSsh,
+  isOfflineSshFailure,
+  machineSsh,
+  parseStatusOutput,
+  vmStatuses,
+} from "./machineCommands.ts";
+import { magicPacket, magicPacketTarget } from "./wakeOnLan.ts";
+
+const machine: MachineConfig = {
+  id: "server",
+  label: "Server",
+  ssh: { target: "admin@192.0.2.10", port: 2222, identityFile: "C:\\Keys\\server key" },
+  vms: [
+    {
+      id: "win",
+      label: "Windows",
+      domain: "win11",
+      guest: { os: "windows", address: "192.0.2.20", sshUser: "tester" },
+    },
+    { id: "lab", label: "Lab", domain: "lab" },
+  ],
+  agentAccess: { see: true, exec: false, power: false },
+};
+
+describe("Wake-on-LAN", () => {
+  it("builds the magic packet: six 0xFF bytes, then the MAC sixteen times", () => {
+    const mac = [0x00, 0x00, 0x5e, 0x00, 0x53, 0x01];
+    const packet = magicPacket(mac);
+    expect(packet.length).toBe(102);
+    expect([...packet.subarray(0, 6)]).toEqual([0xff, 0xff, 0xff, 0xff, 0xff, 0xff]);
+    for (let repeat = 0; repeat < 16; repeat++) {
+      expect([...packet.subarray(6 + repeat * 6, 12 + repeat * 6)]).toEqual(mac);
+    }
+    expect(magicPacketTarget({ mac: "00-00-5E-00-53-01" })).toEqual({
+      packet,
+      address: "255.255.255.255",
+      port: 9,
+    });
+  });
+});
+
+describe("status output", () => {
+  it("reads the host's figures and libvirt's domains", () => {
+    const parsed = parseStatusOutput(
+      [
+        "host|server",
+        "os|Ubuntu 24.04 LTS",
+        "up|3600",
+        "load|0.50|0.25|0.10",
+        "mem|16000000000|8000000000",
+        "disk|500000000000|200000000000",
+        "virsh|ok",
+        "vm|win11|running",
+        "vm|other|shut off",
+        "vm|odd|pmsuspended",
+        "",
+      ].join("\r\n"),
+    );
+    expect(parsed.host).toEqual({
+      hostname: "server",
+      os: "Ubuntu 24.04 LTS",
+      uptimeSecs: 3600,
+      load: [0.5, 0.25, 0.1],
+      memoryTotalBytes: 16000000000,
+      memoryAvailableBytes: 8000000000,
+      diskTotalBytes: 500000000000,
+      diskFreeBytes: 200000000000,
+    });
+    expect(parsed.libvirt).toEqual({ available: true });
+    expect(vmStatuses(machine, parsed.domains, true)).toEqual([
+      { domain: "win11", vmId: "win", label: "Windows", state: "running" },
+      { domain: "lab", vmId: "lab", label: "Lab", state: "unknown" },
+      { domain: "other", state: "shut-off" },
+      { domain: "odd", state: "suspended" },
+    ]);
+  });
+
+  it("says why libvirt is unavailable and leaves out what the host did not report", () => {
+    expect(parseStatusOutput("virsh|missing\n")).toEqual({
+      host: { hostname: "", os: "", uptimeSecs: 0 },
+      libvirt: { available: false, reason: "virsh is not installed." },
+      domains: [],
+    });
+    expect(
+      parseStatusOutput("virsh|error|error: failed to connect to the hypervisor\n").libvirt,
+    ).toEqual({ available: false, reason: "error: failed to connect to the hypervisor" });
+  });
+
+  it("tells a machine that did not answer from one that refused the login", () => {
+    expect(
+      isOfflineSshFailure("ssh: connect to host 192.0.2.10 port 22: Connection timed out"),
+    ).toBe(true);
+    expect(isOfflineSshFailure("ssh: connect to host 192.0.2.10 port 22: No route to host")).toBe(
+      true,
+    );
+    expect(isOfflineSshFailure("admin@192.0.2.10: Permission denied (publickey).")).toBe(false);
+    expect(isOfflineSshFailure("Host key verification failed.")).toBe(false);
+  });
+});
+
+describe("ssh invocations", () => {
+  it("reaches a guest through its machine with the machine's own options", () => {
+    expect(machineSsh(machine, 5).args).toEqual(
+      expect.arrayContaining([
+        "BatchMode=yes",
+        "ConnectTimeout=5",
+        "-p",
+        "2222",
+        "-i",
+        "C:\\Keys\\server key",
+      ]),
+    );
+    const guest = guestSsh("ssh.exe", machine, machine.vms[0]!);
+    expect(guest?.destination).toBe("tester@192.0.2.20");
+    expect(guest?.args).toContain(
+      'ProxyCommand=ssh.exe -o BatchMode=yes -o ConnectTimeout=10 -p 2222 -i "C:\\Keys\\server key" -W %h:%p admin@192.0.2.10',
+    );
+    expect(guestSsh("ssh", machine, machine.vms[1]!)).toBeNull();
+  });
+});

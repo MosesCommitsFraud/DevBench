@@ -376,6 +376,16 @@ import {
   DeviceShutdownInput,
 } from "./device.ts";
 import {
+  MachineConfig,
+  MachineError,
+  MachineIdInput,
+  MachineListResult,
+  MachineStatus,
+  MachineVmActionInput,
+  MachineWakeInput,
+  MachineWakeResult,
+} from "./machine.ts";
+import {
   ServerConfigStreamEvent,
   DesktopUpdateCommitInput,
   OtlpEndpointCheckInput,
@@ -573,6 +583,12 @@ export const WS_METHODS = {
   deviceShutdown: "device.shutdown",
   deviceDetail: "device.detail",
   deviceAction: "device.action",
+
+  machinesList: "machines.list",
+  machinesStatus: "machines.status",
+  machinesWake: "machines.wake",
+  machinesVmAction: "machines.vmAction",
+  machinesTestConnection: "machines.testConnection",
 
   serverProbe: "server.probe",
   serverGetConfig: "server.getConfig",
@@ -2147,6 +2163,36 @@ const WsDeviceActionRpc = Rpc.make(WS_METHODS.deviceAction, {
   error: Schema.Union([DeviceError, EnvironmentAuthorizationError]),
 });
 
+const WsMachinesListRpc = Rpc.make(WS_METHODS.machinesList, {
+  payload: Schema.Struct({}),
+  success: MachineListResult,
+  error: Schema.Union([MachineError, EnvironmentAuthorizationError]),
+});
+
+const WsMachinesStatusRpc = Rpc.make(WS_METHODS.machinesStatus, {
+  payload: MachineIdInput,
+  success: MachineStatus,
+  error: Schema.Union([MachineError, EnvironmentAuthorizationError]),
+});
+
+const WsMachinesWakeRpc = Rpc.make(WS_METHODS.machinesWake, {
+  payload: MachineWakeInput,
+  success: MachineWakeResult,
+  error: Schema.Union([MachineError, EnvironmentAuthorizationError]),
+});
+
+const WsMachinesVmActionRpc = Rpc.make(WS_METHODS.machinesVmAction, {
+  payload: MachineVmActionInput,
+  success: MachineStatus,
+  error: Schema.Union([MachineError, EnvironmentAuthorizationError]),
+});
+
+const WsMachinesTestConnectionRpc = Rpc.make(WS_METHODS.machinesTestConnection, {
+  payload: MachineConfig,
+  success: MachineStatus,
+  error: Schema.Union([MachineError, EnvironmentAuthorizationError]),
+});
+
 const WsSubscribeDeviceStateRpc = Rpc.make(WS_METHODS.subscribeDeviceState, {
   payload: Schema.Struct({}),
   success: DeviceServiceState,
@@ -2682,6 +2728,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsDeviceDetailRpc,
   WsDeviceActionRpc,
   WsSubscribeDeviceStateRpc,
+  WsMachinesListRpc,
+  WsMachinesStatusRpc,
+  WsMachinesWakeRpc,
+  WsMachinesVmActionRpc,
+  WsMachinesTestConnectionRpc,
   WsSubscribeServerConfigRpc,
   WsSubscribeServerLifecycleRpc,
   WsSubscribeAuthAccessRpc,
