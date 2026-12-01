@@ -25,6 +25,10 @@ pub struct StartupSettings {
     pub local_environment_enabled: bool,
     /// Network access or Tailscale Serve is on; the host decides how the server listens.
     pub wider_than_loopback: bool,
+    /// The update track the person chose; without one, the build's own track.
+    pub update_channel: Option<String>,
+    /// The primary server runs inside WSL instead of on Windows.
+    pub wsl_only: bool,
 }
 
 impl Storage {
@@ -71,6 +75,23 @@ impl Storage {
         startup_settings(&document)
     }
 
+    /// The saved UI language for pages the shell shows before the app's page ("system" when unset).
+    pub fn read_language(&self) -> String {
+        let document = self
+            .read_client_settings()
+            .ok()
+            .flatten()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .unwrap_or_default();
+        // Older documents wrap the settings.
+        let settings = document.get("settings").unwrap_or(&document);
+        settings
+            .get("language")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("system")
+            .to_string()
+    }
+
     pub fn read_port(&self) -> Option<u16> {
         fs::read_to_string(self.state_dir.join(PORT_FILE))
             .ok()
@@ -104,7 +125,19 @@ impl Storage {
 }
 
 fn startup_settings(document: &serde_json::Value) -> StartupSettings {
+    let channel = document
+        .get("updateChannel")
+        .and_then(serde_json::Value::as_str);
+    // As `DesktopAppSettings` reads it: older files that saved Nightly chose it themselves.
+    let chosen = match document.get("updateChannelConfiguredByUser") {
+        Some(serde_json::Value::Bool(chosen)) => *chosen,
+        None => channel == Some("nightly"),
+        Some(_) => false,
+    };
+    let enabled = |key: &str| document.get(key) == Some(&serde_json::Value::Bool(true));
     StartupSettings {
+        update_channel: chosen.then(|| channel.map(str::to_string)).flatten(),
+        wsl_only: enabled("wslOnly") && enabled("wslBackendEnabled"),
         local_environment_enabled: document.get("localEnvironmentEnabled")
             != Some(&serde_json::Value::Bool(false)),
         wider_than_loopback: document.get("serverExposureMode")
@@ -233,7 +266,9 @@ mod tests {
             startup_settings(&serde_json::Value::Null),
             StartupSettings {
                 local_environment_enabled: true,
-                wider_than_loopback: false
+                wider_than_loopback: false,
+                update_channel: None,
+                wsl_only: false,
             }
         );
         assert_eq!(
@@ -243,9 +278,37 @@ mod tests {
             })),
             StartupSettings {
                 local_environment_enabled: false,
-                wider_than_loopback: true
+                wider_than_loopback: true,
+                update_channel: None,
+                wsl_only: false,
             }
         );
+    }
+
+    #[test]
+    fn startup_settings_read_the_chosen_track_and_wsl_only() {
+        let read = |document: serde_json::Value| startup_settings(&document);
+        assert_eq!(
+            read(serde_json::json!({ "updateChannel": "nightly", "updateChannelConfiguredByUser": true }))
+                .update_channel
+                .as_deref(),
+            Some("nightly")
+        );
+        // A track saved without being chosen follows the build.
+        assert_eq!(
+            read(serde_json::json!({ "updateChannel": "latest", "updateChannelConfiguredByUser": false }))
+                .update_channel,
+            None
+        );
+        // Files from before the flag chose Nightly only on purpose.
+        assert_eq!(
+            read(serde_json::json!({ "updateChannel": "nightly" }))
+                .update_channel
+                .as_deref(),
+            Some("nightly")
+        );
+        assert!(read(serde_json::json!({ "wslOnly": true, "wslBackendEnabled": true })).wsl_only);
+        assert!(!read(serde_json::json!({ "wslOnly": true, "wslBackendEnabled": false })).wsl_only);
     }
 
     #[test]

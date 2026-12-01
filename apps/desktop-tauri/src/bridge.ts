@@ -89,10 +89,6 @@ function subscribe<T>(event: string, listener: (payload: T) => void): () => void
 
 const noSubscription = () => () => {};
 
-function notAvailable(feature: string): Error {
-  return new Error(`${feature} is not available in this desktop app yet.`);
-}
-
 // Importing the constant would bundle all of the contracts into the injected script.
 const SSH_PASSWORD_PROMPT_CANCELLED: typeof DesktopSshPasswordPromptCancelledType =
   "ssh-password-prompt-cancelled";
@@ -427,10 +423,11 @@ function createBridge(config: DesktopShellConfig): DesktopBridge {
     },
     getWindowZoomFactor,
     getUpdateState: () => invoke<DesktopUpdateState>("update_get_state"),
-    setUpdateChannel: async (channel) => {
-      if (channel !== "latest") throw notAvailable("The nightly update channel");
-      return invoke<DesktopUpdateState>("update_get_state");
-    },
+    setUpdateChannel: (channel, minimumVersion) =>
+      invoke<DesktopUpdateState>("update_set_channel", {
+        channel,
+        minimumVersion: minimumVersion ?? null,
+      }),
     checkForUpdate: () => invoke<DesktopUpdateCheckResult>("update_check"),
     downloadUpdate: () => invoke<DesktopUpdateActionResult>("update_download"),
     installUpdate: (expectedVersion) =>

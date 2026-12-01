@@ -1,6 +1,7 @@
 //! Starts the DevBench server as a child process, proves it is the one this launch
-//! started, restarts it a bounded number of times, and stops it with the app.
+//! started, restarts it when it crashes, and stops it with the app.
 
+use std::io::Write;
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -11,16 +12,25 @@ use std::time::{Duration, Instant};
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::{Child, Command};
 use tokio::sync::{watch, Notify};
+
+use crate::home::{self, HomeOwner};
+use crate::host_channel::HostChannel;
 
 /// Matches `DESKTOP_READINESS_PROOF_PATH` in `@devbench/shared/desktopReadinessProof`.
 const READINESS_PATH: &str = "/.well-known/devbench/desktop-readiness";
 const DEFAULT_PORT: u16 = 3773;
-/// More crashes than this inside the window leave the server stopped.
-const MAX_RESTARTS: usize = 3;
-const RESTART_WINDOW: Duration = Duration::from_secs(120);
+/// After this many starts in a row without readiness, the failure is shown; restarts go on.
+const FAILURES_BEFORE_REPORT: u32 = 3;
+const MAX_RESTART_DELAY: Duration = Duration::from_secs(10);
+/// How much of the server's latest output a failure shows.
+const OUTPUT_TAIL_CHARS: usize = 12_000;
+/// Matches `SERVER_EXIT_CODE_STATE_DIR_OWNED` and `SERVER_EXIT_CODE_MANAGED_POLICY` in
+/// `@devbench/contracts`.
+const EXIT_STATE_DIR_OWNED: i32 = 78;
+const EXIT_MANAGED_POLICY: i32 = 77;
 /// Each `/oauth/token` attempt can wait on a server that is busy right after it became ready.
 const BEARER_RETRY_WINDOW: Duration = Duration::from_secs(60);
 
@@ -41,6 +51,16 @@ const STRIPPED_ENV: &[&str] = &[
     "DEVBENCH_BOOT_SERVICE_UNIT",
 ];
 
+/// What the server wrote last before it failed, with why it failed.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartupFailure {
+    pub reason: String,
+    pub output: String,
+    /// The organization's managed policy refused it, so a newer release is the only way out.
+    pub managed_policy: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum BackendStatus {
     Starting {
@@ -49,8 +69,10 @@ pub enum BackendStatus {
     Ready {
         generation: u64,
     },
-    /// Crashed too often, or could not be started at all.
-    Failed(String),
+    /// It failed to start several times in a row; the supervisor keeps trying in the background.
+    Failing(StartupFailure),
+    /// Another server holds the DevBench home; the supervisor waits for `retry`.
+    HomeOwned(Option<HomeOwner>),
     Stopped,
 }
 
@@ -90,12 +112,17 @@ pub struct Backend {
     spec: LaunchSpec,
     port: u16,
     home: PathBuf,
+    state_dir: PathBuf,
     status: watch::Sender<BackendStatus>,
     launch: Mutex<Option<Launch>>,
     bearer: tokio::sync::Mutex<Option<String>>,
+    /// The latest launch's output, which a failure shows.
+    output: Arc<Mutex<String>>,
+    host_channel: Option<Arc<HostChannel>>,
     stopping: AtomicBool,
     stop_requested: Notify,
     restart_requested: Notify,
+    retry_requested: Notify,
     exposure: Mutex<ServerExposure>,
     generation: AtomicU64,
     http: reqwest::Client,
@@ -120,18 +147,28 @@ struct TokenBody {
 }
 
 impl Backend {
-    pub fn new(spec: LaunchSpec, port: u16, home: PathBuf) -> Arc<Self> {
+    pub fn new(
+        spec: LaunchSpec,
+        port: u16,
+        home: PathBuf,
+        state_dir: PathBuf,
+        host_channel: Option<Arc<HostChannel>>,
+    ) -> Arc<Self> {
         let (status, _) = watch::channel(BackendStatus::Starting { migration: None });
         Arc::new(Self {
             spec,
             port,
             home,
+            state_dir,
             status,
             launch: Mutex::new(None),
             bearer: tokio::sync::Mutex::new(None),
+            output: Arc::new(Mutex::new(String::new())),
+            host_channel,
             stopping: AtomicBool::new(false),
             stop_requested: Notify::new(),
             restart_requested: Notify::new(),
+            retry_requested: Notify::new(),
             exposure: Mutex::new(ServerExposure::default()),
             generation: AtomicU64::new(0),
             http: reqwest::Client::builder()
@@ -162,6 +199,11 @@ impl Backend {
         self.restart_requested.notify_one();
     }
 
+    /// Tries again at once: after a failure, or once the DevBench home is free.
+    pub fn retry(&self) {
+        self.retry_requested.notify_one();
+    }
+
     /// The local environment is off: no server runs, and asking for its session fails.
     pub fn disable(&self) {
         self.status.send_replace(BackendStatus::Stopped);
@@ -178,32 +220,79 @@ impl Backend {
         }
     }
 
-    /// Runs the server until the app stops it or it crashes more than the restart budget allows.
+    /// Waits for `retry`; false when the app stops instead.
+    async fn wait_for_retry(&self) -> bool {
+        tokio::select! {
+            () = self.retry_requested.notified() => true,
+            () = self.stop_requested.notified() => false,
+        }
+    }
+
+    /// Runs the server until the app stops it. A crash restarts it after a growing delay; a
+    /// failure to start is shown after a few attempts while the restarts go on, as in the Electron
+    /// shell. Another server owning the DevBench home stops the restarts until `retry`.
     pub async fn supervise(self: Arc<Self>) {
-        let mut crashes: Vec<Instant> = Vec::new();
+        // Starts in a row that never became ready.
+        let mut attempts: u32 = 0;
+        let mut failure: Option<StartupFailure> = None;
         loop {
             if self.stopping.load(Ordering::SeqCst) {
                 break;
             }
+            // A server that is still quitting (an earlier run, an update's relaunch) gets a moment.
+            if !home::await_owner_release(&self.state_dir, home::OWNER_RELEASE_GRACE).await {
+                self.status
+                    .send_replace(BackendStatus::HomeOwned(home::live_owner(&self.state_dir)));
+                if !self.wait_for_retry().await {
+                    break;
+                }
+                attempts = 0;
+                failure = None;
+                continue;
+            }
             let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
             let token = random_hex(32);
             let readiness_secret = random_hex(32);
-            self.status
-                .send_replace(BackendStatus::Starting { migration: None });
-            let mut child = match self.spawn(&token, &readiness_secret).await {
-                Ok(child) => child,
-                Err(error) => {
-                    self.status.send_replace(BackendStatus::Failed(error));
-                    return;
+            if failure.is_none() {
+                self.status
+                    .send_replace(BackendStatus::Starting { migration: None });
+            }
+            let spawned = self.spawn(&token, &readiness_secret).await;
+            let (mut child, output) = match spawned {
+                Ok(spawned) => spawned,
+                Err(reason) => {
+                    let failed = StartupFailure {
+                        reason,
+                        output: String::new(),
+                        managed_policy: false,
+                    };
+                    self.status.send_replace(BackendStatus::Failing(failed));
+                    if !self.wait_for_retry().await {
+                        break;
+                    }
+                    attempts = 0;
+                    failure = None;
+                    continue;
                 }
             };
+            let child_pid = child.id();
+            if let Some(pid) = child_pid {
+                home::record_backends(&self.state_dir, &[pid]);
+            }
             *self.launch.lock().unwrap() = Some(Launch {
                 bootstrap_token: token,
             });
 
+            let mut became_ready = false;
             let exit = tokio::select! {
                 exit = child.wait() => Exit::Exited(exit),
                 () = self.wait_until_ready(generation, &readiness_secret) => {
+                    became_ready = true;
+                    // A launcher between the app and the server would leave the server out.
+                    if let Some(pid) = child_pid {
+                        let owner = home::owner_pid(&self.state_dir).unwrap_or(pid);
+                        home::record_backends(&self.state_dir, &[pid, owner]);
+                    }
                     tokio::select! {
                         exit = child.wait() => Exit::Exited(exit),
                         () = self.stop_requested.notified() => Exit::Stop,
@@ -214,10 +303,15 @@ impl Backend {
                 () = self.restart_requested.notified() => Exit::Restart,
             };
             *self.launch.lock().unwrap() = None;
+            if became_ready {
+                attempts = 0;
+                failure = None;
+            }
 
             let exit = match exit {
                 Exit::Stop => {
                     self.kill(&mut child).await;
+                    home::forget_backend(&self.state_dir);
                     break;
                 }
                 Exit::Restart => {
@@ -225,30 +319,56 @@ impl Backend {
                         "[desktop] Restarting the DevBench server with new network settings."
                     );
                     self.kill(&mut child).await;
+                    home::forget_backend(&self.state_dir);
                     continue;
                 }
                 Exit::Exited(exit) => exit,
             };
+            home::forget_backend(&self.state_dir);
+            // The output readers end with the process; what they caught explains the exit.
+            let _ = tokio::time::timeout(Duration::from_secs(1), output).await;
             if self.stopping.load(Ordering::SeqCst) {
                 break;
             }
+            let code = exit.as_ref().ok().and_then(|status| status.code());
+            if code == Some(EXIT_STATE_DIR_OWNED) {
+                eprintln!("[desktop] Another DevBench server owns this DevBench home.");
+                self.status
+                    .send_replace(BackendStatus::HomeOwned(home::live_owner(&self.state_dir)));
+                if !self.wait_for_retry().await {
+                    break;
+                }
+                attempts = 0;
+                failure = None;
+                continue;
+            }
             let reason = match exit {
-                Ok(status) => format!("The DevBench server exited ({status})."),
-                Err(error) => format!("The DevBench server could not be watched: {error}"),
+                Ok(status) => format!("The server could not start ({status})."),
+                Err(error) => format!("The server could not be watched: {error}"),
             };
             eprintln!("[desktop] {reason}");
-            let now = Instant::now();
-            crashes.retain(|at| now.duration_since(*at) < RESTART_WINDOW);
-            crashes.push(now);
-            if crashes.len() > MAX_RESTARTS {
-                self.status.send_replace(BackendStatus::Failed(reason));
-                return;
+            attempts += 1;
+            let managed_policy = code == Some(EXIT_MANAGED_POLICY);
+            if managed_policy || attempts >= FAILURES_BEFORE_REPORT {
+                let failed = StartupFailure {
+                    reason,
+                    output: self.output.lock().unwrap().trim().to_string(),
+                    managed_policy,
+                };
+                self.status
+                    .send_replace(BackendStatus::Failing(failed.clone()));
+                failure = Some(failed);
+            } else if failure.is_none() {
+                self.status
+                    .send_replace(BackendStatus::Starting { migration: None });
             }
-            self.status
-                .send_replace(BackendStatus::Starting { migration: None });
-            let backoff = Duration::from_millis(500 * (1 << crashes.len().min(4)));
+            let delay = restart_delay(attempts);
             tokio::select! {
-                () = tokio::time::sleep(backoff) => {}
+                () = tokio::time::sleep(delay) => {}
+                () = self.retry_requested.notified() => {
+                    attempts = 0;
+                    failure = None;
+                }
                 () = self.stop_requested.notified() => break,
             }
         }
@@ -262,9 +382,7 @@ impl Backend {
         let mut status = self.status.subscribe();
         let stopped = tokio::time::timeout(
             Duration::from_secs(5),
-            status.wait_for(|status| {
-                matches!(status, BackendStatus::Stopped | BackendStatus::Failed(_))
-            }),
+            status.wait_for(|status| matches!(status, BackendStatus::Stopped)),
         )
         .await;
         if stopped.is_err() {
@@ -274,21 +392,19 @@ impl Backend {
         self.job.terminate();
     }
 
-    /// Waits for a ready server; fails once it stopped or gave up restarting.
+    /// Waits for a ready server; fails while it cannot start and once it stopped.
     pub async fn wait_ready(&self) -> Result<(), String> {
         let mut status = self.status.subscribe();
         let ready = status
-            .wait_for(|status| {
-                matches!(
-                    status,
-                    BackendStatus::Ready { .. } | BackendStatus::Failed(_) | BackendStatus::Stopped
-                )
-            })
+            .wait_for(|status| !matches!(status, BackendStatus::Starting { .. }))
             .await
             .map_err(|_| "The DevBench server is gone.".to_string())?;
         match &*ready {
             BackendStatus::Ready { .. } => Ok(()),
-            BackendStatus::Failed(reason) => Err(reason.clone()),
+            BackendStatus::Failing(failure) => Err(failure.reason.clone()),
+            BackendStatus::HomeOwned(_) => {
+                Err("Another DevBench server is using this DevBench home.".to_string())
+            }
             _ => Err("The DevBench server stopped.".to_string()),
         }
     }
@@ -372,13 +488,20 @@ impl Backend {
             .map_err(|error| Exchange::Rejected(error.to_string()))
     }
 
-    async fn spawn(&self, token: &str, readiness_secret: &str) -> Result<Child, String> {
+    /// Starts one server. The returned task copies its output to the log and keeps the tail.
+    async fn spawn(
+        &self,
+        token: &str,
+        readiness_secret: &str,
+    ) -> Result<(Child, tauri::async_runtime::JoinHandle<()>), String> {
         let spec = &self.spec;
         let mut command = Command::new(&spec.program);
         command
             .args(&spec.args)
             .current_dir(&spec.cwd)
             .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
             .kill_on_drop(true);
         for name in STRIPPED_ENV {
             command.env_remove(name);
@@ -386,27 +509,27 @@ impl Backend {
         for (name, value) in &spec.env {
             command.env(name, value);
         }
-        match &spec.log_file {
-            Some(path) => {
-                let log = open_log(path).map_err(|error| {
-                    format!("Could not open the server log {}: {error}", path.display())
-                })?;
-                let log_err = log
-                    .try_clone()
-                    .map_err(|error| format!("Could not share the server log: {error}"))?;
-                command
-                    .stdout(Stdio::from(log))
-                    .stderr(Stdio::from(log_err));
-            }
-            None => {
-                command.stdout(Stdio::inherit()).stderr(Stdio::inherit());
-            }
-        }
+        let log = match &spec.log_file {
+            Some(path) => Some(open_log(path).map_err(|error| {
+                format!("Could not open the server log {}: {error}", path.display())
+            })?),
+            None => None,
+        };
         #[cfg(windows)]
         {
             // CREATE_NO_WINDOW: the server is a console program; the app has no console to share.
             command.creation_flags(0x0800_0000);
         }
+        let channel = match &self.host_channel {
+            Some(channel) => match channel.open() {
+                Ok(pipes) => Some(pipes),
+                Err(error) => {
+                    eprintln!("[desktop] The server starts without the host channel: {error}");
+                    None
+                }
+            },
+            None => None,
+        };
 
         let mut child = command.spawn().map_err(|error| {
             format!(
@@ -418,9 +541,27 @@ impl Backend {
         if let Some(handle) = child.raw_handle() {
             self.job.assign(handle);
         }
+        self.output.lock().unwrap().clear();
+        let log = log.map(|file| Arc::new(Mutex::new(file)));
+        let stdout = child
+            .stdout
+            .take()
+            .map(|stream| copy_output(stream, log.clone(), self.output.clone(), std::io::stdout));
+        let stderr = child
+            .stderr
+            .take()
+            .map(|stream| copy_output(stream, log.clone(), self.output.clone(), std::io::stderr));
+        let output = tauri::async_runtime::spawn(async move {
+            if let Some(stdout) = stdout {
+                let _ = stdout.await;
+            }
+            if let Some(stderr) = stderr {
+                let _ = stderr.await;
+            }
+        });
 
         let exposure = self.exposure.lock().unwrap().clone();
-        let bootstrap = serde_json::json!({
+        let mut bootstrap = serde_json::json!({
             "mode": "desktop",
             "noBrowser": true,
             "port": self.port,
@@ -432,6 +573,12 @@ impl Backend {
             "tailscaleServePort": exposure.tailscale_serve_port,
             "desktopAppUpdate": false,
         });
+        if let (Some(pipes), Some(pid)) = (channel, child.id()) {
+            bootstrap["desktopHostPipe"] = pipes.host_pipe.clone().into();
+            bootstrap["desktopHostControlPipe"] = pipes.control_pipe.clone().into();
+            bootstrap["desktopAppUpdate"] = pipes.can_install_updates.into();
+            pipes.serve(pid);
+        }
         let mut stdin = child
             .stdin
             .take()
@@ -442,7 +589,7 @@ impl Backend {
             return Err(format!("Could not hand the server its bootstrap: {error}"));
         }
         drop(stdin);
-        Ok(child)
+        Ok((child, output))
     }
 
     async fn wait_until_ready(&self, generation: u64, readiness_secret: &str) {
@@ -469,8 +616,14 @@ impl Backend {
                         .ok()
                         .and_then(|body| body.migration)
                         .map(|migration| (migration.current, migration.total));
-                    self.status
-                        .send_replace(BackendStatus::Starting { migration });
+                    // A failure on screen stays until the server is ready.
+                    self.status.send_if_modified(|current| {
+                        let starting = matches!(current, BackendStatus::Starting { .. });
+                        if starting {
+                            *current = BackendStatus::Starting { migration };
+                        }
+                        starting
+                    });
                 }
             }
             tokio::time::sleep(Duration::from_millis(150)).await;
@@ -510,6 +663,55 @@ pub fn open_log(path: &PathBuf) -> std::io::Result<std::fs::File> {
         .write(true)
         .truncate(truncate)
         .open(path)
+}
+
+/// Copies one of the server's streams to its log (or this app's own stream in development) and
+/// keeps the latest output for a failure to show.
+fn copy_output<R, W>(
+    mut stream: R,
+    log: Option<Arc<Mutex<std::fs::File>>>,
+    tail: Arc<Mutex<String>>,
+    own_stream: fn() -> W,
+) -> tauri::async_runtime::JoinHandle<()>
+where
+    R: AsyncRead + Unpin + Send + 'static,
+    W: Write + 'static,
+{
+    tauri::async_runtime::spawn(async move {
+        let mut buffer = vec![0u8; 8192];
+        loop {
+            let read = match stream.read(&mut buffer).await {
+                Ok(0) | Err(_) => break,
+                Ok(read) => read,
+            };
+            let chunk = &buffer[..read];
+            match &log {
+                Some(log) => {
+                    let _ = log.lock().unwrap().write_all(chunk);
+                }
+                None => {
+                    let _ = own_stream().write_all(chunk);
+                }
+            }
+            append_tail(&mut tail.lock().unwrap(), &String::from_utf8_lossy(chunk));
+        }
+    })
+}
+
+fn append_tail(tail: &mut String, text: &str) {
+    tail.push_str(text);
+    if tail.len() > OUTPUT_TAIL_CHARS * 2 {
+        let mut cut = tail.len() - OUTPUT_TAIL_CHARS;
+        while !tail.is_char_boundary(cut) {
+            cut += 1;
+        }
+        tail.drain(..cut);
+    }
+}
+
+/// Half a second, doubling with each failed start, at most ten seconds.
+fn restart_delay(attempts: u32) -> Duration {
+    Duration::from_millis(500u64.saturating_mul(1 << attempts.min(5))).min(MAX_RESTART_DELAY)
 }
 
 /// HMAC-SHA256 hex over `devbench-desktop-readiness:<challenge>`, as the server derives it.

@@ -4,10 +4,14 @@
 mod backend;
 mod commands;
 mod file_drag;
+mod home;
 mod host;
+mod host_channel;
 #[cfg(windows)]
 mod job;
 mod notifications;
+mod power;
+mod startup;
 mod static_site;
 mod storage;
 mod updates;
@@ -30,11 +34,13 @@ use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_window_state::{StateFlags, WindowExt};
 
-use backend::{Backend, BackendStatus, LaunchSpec, ServerExposure};
+use backend::{Backend, LaunchSpec, ServerExposure};
 use commands::WebLinks;
 use host::{Host, HostLaunch};
+use host_channel::HostChannel;
+use startup::{Startup, RECOVERY_ACTION_ORIGIN, WITHOUT_LOCAL_ENVIRONMENT_ENV};
 use storage::Storage;
-use updates::Updates;
+use updates::{Channel, Updates};
 
 pub(crate) const MAIN_WINDOW: &str = "main";
 const APP_SCHEME: &str = "devbench";
@@ -42,6 +48,7 @@ const SPLASH_PAGE: &str = include_str!("../../splash/index.html");
 /// Matches `WSL_RUNTIME_ARCHIVE_NAME` in `@devbench/desktop-core/DesktopWslLaunch`.
 const WSL_RUNTIME_ARCHIVE: &str = "wsl-runtime.tar.gz";
 const BRIDGE_SCRIPT: &str = include_str!(concat!(env!("OUT_DIR"), "/bridge.js"));
+const SPLASH_SCRIPT: &str = include_str!(concat!(env!("OUT_DIR"), "/splash.js"));
 const IS_DEV: bool = cfg!(debug_assertions);
 /// What the app's own page may call. Granted at startup to exactly the origin the window loads,
 /// because the server's port is only known then; see `bridge_capability`.
@@ -75,6 +82,7 @@ const BRIDGE_PERMISSIONS: &[&str] = &[
     "allow-notification-close",
     "allow-app-quit",
     "allow-window-zoom",
+    "allow-update-set-channel",
 ];
 /// How long the server waits for the desktop host to say how it listens, when the settings ask
 /// for more than loopback. Without an answer it stays on loopback.
@@ -339,6 +347,32 @@ fn updater_configured(app: &App) -> bool {
         .is_some_and(|key| !key.is_empty())
 }
 
+/// The stable feed from the configuration; the nightly feed is found beside it.
+fn updater_endpoints(app: &App) -> Vec<Url> {
+    app.config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|updater| updater.get("endpoints"))
+        .and_then(|endpoints| endpoints.as_array())
+        .map(|endpoints| {
+            endpoints
+                .iter()
+                .filter_map(|endpoint| endpoint.as_str())
+                .filter_map(|endpoint| Url::parse(endpoint).ok())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The splash page's own script: only in the top-level page, never in the app's origins.
+fn splash_script(app_origins: &[String]) -> String {
+    let origins = serde_json::to_string(app_origins).unwrap_or_else(|_| "[]".to_string());
+    format!(
+        "if (window.top === window && !{origins}.includes(window.location.origin)) {{\n{SPLASH_SCRIPT}\n}}"
+    )
+}
+
 fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let explicit_home = explicit_home();
     let home = explicit_home.clone().unwrap_or_else(|| {
@@ -354,7 +388,20 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         "userdata"
     });
     let storage = Storage::new(state_dir);
-    let startup = storage.read_startup_settings();
+    let mut startup = storage.read_startup_settings();
+    // "Open without the local environment" on the recovery screen holds for one launch.
+    if std::env::var(WITHOUT_LOCAL_ENVIRONMENT_ENV).as_deref() == Ok("1") {
+        std::env::remove_var(WITHOUT_LOCAL_ENVIRONMENT_ENV);
+        startup.local_environment_enabled = false;
+    }
+    if startup.local_environment_enabled {
+        // Before the port is chosen: a server a crashed run left behind holds the app's port.
+        for pid in home::recover_previous_backend(storage.state_dir()) {
+            eprintln!(
+                "[desktop] Stopped the DevBench server a previous run left running (PID {pid})."
+            );
+        }
+    }
     let zoom_factor = storage.read_window_zoom();
     let port = backend::choose_port(storage.read_port())
         .ok_or("No free port is left for the DevBench server.")?;
@@ -370,7 +417,14 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         host_launch(app, storage.state_dir(), dev_url.as_ref()),
         port,
     );
-    let backend = Backend::new(spec, port, home);
+    let host_channel = HostChannel::new(app.handle().clone());
+    let backend = Backend::new(
+        spec,
+        port,
+        home,
+        storage.state_dir().to_path_buf(),
+        Some(host_channel),
+    );
     let server_url = Url::parse(&backend.http_base_url())?;
     let mut app_origins = vec![origin_of(&server_url)];
     if let Some(url) = dev_url.as_ref() {
@@ -378,12 +432,29 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let updater_enabled = !IS_DEV && updater_configured(app);
+    let version = app.package_info().version.clone();
+    let update_channel = startup
+        .update_channel
+        .as_deref()
+        .and_then(Channel::parse)
+        .unwrap_or_else(|| Channel::of(&version));
+    let system_locales: Vec<String> = sys_locale::get_locales().collect();
+    let startup_screens = Startup::new(
+        storage.read_language(),
+        system_locales,
+        version.to_string(),
+        storage.state_dir().to_path_buf(),
+        false,
+    );
+    app.manage(startup_screens.clone());
     app.manage(desktop_host.clone());
     tauri::async_runtime::spawn(desktop_host.clone().supervise(app.handle().clone()));
     app.manage(storage);
     app.manage(Updates::new(
-        app.package_info().version.to_string(),
+        version.to_string(),
         updater_enabled,
+        update_channel,
+        updater_endpoints(app),
     ));
     app.manage(WebLinks::default());
     app.manage(backend.clone());
@@ -415,10 +486,12 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         startup.local_environment_enabled,
         zoom_factor,
     );
+    let splash = splash_script(&app_origins);
     let clipboard_origins = app_origins.clone();
     let message_origins = app_origins.clone();
     let allowed_origins = app_origins;
     let opener = app.handle().clone();
+    let recovery = startup_screens.clone();
     let popup_opener = app.handle().clone();
     // The app's first requests need a ready server, so the window waits on a local page first.
     // Development has no bundled pages (the dev URL replaces them), so it inlines the same one.
@@ -443,7 +516,12 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         // change a temporary zoom that a reload drops.
         .zoom_hotkeys_enabled(false)
         .initialization_script(script)
+        .initialization_script(splash)
         .on_navigation(move |url| {
+            if origin_of(url) == RECOVERY_ACTION_ORIGIN {
+                recovery.handle_action(&opener, url);
+                return false;
+            }
             if allowed_origins.contains(&origin_of(url))
                 || matches!(url.scheme(), "tauri" | "about" | "data" | "blob")
                 || url.host_str() == Some("tauri.localhost")
@@ -490,42 +568,11 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
                 }
             });
         }
-        window.navigate(app_url)?;
+        startup_screens.open_app(app.handle(), app_url);
         return finish_setup(app, updater_enabled);
     }
 
-    let handle = app.handle().clone();
-    tauri::async_runtime::spawn(async move {
-        let mut status = backend.status();
-        let mut navigated = false;
-        loop {
-            let current = status.borrow_and_update().clone();
-            match current {
-                BackendStatus::Ready { .. } if !navigated => {
-                    navigated = true;
-                    if let Some(window) = handle.get_webview_window(MAIN_WINDOW) {
-                        let _ = window.navigate(app_url.clone());
-                    }
-                }
-                BackendStatus::Failed(reason) => {
-                    eprintln!("[desktop] {reason}");
-                    if !navigated {
-                        if let Some(window) = handle.get_webview_window(MAIN_WINDOW) {
-                            let reason = serde_json::to_string(&reason).unwrap_or_default();
-                            let _ = window
-                                .eval(format!("window.__devbenchShowStartupError?.({reason})"));
-                        }
-                    }
-                    break;
-                }
-                BackendStatus::Stopped => break,
-                _ => {}
-            }
-            if status.changed().await.is_err() {
-                break;
-            }
-        }
-    });
+    startup_screens.watch(app.handle().clone(), backend, app_url);
 
     finish_setup(app, updater_enabled)
 }
@@ -653,12 +700,24 @@ pub fn run() {
             commands::notification_close,
             commands::app_quit,
             commands::window_zoom,
+            commands::update_set_channel,
         ])
         .on_page_load(|webview, payload| {
-            // A reload or navigation ends the page's unsaved SSH tunnel claims, as in Electron.
-            if webview.label() == MAIN_WINDOW && payload.event() == PageLoadEvent::Started {
-                if let Some(desktop_host) = webview.app_handle().try_state::<Arc<Host>>() {
-                    desktop_host.notify("shell.pageLoaded");
+            if webview.label() != MAIN_WINDOW {
+                return;
+            }
+            match payload.event() {
+                // A reload or navigation ends the page's unsaved SSH tunnel claims, as in Electron.
+                PageLoadEvent::Started => {
+                    if let Some(desktop_host) = webview.app_handle().try_state::<Arc<Host>>() {
+                        desktop_host.notify("shell.pageLoaded");
+                    }
+                }
+                // The splash page draws what the shell last told it, which it may have missed.
+                PageLoadEvent::Finished => {
+                    if let Some(startup) = webview.app_handle().try_state::<Arc<Startup>>() {
+                        startup.render(webview.app_handle());
+                    }
                 }
             }
         })

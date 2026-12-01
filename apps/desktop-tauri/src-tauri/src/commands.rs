@@ -17,7 +17,7 @@ use crate::file_drag;
 use crate::host::{Host, PAGE_METHODS};
 use crate::notifications;
 use crate::storage::Storage;
-use crate::updates::{ActionResult, CheckResult, UpdateState, Updates};
+use crate::updates::{ActionResult, Channel, CheckResult, UpdateState, Updates};
 use crate::webview;
 
 pub const WEB_LINK_EVENT: &str = "devbench://web-link";
@@ -494,6 +494,18 @@ pub fn web_links_set_ready(app: AppHandle, links: State<'_, WebLinks>, ready: bo
 #[tauri::command]
 pub fn update_get_state(updates: State<'_, Updates>) -> UpdateState {
     updates.state()
+}
+
+/// `minimum_version` is a track switch's checked release; nothing older is offered after it.
+#[tauri::command]
+pub async fn update_set_channel(
+    app: AppHandle,
+    updates: State<'_, Updates>,
+    channel: String,
+    minimum_version: Option<String>,
+) -> CommandResult<UpdateState> {
+    let channel = Channel::parse(&channel).ok_or("Unknown update channel.")?;
+    updates.set_channel(&app, channel, minimum_version).await
 }
 
 #[tauri::command]

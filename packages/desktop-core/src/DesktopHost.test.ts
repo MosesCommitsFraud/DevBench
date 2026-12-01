@@ -205,6 +205,26 @@ describe("DesktopHost", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("saves the update track the shell's updater follows", () =>
+    Effect.gen(function* () {
+      const shell = yield* connect();
+      yield* shell.send({
+        type: "request",
+        id: 1,
+        method: "shell.setUpdateChannel",
+        params: "nightly",
+      });
+      assert.deepEqual(yield* shell.next, { type: "response", id: 1, result: null });
+      yield* shell.send({
+        type: "request",
+        id: 2,
+        method: "shell.setUpdateChannel",
+        params: "beta",
+      });
+      assert.equal((yield* shell.next).error?.message, "Invalid request.");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("asks the shell to relaunch once the local environment is turned off", () =>
     Effect.gen(function* () {
       const shell = yield* connect();

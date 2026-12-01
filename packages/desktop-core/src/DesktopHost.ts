@@ -3,6 +3,7 @@ import * as NodeEvents from "node:events";
 
 import {
   DesktopServerExposureModeSchema,
+  DesktopUpdateChannelSchema,
   PickFolderOptionsSchema,
   DesktopSshBearerBootstrapInputSchema,
   DesktopSshBearerRequestInputSchema,
@@ -222,6 +223,12 @@ export const makeHostMethods = Effect.gen(function* () {
         localEnvironmentEnabled: settings.localEnvironmentEnabled,
       };
     }),
+    // The shell's updater follows the saved track; it saves a new one here with the settings.
+    "shell.setUpdateChannel": (params) =>
+      decode(DesktopUpdateChannelSchema)(params).pipe(
+        Effect.flatMap((channel) => appSettings.setUpdateChannel(channel)),
+        Effect.asVoid,
+      ),
     "shell.pageLoaded": () =>
       Effect.sync(() => {
         page.emit("did-navigate");

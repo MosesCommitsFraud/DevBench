@@ -10,18 +10,20 @@ export default defineConfig({
       },
     },
   },
-  pack: {
-    // The window injects this file as an initialization script, so it must be one
-    // self-contained classic script.
-    entry: { bridge: "src/bridge.ts" },
+  // The window injects these files as initialization scripts, so each must be one
+  // self-contained classic script, built on its own.
+  pack: [{ bridge: "src/bridge.ts" }, { splash: "src/splash.ts" }].map((entry) => ({
+    entry,
     format: "iife",
     platform: "browser",
     outDir: "dist",
     dts: false,
     sourcemap: false,
     minify: true,
-    clean: true,
+    clean: false,
     outputOptions: { entryFileNames: "[name].js" },
     deps: { alwaysBundle: () => true, onlyBundle: false },
-  },
+    // gt-i18n reads an optional log level from `import.meta.env`, which a classic script lacks.
+    define: { "import.meta.env": "undefined" },
+  })),
 });
