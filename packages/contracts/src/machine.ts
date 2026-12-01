@@ -25,8 +25,16 @@ export type MachineVmId = typeof MachineVmId.Type;
 
 const Port = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 }));
 
-// A leading "-" would read as an ssh option; whitespace would split the argument.
-const SshDestination = TrimmedNonEmptyString.check(Schema.isPattern(/^[^\s-][^\s]*$/));
+// These values reach ssh's ProxyCommand, which a shell runs: only characters that occur in host
+// names, aliases, user@host and IPv6 brackets, and no leading "-" that ssh would read as an option.
+const SshDestination = TrimmedNonEmptyString.check(
+  Schema.isPattern(/^[A-Za-z0-9_.@:%[\]][A-Za-z0-9_.@:%[\]-]*$/),
+);
+
+const SshUser = TrimmedNonEmptyString.check(Schema.isPattern(/^[A-Za-z0-9_.][A-Za-z0-9_.-]*$/));
+
+// A key path may contain spaces, but none of the characters a shell would act on.
+const IdentityFile = TrimmedNonEmptyString.check(Schema.isPattern(/^[^"'`$;|&<>\r\n]+$/));
 
 /**
  * The six bytes of a MAC address written as `00:00:5E:00:53:01`, `00-00-5E-00-53-01`,
@@ -66,7 +74,7 @@ export const MachineSshConfig = Schema.Struct({
   /** An SSH config alias or `user@host`. */
   target: SshDestination,
   port: Schema.optional(Port),
-  identityFile: Schema.optional(TrimmedNonEmptyString),
+  identityFile: Schema.optional(IdentityFile),
   /** Passed to `ssh -J`. */
   jumpHost: Schema.optional(SshDestination),
 });
@@ -88,9 +96,9 @@ export const MachineVmGuestConfig = Schema.Struct({
   os: MachineGuestOs,
   /** The guest's address as the machine sees it. */
   address: Schema.optional(SshDestination),
-  sshUser: Schema.optional(TrimmedNonEmptyString.check(Schema.isPattern(/^[^\s@-][^\s@]*$/))),
+  sshUser: Schema.optional(SshUser),
   sshPort: Schema.optional(Port),
-  identityFile: Schema.optional(TrimmedNonEmptyString),
+  identityFile: Schema.optional(IdentityFile),
 });
 export type MachineVmGuestConfig = typeof MachineVmGuestConfig.Type;
 

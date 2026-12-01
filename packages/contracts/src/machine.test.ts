@@ -54,6 +54,33 @@ describe("MachineConfig", () => {
     ).toEqual({ mac: "00-00-5E-00-53-01", broadcast: "192.0.2.255", port: 7 });
   });
 
+  it("refuses SSH values a shell would act on, because they reach ssh's ProxyCommand", () => {
+    const withSsh = (ssh: object) => () => decode({ id: "server", label: "Server", ssh });
+    const withGuest = (guest: object) => () =>
+      decode({
+        id: "server",
+        label: "Server",
+        ssh: { target: "server" },
+        vms: [{ id: "win", label: "Windows", domain: "win11", guest: { os: "windows", ...guest } }],
+      });
+
+    expect(withSsh({ target: 'server";touch x;"' })).toThrow();
+    expect(withSsh({ target: "server$(id)" })).toThrow();
+    expect(withSsh({ target: "server", jumpHost: "jump`id`" })).toThrow();
+    expect(withSsh({ target: "server", identityFile: "~/.ssh/key$(id)" })).toThrow();
+    expect(withGuest({ address: "192.0.2.20;id" })).toThrow();
+    expect(withGuest({ sshUser: "user'x" })).toThrow();
+    expect(withGuest({ identityFile: 'C:\\keys\\a"b' })).toThrow();
+
+    expect(withSsh({ target: "admin@server.example", jumpHost: "[2001:db8::1]:22" })).not.toThrow();
+    expect(
+      withSsh({ target: "server", identityFile: "C:\\Users\\me\\.ssh\\id ed25519" }),
+    ).not.toThrow();
+    expect(
+      withGuest({ address: "192.0.2.20", sshUser: "vm.user", identityFile: "~/.ssh/vm" }),
+    ).not.toThrow();
+  });
+
   it("requires unique machine ids and unique VM ids within a machine", () => {
     const machine = { id: "server", label: "Server", ssh: { target: "server" } };
     expect(decodeAll([machine, machine])._tag).toBe("Failure");
