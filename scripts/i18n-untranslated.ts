@@ -3,12 +3,14 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
 
-const ROOTS = ["apps/web/src", "apps/mobile/src", "packages/client-runtime/src"];
+const ROOTS = ["apps/web/src", "apps/desktop/src", "packages/client-runtime/src"];
 const RULE = "no-untranslated-copy";
-// Split these one level deeper; they hold most of each app.
-const SPLIT = new Set(["apps/web/src/components", "apps/mobile/src/features"]);
+// Split this one level deeper; it holds most of the app.
+const SPLIT = new Set(["apps/web/src/components"]);
 
-const lint = NodeChildProcess.spawnSync("vp", ["lint", "--format=json", ...ROOTS], {
+// vp runs through Node because the `.bin/vp` shim is a shell script Windows cannot spawn.
+const VP = NodePath.join(import.meta.dirname, "../node_modules/vite-plus/bin/vp");
+const lint = NodeChildProcess.spawnSync(process.execPath, [VP, "lint", "--format=json", ...ROOTS], {
   encoding: "utf8",
   maxBuffer: 512 * 1024 * 1024,
 });
