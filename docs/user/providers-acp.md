@@ -18,7 +18,7 @@ Registry agents run on your DevBench server (including when accessed remotely) a
 Open the agent's account section in **Settings → Providers** and click **Sign in** (choose an auth method if multiple are offered).
 
 - **Browser sign-in**: Opens the auth URL on your device while the agent runs on the server.
-- **Terminal sign-in**: Runs in an in-app terminal on the server (or uses a response field on mobile).
+- **Terminal sign-in**: Runs in an in-app terminal on the server.
 - **API keys**: Add required variables in the instance's **Environment** settings.
 
 Credentials stay in the agent's own store; changing a shared login stops running threads for that agent on the server while keeping history.

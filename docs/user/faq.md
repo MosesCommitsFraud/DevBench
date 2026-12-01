@@ -64,7 +64,7 @@ Enable automatic cleanup or run **Delete now** in **Settings → Worktrees → C
 
 ## Is there voice input?
 
-Yes—on-device speech on iOS, Android, and macOS 26+ desktop, or via a paired environment on web/desktop/mobile. See [Voice input](./voice-input.md).
+Yes—on-device speech in the macOS 26+ desktop app, or via a paired environment on web and desktop. See [Voice input](./voice-input.md).
 
 ## Does it work on Windows, Mac, and Linux?
 

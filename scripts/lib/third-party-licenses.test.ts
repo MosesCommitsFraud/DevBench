@@ -79,7 +79,7 @@ afterEach(async () => {
 });
 
 describe("third-party license generation", () => {
-  it.each(["web", "mobile"])(
+  it.each(["web", "desktop"])(
     "uses installer pins for device tool notices in the %s manifest",
     async (bundle) => {
       const fixture = await createFixture();
@@ -90,7 +90,7 @@ describe("third-party license generation", () => {
             license: "MIT",
             noticeFile: "asset-notice.txt",
             bundles: ["device-tools"],
-            includeInBundles: ["web", "mobile"],
+            includeInBundles: ["web", "desktop"],
           },
           {
             name: "expo-device-hub",
@@ -98,14 +98,14 @@ describe("third-party license generation", () => {
             noticeFile: "asset-notice.txt",
             version: "0.0.0",
             bundles: ["device-tools"],
-            includeInBundles: ["web", "mobile"],
+            includeInBundles: ["web", "desktop"],
           },
           {
             name: "vendored-asset",
             license: "MIT",
             noticeFile: "asset-notice.txt",
             version: "1.2.3",
-            bundles: ["web", "mobile"],
+            bundles: ["web", "desktop"],
           },
         ],
       });
@@ -466,7 +466,7 @@ describe("third-party license generation", () => {
 
     const manifest = await generateThirdPartyLicenseManifest({
       configFile: fixture.configFile,
-      packageManifests: [{ bundle: "mobile", path: fixture.appManifest }],
+      packageManifests: [{ bundle: "desktop", path: fixture.appManifest }],
     });
 
     expect(manifest.entries.some((entry) => entry.name === "web-only-asset")).toBe(false);
@@ -491,7 +491,7 @@ describe("third-party license generation", () => {
           license: "MIT AND Apache-2.0",
           noticeFiles: ["tool-license.txt", "vendor-notice.txt"],
           bundles: ["device-tools"],
-          includeInBundles: ["mobile", "web"],
+          includeInBundles: ["desktop", "web"],
         },
       ],
       packageOverrides: [],
@@ -499,7 +499,7 @@ describe("third-party license generation", () => {
 
     const manifest = await generateThirdPartyLicenseManifest({
       configFile: fixture.configFile,
-      packageManifests: [{ bundle: "mobile", path: fixture.appManifest }],
+      packageManifests: [{ bundle: "desktop", path: fixture.appManifest }],
     });
 
     expect(manifest.entries.find((entry) => entry.name === "optional-tool")).toMatchObject({
