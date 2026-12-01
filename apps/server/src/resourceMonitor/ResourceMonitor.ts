@@ -1,11 +1,11 @@
 import type {
-  DesktopHostTelemetrySnapshot,
+  DesktopHostSnapshot,
   HostPowerSnapshot,
   ResourceMonitorSnapshotEvent,
-  ResourceTelemetryHealth,
-  ResourceTelemetryHistoryInput,
-  ResourceTelemetryRetryResult,
-  ResourceTelemetrySnapshot,
+  ResourceMonitorHealth,
+  ResourceMonitorHistoryInput,
+  ResourceMonitorRetryResult,
+  ResourceMonitorSnapshot,
 } from "@devbench/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -21,66 +21,66 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
-import * as DesktopTelemetryReceiver from "./DesktopTelemetryReceiver.ts";
+import * as DesktopHostReceiver from "./DesktopHostReceiver.ts";
 import {
-  emptyTelemetryCounters,
+  emptySampleCounters,
   mergeProcesses,
   type ProcessState,
-  type TelemetryCounters,
+  type SampleCounters,
 } from "./Model.ts";
-import * as NativeTelemetryClient from "./NativeTelemetryClient.ts";
+import * as NativeMonitorClient from "./NativeMonitorClient.ts";
 import * as ResourceAttribution from "./ResourceAttribution.ts";
 import {
-  buildResourceTelemetryHistory,
-  normalizeResourceTelemetryHistoryInput,
-  type ResourceTelemetryHistoryWithLegacyBuckets,
-} from "./ResourceTelemetryHistory.ts";
+  buildResourceMonitorHistory,
+  normalizeResourceMonitorHistoryInput,
+  type ResourceMonitorHistoryWithLegacyBuckets,
+} from "./ResourceMonitorHistory.ts";
 import { subscribeBeforeSnapshot } from "../utils/subscribeBeforeSnapshot.ts";
 
-export class ResourceTelemetryRefreshFailed extends Schema.TaggedError<ResourceTelemetryRefreshFailed>()(
-  "ResourceTelemetryRefreshFailed",
+export class ResourceMonitorRefreshFailed extends Schema.TaggedError<ResourceMonitorRefreshFailed>()(
+  "ResourceMonitorRefreshFailed",
   {
     operation: Schema.String,
     cause: Schema.Defect(),
   },
 ) {
   override get message(): string {
-    return `Resource telemetry operation '${this.operation}' failed.`;
+    return `Resource monitor operation '${this.operation}' failed.`;
   }
 }
 
-export class ResourceTelemetry extends Context.Service<
-  ResourceTelemetry,
+export class ResourceMonitor extends Context.Service<
+  ResourceMonitor,
   {
-    readonly latest: Effect.Effect<ResourceTelemetrySnapshot>;
-    readonly changes: Stream.Stream<ResourceTelemetrySnapshot>;
+    readonly latest: Effect.Effect<ResourceMonitorSnapshot>;
+    readonly changes: Stream.Stream<ResourceMonitorSnapshot>;
     readonly subscribe: Effect.Effect<
       {
-        readonly latest: ResourceTelemetrySnapshot;
-        readonly changes: Stream.Stream<ResourceTelemetrySnapshot>;
+        readonly latest: ResourceMonitorSnapshot;
+        readonly changes: Stream.Stream<ResourceMonitorSnapshot>;
       },
       never,
       Scope.Scope
     >;
     readonly readHistory: (
-      input: ResourceTelemetryHistoryInput,
-    ) => Effect.Effect<ResourceTelemetryHistoryWithLegacyBuckets>;
-    readonly refresh: Effect.Effect<ResourceTelemetrySnapshot, ResourceTelemetryRefreshFailed>;
-    readonly retry: Effect.Effect<ResourceTelemetryRetryResult>;
+      input: ResourceMonitorHistoryInput,
+    ) => Effect.Effect<ResourceMonitorHistoryWithLegacyBuckets>;
+    readonly refresh: Effect.Effect<ResourceMonitorSnapshot, ResourceMonitorRefreshFailed>;
+    readonly retry: Effect.Effect<ResourceMonitorRetryResult>;
   }
->()("devbench/resourceTelemetry/ResourceTelemetry") {}
+>()("devbench/resourceMonitor/ResourceMonitor") {}
 
-interface TelemetryState {
+interface ReadingsState {
   readonly nativeSnapshot: Option.Option<ResourceMonitorSnapshotEvent>;
-  readonly desktopSnapshot: Option.Option<DesktopHostTelemetrySnapshot>;
+  readonly desktopSnapshot: Option.Option<DesktopHostSnapshot>;
   readonly previous: ReadonlyMap<string, ProcessState>;
-  readonly counters: TelemetryCounters;
-  readonly latest: ResourceTelemetrySnapshot;
+  readonly counters: SampleCounters;
+  readonly latest: ResourceMonitorSnapshot;
   readonly lastNativeSequence: number;
   readonly lastNativeGeneration: number;
 }
 
-interface LiveTelemetryState {
+interface LiveReadingsState {
   readonly retainCount: number;
   readonly scope: Option.Option<Scope.Closeable>;
 }
@@ -101,10 +101,10 @@ function unknownPower(updatedAt: DateTime.Utc): HostPowerSnapshot {
 }
 
 function buildHealth(input: {
-  readonly native: NativeTelemetryClient.NativeTelemetryClientHealth;
-  readonly desktop: DesktopTelemetryReceiver.DesktopTelemetryReceiverHealth;
+  readonly native: NativeMonitorClient.NativeMonitorClientHealth;
+  readonly desktop: DesktopHostReceiver.DesktopHostReceiverHealth;
   readonly nativeSnapshot: Option.Option<ResourceMonitorSnapshotEvent>;
-}): ResourceTelemetryHealth {
+}): ResourceMonitorHealth {
   return {
     native: {
       status: input.native.status,
@@ -139,12 +139,12 @@ function buildHealth(input: {
 }
 
 /** @public */
-export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(function* () {
-  const nativeClient = yield* NativeTelemetryClient.NativeTelemetryClient;
-  const desktopReceiver = yield* DesktopTelemetryReceiver.DesktopTelemetryReceiver;
+export const make = Effect.fn("resourceMonitor.resourceMonitor.make")(function* () {
+  const nativeClient = yield* NativeMonitorClient.NativeMonitorClient;
+  const desktopReceiver = yield* DesktopHostReceiver.DesktopHostReceiver;
   const attribution = yield* ResourceAttribution.ResourceAttribution;
   const mutex = yield* Semaphore.make(1);
-  const changes = yield* PubSub.sliding<ResourceTelemetrySnapshot>(8);
+  const changes = yield* PubSub.sliding<ResourceMonitorSnapshot>(8);
   const initialReadAt = yield* DateTime.now;
   const nativeHealthSubscription = yield* nativeClient.subscribeHealth;
   const desktopHealthSubscription = yield* desktopReceiver.subscribeHealth;
@@ -174,10 +174,10 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
     nativeSnapshot: Option.none(),
     desktopSnapshot: initialDesktop,
     previous: new Map(),
-    counters: emptyTelemetryCounters(),
+    counters: emptySampleCounters(),
     updatePrevious: false,
   });
-  const initialSnapshot: ResourceTelemetrySnapshot = {
+  const initialSnapshot: ResourceMonitorSnapshot = {
     readAt: initialReadAt,
     sampleIntervalMs: initialNativeHealth.sampleIntervalMs,
     processes: initialMerge.processes,
@@ -194,16 +194,16 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
       nativeSnapshot: Option.none(),
     }),
   };
-  const state = yield* Ref.make<TelemetryState>({
+  const state = yield* Ref.make<ReadingsState>({
     nativeSnapshot: Option.none(),
     desktopSnapshot: initialDesktop,
     previous: new Map(),
-    counters: emptyTelemetryCounters(),
+    counters: emptySampleCounters(),
     latest: initialSnapshot,
     lastNativeSequence: 0,
     lastNativeGeneration: initialNativeHealth.restartCount,
   });
-  const liveState = yield* Ref.make<LiveTelemetryState>({
+  const liveState = yield* Ref.make<LiveReadingsState>({
     retainCount: 0,
     scope: Option.none(),
   });
@@ -215,7 +215,7 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
         nativeClient.health,
         desktopReceiver.health,
       ]);
-      const snapshot: ResourceTelemetrySnapshot = {
+      const snapshot: ResourceMonitorSnapshot = {
         ...current.latest,
         health: buildHealth({
           native: nativeHealth,
@@ -234,11 +234,11 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
   );
 
   const rebuild = (input: {
-    readonly nativeSnapshot?: NativeTelemetryClient.NativeTelemetrySnapshot;
-    readonly desktopSnapshot?: DesktopHostTelemetrySnapshot;
+    readonly nativeSnapshot?: NativeMonitorClient.NativeMonitorSnapshot;
+    readonly desktopSnapshot?: DesktopHostSnapshot;
     readonly updatePrevious: boolean;
     readonly publishWhenLive?: boolean;
-  }): Effect.Effect<ResourceTelemetrySnapshot> =>
+  }): Effect.Effect<ResourceMonitorSnapshot> =>
     mutex.withPermits(1)(
       Effect.gen(function* () {
         const current = yield* Ref.get(state);
@@ -290,7 +290,7 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
           updatePrevious: input.updatePrevious,
         });
         const readAt = DateTime.makeUnsafe(merged.sampledAtMs);
-        const snapshot: ResourceTelemetrySnapshot = {
+        const snapshot: ResourceMonitorSnapshot = {
           readAt,
           sampleIntervalMs: nativeHealth.sampleIntervalMs,
           processes: merged.processes,
@@ -327,11 +327,11 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
       }),
     );
 
-  const ingestNative = (snapshot: NativeTelemetryClient.NativeTelemetrySnapshot) =>
+  const ingestNative = (snapshot: NativeMonitorClient.NativeMonitorSnapshot) =>
     rebuild({ nativeSnapshot: snapshot, updatePrevious: true });
   const ingestDesktop =
-    /* Desktop samples arrive continuously; avoid a span per telemetry sample. */
-    Effect.fnUntraced(function* (snapshot: DesktopHostTelemetrySnapshot) {
+    /* Desktop samples arrive continuously; avoid a span per sample. */
+    Effect.fnUntraced(function* (snapshot: DesktopHostSnapshot) {
       const electronRoot = snapshot.electronProcesses.find(
         (process) => process.pid === snapshot.electronPid,
       );
@@ -370,7 +370,7 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
         yield* nativeClient.snapshots.pipe(
           Stream.runForEach(ingestNative),
           Effect.catch((error) =>
-            Effect.logWarning("Native resource telemetry stream stopped", {
+            Effect.logWarning("Native resource monitor stream stopped", {
               cause: error.message,
             }),
           ),
@@ -409,14 +409,14 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
   );
   const liveChanges = Stream.unwrap(Effect.map(subscribe, ({ changes }) => changes));
 
-  const readHistory: ResourceTelemetry["Service"]["readHistory"] = Effect.fn(
-    "ResourceTelemetry.readHistory",
+  const readHistory: ResourceMonitor["Service"]["readHistory"] = Effect.fn(
+    "ResourceMonitor.readHistory",
   )(function* (input) {
     const readAt = yield* DateTime.now;
-    const normalizedInput = normalizeResourceTelemetryHistoryInput(input);
+    const normalizedInput = normalizeResourceMonitorHistoryInput(input);
     const historyResult = yield* Effect.result(nativeClient.readHistory(normalizedInput.windowMs));
     if (Result.isFailure(historyResult)) {
-      yield* Effect.logWarning("Failed to read native resource telemetry history", {
+      yield* Effect.logWarning("Failed to read native resource monitor history", {
         cause: historyResult.failure.message,
       });
     }
@@ -425,7 +425,7 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
       desktopReceiver.health,
     ]);
     const current = yield* Ref.get(state);
-    return buildResourceTelemetryHistory({
+    return buildResourceMonitorHistory({
       readAt,
       windowMs: normalizedInput.windowMs,
       bucketMs: normalizedInput.bucketMs,
@@ -450,18 +450,18 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
     Effect.forkScoped,
   );
 
-  const refresh: ResourceTelemetry["Service"]["refresh"] = nativeClient.sampleNow.pipe(
+  const refresh: ResourceMonitor["Service"]["refresh"] = nativeClient.sampleNow.pipe(
     Effect.flatMap(ingestNative),
     Effect.mapError(
       (cause) =>
-        new ResourceTelemetryRefreshFailed({
+        new ResourceMonitorRefreshFailed({
           operation: "refresh",
           cause,
         }),
     ),
   );
 
-  return ResourceTelemetry.of({
+  return ResourceMonitor.of({
     latest,
     changes: liveChanges,
     subscribe,
@@ -469,7 +469,7 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
     refresh,
     retry: nativeClient.retry.pipe(
       Effect.zip(Ref.get(state)),
-      Effect.map(([accepted, current]): ResourceTelemetryRetryResult => ({
+      Effect.map(([accepted, current]): ResourceMonitorRetryResult => ({
         accepted,
         snapshot: current.latest,
       })),
@@ -477,4 +477,4 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
   });
 });
 
-export const layer = Layer.effect(ResourceTelemetry, make());
+export const layer = Layer.effect(ResourceMonitor, make());

@@ -15,7 +15,7 @@ import { vi } from "vite-plus/test";
 
 import * as Config from "../config.ts";
 import * as HostResources from "./HostResources.ts";
-import * as NativeTelemetryClient from "./NativeTelemetryClient.ts";
+import * as NativeMonitorClient from "./NativeMonitorClient.ts";
 
 // An 8-CPU host; every cpus() call advances each CPU by 100 ms at `host.busy` utilization.
 const host = vi.hoisted(() => ({
@@ -112,7 +112,7 @@ const linuxHost = (files: Record<string, ReadonlyArray<string>>) => {
           },
         }),
         Layer.succeed(HostProcess.Platform, "linux"),
-        NativeTelemetryClient.layerTest(),
+        NativeMonitorClient.layerTest(),
         layerConfig,
         Layer.succeed(
           ChildProcessSpawner.ChildProcessSpawner,
@@ -571,13 +571,15 @@ describe("HostResources pressure on Linux", () => {
     }).pipe(Effect.provide(pressured({}))),
   );
 
-  it.effect("ignores CPU pressure from a cgroup outside DevBench while the CPUs sit mostly idle", () =>
-    Effect.gen(function* () {
-      setup(0.25);
-      expect((yield* readPressure).cpu).toBe("none");
-      yield* TestClock.adjust("5 seconds");
-      expect((yield* readPressure).cpu).toBe("none");
-    }).pipe(Effect.provide(pressured(unlimitedCgroup))),
+  it.effect(
+    "ignores CPU pressure from a cgroup outside DevBench while the CPUs sit mostly idle",
+    () =>
+      Effect.gen(function* () {
+        setup(0.25);
+        expect((yield* readPressure).cpu).toBe("none");
+        yield* TestClock.adjust("5 seconds");
+        expect((yield* readPressure).cpu).toBe("none");
+      }).pipe(Effect.provide(pressured(unlimitedCgroup))),
   );
 
   // A 2-CPU limit on an 8-CPU host: /proc/stat is the host's and stays mostly idle.
@@ -687,7 +689,7 @@ const layerDarwin = (memoryPressureLevel: Effect.Effect<number | null>) =>
   HostResources.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
-        NativeTelemetryClient.layerTest({ memoryPressureLevel }),
+        NativeMonitorClient.layerTest({ memoryPressureLevel }),
         Layer.succeed(HostProcess.Platform, "darwin"),
         FileSystem.layerNoop({}),
         layerConfig,

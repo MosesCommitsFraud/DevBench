@@ -1429,7 +1429,7 @@ export const layer: Layer.Layer<
         const previousUsage = measuredContext
           ? { ...threadUsage, ...measuredContext.usage }
           : threadUsage;
-        const reuseTelemetry =
+        const reuseReportedUsage =
           sameSelection ||
           (previousSelection !== undefined &&
             session.canReuseContextUsage?.(previousSelection, run.modelSelection) === true);
@@ -1440,7 +1440,7 @@ export const layer: Layer.Layer<
         const handoffUsage = contextUsageForHandoff({
           sameNativeThread,
           sameSelection,
-          reuseTelemetry,
+          reuseReportedUsage,
           previousUsage,
           knownModelWindow,
         });
@@ -1526,7 +1526,7 @@ export const layer: Layer.Layer<
         });
         const modelContextWindow =
           knownModelWindow ??
-          (handoffUsage !== null || reuseTelemetry ? previousUsage?.maxTokens : undefined);
+          (handoffUsage !== null || reuseReportedUsage ? previousUsage?.maxTokens : undefined);
         const budgetProviderThread = {
           ...loadedProviderThread,
           contextUsage: handoffUsage,

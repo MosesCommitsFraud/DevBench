@@ -104,15 +104,15 @@ export const HostResourcesSnapshot = Schema.Struct({
 });
 export type HostResourcesSnapshot = typeof HostResourcesSnapshot.Type;
 
-export const ResourceTelemetryIoSemantics = Schema.Literals([
+export const ResourceMonitorIoSemantics = Schema.Literals([
   "storage",
   "logical",
   "all-io",
   "unavailable",
 ]);
-export type ResourceTelemetryIoSemantics = typeof ResourceTelemetryIoSemantics.Type;
+export type ResourceMonitorIoSemantics = typeof ResourceMonitorIoSemantics.Type;
 
-export const ResourceTelemetryProcessCategory = Schema.Literals([
+export const ResourceMonitorProcessCategory = Schema.Literals([
   "server",
   "server-child",
   "provider-root",
@@ -124,22 +124,22 @@ export const ResourceTelemetryProcessCategory = Schema.Literals([
   "resource-monitor",
   "unknown-devbench",
 ]);
-export type ResourceTelemetryProcessCategory = typeof ResourceTelemetryProcessCategory.Type;
+export type ResourceMonitorProcessCategory = typeof ResourceMonitorProcessCategory.Type;
 
-export const ResourceTelemetrySourceStatus = Schema.Literals([
+export const ResourceMonitorSourceStatus = Schema.Literals([
   "starting",
   "healthy",
   "degraded",
   "unavailable",
   "stopped",
 ]);
-export type ResourceTelemetrySourceStatus = typeof ResourceTelemetrySourceStatus.Type;
+export type ResourceMonitorSourceStatus = typeof ResourceMonitorSourceStatus.Type;
 
-export const ResourceTelemetryProcessIdentity = Schema.Struct({
+export const ResourceMonitorProcessIdentity = Schema.Struct({
   pid: PositiveInt,
   startTimeMs: NonNegativeInt,
 });
-export type ResourceTelemetryProcessIdentity = typeof ResourceTelemetryProcessIdentity.Type;
+export type ResourceMonitorProcessIdentity = typeof ResourceMonitorProcessIdentity.Type;
 
 export const ResourceMonitorExternalProcess = Schema.Struct({
   pid: PositiveInt,
@@ -370,9 +370,9 @@ const DesktopHostPowerSnapshot = Schema.Struct({
   updatedAt: Schema.DateTimeUtcFromString,
 });
 
-export const DesktopHostTelemetrySnapshot = Schema.Struct({
+export const DesktopHostSnapshot = Schema.Struct({
   version: Schema.Literal(1),
-  type: Schema.Literal("desktopTelemetry"),
+  type: Schema.Literal("desktopHost"),
   sequence: NonNegativeInt,
   sampledAtUnixMs: NonNegativeInt,
   electronPid: PositiveInt,
@@ -380,14 +380,14 @@ export const DesktopHostTelemetrySnapshot = Schema.Struct({
   speedLimitPercent: Schema.OptionFromNullOr(Schema.Number),
   electronProcesses: Schema.Array(DesktopElectronProcessMetric),
 });
-export type DesktopHostTelemetrySnapshot = typeof DesktopHostTelemetrySnapshot.Type;
+export type DesktopHostSnapshot = typeof DesktopHostSnapshot.Type;
 
-export const DesktopHostTelemetryHello = Schema.Struct({
+export const DesktopHostHello = Schema.Struct({
   version: Schema.Literal(1),
-  type: Schema.Literal("desktopTelemetryHello"),
+  type: Schema.Literal("desktopHostHello"),
   electronPid: PositiveInt,
 });
-export type DesktopHostTelemetryHello = typeof DesktopHostTelemetryHello.Type;
+export type DesktopHostHello = typeof DesktopHostHello.Type;
 
 export const DesktopUpdateRemoteOutcome = Schema.Literals([
   "ready-to-install",
@@ -453,32 +453,31 @@ export const DesktopShellEnvironmentSnapshot = Schema.Struct({
 });
 export type DesktopShellEnvironmentSnapshot = typeof DesktopShellEnvironmentSnapshot.Type;
 
-export const DesktopHostTelemetryMessage = Schema.Union([
-  DesktopHostTelemetryHello,
+export const DesktopHostMessage = Schema.Union([
+  DesktopHostHello,
   DesktopShellEnvironmentSnapshot,
-  DesktopHostTelemetrySnapshot,
+  DesktopHostSnapshot,
   DesktopUpdateStatusReport,
 ]);
-export type DesktopHostTelemetryMessage = typeof DesktopHostTelemetryMessage.Type;
+export type DesktopHostMessage = typeof DesktopHostMessage.Type;
 
-export const DesktopTelemetrySetDiagnosticsDemand = Schema.Struct({
+export const DesktopHostSetDiagnosticsDemand = Schema.Struct({
   version: Schema.Literal(1),
   type: Schema.Literal("setDiagnosticsDemand"),
   enabled: Schema.Boolean,
 });
-export type DesktopTelemetrySetDiagnosticsDemand = typeof DesktopTelemetrySetDiagnosticsDemand.Type;
+export type DesktopHostSetDiagnosticsDemand = typeof DesktopHostSetDiagnosticsDemand.Type;
 
-export const DesktopTelemetrySetHostPowerIntervals = Schema.Struct({
+export const DesktopHostSetHostPowerIntervals = Schema.Struct({
   version: Schema.Literal(1),
   type: Schema.Literal("setHostPowerIntervals"),
   activeIntervalMs: PositiveInt,
   idleIntervalMs: PositiveInt,
 });
-export type DesktopTelemetrySetHostPowerIntervals =
-  typeof DesktopTelemetrySetHostPowerIntervals.Type;
+export type DesktopHostSetHostPowerIntervals = typeof DesktopHostSetHostPowerIntervals.Type;
 
 /** Runs check/download/quit-and-install without local confirmation; the remote RPC click supplies consent. */
-export const DesktopTelemetryRequestDesktopUpdate = Schema.Struct({
+export const DesktopHostRequestDesktopUpdate = Schema.Struct({
   version: Schema.Literal(1),
   type: Schema.Literal("requestDesktopUpdate"),
   requestId: TrimmedNonEmptyString,
@@ -486,48 +485,48 @@ export const DesktopTelemetryRequestDesktopUpdate = Schema.Struct({
   channel: Schema.optionalKey(DesktopUpdateChannelSchema),
   targetVersion: Schema.optionalKey(TrimmedNonEmptyString),
 });
-export type DesktopTelemetryRequestDesktopUpdate = typeof DesktopTelemetryRequestDesktopUpdate.Type;
+export type DesktopHostRequestDesktopUpdate = typeof DesktopHostRequestDesktopUpdate.Type;
 
-export const DesktopTelemetryCommitDesktopUpdate = Schema.Struct({
+export const DesktopHostCommitDesktopUpdate = Schema.Struct({
   version: Schema.Literal(1),
   type: Schema.Literal("commitDesktopUpdate"),
   requestId: TrimmedNonEmptyString,
 });
-export type DesktopTelemetryCommitDesktopUpdate = typeof DesktopTelemetryCommitDesktopUpdate.Type;
+export type DesktopHostCommitDesktopUpdate = typeof DesktopHostCommitDesktopUpdate.Type;
 
-export const DesktopTelemetryCancelDesktopUpdate = Schema.Struct({
+export const DesktopHostCancelDesktopUpdate = Schema.Struct({
   version: Schema.Literal(1),
   type: Schema.Literal("cancelDesktopUpdate"),
   requestId: TrimmedNonEmptyString,
 });
-export type DesktopTelemetryCancelDesktopUpdate = typeof DesktopTelemetryCancelDesktopUpdate.Type;
+export type DesktopHostCancelDesktopUpdate = typeof DesktopHostCancelDesktopUpdate.Type;
 
 /** The server accepts requests; the desktop treats this as backend readiness. */
-export const DesktopTelemetryServerReady = Schema.Struct({
+export const DesktopHostServerReady = Schema.Struct({
   version: Schema.Literal(1),
   type: Schema.Literal("serverReady"),
 });
-export type DesktopTelemetryServerReady = typeof DesktopTelemetryServerReady.Type;
+export type DesktopHostServerReady = typeof DesktopHostServerReady.Type;
 
-export const DesktopTelemetryControlMessage = Schema.Union([
-  DesktopTelemetryServerReady,
-  DesktopTelemetrySetDiagnosticsDemand,
-  DesktopTelemetrySetHostPowerIntervals,
-  DesktopTelemetryRequestDesktopUpdate,
-  DesktopTelemetryCommitDesktopUpdate,
-  DesktopTelemetryCancelDesktopUpdate,
+export const DesktopHostControlMessage = Schema.Union([
+  DesktopHostServerReady,
+  DesktopHostSetDiagnosticsDemand,
+  DesktopHostSetHostPowerIntervals,
+  DesktopHostRequestDesktopUpdate,
+  DesktopHostCommitDesktopUpdate,
+  DesktopHostCancelDesktopUpdate,
 ]);
-export type DesktopTelemetryControlMessage = typeof DesktopTelemetryControlMessage.Type;
+export type DesktopHostControlMessage = typeof DesktopHostControlMessage.Type;
 
-export const ResourceTelemetryProcess = Schema.Struct({
-  identity: ResourceTelemetryProcessIdentity,
+export const ResourceMonitorProcess = Schema.Struct({
+  identity: ResourceMonitorProcessIdentity,
   ppid: NonNegativeInt,
   childPids: Schema.Array(PositiveInt),
   depth: NonNegativeInt,
   name: Schema.String,
   command: Schema.String,
   status: Schema.String,
-  category: ResourceTelemetryProcessCategory,
+  category: ResourceMonitorProcessCategory,
   electronType: Schema.optionalKey(DesktopElectronProcessType),
   electronServiceName: Schema.optionalKey(Schema.String),
   cpuPercent: Schema.Number,
@@ -539,15 +538,15 @@ export const ResourceTelemetryProcess = Schema.Struct({
   ioWriteBytes: NonNegativeInt,
   ioReadBytesPerSecond: Schema.Number,
   ioWriteBytesPerSecond: Schema.Number,
-  ioSemantics: ResourceTelemetryIoSemantics,
+  ioSemantics: ResourceMonitorIoSemantics,
   idleWakeupsPerSecond: Schema.optionalKey(Schema.Number),
   runTimeMs: NonNegativeInt,
   firstSeenAt: Schema.DateTimeUtc,
   lastSeenAt: Schema.DateTimeUtc,
 });
-export type ResourceTelemetryProcess = typeof ResourceTelemetryProcess.Type;
+export type ResourceMonitorProcess = typeof ResourceMonitorProcess.Type;
 
-export const ResourceTelemetryAggregate = Schema.Struct({
+export const ResourceMonitorAggregate = Schema.Struct({
   processCount: NonNegativeInt,
   currentCpuPercent: Schema.Number,
   cpuTimeMs: NonNegativeInt,
@@ -560,26 +559,26 @@ export const ResourceTelemetryAggregate = Schema.Struct({
   processStarts: NonNegativeInt,
   processExits: NonNegativeInt,
 });
-export type ResourceTelemetryAggregate = typeof ResourceTelemetryAggregate.Type;
+export type ResourceMonitorAggregate = typeof ResourceMonitorAggregate.Type;
 
-export const ResourceTelemetryGroups = Schema.Struct({
-  backend: ResourceTelemetryAggregate,
-  electron: ResourceTelemetryAggregate,
-  monitor: ResourceTelemetryAggregate,
-  allT3: ResourceTelemetryAggregate,
+export const ResourceMonitorGroups = Schema.Struct({
+  backend: ResourceMonitorAggregate,
+  electron: ResourceMonitorAggregate,
+  monitor: ResourceMonitorAggregate,
+  allT3: ResourceMonitorAggregate,
 });
-export type ResourceTelemetryGroups = typeof ResourceTelemetryGroups.Type;
+export type ResourceMonitorGroups = typeof ResourceMonitorGroups.Type;
 
-export const ResourceTelemetrySourceHealth = Schema.Struct({
-  status: ResourceTelemetrySourceStatus,
+export const ResourceMonitorSourceHealth = Schema.Struct({
+  status: ResourceMonitorSourceStatus,
   lastSampleAt: Schema.Option(Schema.DateTimeUtc),
   lastError: Schema.Option(TrimmedNonEmptyString),
 });
-export type ResourceTelemetrySourceHealth = typeof ResourceTelemetrySourceHealth.Type;
+export type ResourceMonitorSourceHealth = typeof ResourceMonitorSourceHealth.Type;
 
-export const ResourceTelemetryHealth = Schema.Struct({
-  native: ResourceTelemetrySourceHealth,
-  desktop: ResourceTelemetrySourceHealth,
+export const ResourceMonitorHealth = Schema.Struct({
+  native: ResourceMonitorSourceHealth,
+  desktop: ResourceMonitorSourceHealth,
   sidecarVersion: Schema.Option(TrimmedNonEmptyString),
   sidecarPid: Schema.Option(PositiveInt),
   restartCount: NonNegativeInt,
@@ -588,7 +587,7 @@ export const ResourceTelemetryHealth = Schema.Struct({
   retainedProcessCount: NonNegativeInt,
   inaccessibleProcessCount: NonNegativeInt,
 });
-export type ResourceTelemetryHealth = typeof ResourceTelemetryHealth.Type;
+export type ResourceMonitorHealth = typeof ResourceMonitorHealth.Type;
 
 export const ResourceAttributionEntry = Schema.Struct({
   component: TrimmedNonEmptyString,
@@ -606,25 +605,25 @@ export const ResourceAttributionSnapshot = Schema.Struct({
 });
 export type ResourceAttributionSnapshot = typeof ResourceAttributionSnapshot.Type;
 
-export const ResourceTelemetrySnapshot = Schema.Struct({
+export const ResourceMonitorSnapshot = Schema.Struct({
   readAt: Schema.DateTimeUtc,
   sampleIntervalMs: NonNegativeInt,
-  processes: Schema.Array(ResourceTelemetryProcess),
-  groups: ResourceTelemetryGroups,
+  processes: Schema.Array(ResourceMonitorProcess),
+  groups: ResourceMonitorGroups,
   power: HostPowerSnapshot,
   speedLimitPercent: Schema.Option(Schema.Number),
   attribution: ResourceAttributionSnapshot,
-  health: ResourceTelemetryHealth,
+  health: ResourceMonitorHealth,
 });
-export type ResourceTelemetrySnapshot = typeof ResourceTelemetrySnapshot.Type;
+export type ResourceMonitorSnapshot = typeof ResourceMonitorSnapshot.Type;
 
-export const ResourceTelemetryHistoryInput = Schema.Struct({
+export const ResourceMonitorHistoryInput = Schema.Struct({
   windowMs: NonNegativeInt,
   bucketMs: NonNegativeInt,
 });
-export type ResourceTelemetryHistoryInput = typeof ResourceTelemetryHistoryInput.Type;
+export type ResourceMonitorHistoryInput = typeof ResourceMonitorHistoryInput.Type;
 
-export const ResourceTelemetryHistoryBucket = Schema.Struct({
+export const ResourceMonitorHistoryBucket = Schema.Struct({
   startedAt: Schema.DateTimeUtc,
   endedAt: Schema.DateTimeUtc,
   avgCpuPercent: Schema.Number,
@@ -634,15 +633,15 @@ export const ResourceTelemetryHistoryBucket = Schema.Struct({
   ioWriteBytes: NonNegativeInt,
   maxProcessCount: NonNegativeInt,
 });
-export type ResourceTelemetryHistoryBucket = typeof ResourceTelemetryHistoryBucket.Type;
+export type ResourceMonitorHistoryBucket = typeof ResourceMonitorHistoryBucket.Type;
 
-export const ResourceTelemetryProcessSummary = Schema.Struct({
-  identity: ResourceTelemetryProcessIdentity,
+export const ResourceMonitorProcessSummary = Schema.Struct({
+  identity: ResourceMonitorProcessIdentity,
   ppid: NonNegativeInt,
   depth: NonNegativeInt,
   name: Schema.String,
   command: Schema.String,
-  category: ResourceTelemetryProcessCategory,
+  category: ResourceMonitorProcessCategory,
   firstSeenAt: Schema.DateTimeUtc,
   lastSeenAt: Schema.DateTimeUtc,
   currentCpuPercent: Schema.Number,
@@ -653,25 +652,25 @@ export const ResourceTelemetryProcessSummary = Schema.Struct({
   peakRssBytes: NonNegativeInt,
   ioReadBytes: NonNegativeInt,
   ioWriteBytes: NonNegativeInt,
-  ioSemantics: ResourceTelemetryIoSemantics,
+  ioSemantics: ResourceMonitorIoSemantics,
   sampleCount: NonNegativeInt,
 });
-export type ResourceTelemetryProcessSummary = typeof ResourceTelemetryProcessSummary.Type;
+export type ResourceMonitorProcessSummary = typeof ResourceMonitorProcessSummary.Type;
 
-export const ResourceTelemetryHistory = Schema.Struct({
+export const ResourceMonitorHistory = Schema.Struct({
   readAt: Schema.DateTimeUtc,
   windowMs: NonNegativeInt,
   bucketMs: NonNegativeInt,
   sampleIntervalMs: NonNegativeInt,
   retainedSampleCount: NonNegativeInt,
-  buckets: Schema.Array(ResourceTelemetryHistoryBucket),
-  topProcesses: Schema.Array(ResourceTelemetryProcessSummary),
-  health: ResourceTelemetryHealth,
+  buckets: Schema.Array(ResourceMonitorHistoryBucket),
+  topProcesses: Schema.Array(ResourceMonitorProcessSummary),
+  health: ResourceMonitorHealth,
 });
-export type ResourceTelemetryHistory = typeof ResourceTelemetryHistory.Type;
+export type ResourceMonitorHistory = typeof ResourceMonitorHistory.Type;
 
-export const ResourceTelemetryRetryResult = Schema.Struct({
+export const ResourceMonitorRetryResult = Schema.Struct({
   accepted: Schema.Boolean,
-  snapshot: ResourceTelemetrySnapshot,
+  snapshot: ResourceMonitorSnapshot,
 });
-export type ResourceTelemetryRetryResult = typeof ResourceTelemetryRetryResult.Type;
+export type ResourceMonitorRetryResult = typeof ResourceMonitorRetryResult.Type;

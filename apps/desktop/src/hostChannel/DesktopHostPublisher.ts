@@ -1,10 +1,10 @@
 import {
-  DesktopHostTelemetryMessage,
-  type DesktopHostTelemetrySnapshot,
-  type DesktopTelemetryControlMessage,
-  type DesktopTelemetryCancelDesktopUpdate,
-  type DesktopTelemetryCommitDesktopUpdate,
-  type DesktopTelemetryRequestDesktopUpdate,
+  DesktopHostMessage,
+  type DesktopHostSnapshot,
+  type DesktopHostControlMessage,
+  type DesktopHostCancelDesktopUpdate,
+  type DesktopHostCommitDesktopUpdate,
+  type DesktopHostRequestDesktopUpdate,
   type DesktopUpdateStatusReport,
   type HostPowerSnapshot,
 } from "@devbench/contracts";
@@ -32,7 +32,7 @@ const CONSTRAINED_SAMPLE_INTERVAL = Duration.seconds(15);
 const DEFAULT_HOST_POWER_ACTIVE_INTERVAL = Duration.seconds(30);
 const DEFAULT_HOST_POWER_IDLE_INTERVAL = Duration.minutes(2);
 const IDLE_THRESHOLD_SECONDS = 60;
-const encodeMessage = Schema.encodeSync(Schema.fromJsonString(DesktopHostTelemetryMessage));
+const encodeMessage = Schema.encodeSync(Schema.fromJsonString(DesktopHostMessage));
 const textEncoder = new TextEncoder();
 
 type PowerEvent =
@@ -59,23 +59,23 @@ interface HostPowerIntervals {
   readonly idle: Duration.Duration;
 }
 
-export class DesktopTelemetryPublisher extends Context.Service<
-  DesktopTelemetryPublisher,
+export class DesktopHostPublisher extends Context.Service<
+  DesktopHostPublisher,
   {
-    readonly latest: Effect.Effect<Option.Option<DesktopHostTelemetrySnapshot>>;
-    readonly changes: Stream.Stream<DesktopHostTelemetrySnapshot>;
+    readonly latest: Effect.Effect<Option.Option<DesktopHostSnapshot>>;
+    readonly changes: Stream.Stream<DesktopHostSnapshot>;
     readonly encoded: Stream.Stream<Uint8Array>;
     readonly handleControlForSource: (
       sourceId: string,
-      message: DesktopTelemetryControlMessage,
+      message: DesktopHostControlMessage,
     ) => Effect.Effect<void>;
     readonly removeControlSource: (sourceId: string) => Effect.Effect<void>;
     readonly publishUpdateReport: (report: DesktopUpdateStatusReport) => Effect.Effect<void>;
-    readonly updateRequests: Stream.Stream<DesktopTelemetryRequestDesktopUpdate>;
-    readonly updateCommits: Stream.Stream<DesktopTelemetryCommitDesktopUpdate>;
-    readonly updateCancellations: Stream.Stream<DesktopTelemetryCancelDesktopUpdate>;
+    readonly updateRequests: Stream.Stream<DesktopHostRequestDesktopUpdate>;
+    readonly updateCommits: Stream.Stream<DesktopHostCommitDesktopUpdate>;
+    readonly updateCancellations: Stream.Stream<DesktopHostCancelDesktopUpdate>;
   }
->()("@devbench/desktop/telemetry/DesktopTelemetryPublisher") {}
+>()("@devbench/desktop/hostChannel/DesktopHostPublisher") {}
 
 function booleanState(value: boolean): HostPowerSnapshot["onBattery"] {
   return value ? "true" : "false";
@@ -143,7 +143,7 @@ function sampleInterval(
 }
 
 /** @public */
-export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
+export const make = Effect.fn("desktop.hostPublisher.make")(function* () {
   const electronApp = yield* ElectronApp.ElectronApp;
   const powerMonitor = yield* ElectronPowerMonitor.ElectronPowerMonitor;
   const rendererHistory = yield* DesktopRendererHistory.DesktopRendererHistory;
@@ -169,14 +169,14 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
   const powerEvents = yield* Queue.unbounded<PowerEvent>();
   const sampleTriggers = yield* Queue.sliding<void>(1);
   const diagnosticsDemandSources = yield* Ref.make<ReadonlySet<string>>(new Set());
-  const latest = yield* Ref.make(Option.none<DesktopHostTelemetrySnapshot>());
-  const changes = yield* PubSub.sliding<DesktopHostTelemetrySnapshot>(8);
+  const latest = yield* Ref.make(Option.none<DesktopHostSnapshot>());
+  const changes = yield* PubSub.sliding<DesktopHostSnapshot>(8);
   const sequence = yield* Ref.make(0);
   const latestUpdateReport = yield* Ref.make(Option.none<DesktopUpdateStatusReport>());
   const updateReportChanges = yield* PubSub.sliding<DesktopUpdateStatusReport>(16);
-  const updateRequestQueue = yield* Queue.unbounded<DesktopTelemetryRequestDesktopUpdate>();
-  const updateCommitQueue = yield* Queue.unbounded<DesktopTelemetryCommitDesktopUpdate>();
-  const updateCancellationQueue = yield* Queue.unbounded<DesktopTelemetryCancelDesktopUpdate>();
+  const updateRequestQueue = yield* Queue.unbounded<DesktopHostRequestDesktopUpdate>();
+  const updateCommitQueue = yield* Queue.unbounded<DesktopHostCommitDesktopUpdate>();
+  const updateCancellationQueue = yield* Queue.unbounded<DesktopHostCancelDesktopUpdate>();
 
   const offer = (event: PowerEvent): void => {
     Queue.offerUnsafe(powerEvents, event);
@@ -202,7 +202,7 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
   ).pipe(Effect.forkScoped);
 
   const sampleOnce =
-    /* Periodic telemetry sampling should not generate its own tracing traffic. */
+    /* Periodic host sampling should not generate its own tracing traffic. */
     Effect.fnUntraced(
       function* (allowSuspendRecovery: boolean) {
         const sampledAt = yield* DateTime.now;
@@ -255,9 +255,9 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
           return [next, next] as const;
         });
         const nextSequence = yield* Ref.modify(sequence, (current) => [current + 1, current + 1]);
-        const snapshot: DesktopHostTelemetrySnapshot = {
+        const snapshot: DesktopHostSnapshot = {
           version: 1,
-          type: "desktopTelemetry",
+          type: "desktopHost",
           sequence: nextSequence,
           sampledAtUnixMs,
           electronPid: process.pid,
@@ -296,7 +296,7 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
       Effect.catchCauseIf(
         (cause) => !Cause.hasInterrupts(cause),
         (cause) =>
-          Effect.logWarning("Failed to sample Electron telemetry", {
+          Effect.logWarning("Failed to sample Electron processes", {
             cause: String(cause),
           }),
       ),
@@ -319,7 +319,7 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
     }
   }).pipe(Effect.forkScoped);
 
-  const handleControlForSource: DesktopTelemetryPublisher["Service"]["handleControlForSource"] = (
+  const handleControlForSource: DesktopHostPublisher["Service"]["handleControlForSource"] = (
     sourceId,
     message,
   ) => {
@@ -356,9 +356,7 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
         return Effect.void;
     }
   };
-  const removeControlSource: DesktopTelemetryPublisher["Service"]["removeControlSource"] = (
-    sourceId,
-  ) =>
+  const removeControlSource: DesktopHostPublisher["Service"]["removeControlSource"] = (sourceId) =>
     Ref.modify(diagnosticsDemandSources, (sources) => {
       const previous = sources.size > 0;
       const next = new Set(sources);
@@ -401,21 +399,19 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
   const encoded = Stream.concat(
     Stream.make({
       version: 1,
-      type: "desktopTelemetryHello",
+      type: "desktopHostHello",
       electronPid: process.pid,
     } as const),
     Stream.merge(Stream.merge(snapshots, updateReports), shellEnvironment.updates),
   ).pipe(Stream.map((message) => textEncoder.encode(`${encodeMessage(message)}\n`)));
 
-  const publishUpdateReport: DesktopTelemetryPublisher["Service"]["publishUpdateReport"] = (
-    report,
-  ) =>
+  const publishUpdateReport: DesktopHostPublisher["Service"]["publishUpdateReport"] = (report) =>
     Ref.set(latestUpdateReport, Option.some(report)).pipe(
       Effect.andThen(PubSub.publish(updateReportChanges, report)),
       Effect.asVoid,
     );
 
-  return DesktopTelemetryPublisher.of({
+  return DesktopHostPublisher.of({
     latest: Ref.get(latest),
     changes: Stream.fromPubSub(changes),
     encoded,
@@ -428,4 +424,4 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
   });
 });
 
-export const layer = Layer.effect(DesktopTelemetryPublisher, make());
+export const layer = Layer.effect(DesktopHostPublisher, make());

@@ -24,7 +24,7 @@ import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import * as Config from "../config.ts";
-import * as NativeTelemetryClient from "./NativeTelemetryClient.ts";
+import * as NativeMonitorClient from "./NativeMonitorClient.ts";
 
 export class HostResources extends Context.Service<
   HostResources,
@@ -35,7 +35,7 @@ export class HostResources extends Context.Service<
     /** The latest pressure, sampling once when nobody listens. */
     readonly readPressure: Effect.Effect<HostPressure>;
   }
->()("devbench/resourceTelemetry/HostResources") {}
+>()("devbench/resourceMonitor/HostResources") {}
 
 // Linux CPU list syntax, as in Cpus_allowed_list: "0-3,8,10-11".
 function parseCpuList(list: string): ReadonlySet<number> | null {
@@ -330,7 +330,7 @@ const make = Effect.fn("makeHostResources")(function* () {
   const platform = yield* HostProcess.Platform;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const agentScope = yield* AgentScope.AgentScope;
-  const nativeTelemetry = yield* NativeTelemetryClient.NativeTelemetryClient;
+  const nativeMonitor = yield* NativeMonitorClient.NativeMonitorClient;
   const config = yield* Config.ServerConfig;
   const levels = yield* Ref.make(CALM);
   const severeSince = yield* Ref.make<HostPressureSevereSince>({});
@@ -457,7 +457,7 @@ const make = Effect.fn("makeHostResources")(function* () {
     // The running sidecar reads it: under pressure a newly spawned `sysctl` may never start.
     const darwinMemoryLevel =
       platform === "darwin"
-        ? yield* nativeTelemetry.memoryPressureLevel.pipe(Effect.orElseSucceed(() => null))
+        ? yield* nativeMonitor.memoryPressureLevel.pipe(Effect.orElseSucceed(() => null))
         : null;
     const cpuSome = psiAverage(cpuPsi, "some", "avg60");
     // Windows reports a zero load average, which would read as calm.

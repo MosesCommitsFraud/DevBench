@@ -6,7 +6,7 @@ import {
   type HostPressure,
   hostPressureCulprit,
   hostPressureRanking,
-} from "./resourceTelemetry.ts";
+} from "./resourceMonitor.ts";
 
 const heavy = ThreadId.make("thread-heavy");
 const light = ThreadId.make("thread-light");

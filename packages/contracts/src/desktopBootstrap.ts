@@ -23,8 +23,8 @@ export const DesktopBackendBootstrap = Schema.Struct({
   shellEnvironmentPrepared: Schema.optionalKey(Schema.Boolean),
   tailscaleServeEnabled: Schema.Boolean,
   tailscaleServePort: PortSchema,
-  desktopTelemetryFd: Schema.optionalKey(PositiveInt),
-  desktopTelemetryControlFd: Schema.optionalKey(PositiveInt),
+  desktopHostFd: Schema.optionalKey(PositiveInt),
+  desktopHostControlFd: Schema.optionalKey(PositiveInt),
   // Whether the spawning desktop app can install updates when the server requests one.
   desktopAppUpdate: Schema.optionalKey(Schema.Boolean),
   desktopBrowserFd: Schema.optionalKey(PositiveInt),

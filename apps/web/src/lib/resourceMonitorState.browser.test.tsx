@@ -1,8 +1,8 @@
 import { RegistryContext } from "@effect/atom-react";
 import {
   EnvironmentId,
-  type ResourceTelemetryHistory,
-  type ResourceTelemetrySnapshot,
+  type ResourceMonitorHistory,
+  type ResourceMonitorSnapshot,
 } from "@devbench/contracts";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
@@ -18,18 +18,18 @@ import { initializeI18n } from "../i18n/initializeI18n";
 import { act, render } from "../../test/render";
 
 const monitor = vi.hoisted(() => ({
-  telemetry:
+  snapshot:
     vi.fn<
       (args: {
         environmentId: EnvironmentId;
-      }) => Atom.Atom<AsyncResult.AsyncResult<ResourceTelemetrySnapshot, MonitorError>>
+      }) => Atom.Atom<AsyncResult.AsyncResult<ResourceMonitorSnapshot, MonitorError>>
     >(),
   history:
     vi.fn<
       (args: {
         environmentId: EnvironmentId;
         input: { windowMs: number; bucketMs: number };
-      }) => Atom.Atom<AsyncResult.AsyncResult<ResourceTelemetryHistory, MonitorError>>
+      }) => Atom.Atom<AsyncResult.AsyncResult<ResourceMonitorHistory, MonitorError>>
     >(),
   retry: vi.fn(),
 }));
@@ -58,13 +58,13 @@ vi.mock("../state/session", () => ({
 }));
 vi.mock("../state/server", () => ({
   serverEnvironment: {
-    resourceTelemetry: monitor.telemetry,
-    resourceTelemetryHistory: monitor.history,
+    resourceMonitor: monitor.snapshot,
+    resourceMonitorHistory: monitor.history,
   },
 }));
 vi.mock("../state/use-atom-command", () => ({ useAtomCommand: () => monitor.retry }));
 
-import { ResourceTelemetryDiagnostics } from "../components/settings/ResourceTelemetryDiagnostics";
+import { ResourceMonitorDiagnostics } from "../components/settings/ResourceMonitorDiagnostics";
 
 class MonitorError extends Schema.TaggedError<MonitorError>()("MonitorError", {
   message: Schema.String,
@@ -96,7 +96,7 @@ function setup({ retryFails = false, holdRetry = false } = {}) {
     lastSampleAt: Option.some(readAt),
     lastError: Option.none<string>(),
   };
-  const snapshot: ResourceTelemetrySnapshot = {
+  const snapshot: ResourceMonitorSnapshot = {
     readAt,
     sampleIntervalMs: 1000,
     processes: [],
@@ -127,7 +127,7 @@ function setup({ retryFails = false, holdRetry = false } = {}) {
       inaccessibleProcessCount: 0,
     },
   };
-  const history: ResourceTelemetryHistory = {
+  const history: ResourceMonitorHistory = {
     readAt,
     windowMs: 900000,
     bucketMs: 30000,
@@ -138,15 +138,15 @@ function setup({ retryFails = false, holdRetry = false } = {}) {
     health: snapshot.health,
   };
   let running = false;
-  const telemetryQueries = Atom.family((_environmentId: EnvironmentId) =>
+  const monitorQueries = Atom.family((_environmentId: EnvironmentId) =>
     Atom.make(
       Effect.suspend(() =>
         running ? Effect.succeed(snapshot) : Effect.fail(new MonitorError({ message: startError })),
       ),
     ).pipe(Atom.keepAlive),
   );
-  monitor.telemetry.mockReset();
-  monitor.telemetry.mockImplementation(({ environmentId }) => telemetryQueries(environmentId));
+  monitor.snapshot.mockReset();
+  monitor.snapshot.mockImplementation(({ environmentId }) => monitorQueries(environmentId));
   const historyReads = vi.fn<(key: string) => void>();
   const historyQueries = Atom.family((key: string) =>
     Atom.make(
@@ -190,7 +190,7 @@ describe("resource monitor retry", () => {
     using fixture = setup();
     await using screen = await render(
       <RegistryContext.Provider value={fixture.registry}>
-        <ResourceTelemetryDiagnostics environmentId={environmentId} />
+        <ResourceMonitorDiagnostics environmentId={environmentId} />
       </RegistryContext.Provider>,
     );
     await expect.element(screen.getByText(startError, { exact: true })).toBeVisible();
@@ -212,7 +212,7 @@ describe("resource monitor retry", () => {
       using fixture = setup({ holdRetry: true });
       const view = (selectedEnvironment: EnvironmentId) => (
         <RegistryContext.Provider value={fixture.registry}>
-          <ResourceTelemetryDiagnostics environmentId={selectedEnvironment} />
+          <ResourceMonitorDiagnostics environmentId={selectedEnvironment} />
         </RegistryContext.Provider>
       );
       await using screen = await render(view(environmentId));
@@ -257,7 +257,7 @@ describe("resource monitor retry", () => {
     using fixture = setup({ retryFails: true });
     await using screen = await render(
       <RegistryContext.Provider value={fixture.registry}>
-        <ResourceTelemetryDiagnostics environmentId={environmentId} />
+        <ResourceMonitorDiagnostics environmentId={environmentId} />
       </RegistryContext.Provider>,
     );
     await expect.element(screen.getByText(startError, { exact: true })).toBeVisible();
@@ -273,22 +273,22 @@ describe("resource monitor retry", () => {
 
   it("stops showing refresh as pending after the first live snapshot arrives", async () => {
     using fixture = setup();
-    const liveTelemetry = Atom.make<
-      AsyncResult.AsyncResult<ResourceTelemetrySnapshot, MonitorError>
-    >(AsyncResult.initial(true)).pipe(Atom.keepAlive);
-    monitor.telemetry.mockImplementation(() => liveTelemetry);
+    const liveReadings = Atom.make<AsyncResult.AsyncResult<ResourceMonitorSnapshot, MonitorError>>(
+      AsyncResult.initial(true),
+    ).pipe(Atom.keepAlive);
+    monitor.snapshot.mockImplementation(() => liveReadings);
 
     await using screen = await render(
       <RegistryContext.Provider value={fixture.registry}>
-        <ResourceTelemetryDiagnostics environmentId={environmentId} />
+        <ResourceMonitorDiagnostics environmentId={environmentId} />
       </RegistryContext.Provider>,
     );
-    const refreshButton = screen.getByRole("button", { name: "Refresh resource telemetry" });
+    const refreshButton = screen.getByRole("button", { name: "Refresh resource readings" });
     await expect.element(refreshButton).toBeDisabled();
 
     await act(() => {
       fixture.registry.set(
-        liveTelemetry,
+        liveReadings,
         AsyncResult.waiting(AsyncResult.success(fixture.snapshot)),
       );
     });
@@ -297,21 +297,19 @@ describe("resource monitor retry", () => {
 
   it("stops showing refresh as pending after a live subscription error", async () => {
     using fixture = setup();
-    const liveTelemetry = Atom.make<
-      AsyncResult.AsyncResult<ResourceTelemetrySnapshot, MonitorError>
-    >(AsyncResult.waiting(AsyncResult.fail(new MonitorError({ message: startError })))).pipe(
-      Atom.keepAlive,
-    );
-    monitor.telemetry.mockImplementation(() => liveTelemetry);
+    const liveReadings = Atom.make<AsyncResult.AsyncResult<ResourceMonitorSnapshot, MonitorError>>(
+      AsyncResult.waiting(AsyncResult.fail(new MonitorError({ message: startError }))),
+    ).pipe(Atom.keepAlive);
+    monitor.snapshot.mockImplementation(() => liveReadings);
 
     await using screen = await render(
       <RegistryContext.Provider value={fixture.registry}>
-        <ResourceTelemetryDiagnostics environmentId={environmentId} />
+        <ResourceMonitorDiagnostics environmentId={environmentId} />
       </RegistryContext.Provider>,
     );
     await expect.element(screen.getByText(startError, { exact: true })).toBeVisible();
     await expect
-      .element(screen.getByRole("button", { name: "Refresh resource telemetry" }))
+      .element(screen.getByRole("button", { name: "Refresh resource readings" }))
       .toBeEnabled();
   });
 });
@@ -324,19 +322,17 @@ it.each([
   async (processStarts, processExits, detail) => {
     using fixture = setup();
     const { groups } = fixture.snapshot;
-    const liveTelemetry = Atom.make<
-      AsyncResult.AsyncResult<ResourceTelemetrySnapshot, MonitorError>
-    >(
+    const liveReadings = Atom.make<AsyncResult.AsyncResult<ResourceMonitorSnapshot, MonitorError>>(
       AsyncResult.success({
         ...fixture.snapshot,
         groups: { ...groups, allT3: { ...groups.allT3, processStarts, processExits } },
       }),
     ).pipe(Atom.keepAlive);
-    monitor.telemetry.mockImplementation(() => liveTelemetry);
+    monitor.snapshot.mockImplementation(() => liveReadings);
 
     await using screen = await render(
       <RegistryContext.Provider value={fixture.registry}>
-        <ResourceTelemetryDiagnostics environmentId={environmentId} />
+        <ResourceMonitorDiagnostics environmentId={environmentId} />
       </RegistryContext.Provider>,
     );
     const processDetail = screen.getByText(/^\d+ starts? · \d+ exits?$/);
@@ -348,7 +344,7 @@ it.each([
 it("shows process counts, I/O totals and the process scan in German", async () => {
   using fixture = setup();
   const { groups, health } = fixture.snapshot;
-  const liveTelemetry = Atom.make<AsyncResult.AsyncResult<ResourceTelemetrySnapshot, MonitorError>>(
+  const liveReadings = Atom.make<AsyncResult.AsyncResult<ResourceMonitorSnapshot, MonitorError>>(
     AsyncResult.success({
       ...fixture.snapshot,
       groups: {
@@ -360,13 +356,13 @@ it("shows process counts, I/O totals and the process scan in German", async () =
       health: { ...health, scannedProcessCount: 40, retainedProcessCount: 12 },
     }),
   ).pipe(Atom.keepAlive);
-  monitor.telemetry.mockImplementation(() => liveTelemetry);
+  monitor.snapshot.mockImplementation(() => liveReadings);
   const translations = await getTranslationsSnapshot("de");
 
   await using screen = await render(
     <GTProvider locale="de" translations={translations}>
       <RegistryContext.Provider value={fixture.registry}>
-        <ResourceTelemetryDiagnostics environmentId={environmentId} />
+        <ResourceMonitorDiagnostics environmentId={environmentId} />
       </RegistryContext.Provider>
     </GTProvider>,
   );

@@ -8,7 +8,7 @@ import * as Tracer from "effect/Tracer";
 import * as Statement from "effect/sql/Statement";
 
 import * as ServerConfig from "../config.ts";
-import * as ResourceAttribution from "../resourceTelemetry/ResourceAttribution.ts";
+import * as ResourceAttribution from "../resourceMonitor/ResourceAttribution.ts";
 import * as ServerLogger from "../serverLogger.ts";
 import * as HeapAttribution from "./HeapAttribution.ts";
 

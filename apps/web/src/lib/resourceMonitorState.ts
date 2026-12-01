@@ -2,8 +2,8 @@ import { AuthDiagnosticsReadScope } from "@devbench/contracts";
 import { AuthEnvironmentMaintainScope } from "@devbench/contracts";
 import type {
   EnvironmentId,
-  ResourceTelemetryHistoryInput,
-  ResourceTelemetrySnapshot,
+  ResourceMonitorHistoryInput,
+  ResourceMonitorSnapshot,
 } from "@devbench/contracts";
 import * as Cause from "effect/Cause";
 import { msg, useMessages } from "gt-react";
@@ -15,17 +15,17 @@ import { serverEnvironment } from "../state/server";
 import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
 import { useAtomCommand } from "../state/use-atom-command";
 
-export interface ResourceTelemetryState {
-  readonly data: ResourceTelemetrySnapshot | null;
+export interface ResourceMonitorState {
+  readonly data: ResourceMonitorSnapshot | null;
   readonly error: string | null;
   readonly isPending: boolean;
   readonly refresh: () => void;
-  readonly retry: () => Promise<ResourceTelemetrySnapshot>;
+  readonly retry: () => Promise<ResourceMonitorSnapshot>;
 }
 
-export function useResourceTelemetry(
+export function useResourceMonitor(
   targetEnvironmentId?: EnvironmentId | null,
-): ResourceTelemetryState {
+): ResourceMonitorState {
   const primaryEnvironment = usePrimaryEnvironment();
   const environmentId =
     targetEnvironmentId === undefined
@@ -36,10 +36,10 @@ export function useResourceTelemetry(
   const query = useEnvironmentQuery(
     environmentId === null || !canReadDiagnostics
       ? null
-      : serverEnvironment.resourceTelemetry({ environmentId, input: {} }),
+      : serverEnvironment.resourceMonitor({ environmentId, input: {} }),
     resolve,
   );
-  const retryCommand = useAtomCommand(serverEnvironment.retryResourceTelemetry, {
+  const retryCommand = useAtomCommand(serverEnvironment.retryResourceMonitor, {
     reportFailure: false,
   });
   const retry = async () => {
@@ -65,8 +65,8 @@ export function useResourceTelemetry(
   return { ...query, isPending, retry };
 }
 
-export function useResourceTelemetryHistory(
-  input: ResourceTelemetryHistoryInput,
+export function useResourceMonitorHistory(
+  input: ResourceMonitorHistoryInput,
   targetEnvironmentId?: EnvironmentId | null,
 ) {
   const primaryEnvironment = usePrimaryEnvironment();
@@ -79,7 +79,7 @@ export function useResourceTelemetryHistory(
   return useEnvironmentQuery(
     environmentId === null || !canReadDiagnostics
       ? null
-      : serverEnvironment.resourceTelemetryHistory({ environmentId, input }),
+      : serverEnvironment.resourceMonitorHistory({ environmentId, input }),
     resolve,
   );
 }

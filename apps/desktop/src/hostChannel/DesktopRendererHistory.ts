@@ -26,7 +26,7 @@ export class DesktopRendererHistory extends Context.Service<
     readonly recordMetrics: (metrics: ReadonlyArray<Electron.ProcessMetric>) => Effect.Effect<void>;
     readonly shutdown: Effect.Effect<void>;
   }
->()("@devbench/desktop/telemetry/DesktopRendererHistory") {}
+>()("@devbench/desktop/hostChannel/DesktopRendererHistory") {}
 
 interface RendererMemory {
   readonly sampledAtUnixMs: number;

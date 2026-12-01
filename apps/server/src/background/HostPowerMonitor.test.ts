@@ -1,4 +1,4 @@
-import type { DesktopHostTelemetrySnapshot } from "@devbench/contracts";
+import type { DesktopHostSnapshot } from "@devbench/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -9,7 +9,7 @@ import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
 
-import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
+import * as DesktopHostReceiver from "../resourceMonitor/DesktopHostReceiver.ts";
 import * as HostPowerMonitor from "./HostPowerMonitor.ts";
 
 describe("HostPowerMonitor", () => {
@@ -84,9 +84,9 @@ describe("HostPowerMonitor", () => {
     () =>
       Effect.gen(function* () {
         const sampledAt = DateTime.makeUnsafe("2026-06-17T12:00:00.000Z");
-        const initial: DesktopHostTelemetrySnapshot = {
+        const initial: DesktopHostSnapshot = {
           version: 1,
-          type: "desktopTelemetry",
+          type: "desktopHost",
           sequence: 1,
           sampledAtUnixMs: DateTime.toEpochMillis(sampledAt),
           electronPid: 100,
@@ -105,7 +105,7 @@ describe("HostPowerMonitor", () => {
           speedLimitPercent: Option.none(),
           electronProcesses: [],
         };
-        const updated: DesktopHostTelemetrySnapshot = {
+        const updated: DesktopHostSnapshot = {
           ...initial,
           sequence: 2,
           power: {
@@ -114,9 +114,9 @@ describe("HostPowerMonitor", () => {
             updatedAt: DateTime.makeUnsafe("2026-06-17T12:00:01.000Z"),
           },
         };
-        const desktopChanges = yield* PubSub.sliding<DesktopHostTelemetrySnapshot>(1);
+        const desktopChanges = yield* PubSub.sliding<DesktopHostSnapshot>(1);
         const changeApplied = yield* Deferred.make<void>();
-        const layerReceiver = DesktopTelemetryReceiver.layerTest({
+        const layerReceiver = DesktopHostReceiver.layerTest({
           latest: Effect.succeedSome(initial),
           changes: Stream.empty,
           subscribe: Effect.gen(function* () {

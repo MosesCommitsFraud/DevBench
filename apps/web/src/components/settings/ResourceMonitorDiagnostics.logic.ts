@@ -1,17 +1,17 @@
-import type { ResourceTelemetryProcess, ResourceTelemetrySourceStatus } from "@devbench/contracts";
+import type { ResourceMonitorProcess, ResourceMonitorSourceStatus } from "@devbench/contracts";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 
-export function processIdentityKey(process: Pick<ResourceTelemetryProcess, "identity">): string {
+export function processIdentityKey(process: Pick<ResourceMonitorProcess, "identity">): string {
   return `${process.identity.pid}:${process.identity.startTimeMs}`;
 }
 
-export function visibleResourceTelemetryProcesses(
-  processes: ReadonlyArray<ResourceTelemetryProcess>,
+export function visibleResourceMonitorProcesses(
+  processes: ReadonlyArray<ResourceMonitorProcess>,
   collapsed: ReadonlySet<string>,
-): ReadonlyArray<ResourceTelemetryProcess> {
-  const childrenByParent = new Map<number, ResourceTelemetryProcess[]>();
+): ReadonlyArray<ResourceMonitorProcess> {
+  const childrenByParent = new Map<number, ResourceMonitorProcess[]>();
   for (const process of processes) {
     const children = childrenByParent.get(process.ppid) ?? [];
     children.push(process);
@@ -38,7 +38,7 @@ export function visibleResourceTelemetryProcesses(
 }
 
 export function shouldShowResourceMonitorRetry(input: {
-  readonly nativeStatus: ResourceTelemetrySourceStatus | null;
+  readonly nativeStatus: ResourceMonitorSourceStatus | null;
   readonly error: string | null;
 }): boolean {
   return (

@@ -91,7 +91,7 @@ import { mergeProviderInstanceEnvironment } from "@devbench/provider-core/server
 import { makeManualOnlyProviderMaintenanceCapabilities } from "@devbench/provider-core/server/maintenanceResolver";
 import * as SecretResolver from "@devbench/secret-provider-core/server/SecretResolver";
 import * as ProviderHostPathWatcher from "./ProviderHostPathWatcher.ts";
-import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
+import * as DesktopHostReceiver from "../resourceMonitor/DesktopHostReceiver.ts";
 import { providerHostEnvironment } from "../policy/managedProviders.ts";
 vi.mock("@anthropic-ai/claude-agent-sdk", { spy: true });
 
@@ -238,7 +238,9 @@ const makeWorkspaceRescanHarness = Effect.gen(function* () {
           subscribeChanges: PubSub.subscribe(changes),
         }),
       ),
-      Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "devbench-workspace-rescan-" })),
+      Layer.provideMerge(
+        ServerConfig.layerTest(process.cwd(), { prefix: "devbench-workspace-rescan-" }),
+      ),
       Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
     ),
   ).pipe(Scope.provide(scope));
@@ -554,7 +556,9 @@ const buildRegistryOverSnapshot = Effect.fn("buildRegistryOverSnapshot")(functio
       Layer.provide(layerUnusedMutator),
       Layer.provideMerge(layerInstanceRegistry),
       Layer.provideMerge(
-        ServerConfig.layerTest(process.cwd(), { prefix: "devbench-provider-registry-update-state-" }),
+        ServerConfig.layerTest(process.cwd(), {
+          prefix: "devbench-provider-registry-update-state-",
+        }),
       ),
       Layer.provideMerge(layerBackgroundPolicyAlwaysRun),
       Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
@@ -1865,7 +1869,7 @@ it.layer(
           { organization: "PATH test", lockedSettings: [] },
           host,
         );
-        const updates = yield* DesktopTelemetryReceiver.makeDesktopShellEnvironmentUpdates(
+        const updates = yield* DesktopHostReceiver.makeDesktopShellEnvironmentUpdates(
           host,
           "linux",
         );
@@ -1963,9 +1967,7 @@ it.layer(
           if (replay) {
             yield* Layer.build(
               ProviderHostPathWatcher.layer.pipe(
-                Layer.provide(
-                  DesktopTelemetryReceiver.layerTest({ pathChanges: updates.pathChanges }),
-                ),
+                Layer.provide(DesktopHostReceiver.layerTest({ pathChanges: updates.pathChanges })),
                 Layer.provide(
                   Layer.succeed(ProviderRegistry.ProviderRegistry, {
                     ...registry,
@@ -2982,7 +2984,9 @@ it.layer(
               }),
             ),
             Layer.provideMerge(
-              ServerConfig.layerTest(process.cwd(), { prefix: "devbench-provider-registry-label-" }),
+              ServerConfig.layerTest(process.cwd(), {
+                prefix: "devbench-provider-registry-label-",
+              }),
             ),
             Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
           ),
@@ -4938,7 +4942,9 @@ it.layer(
         if ((yield* HostProcess.Platform) === "win32") return;
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const directory = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-fake-mise-claude-" });
+        const directory = yield* fs.makeTempDirectoryScoped({
+          prefix: "devbench-fake-mise-claude-",
+        });
         const installMarker = path.join(directory, "installed");
         const binaryPath = path.join(directory, "claude");
         // A `lazy = true` mise shim downloads and installs the tool unless MISE_OFFLINE is set.
@@ -4980,7 +4986,9 @@ it.layer(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const homePath = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-claude-skills-home-" });
+        const homePath = yield* fs.makeTempDirectoryScoped({
+          prefix: "devbench-claude-skills-home-",
+        });
         yield* fs.makeDirectory(path.join(homePath, "skills", "review"), { recursive: true });
         yield* fs.writeFileString(
           path.join(homePath, "skills", "review", "SKILL.md"),

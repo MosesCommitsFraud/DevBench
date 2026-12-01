@@ -1,5 +1,5 @@
 import type {
-  DesktopHostTelemetrySnapshot,
+  DesktopHostSnapshot,
   ResourceMonitorProcessSample,
   ResourceMonitorSnapshotEvent,
 } from "@devbench/contracts";
@@ -14,12 +14,12 @@ import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
-import * as DesktopTelemetryReceiver from "./DesktopTelemetryReceiver.ts";
-import * as NativeTelemetryClient from "./NativeTelemetryClient.ts";
+import * as DesktopHostReceiver from "./DesktopHostReceiver.ts";
+import * as NativeMonitorClient from "./NativeMonitorClient.ts";
 import * as ResourceAttribution from "./ResourceAttribution.ts";
-import * as ResourceTelemetry from "./ResourceTelemetry.ts";
+import * as ResourceMonitor from "./ResourceMonitor.ts";
 
-// ResourceTelemetry classifies process.pid as the server, so fixture PIDs are
+// ResourceMonitor classifies process.pid as the server, so fixture PIDs are
 // offsets from it. Fixed PIDs collide whenever the test worker is assigned one.
 const SERVER_PID = process.pid;
 const CODEX_PID = SERVER_PID + 1;
@@ -106,15 +106,15 @@ function nativeSnapshot(input: {
 function nativeGeneration(
   snapshot: ResourceMonitorSnapshotEvent,
   generation: number,
-): NativeTelemetryClient.NativeTelemetrySnapshot {
+): NativeMonitorClient.NativeMonitorSnapshot {
   return { generation, snapshot };
 }
 
-function desktopSnapshot(sampledAtUnixMs: number): DesktopHostTelemetrySnapshot {
+function desktopSnapshot(sampledAtUnixMs: number): DesktopHostSnapshot {
   const sampledAt = DateTime.makeUnsafe(sampledAtUnixMs);
   return {
     version: 1,
-    type: "desktopTelemetry",
+    type: "desktopHost",
     sequence: 1,
     sampledAtUnixMs,
     electronPid: ELECTRON_PID,
@@ -147,7 +147,7 @@ function desktopSnapshot(sampledAtUnixMs: number): DesktopHostTelemetrySnapshot 
   };
 }
 
-describe("ResourceTelemetry", () => {
+describe("ResourceMonitor", () => {
   it.effect("replays churning history and retains baselines for returning processes", () =>
     Effect.gen(function* () {
       const readAtMs = DateTime.toEpochMillis(yield* DateTime.now);
@@ -179,19 +179,19 @@ describe("ResourceTelemetry", () => {
         }
         return { ...sample, processes };
       });
-      const layerTelemetry = ResourceTelemetry.layer.pipe(
+      const layerMonitor = ResourceMonitor.layer.pipe(
         Layer.provide(
           Layer.mergeAll(
-            NativeTelemetryClient.layerTest({ readHistory: () => Effect.succeed(samples) }),
-            DesktopTelemetryReceiver.layerTest(),
+            NativeMonitorClient.layerTest({ readHistory: () => Effect.succeed(samples) }),
+            DesktopHostReceiver.layerTest(),
             ResourceAttribution.layer,
           ),
         ),
       );
 
       yield* Effect.gen(function* () {
-        const telemetry = yield* ResourceTelemetry.ResourceTelemetry;
-        const history = yield* telemetry.readHistory({
+        const monitor = yield* ResourceMonitor.ResourceMonitor;
+        const history = yield* monitor.readHistory({
           windowMs: sampleCount * 1_000,
           bucketMs: 10_000,
         });
@@ -220,7 +220,7 @@ describe("ResourceTelemetry", () => {
         expect(history.buckets.reduce((total, bucket) => total + bucket.ioWriteBytes, 0)).toBe(
           (sampleCount - 1) * 100 + 4_000,
         );
-      }).pipe(Effect.provide(layerTelemetry));
+      }).pipe(Effect.provide(layerMonitor));
     }),
   );
 
@@ -240,7 +240,7 @@ describe("ResourceTelemetry", () => {
           ...desktopSnapshot(sampledAtUnixMs),
           electronProcesses: [],
         };
-        const layerNative = NativeTelemetryClient.layerTest({
+        const layerNative = NativeMonitorClient.layerTest({
           sampleNow: Effect.succeed(nativeGeneration(sample, 0)),
           health: Effect.succeed({
             status: "healthy",
@@ -251,17 +251,17 @@ describe("ResourceTelemetry", () => {
             sampleIntervalMs: 1_000,
           }),
         });
-        const layerDesktop = DesktopTelemetryReceiver.layerTest({
+        const layerDesktop = DesktopHostReceiver.layerTest({
           latest: Effect.succeedSome(desktop),
         });
-        const layerTelemetry = ResourceTelemetry.layer.pipe(
+        const layerMonitor = ResourceMonitor.layer.pipe(
           Layer.provide(Layer.mergeAll(layerNative, layerDesktop, ResourceAttribution.layer)),
         );
 
         const snapshot = yield* Effect.gen(function* () {
-          const telemetry = yield* ResourceTelemetry.ResourceTelemetry;
-          return yield* telemetry.refresh;
-        }).pipe(Effect.provide(layerTelemetry));
+          const monitor = yield* ResourceMonitor.ResourceMonitor;
+          return yield* monitor.refresh;
+        }).pipe(Effect.provide(layerMonitor));
 
         expect(
           snapshot.processes.find((entry) => entry.identity.pid === ELECTRON_PID)?.category,
@@ -286,9 +286,8 @@ describe("ResourceTelemetry", () => {
         childCpuTimeMs: 200,
         childWriteBytes: 2_000,
       });
-      const nativeSnapshots =
-        yield* PubSub.unbounded<NativeTelemetryClient.NativeTelemetrySnapshot>();
-      const layerNative = NativeTelemetryClient.layerTest({
+      const nativeSnapshots = yield* PubSub.unbounded<NativeMonitorClient.NativeMonitorSnapshot>();
+      const layerNative = NativeMonitorClient.layerTest({
         snapshots: Stream.fromPubSub(nativeSnapshots),
         sampleNow: Effect.never,
         health: Effect.succeed({
@@ -300,24 +299,20 @@ describe("ResourceTelemetry", () => {
           sampleIntervalMs: 1_000,
         }),
       });
-      const layerTelemetry = ResourceTelemetry.layer.pipe(
+      const layerMonitor = ResourceMonitor.layer.pipe(
         Layer.provide(
-          Layer.mergeAll(
-            layerNative,
-            DesktopTelemetryReceiver.layerTest(),
-            ResourceAttribution.layer,
-          ),
+          Layer.mergeAll(layerNative, DesktopHostReceiver.layerTest(), ResourceAttribution.layer),
         ),
       );
 
       yield* Effect.gen(function* () {
-        const telemetry = yield* ResourceTelemetry.ResourceTelemetry;
-        const subscription = yield* telemetry.subscribe;
+        const monitor = yield* ResourceMonitor.ResourceMonitor;
+        const subscription = yield* monitor.subscribe;
         const nextSnapshot = yield* Stream.runHead(subscription.changes).pipe(Effect.forkChild);
 
         yield* PubSub.publish(nativeSnapshots, nativeGeneration(stale, 0));
         yield* Effect.yieldNow;
-        expect((yield* telemetry.latest).health.scannedProcessCount).toBe(0);
+        expect((yield* monitor.latest).health.scannedProcessCount).toBe(0);
 
         yield* PubSub.publish(nativeSnapshots, nativeGeneration(current, 1));
         const received = yield* Fiber.join(nextSnapshot);
@@ -326,7 +321,7 @@ describe("ResourceTelemetry", () => {
         expect(DateTime.toEpochMillis(Option.getOrThrow(received).readAt)).toBe(
           current.sampledAtUnixMs,
         );
-      }).pipe(Effect.provide(layerTelemetry));
+      }).pipe(Effect.provide(layerMonitor));
     }),
   );
 
@@ -334,7 +329,7 @@ describe("ResourceTelemetry", () => {
     Effect.gen(function* () {
       const startedAt = DateTime.toEpochMillis(yield* DateTime.now);
       const nextDesktopSnapshot = desktopSnapshot(startedAt + 1_000);
-      const desktopChanges = yield* PubSub.unbounded<DesktopHostTelemetrySnapshot>();
+      const desktopChanges = yield* PubSub.unbounded<DesktopHostSnapshot>();
       const rebuildStarted = yield* Deferred.make<void>();
       const finishRebuild = yield* Deferred.make<void>();
       const attributionReads = yield* Ref.make(0);
@@ -359,7 +354,7 @@ describe("ResourceTelemetry", () => {
           ),
         }),
       );
-      const layerNative = NativeTelemetryClient.layerTest({
+      const layerNative = NativeMonitorClient.layerTest({
         sampleNow: Effect.never,
         health: Effect.succeed({
           status: "healthy",
@@ -370,20 +365,20 @@ describe("ResourceTelemetry", () => {
           sampleIntervalMs: 1_000,
         }),
       });
-      const layerDesktop = DesktopTelemetryReceiver.layerTest({
+      const layerDesktop = DesktopHostReceiver.layerTest({
         changes: Stream.fromPubSub(desktopChanges),
       });
-      const layerTelemetry = ResourceTelemetry.layer.pipe(
+      const layerMonitor = ResourceMonitor.layer.pipe(
         Layer.provide(Layer.mergeAll(layerNative, layerDesktop, layerAttribution)),
       );
 
       yield* Effect.gen(function* () {
-        const telemetry = yield* ResourceTelemetry.ResourceTelemetry;
+        const monitor = yield* ResourceMonitor.ResourceMonitor;
         yield* Effect.yieldNow;
         yield* PubSub.publish(desktopChanges, nextDesktopSnapshot);
         yield* Deferred.await(rebuildStarted);
 
-        const subscriptionFiber = yield* telemetry.subscribe.pipe(Effect.forkChild);
+        const subscriptionFiber = yield* monitor.subscribe.pipe(Effect.forkChild);
         yield* Effect.yieldNow;
         yield* Deferred.succeed(finishRebuild, undefined);
         const subscription = yield* Fiber.join(subscriptionFiber);
@@ -392,7 +387,7 @@ describe("ResourceTelemetry", () => {
           nextDesktopSnapshot.sampledAtUnixMs,
         );
         expect(subscription.latest.power).toEqual(nextDesktopSnapshot.power);
-      }).pipe(Effect.provide(layerTelemetry));
+      }).pipe(Effect.provide(layerMonitor));
     }),
   );
 });

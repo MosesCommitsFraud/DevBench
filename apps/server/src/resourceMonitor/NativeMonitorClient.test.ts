@@ -13,7 +13,7 @@ import {
   requestProcessTable,
   commitCollectionControlUpdate,
   synchronizeCollectionControlOnStart,
-} from "./NativeTelemetryClient.ts";
+} from "./NativeMonitorClient.ts";
 
 const basePower: HostPowerSnapshot = {
   source: "electron-main",

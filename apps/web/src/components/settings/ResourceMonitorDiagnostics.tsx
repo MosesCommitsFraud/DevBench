@@ -18,14 +18,14 @@ import type {
   BackgroundBooleanState,
   EnvironmentId,
   ResourceAttributionEntry,
-  ResourceTelemetryAggregate,
-  ResourceTelemetryHistoryBucket,
-  ResourceTelemetryIoSemantics,
-  ResourceTelemetryProcess,
-  ResourceTelemetryProcessCategory,
-  ResourceTelemetryProcessSummary,
-  ResourceTelemetrySourceHealth,
-  ResourceTelemetrySourceStatus,
+  ResourceMonitorAggregate,
+  ResourceMonitorHistoryBucket,
+  ResourceMonitorIoSemantics,
+  ResourceMonitorProcess,
+  ResourceMonitorProcessCategory,
+  ResourceMonitorProcessSummary,
+  ResourceMonitorSourceHealth,
+  ResourceMonitorSourceStatus,
   ServerProcessSignal,
 } from "@devbench/contracts";
 import * as DateTime from "effect/DateTime";
@@ -39,10 +39,7 @@ import {
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { m, type MessageResolver } from "../../i18n/messages";
 
-import {
-  useResourceTelemetry,
-  useResourceTelemetryHistory,
-} from "../../lib/resourceTelemetryState";
+import { useResourceMonitor, useResourceMonitorHistory } from "../../lib/resourceMonitorState";
 import { cn } from "../../lib/utils";
 import { formatBytes } from "../../lib/formatBytes";
 import { ensureLocalApi } from "../../localApi";
@@ -61,8 +58,8 @@ import {
   resourceHistoryBarHeight,
   resourceHistoryCpuScaleMax,
   shouldShowResourceMonitorRetry,
-  visibleResourceTelemetryProcesses,
-} from "./ResourceTelemetryDiagnostics.logic";
+  visibleResourceMonitorProcesses,
+} from "./ResourceMonitorDiagnostics.logic";
 import { SettingsSection } from "./settingsLayout";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -83,7 +80,7 @@ function formatDurationMicros(value: number): string {
   return `${(value / 1_000_000).toFixed(2).replace(/\.0+$/, "")} s`;
 }
 
-function formatProcessName(process: Pick<ResourceTelemetryProcess, "command" | "name">): string {
+function formatProcessName(process: Pick<ResourceMonitorProcess, "command" | "name">): string {
   if (process.name.trim()) return process.name;
   const firstToken = process.command.trim().split(/\s+/)[0] ?? process.command;
   const normalized = firstToken.replace(/^['"]|['"]$/g, "");
@@ -91,7 +88,7 @@ function formatProcessName(process: Pick<ResourceTelemetryProcess, "command" | "
 }
 
 function categoryLabel(
-  category: ResourceTelemetryProcessCategory,
+  category: ResourceMonitorProcessCategory,
   resolve: MessageResolver = m,
 ): string {
   switch (category) {
@@ -118,7 +115,7 @@ function categoryLabel(
   }
 }
 
-function categoryDotClass(category: ResourceTelemetryProcessCategory): string {
+function categoryDotClass(category: ResourceMonitorProcessCategory): string {
   if (category === "resource-monitor") return "bg-warning";
   if (category.startsWith("electron-")) return "bg-info";
   if (category === "server") return "bg-violet-500";
@@ -126,7 +123,7 @@ function categoryDotClass(category: ResourceTelemetryProcessCategory): string {
 }
 
 function ioSemanticsLabel(
-  semantics: ResourceTelemetryIoSemantics,
+  semantics: ResourceMonitorIoSemantics,
   resolve: MessageResolver = m,
 ): string {
   switch (semantics) {
@@ -151,7 +148,7 @@ function booleanStateLabel(
   return resolve(msg("Unknown"));
 }
 
-function sourceStatusTone(status: ResourceTelemetrySourceStatus): "default" | "warning" | "danger" {
+function sourceStatusTone(status: ResourceMonitorSourceStatus): "default" | "warning" | "danger" {
   if (status === "healthy") return "default";
   if (status === "starting" || status === "degraded") return "warning";
   return "danger";
@@ -163,7 +160,7 @@ function SourceStatusBadge({
   presentation,
 }: {
   label: string;
-  status: ResourceTelemetrySourceStatus;
+  status: ResourceMonitorSourceStatus;
   presentation?:
     | {
         readonly label: string;
@@ -271,7 +268,7 @@ function AggregateCard({
 }: {
   label: string;
   accentClass: string;
-  aggregate: ResourceTelemetryAggregate;
+  aggregate: ResourceMonitorAggregate;
 }) {
   const gt = useGT();
   return (
@@ -310,7 +307,7 @@ function MetricPair({ label, value }: { label: string; value: string }) {
   );
 }
 
-function HealthSource({ label, health }: { label: string; health: ResourceTelemetrySourceHealth }) {
+function HealthSource({ label, health }: { label: string; health: ResourceMonitorSourceHealth }) {
   const gt = useGT();
   const expectedInBrowser =
     health.status === "unavailable" &&
@@ -398,7 +395,7 @@ function HistoryWindowSelector({
 function ResourceHistoryChart({
   buckets,
 }: {
-  buckets: ReadonlyArray<ResourceTelemetryHistoryBucket>;
+  buckets: ReadonlyArray<ResourceMonitorHistoryBucket>;
 }) {
   const gt = useGT();
   const maxCpu = resourceHistoryCpuScaleMax(buckets);
@@ -481,9 +478,9 @@ function ProcessTreeName({
   collapsed,
   onToggle,
 }: {
-  process: ResourceTelemetryProcess;
+  process: ResourceMonitorProcess;
   collapsed: boolean;
-  onToggle: (process: ResourceTelemetryProcess) => void;
+  onToggle: (process: ResourceMonitorProcess) => void;
 }) {
   const gt = useGT();
   const name = formatProcessName(process);
@@ -519,7 +516,7 @@ function ProcessTreeName({
   );
 }
 
-function canSignalProcess(process: ResourceTelemetryProcess): boolean {
+function canSignalProcess(process: ResourceMonitorProcess): boolean {
   return (
     process.category === "server-child" ||
     process.category === "provider-root" ||
@@ -533,10 +530,10 @@ function ProcessActions({
   signalingKeys,
   onSignal,
 }: {
-  process: ResourceTelemetryProcess;
+  process: ResourceMonitorProcess;
   canMaintainEnvironment: boolean;
   signalingKeys: ReadonlySet<string>;
-  onSignal: (process: ResourceTelemetryProcess, signal: ServerProcessSignal) => void;
+  onSignal: (process: ResourceMonitorProcess, signal: ServerProcessSignal) => void;
 }) {
   if (!canSignalProcess(process)) {
     return <span className="text-3xs text-muted-foreground/35">-</span>;
@@ -556,15 +553,15 @@ function ProcessTable({
   signalingKeys,
   onSignal,
 }: {
-  processes: ReadonlyArray<ResourceTelemetryProcess>;
+  processes: ReadonlyArray<ResourceMonitorProcess>;
   canMaintainEnvironment: boolean;
   signalingKeys: ReadonlySet<string>;
-  onSignal: (process: ResourceTelemetryProcess, signal: ServerProcessSignal) => void;
+  onSignal: (process: ResourceMonitorProcess, signal: ServerProcessSignal) => void;
 }) {
   const messages = useMessages();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
-  const visible = visibleResourceTelemetryProcesses(processes, collapsed);
-  const toggle = (process: ResourceTelemetryProcess) => {
+  const visible = visibleResourceMonitorProcesses(processes, collapsed);
+  const toggle = (process: ResourceMonitorProcess) => {
     const identityKey = processIdentityKey(process);
     setCollapsed((current) => {
       const next = new Set(current);
@@ -703,7 +700,7 @@ function ProcessTable({
 function HistoryProcessTable({
   processes,
 }: {
-  processes: ReadonlyArray<ResourceTelemetryProcessSummary>;
+  processes: ReadonlyArray<ResourceMonitorProcessSummary>;
 }) {
   const messages = useMessages();
   return (
@@ -877,18 +874,16 @@ function AttributionTable({ entries }: { entries: ReadonlyArray<ResourceAttribut
   );
 }
 
-export function ResourceTelemetryDiagnostics({
+export function ResourceMonitorDiagnostics({
   environmentId,
 }: {
   environmentId: EnvironmentId | null;
 }) {
   // Pending signals and retries belong to one environment, so a switch starts fresh.
-  return (
-    <ResourceTelemetryDiagnosticsBody key={environmentId ?? ""} environmentId={environmentId} />
-  );
+  return <ResourceMonitorDiagnosticsBody key={environmentId ?? ""} environmentId={environmentId} />;
 }
 
-function ResourceTelemetryDiagnosticsBody({
+function ResourceMonitorDiagnosticsBody({
   environmentId,
 }: {
   environmentId: EnvironmentId | null;
@@ -900,9 +895,9 @@ function ResourceTelemetryDiagnosticsBody({
   const selectedWindow =
     HISTORY_WINDOWS.find((option) => option.windowMs === windowMs) ?? HISTORY_WINDOWS[1];
   const canMaintainEnvironment = useEnvironmentScope(environmentId, AuthEnvironmentMaintainScope);
-  const telemetry = useResourceTelemetry(environmentId);
-  const retryTelemetry = telemetry.retry;
-  const history = useResourceTelemetryHistory(
+  const monitor = useResourceMonitor(environmentId);
+  const retryMonitor = monitor.retry;
+  const history = useResourceMonitorHistory(
     {
       windowMs: selectedWindow.windowMs,
       bucketMs: selectedWindow.bucketMs,
@@ -915,10 +910,10 @@ function ResourceTelemetryDiagnosticsBody({
   const [signalingKeys, setSignalingKeys] = useState<ReadonlySet<string>>(() => new Set());
   const signalingKeysRef = useRef<ReadonlySet<string>>(new Set());
   const [isRetrying, setIsRetrying] = useState(false);
-  const snapshot = telemetry.data;
+  const snapshot = monitor.data;
   const allT3 = snapshot?.groups.allT3;
 
-  const signalProcess = async (process: ResourceTelemetryProcess, signal: ServerProcessSignal) => {
+  const signalProcess = async (process: ResourceMonitorProcess, signal: ServerProcessSignal) => {
     const targetEnvironmentId = environmentId;
     if (
       targetEnvironmentId === null ||
@@ -1014,13 +1009,13 @@ function ResourceTelemetryDiagnosticsBody({
     )
       return;
     setIsRetrying(true);
-    void retryTelemetry()
+    void retryMonitor()
       .then(() => {
         // The user can pick another window while the retry runs; refreshing every window
         // re-reads the one on screen and only invalidates the rest.
         for (const option of HISTORY_WINDOWS) {
           registry.refresh(
-            serverEnvironment.resourceTelemetryHistory({
+            serverEnvironment.resourceMonitorHistory({
               environmentId,
               input: { windowMs: option.windowMs, bucketMs: option.bucketMs },
             }),
@@ -1045,7 +1040,7 @@ function ResourceTelemetryDiagnosticsBody({
   const speedLimit = snapshot ? Option.getOrNull(snapshot.speedLimitPercent) : null;
   const collectorNeedsRetry = shouldShowResourceMonitorRetry({
     nativeStatus: snapshot?.health.native.status ?? null,
-    error: telemetry.error,
+    error: monitor.error,
   });
   const hasHostPowerSignal =
     snapshot !== null &&
@@ -1071,16 +1066,16 @@ function ResourceTelemetryDiagnosticsBody({
                 <Button
                   size="icon-micro"
                   variant="ghost"
-                  disabled={telemetry.isPending}
-                  onClick={telemetry.refresh}
-                  aria-label={gt("Refresh resource telemetry")}
+                  disabled={monitor.isPending}
+                  onClick={monitor.refresh}
+                  aria-label={gt("Refresh resource readings")}
                 >
-                  <RefreshIcon size="xs" refreshing={telemetry.isPending} />
+                  <RefreshIcon size="xs" refreshing={monitor.isPending} />
                 </Button>
               }
               label={
                 <>
-                  <T>Refresh telemetry snapshot</T>
+                  <T>Refresh resource snapshot</T>
                 </>
               }
             />
@@ -1200,10 +1195,10 @@ function ResourceTelemetryDiagnosticsBody({
               tone={speedLimit !== null && speedLimit < 80 ? "warning" : "default"}
             />
           </div>
-          {telemetry.error ? (
+          {monitor.error ? (
             <div className="flex items-start gap-2 border-t border-destructive/20 bg-destructive/5 px-4 py-3 text-xs text-destructive sm:px-5">
               <AlertTriangleIcon className="size-3.5 h-lh shrink-0" />
-              <span>{telemetry.error}</span>
+              <span>{monitor.error}</span>
             </div>
           ) : null}
           {snapshot ? (
@@ -1312,7 +1307,7 @@ function ResourceTelemetryDiagnosticsBody({
                 <p className="mt-1.5 max-w-sm text-2xs leading-relaxed text-muted-foreground/70">
                   <T>
                     Power, idle, lock, and thermal state are supplied by the desktop host. Process
-                    telemetry remains fully active in this browser session.
+                    readings remain fully active in this browser session.
                   </T>
                 </p>
               </div>
