@@ -59,6 +59,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
+      # Code under test commits as the user's own git identity, which a fresh runner lacks.
+      - name: Set a git identity
+        run: |
+          git config --global user.name "DevBench CI"
+          git config --global user.email "ci@devbench.invalid"
       - name: Install Electron runtime
         if: matrix.electron
         run: pnpm --filter @devbench/desktop ensure:electron
