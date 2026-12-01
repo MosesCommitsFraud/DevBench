@@ -22,9 +22,9 @@ irm https://raw.githubusercontent.com/MosesCommitsFraud/DevBench/main/scripts/in
 
 Set `DEVBENCH_CHANNEL=nightly` for nightly builds or `DEVBENCH_VERSION=<ver>` to pin a version.
 
-| Task                          | Command                                                                 |
-| ----------------------------- | ----------------------------------------------------------------------- |
-| Start server and open web app | `devbench` (or `devbench ./my-project`)                                             |
+| Task                          | Command                                                                       |
+| ----------------------------- | ----------------------------------------------------------------------------- |
+| Start server and open web app | `devbench` (or `devbench ./my-project`)                                       |
 | Start server without browser  | `devbench serve`                                                              |
 | Set up remote access          | `devbench up` ([Remote access](./remote-access.md))                           |
 | Run in the background         | `devbench service install` ([Background service](./background-service.md))    |
@@ -58,7 +58,7 @@ The desktop app bundles `devbench` and sets it up on first launch (manage anytim
 
 ### Windows Subsystem for Linux
 
-Select a WSL distro in **Settings → Sharing & access** to run agents and projects inside WSL (install provider CLIs inside that distro). DevBench manages its own server runtime inside WSL automatically.
+The Windows desktop app lists your WSL distros in **Settings → Sharing & access** but does not run a WSL backend yet. To run agents and projects inside WSL now, install the `devbench` CLI in the distro (with the provider CLIs), start it with `devbench serve`, and add it under **Settings → Environments** with a pairing link from `devbench pair`.
 
 ## Providers
 
@@ -89,8 +89,8 @@ If a working CLI times out during DevBench's readiness check, increase its probe
 DEVBENCH_CODEX_PROBE_TIMEOUT_MS=60000 DEVBENCH_CLAUDE_PROBE_TIMEOUT_MS=60000 devbench serve
 ```
 
-| Provider     | Environment variable                   |
-| ------------ | -------------------------------------- |
+| Provider     | Environment variable                     |
+| ------------ | ---------------------------------------- |
 | Codex        | `DEVBENCH_CODEX_PROBE_TIMEOUT_MS`        |
 | Claude       | `DEVBENCH_CLAUDE_PROBE_TIMEOUT_MS`       |
 | Grok Build   | `DEVBENCH_CURSOR_PROBE_TIMEOUT_MS`       |
