@@ -60,6 +60,7 @@ DevBench is an open-source control plane for coding agents. It gives the coding 
 - [Import browser sessions](./browser-import.md) — Copying cookies from Chrome, Safari, Firefox, Zen, or Helium into the desktop preview browser.
 - [Use DevBench as your default browser](./default-browser.md) — Opening links and HTML files in DevBench on macOS.
 - [Devices](./devices.md) — Live iOS Simulators, Android Emulators, physical Android devices, SSH device hosts, and Simlock pools.
+- [Machines](./machines.md) — Wake a home server, see its status and VMs, and let agents run commands and take VM screenshots there.
 - [Visual replies and MCP apps](./html-renders.md) — Inline HTML charts/diagrams/mockups and interactive MCP Apps.
 - [Voice input](./voice-input.md) — On-device, environment, and cloud speech-to-text dictation and transcript cleanup.
 - [Prompt links](./prompt-links.md) — Shareable prefilled draft links and thread links.
