@@ -82,6 +82,7 @@ export type DevBenchMcpToolSummaryAction =
   | "ci-rerun"
   | "browser"
   | "device"
+  | "machine"
   | "html-preview"
   | "html-render"
   | "send-to-user";
@@ -342,6 +343,16 @@ const DEVBENCH_MCP_TOOLS: Readonly<Record<string, DevBenchMcpToolDefinition>> = 
     "device",
   ),
   device_close: tool(["Close", "Closing", "Closed", "a device"], "device", "device"),
+  machine_list: tool(["List", "Listing", "Listed", "machines"], "machine"),
+  machine_status: tool(["Check", "Checking", "Checked", "a machine"], "machine"),
+  machine_wake: tool(["Wake", "Waking", "Woke", "a machine"], "machine"),
+  machine_exec: tool(["Run", "Running", "Ran", "a command on a machine"], "machine"),
+  vm_list: tool(["List", "Listing", "Listed", "VMs"], "machine"),
+  vm_action: tool(["Power", "Powering", "Powered", "a VM"], "machine"),
+  vm_screenshot: tool(
+    ["Take a screenshot of", "Taking a screenshot of", "Took a screenshot of", "a VM"],
+    "machine",
+  ),
   devbench_queue: tool(["Manage", "Managing", "Managed", "queued messages"], "queue-edit"),
   devbench_pending_request: tool(
     ["Handle", "Handling", "Handled", "pending questions"],

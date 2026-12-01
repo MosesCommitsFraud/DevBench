@@ -937,6 +937,7 @@ function runBrowserAccessScenario(input: {
   readonly settingsUnreadable?: boolean;
   readonly mcpServers?: ServerSettingsType["mcpServers"];
   readonly projectMcpServers?: McpServerProjectOverrides;
+  readonly machines?: ServerSettingsType["machines"];
 }) {
   return Effect.gen(function* () {
     const state = yield* Ref.make(emptyState);
@@ -993,6 +994,7 @@ function runBrowserAccessScenario(input: {
             ServerSettings.layerTest({
               enableAgentBrowserAccess: input.enableAgentBrowserAccess,
               ...(input.mcpServers === undefined ? {} : { mcpServers: input.mcpServers }),
+              ...(input.machines === undefined ? {} : { machines: input.machines }),
               ...(input.enableAgentDeviceAccess === undefined
                 ? {}
                 : { enableAgentDeviceAccess: input.enableAgentDeviceAccess }),
@@ -6767,6 +6769,33 @@ it.effect("ProviderSessionManagerV2 withholds device tools while device support 
       missingProject?.capabilities?.has("device"),
       "agent device access granted device tools with device support off for a missing project",
     );
+  }),
+);
+
+it.effect("ProviderSessionManagerV2 offers machine tools only while a machine allows agents", () =>
+  Effect.gen(function* () {
+    const machine = {
+      id: "server",
+      label: "Server",
+      ssh: { target: "server" },
+      vms: [],
+      agentAccess: { see: false, exec: false, power: false },
+    };
+    const closed = yield* runBrowserAccessScenario({
+      enableAgentBrowserAccess: false,
+      projectOverride: false,
+      machines: [machine],
+    });
+    assert.isFalse(closed?.capabilities?.has("machines"));
+    const open = yield* runBrowserAccessScenario({
+      enableAgentBrowserAccess: false,
+      projectOverride: false,
+      machines: [
+        machine,
+        { ...machine, id: "lab", agentAccess: { ...machine.agentAccess, exec: true } },
+      ],
+    });
+    assert.isTrue(open?.capabilities?.has("machines"));
   }),
 );
 

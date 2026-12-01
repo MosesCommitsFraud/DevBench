@@ -32,18 +32,28 @@ Ziel: den Server per Wake-on-LAN starten; Agents bedienen den Server und die Win
 
 - **Agents direkt auf dem Server:** den Server als SSH-Umgebung hinzufügen (gibt es schon). Dann
   laufen Threads dort mit Shell, Dateien und `virsh`, ohne neuen Code.
-- **Neue Einstellung `machineHosts`** (`packages/contracts/src/machine.ts`): id, Name,
-  SSH-Ziel (Alias, Schlüssel, Port), Wake-on-LAN (MAC, Broadcast, Port), libvirt-URI,
-  VMs (Domain, Name, VNC Host/Port/Passwort als Secret) und je Maschine der Agent-Zugriff
-  (aus / nachfragen / erlaubt). Oberfläche nach dem Muster von `DeviceSourcesSettings`.
-- **`MachineService`** (`apps/server/src/machine/`): SSH über `@devbench/ssh`, Wake-on-LAN über
-  `node:dgram`, VMs über `virsh` per SSH, Screenshots zuerst über `virsh screenshot`, danach VNC
-  über einen SSH-Tunnel mit Maus- und Tastatureingaben.
-- **MCP-Toolkit `machine`:** `machine_list`, `machine_wake`, `machine_exec`, `vm_list`,
-  `vm_start`/`vm_stop`, `vm_screenshot` (Bild-Tool wie `device_screenshot`), `vm_act` (Klick,
-  Ziehen, Scrollen, Tippen, Tasten). Neue Fähigkeit `machine`; je Maschine gegatet, Rückfrage über
-  `McpClientInput.askApproval`, zerstörerische Aktionen nur mit vollem Zugriff.
-- **Anzeige:** eigener Desktop-Viewer im rechten Panel (Bildstrom plus Maus/Tastatur, "Steuerung
-  übernehmen" wie beim Browser).
+
+**Phase 1 (fertig):**
+
+- **Einstellung `machines`** (`packages/contracts/src/machine.ts`): id, Name, SSH (Ziel, Port,
+  Schlüsseldatei, Jump-Host), Wake-on-LAN (MAC, Broadcast, Port), libvirt-URI, VMs (Domain, Name,
+  Gast mit OS, Adresse, SSH-Benutzer/-Port/-Schlüssel) und je Maschine der Agent-Zugriff als drei
+  Schalter `see`/`exec`/`power`, alle standardmäßig aus. Oberfläche: **Einstellungen → Maschinen**.
+- **`MachineService`** (`apps/server/src/machine/`): Wake-on-LAN über `node:dgram` (wartet danach
+  begrenzt, bis SSH antwortet), Status per SSH-Skript (Uptime, Last, Speicher, Platte,
+  `virsh list --all`), Befehle per SSH (Ausgabe auf 100 KiB je Strom begrenzt), im Gast über den
+  Server als ProxyCommand, VM-Aktionen per `virsh`, Screenshots per `virsh screenshot` (PPM → PNG,
+  verkleinert). Jeder Agent-Aufruf wird gegen die Schalter der Maschine geprüft und geloggt.
+- **RPCs** `machines.list`/`status`/`wake`/`vmAction`/`testConnection`.
+- **MCP-Toolkit** mit Fähigkeit `machines`: `machine_list`, `machine_status`, `machine_wake`,
+  `machine_exec`, `vm_list`, `vm_action` (start/shutdown/reboot/destroy; alles außer start fragt den
+  Nutzer über `McpClientInput.askApproval`), `vm_screenshot` (Bild-Tool). Die Fähigkeit bekommt eine
+  Sitzung, sobald eine Maschine Agents irgendetwas erlaubt.
+- **Anzeige:** Knopf **Maschinen** in der Sidebar-Fußleiste mit Status, Aufwecken und VMs
+  starten/herunterfahren.
+
+**Phase 2 (offen):** VNC über einen SSH-Tunnel (Passwort als Settings-Secret), eigener
+Desktop-Viewer im rechten Panel (Bildstrom plus Maus/Tastatur, "Steuerung übernehmen" wie beim
+Browser) und ein Tool `vm_act` (Klick, Ziehen, Scrollen, Tippen, Tasten).
 
 Keine persönlichen Adressen oder Geheimnisse im Repo: alles kommt aus den Einstellungen.

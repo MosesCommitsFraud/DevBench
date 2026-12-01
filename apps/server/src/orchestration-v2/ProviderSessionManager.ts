@@ -4,6 +4,7 @@ import { resolveProjectSettings } from "@devbench/shared/projectSettings";
 import {
   CommandId,
   isOrchestrationV2WorkActive,
+  machineAllowsAgents,
   ModelSelection,
   type OrchestrationV2AppThread,
   OrchestrationV2DomainEvent,
@@ -552,10 +553,14 @@ export const layerWithOptions = (
             return {
               browser: true,
               device: false,
+              machines: false,
               tools: EMPTY_MCP_PROVIDER_SESSION_TOOLS,
             };
           return yield* Effect.gen(function* () {
             const settings = yield* serverSettings.value.getSettings;
+            // Each machine says what agents may do on it, so any machine that allows anything
+            // offers the tools; the tools check that machine's permissions on every call.
+            const machines = settings.machines.some(machineAllowsAgents);
             const thread = yield* projectionStore.getThread(threadId);
             const entries = Object.values(settings.projectSettingsOverrides);
             const browserOverridden = entries.some(
@@ -575,6 +580,7 @@ export const layerWithOptions = (
                     settings.enableDeviceSupport &&
                     !deviceOverridden &&
                     settings.enableAgentDeviceAccess,
+                  machines,
                   // Project tool settings are keyed by id, so they apply without the project.
                   tools: yield* withEnvironmentReferences(
                     threadId,
@@ -586,6 +592,7 @@ export const layerWithOptions = (
             return {
               browser: effective.enableAgentBrowserAccess,
               device: settings.enableDeviceSupport && effective.enableAgentDeviceAccess,
+              machines,
               tools: yield* withEnvironmentReferences(
                 threadId,
                 resolveAgentTools(settings, thread.projectId, thread.toolOverrides),
@@ -612,6 +619,7 @@ export const layerWithOptions = (
                 return {
                   browser: false,
                   device: false,
+                  machines: false,
                   tools: agentTools([], [...lastKnown, ...threadOff]),
                 };
               }),
@@ -705,6 +713,7 @@ export const layerWithOptions = (
                 const {
                   browser: browserToolsAvailable,
                   device: deviceToolsAvailable,
+                  machines: machineToolsAvailable,
                   tools,
                 } = yield* agentAccessSettings(threadId);
                 const capabilities = new Set<
@@ -712,6 +721,7 @@ export const layerWithOptions = (
                 >(["orchestration", "worktree", "pull-requests", "issues"]);
                 if (browserToolsAvailable) capabilities.add("preview");
                 if (deviceToolsAvailable) capabilities.add("device");
+                if (machineToolsAvailable) capabilities.add("machines");
                 const backgroundWait = yield* registry.get(providerInstanceId).pipe(
                   Effect.flatMap((adapter) => adapter.getCapabilities()),
                   Effect.map((adapter) => adapter.tools.supportsBackgroundWait === true),
@@ -745,6 +755,7 @@ export const layerWithOptions = (
                     resolved.thread.providerInstanceId === providerInstanceId &&
                     resolved.capabilities.has("preview") === browserToolsAvailable &&
                     resolved.capabilities.has("device") === deviceToolsAvailable &&
+                    resolved.capabilities.has("machines") === machineToolsAvailable &&
                     // A failed capability read cannot tell that the live credential is wrong.
                     (Option.isNone(backgroundWait) ||
                       resolved.capabilities.has("background-wait") === backgroundWait.value) &&
