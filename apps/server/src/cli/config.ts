@@ -16,7 +16,7 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 import { Argument, Flag } from "effect/cli";
 import * as CliError from "effect/cli/CliError";
 
-import { readBootstrapEnvelope } from "../bootstrap.ts";
+import { openDesktopChannelPipe, readBootstrapEnvelope } from "../bootstrap.ts";
 import { resolveServiceLauncherMode } from "../cloud/serviceLauncherClient.ts";
 import * as ServerConfig from "../config.ts";
 import { expandHomePath, resolveBaseDir } from "../os-jank.ts";
@@ -355,8 +355,11 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   const desktopBootstrapSecret = bootstrap?.desktopBootstrapSecret;
   const desktopReadinessSecret = bootstrap?.desktopReadinessSecret;
   const shellEnvironmentPrepared = bootstrap?.shellEnvironmentPrepared;
-  const desktopHostFd = bootstrap?.desktopHostFd;
-  const desktopHostControlFd = bootstrap?.desktopHostControlFd;
+  const desktopHostFd =
+    bootstrap?.desktopHostFd ?? (yield* openDesktopChannelPipe(bootstrap?.desktopHostPipe, "r"));
+  const desktopHostControlFd =
+    bootstrap?.desktopHostControlFd ??
+    (yield* openDesktopChannelPipe(bootstrap?.desktopHostControlPipe, "w"));
   const desktopAppUpdate = bootstrap?.desktopAppUpdate;
   const desktopBrowserFd = bootstrap?.desktopBrowserFd;
   const desktopBrowserControlFd = bootstrap?.desktopBrowserControlFd;

@@ -25,6 +25,9 @@ export const DesktopBackendBootstrap = Schema.Struct({
   tailscaleServePort: PortSchema,
   desktopHostFd: Schema.optionalKey(PositiveInt),
   desktopHostControlFd: Schema.optionalKey(PositiveInt),
+  // Named pipes standing in for the two descriptors, from a shell that cannot pass extra ones.
+  desktopHostPipe: Schema.optionalKey(TrimmedNonEmptyString),
+  desktopHostControlPipe: Schema.optionalKey(TrimmedNonEmptyString),
   // Whether the spawning desktop app can install updates when the server requests one.
   desktopAppUpdate: Schema.optionalKey(Schema.Boolean),
   desktopBrowserFd: Schema.optionalKey(PositiveInt),

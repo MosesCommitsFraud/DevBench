@@ -239,3 +239,23 @@ function resolveFdPath(fd: number, platform: NodeJS.Platform): string | undefine
   }
   return `/dev/fd/${fd}`;
 }
+
+const NAMED_PIPE_PREFIX = "\\\\.\\pipe\\";
+
+/**
+ * A desktop shell that cannot hand the server extra descriptors (a Windows shell that is not
+ * Node) names its host channel's pipes instead; opened here, they serve as those descriptors.
+ * Without them the server runs as it does without a desktop host channel.
+ */
+export const openDesktopChannelPipe = Effect.fn("openDesktopChannelPipe")(function* (
+  pipePath: string | undefined,
+  flags: "r" | "w",
+) {
+  if (pipePath === undefined || !pipePath.startsWith(NAMED_PIPE_PREFIX)) return undefined;
+  return yield* Effect.try(() => NodeFS.openSync(pipePath, flags)).pipe(
+    Effect.tapError((cause) =>
+      Effect.logWarning("Could not open the desktop host channel", { cause: String(cause) }),
+    ),
+    Effect.orElseSucceed(() => undefined),
+  );
+});

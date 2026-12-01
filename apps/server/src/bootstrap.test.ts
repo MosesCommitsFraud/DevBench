@@ -1,14 +1,15 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeFS from "node:fs";
+import * as NodeNet from "node:net";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { it } from "@effect/vitest";
+import { assert, it } from "@effect/vitest";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import { vi } from "vite-plus/test";
 import * as HostProcess from "@devbench/shared/HostProcess";
 
-import { readBootstrapEnvelope } from "./bootstrap.ts";
+import { openDesktopChannelPipe, readBootstrapEnvelope } from "./bootstrap.ts";
 import { assertNone, assertSome } from "@effect/vitest/utils";
 
 const openSyncInterceptor = vi.hoisted(() => ({
@@ -69,7 +70,10 @@ it.layer(NodeServices.layer)("readBootstrapEnvelope", (it) => {
   it.effect("reads a bootstrap envelope from a provided fd", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const filePath = yield* fs.makeTempFileScoped({ prefix: "devbench-bootstrap-", suffix: ".ndjson" });
+      const filePath = yield* fs.makeTempFileScoped({
+        prefix: "devbench-bootstrap-",
+        suffix: ".ndjson",
+      });
 
       yield* fs.writeFileString(
         filePath,
@@ -88,7 +92,10 @@ it.layer(NodeServices.layer)("readBootstrapEnvelope", (it) => {
   it.effect("falls back to reading the inherited fd when path duplication fails", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const filePath = yield* fs.makeTempFileScoped({ prefix: "devbench-bootstrap-", suffix: ".ndjson" });
+      const filePath = yield* fs.makeTempFileScoped({
+        prefix: "devbench-bootstrap-",
+        suffix: ".ndjson",
+      });
 
       yield* fs.writeFileString(
         filePath,
@@ -119,6 +126,42 @@ it.layer(NodeServices.layer)("readBootstrapEnvelope", (it) => {
 
       const payload = yield* readBootstrapEnvelope(TestEnvelopeSchema, fd, { timeoutMs: 100 });
       assertNone(payload);
+    }),
+  );
+});
+
+it.layer(NodeServices.layer)("openDesktopChannelPipe", (it) => {
+  const pipePath = (name: string) => `\\\\.\\pipe\\devbench-${name}-${process.pid}`;
+
+  it.effect("opens only named pipes, and runs on without a channel it cannot open", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const file = yield* fs.makeTempFileScoped({ prefix: "devbench-channel-" });
+      assert.strictEqual(yield* openDesktopChannelPipe(file, "r"), undefined);
+      assert.strictEqual(yield* openDesktopChannelPipe(undefined, "r"), undefined);
+      assert.strictEqual(yield* openDesktopChannelPipe(pipePath("missing"), "r"), undefined);
+    }),
+  );
+
+  it.effect.skipIf(!windowsHost)("reads a named pipe the shell serves through its descriptor", () =>
+    Effect.gen(function* () {
+      const path = pipePath("channel");
+      const server = NodeNet.createServer((socket) => socket.end('{"type":"desktopHostHello"}\n'));
+      yield* Effect.acquireRelease(
+        Effect.callback<void>((resume) => {
+          server.listen(path, () => resume(Effect.void));
+        }),
+        () => Effect.sync(() => server.close()),
+      );
+      const fd = yield* openDesktopChannelPipe(path, "r");
+      assert.isDefined(fd);
+      const received = yield* Effect.callback<string>((resume) => {
+        const socket = new NodeNet.Socket({ fd: fd!, readable: true, writable: false });
+        let text = "";
+        socket.on("data", (chunk) => (text += String(chunk)));
+        socket.on("end", () => resume(Effect.succeed(text)));
+      });
+      assert.strictEqual(received, '{"type":"desktopHostHello"}\n');
     }),
   );
 });
