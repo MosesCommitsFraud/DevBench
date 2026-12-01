@@ -2974,9 +2974,14 @@ function collectUnpackedAsarFiles(
   return output;
 }
 
+// The limit catches unpacked dependencies. The prepared server bytecode holds one file per server
+// chunk and exists only when the build host can run the packaged app, so it does not count.
+const UNCOUNTED_PAYLOAD_DIRECTORIES = ["resources/server-compile-cache"];
+
 const countPayloadFiles = Effect.fn("desktopArtifact.countPayloadFiles")(function* (root: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const uncounted = new Set(UNCOUNTED_PAYLOAD_DIRECTORIES.map((entry) => path.join(root, entry)));
   const pendingDirectories = [root];
   let count = 0;
 
@@ -2988,6 +2993,7 @@ const countPayloadFiles = Effect.fn("desktopArtifact.countPayloadFiles")(functio
       const entryPath = path.join(directory, entry);
       const stat = yield* fs.stat(entryPath);
       if (stat.type === "Directory") {
+        if (uncounted.has(entryPath)) continue;
         pendingDirectories.push(entryPath);
       } else if (stat.type === "File") {
         count += 1;
