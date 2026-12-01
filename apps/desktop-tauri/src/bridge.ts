@@ -26,13 +26,15 @@ import type {
   ExecutionEnvironmentDescriptor,
   PickedThemeFile,
 } from "@devbench/contracts";
-import { ClientSettingsSchema } from "@devbench/contracts/settings";
+import { ClientSettingsSchema, DEFAULT_CLIENT_SETTINGS } from "@devbench/contracts/settings";
 import { PROJECT_FAVICON_EXTENSIONS } from "@devbench/shared/projectFavicon";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { installNotifications } from "./notifications.ts";
+import { installShortcuts } from "./shortcuts.ts";
 import { installWindowChrome, type WindowAction } from "./windowChrome.ts";
 
 interface DesktopShellConfig {
@@ -44,6 +46,7 @@ interface DesktopShellConfig {
   readonly localEnvironment: DesktopEnvironmentBootstrap;
   readonly frameless: boolean;
   readonly localEnvironmentEnabled: boolean;
+  readonly zoomFactor: number;
 }
 
 interface DesktopShellWindow {
@@ -58,6 +61,11 @@ const RESIZE_EVENT = "tauri://resize";
 const SSH_PASSWORD_PROMPT_EVENT = "devbench://ssh-password-prompt";
 const SSH_PASSWORD_PROMPT_SETTLED_EVENT = "devbench://ssh-password-prompt-settled";
 const LOCAL_ENVIRONMENTS_EVENT = "devbench://local-environments";
+const NOTIFICATION_CLICK_EVENT = "devbench://notification-click";
+const ZOOM_EVENT = "devbench://zoom-factor";
+const FILE_PATHS_EVENT = "devbench://file-paths";
+/** A path request the shell has not answered by then gets no path. */
+const FILE_PATH_TIMEOUT_MS = 5_000;
 /** Matches `WSL_INSTANCE_ID_PREFIX` in `@devbench/desktop-core/DesktopLocalBackends`. */
 const WSL_ENVIRONMENT_PREFIX = "wsl:";
 /** Their bootstrap tokens rotate, so a copy older than this is read again when the page asks. */
@@ -151,34 +159,66 @@ function parseClientSettings(document: string | null) {
   return Option.getOrNull(decodeClientSettings(value));
 }
 
-/** Web notifications go through the OS notification service; clicks are not reported back. */
-function installNotifications(): void {
-  class DesktopNotification extends EventTarget {
-    static readonly permission: NotificationPermission = "granted";
-    static requestPermission(): Promise<NotificationPermission> {
-      return Promise.resolve("granted");
-    }
-    readonly title: string;
-    readonly body: string;
-    onclick: ((event: Event) => void) | null = null;
-    onclose: ((event: Event) => void) | null = null;
-    onerror: ((event: Event) => void) | null = null;
-    onshow: ((event: Event) => void) | null = null;
-    constructor(title: string, options?: NotificationOptions) {
-      super();
-      this.title = title;
-      this.body = options?.body ?? "";
-      void invoke("plugin:notification|notify", {
-        options: { title, body: this.body },
-      }).catch(() => undefined);
-    }
-    close(): void {}
-  }
-  Object.defineProperty(window, "Notification", {
-    configurable: true,
-    writable: true,
-    value: DesktopNotification,
+interface WebView2Host {
+  readonly chrome?: {
+    readonly webview?: {
+      readonly postMessageWithAdditionalObjects?: (
+        message: unknown,
+        additionalObjects: ArrayLike<unknown>,
+      ) => void;
+    };
+  };
+}
+
+/**
+ * WebView2 tells the host which file a dropped `File` is when the page posts it as an
+ * additional object; the shell answers with the paths, which it accepts from this page only.
+ */
+function trackFilePaths(): (file: File) => Promise<string> {
+  const pending = new Map<number, (paths: readonly string[]) => void>();
+  let nextId = 1;
+  subscribe<{ id: number; paths: readonly string[] }>(FILE_PATHS_EVENT, ({ id, paths }) => {
+    pending.get(id)?.(paths);
   });
+  return (file) =>
+    new Promise((resolve) => {
+      const webview = (window as WebView2Host).chrome?.webview;
+      if (webview?.postMessageWithAdditionalObjects === undefined) {
+        resolve("");
+        return;
+      }
+      const id = nextId++;
+      const settle = (path: string) => {
+        window.clearTimeout(timeout);
+        pending.delete(id);
+        resolve(path);
+      };
+      const timeout = window.setTimeout(() => settle(""), FILE_PATH_TIMEOUT_MS);
+      pending.set(id, (paths) => settle(paths[0] ?? ""));
+      try {
+        // A string, which the shell's handler can receive; see `webview.rs`.
+        webview.postMessageWithAdditionalObjects(JSON.stringify({ devbenchFilePaths: id }), [file]);
+      } catch {
+        settle("");
+      }
+    });
+}
+
+/**
+ * The shell zooms on the bridge's shortcuts, keeps the factor across launches and reports
+ * changes. The web app reads it on `resize`, which may come before the report, so a change is
+ * followed by another `resize`.
+ */
+function trackZoom(initial: number, current: Promise<number>): () => number {
+  let zoom = initial;
+  const accept = (next: number) => {
+    if (next === zoom) return;
+    zoom = next;
+    window.dispatchEvent(new Event("resize"));
+  };
+  subscribe<number>(ZOOM_EVENT, accept);
+  void current.then(accept, () => undefined);
+  return () => zoom;
 }
 
 /**
@@ -217,7 +257,8 @@ function createBridge(config: DesktopShellConfig): DesktopBridge {
     : () => [];
   let fullscreen = false;
   const fullscreenListeners = new Set<(fullscreen: boolean) => void>();
-  const readWindowState = () => invoke<{ maximized: boolean; fullscreen: boolean }>("window_state");
+  const readWindowState = () =>
+    invoke<{ maximized: boolean; fullscreen: boolean; zoom: number }>("window_state");
   const syncFullscreen = () => {
     void readWindowState()
       .then((state) => {
@@ -229,6 +270,24 @@ function createBridge(config: DesktopShellConfig): DesktopBridge {
   };
   subscribe(RESIZE_EVENT, syncFullscreen);
   syncFullscreen();
+  const getPathForFile = trackFilePaths();
+  const getWindowZoomFactor = trackZoom(
+    config.zoomFactor,
+    readWindowState().then((state) => state.zoom),
+  );
+  const shortcuts = installShortcuts({
+    platform: config.platform,
+    quitMode: async () =>
+      (
+        parseClientSettings(await invoke<string | null>("client_settings_get")) ??
+        DEFAULT_CLIENT_SETTINGS
+      ).confirmQuit,
+    concealWindow: () => void invoke("window_control", { action: "conceal" }),
+    quit: () => void invoke("app_quit"),
+    toggleFullscreen: () => void invoke("window_control", { action: "toggle-fullscreen" }),
+    minimize: () => void invoke("window_control", { action: "minimize" }),
+    zoom: (direction) => void invoke("window_zoom", { direction }),
+  });
 
   if (config.frameless) {
     installWindowChrome({
@@ -243,8 +302,7 @@ function createBridge(config: DesktopShellConfig): DesktopBridge {
   return {
     getAppBranding: () => config.branding,
     getDatabaseMigrationProgress: () => invoke("migration_progress"),
-    // WebView2 does not expose the paths of dropped files.
-    getPathForFile: () => "",
+    getPathForFile,
     getClientPlatform: () => config.platform,
     setNotificationBadge: (badge) =>
       invoke("set_notification_badge", { count: badge.count, image: badge.image }),
@@ -348,7 +406,8 @@ function createBridge(config: DesktopShellConfig): DesktopBridge {
       hostCall<string>("providerAuth.receive", authorizationUrl),
     cancelProviderAuthCallback: (authorizationUrl) =>
       hostCall("providerAuth.cancel", authorizationUrl),
-    startFileDrag: () => Promise.resolve(false),
+    startFileDrag: ({ environmentId, path }) =>
+      invoke<boolean>("start_file_drag", { environmentId, path }),
     openExternal: (url) => invoke<boolean>("open_external", { url }),
     readMedia,
     openSystemSettings: () => Promise.resolve(false),
@@ -359,14 +418,14 @@ function createBridge(config: DesktopShellConfig): DesktopBridge {
       // execCommand is the only way to insert text that the editor's undo history keeps.
       document.execCommand("insertText", false, text);
     },
-    onMenuAction: noSubscription,
-    onQuitShortcut: noSubscription,
+    onMenuAction: shortcuts.onMenuAction,
+    onQuitShortcut: shortcuts.onQuitShortcut,
     getWindowFullscreenState: () => fullscreen,
     onWindowFullscreenStateChange: (listener) => {
       fullscreenListeners.add(listener);
       return () => fullscreenListeners.delete(listener);
     },
-    getWindowZoomFactor: () => 1,
+    getWindowZoomFactor,
     getUpdateState: () => invoke<DesktopUpdateState>("update_get_state"),
     setUpdateChannel: async (channel) => {
       if (channel !== "latest") throw notAvailable("The nightly update channel");
@@ -406,6 +465,12 @@ if (
   window.top === window &&
   config.appOrigins.includes(window.location.origin)
 ) {
-  installNotifications();
+  installNotifications({
+    show: (input) => invoke("notification_show", input),
+    close: (id) => invoke("notification_close", { id }),
+    onClick: (listener) => {
+      subscribe<string>(NOTIFICATION_CLICK_EVENT, listener);
+    },
+  });
   shellWindow.desktopBridge = createBridge(config);
 }

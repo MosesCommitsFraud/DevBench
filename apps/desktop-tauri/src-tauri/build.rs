@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 /// Every command the bridge calls. Listing them makes Tauri require a permission for each,
-/// which `capabilities/main.json` grants to the app's own origins only.
+/// which `BRIDGE_PERMISSIONS` in `src/lib.rs` grants to the app's own origin only.
 const COMMANDS: &[&str] = &[
     "local_bearer_token",
     "migration_progress",
@@ -25,6 +25,11 @@ const COMMANDS: &[&str] = &[
     "update_install",
     "host_call",
     "read_media",
+    "start_file_drag",
+    "notification_show",
+    "notification_close",
+    "app_quit",
+    "window_zoom",
 ];
 
 fn main() {

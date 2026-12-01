@@ -3,12 +3,15 @@
 
 mod backend;
 mod commands;
+mod file_drag;
 mod host;
 #[cfg(windows)]
 mod job;
+mod notifications;
 mod static_site;
 mod storage;
 mod updates;
+mod webview;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -45,8 +48,6 @@ const IS_DEV: bool = cfg!(debug_assertions);
 const BRIDGE_PERMISSIONS: &[&str] = &[
     "core:event:allow-listen",
     "core:event:allow-unlisten",
-    "notification:allow-notify",
-    "notification:allow-is-permission-granted",
     "allow-local-bearer-token",
     "allow-migration-progress",
     "allow-client-settings-get",
@@ -69,6 +70,11 @@ const BRIDGE_PERMISSIONS: &[&str] = &[
     "allow-update-install",
     "allow-host-call",
     "allow-read-media",
+    "allow-start-file-drag",
+    "allow-notification-show",
+    "allow-notification-close",
+    "allow-app-quit",
+    "allow-window-zoom",
 ];
 /// How long the server waits for the desktop host to say how it listens, when the settings ask
 /// for more than loopback. Without an answer it stays on loopback.
@@ -261,6 +267,7 @@ fn bridge_script(
     backend: &Backend,
     app_origins: &[String],
     local_environment_enabled: bool,
+    zoom_factor: f64,
 ) -> String {
     let version = app.package_info().version.to_string();
     let stage = if IS_DEV {
@@ -295,6 +302,7 @@ fn bridge_script(
         },
         "frameless": FRAMELESS,
         "localEnvironmentEnabled": local_environment_enabled,
+        "zoomFactor": zoom_factor,
     });
     let origins = serde_json::to_string(app_origins).unwrap_or_else(|_| "[]".to_string());
     // Windows runs initialization scripts in subframes too; only the app's own top-level page
@@ -347,6 +355,7 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     });
     let storage = Storage::new(state_dir);
     let startup = storage.read_startup_settings();
+    let zoom_factor = storage.read_window_zoom();
     let port = backend::choose_port(storage.read_port())
         .ok_or("No free port is left for the DevBench server.")?;
     storage.write_port(port);
@@ -404,8 +413,10 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         &backend,
         &app_origins,
         startup.local_environment_enabled,
+        zoom_factor,
     );
     let clipboard_origins = app_origins.clone();
+    let message_origins = app_origins.clone();
     let allowed_origins = app_origins;
     let opener = app.handle().clone();
     let popup_opener = app.handle().clone();
@@ -428,7 +439,9 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         .shadow(true)
         .visible(false)
         .disable_drag_drop_handler()
-        .zoom_hotkeys_enabled(true)
+        // The bridge zooms in Electron's steps and keeps the factor; WebView2's own zoom keys
+        // change a temporary zoom that a reload drops.
+        .zoom_hotkeys_enabled(false)
         .initialization_script(script)
         .on_navigation(move |url| {
             if allowed_origins.contains(&origin_of(url))
@@ -462,6 +475,10 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         Color(255, 255, 255, 255)
     };
     let _ = window.set_background_color(Some(background));
+    if zoom_factor != 1.0 {
+        let _ = window.set_zoom(zoom_factor);
+    }
+    webview::install(app.handle(), &window, message_origins)?;
     let _ = window.restore_state(StateFlags::all());
     window.show()?;
 
@@ -631,6 +648,11 @@ pub fn run() {
             commands::update_install,
             commands::host_call,
             commands::read_media,
+            commands::start_file_drag,
+            commands::notification_show,
+            commands::notification_close,
+            commands::app_quit,
+            commands::window_zoom,
         ])
         .on_page_load(|webview, payload| {
             // A reload or navigation ends the page's unsaved SSH tunnel claims, as in Electron.

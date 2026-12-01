@@ -14,6 +14,8 @@ const CATALOG_FILE: &str = "desktop-connection-catalog.bin";
 /// Shared with the Electron shell, which reads and writes the same document.
 const CLIENT_SETTINGS_FILE: &str = "client-settings.json";
 const PORT_FILE: &str = "desktop-port";
+/// The page's zoom factor, which the Electron shell kept in its browser profile.
+const WINDOW_ZOOM_FILE: &str = "desktop-window-zoom";
 /// Written by the desktop host (and the Electron shell); the shell only peeks at it at startup.
 const DESKTOP_SETTINGS_FILE: &str = "desktop-settings.json";
 
@@ -73,6 +75,23 @@ impl Storage {
         fs::read_to_string(self.state_dir.join(PORT_FILE))
             .ok()
             .and_then(|text| text.trim().parse().ok())
+    }
+
+    pub fn read_window_zoom(&self) -> f64 {
+        fs::read_to_string(self.state_dir.join(WINDOW_ZOOM_FILE))
+            .ok()
+            .and_then(|text| text.trim().parse().ok())
+            .and_then(crate::webview::restorable_zoom)
+            .unwrap_or(1.0)
+    }
+
+    pub fn write_window_zoom(&self, factor: f64) {
+        if let Err(error) = write_atomic(
+            &self.state_dir.join(WINDOW_ZOOM_FILE),
+            factor.to_string().as_bytes(),
+        ) {
+            eprintln!("[desktop] Could not remember the window zoom: {error}");
+        }
     }
 
     pub fn write_port(&self, port: u16) {

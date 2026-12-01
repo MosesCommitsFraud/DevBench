@@ -1,5 +1,5 @@
 //! Commands behind `window.desktopBridge`. Each one is listed in `build.rs` and granted to
-//! the app's own origins in `capabilities/main.json`.
+//! the app's own origin through `BRIDGE_PERMISSIONS` in `lib.rs`.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -13,9 +13,12 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::backend::Backend;
+use crate::file_drag;
 use crate::host::{Host, PAGE_METHODS};
+use crate::notifications;
 use crate::storage::Storage;
 use crate::updates::{ActionResult, CheckResult, UpdateState, Updates};
+use crate::webview;
 
 pub const WEB_LINK_EVENT: &str = "devbench://web-link";
 pub const BADGE_CLEAR_EVENT: &str = "devbench://notification-badge-clear";
@@ -292,22 +295,123 @@ pub fn window_control(window: WebviewWindow, action: String) -> CommandResult<()
         "close" => window.close(),
         "start-drag" => window.start_dragging(),
         "toggle-fullscreen" => window.set_fullscreen(!window.is_fullscreen().unwrap_or(false)),
+        "conceal" => {
+            conceal(&window);
+            Ok(())
+        }
         _ => return Err(format!("Unknown window action: {action}")),
     }
     .map_err(message)
+}
+
+/// Makes the window invisible while it keeps the keyboard focus, so a held quit shortcut's key
+/// repeats cannot reach the program behind it before the app exits.
+fn conceal(window: &WebviewWindow) {
+    let _ = window.set_fullscreen(false);
+    #[cfg(windows)]
+    if let Ok(hwnd) = window.hwnd() {
+        use windows::Win32::Foundation::{COLORREF, HWND};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GetWindowLongPtrW, SetLayeredWindowAttributes, SetWindowLongPtrW, GWL_EXSTYLE,
+            LWA_ALPHA, WS_EX_LAYERED,
+        };
+        let hwnd = HWND(hwnd.0);
+        // SAFETY: the window belongs to this process and outlives the calls.
+        unsafe {
+            let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED.0 as isize);
+            let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 0, LWA_ALPHA);
+        }
+    }
+}
+
+/// Zooms the page in, out or back to its actual size, and keeps the factor for the next launch.
+#[tauri::command]
+pub fn window_zoom(
+    app: AppHandle,
+    window: WebviewWindow,
+    storage: State<'_, Storage>,
+    direction: String,
+) -> CommandResult<f64> {
+    let current = storage.read_window_zoom();
+    let next = webview::zoom_step(current, &direction)
+        .ok_or_else(|| format!("Unknown zoom direction: {direction}"))?;
+    window.set_zoom(next).map_err(message)?;
+    storage.write_window_zoom(next);
+    let _ = app.emit_to(crate::MAIN_WINDOW, webview::ZOOM_EVENT, next);
+    Ok(next)
+}
+
+#[tauri::command]
+pub fn app_quit(app: AppHandle) {
+    app.exit(0);
+}
+
+/// Starts an OS drag of a file on this computer, under the checks of the Electron shell: an
+/// absolute path that exists and can be read, in the environment the local server reports as
+/// this computer's.
+#[tauri::command]
+pub async fn start_file_drag(
+    window: WebviewWindow,
+    host: State<'_, Arc<Host>>,
+    environment_id: String,
+    path: String,
+) -> CommandResult<bool> {
+    let host_environment_id = host
+        .call("localEnvironments.hostEnvironmentId", Value::Null)
+        .await
+        .ok()
+        .and_then(|id| id.as_str().map(str::to_string));
+    if host_environment_id.as_deref() != Some(environment_id.as_str()) {
+        return Ok(false);
+    }
+    let path = PathBuf::from(path);
+    if !file_drag::draggable(&path) {
+        return Ok(false);
+    }
+    file_drag::start(window, path).await
+}
+
+#[tauri::command]
+pub fn notification_show(
+    app: AppHandle,
+    id: String,
+    title: String,
+    body: String,
+    silent: bool,
+    require_interaction: bool,
+) -> CommandResult<()> {
+    notifications::show(
+        &app,
+        &notifications::Toast {
+            id: &id,
+            title: &title,
+            body: &body,
+            silent,
+            require_interaction,
+        },
+    )
+}
+
+#[tauri::command]
+pub fn notification_close(app: AppHandle, id: String) {
+    notifications::close(&app, &id);
 }
 
 #[derive(Serialize)]
 pub struct WindowState {
     maximized: bool,
     fullscreen: bool,
+    /// The page's zoom; the bridge's injected one is out of date after a reload.
+    zoom: f64,
 }
 
 #[tauri::command]
-pub fn window_state(window: WebviewWindow) -> WindowState {
+pub fn window_state(window: WebviewWindow, storage: State<'_, Storage>) -> WindowState {
     WindowState {
         maximized: window.is_maximized().unwrap_or(false),
         fullscreen: window.is_fullscreen().unwrap_or(false),
+        zoom: storage.read_window_zoom(),
     }
 }
 
