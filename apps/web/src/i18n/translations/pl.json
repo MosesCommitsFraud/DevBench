@@ -9964,57 +9964,7 @@
   "a899361f5deb3476": "Dowolne lokalne pliki",
   "8c92f29a2b29adb5": "Niezacommitowane zmiany",
   "deb572d6e83f3818": "Edytowane pliki śledzone",
-  "83729e5228731819": "Punkt końcowy trace'ów",
-  "8739ffcda2007458": "Punkt końcowy metryk",
-  "5c90c5ba936fb908": "Punkt końcowy logów",
-  "5e29f3c15d14bbce": "Ustawione przez środowisko",
-  "4136ff89bb436dcc": "Ustawione przez aplikację na pulpit",
-  "7271a3d01a7593ee": "Wył.",
-  "dc827550691bafd1": "Połączono · {ms} ms",
-  "11b77b0add59d7b4": "Odrzucono · HTTP {status}",
-  "10cf4b8e7ecc020b": "Przekroczono limit czasu",
-  "523b72ed9d712100": "Eksport OpenTelemetry",
-  "ecaa5a9da2c44a47": "Wybierz jedno środowisko, aby skonfigurować jego eksporty telemetrii.",
-  "5548e6d2e9b8cc64": "Zapisano. Uruchom serwer ponownie, aby zastosować.",
-  "23029f9ce3382536": "To połączenie nie ma uprawnień do zmiany ustawień na {environment}.",
-  "a5f1fe10ef6373fd": "Podaj punkt końcowy HTTP lub HTTPS albo zostaw puste, aby wyłączyć eksport.",
-  "5b928a84a624e831": "Działa: {url}",
-  "b07718fe86a16cc6": "Działa: wyłączone",
-  "6d0831556a517821": "Wysyła trace'y, metryki i logi do odbiornika OTLP HTTP. Uruchom serwer ponownie, aby zastosować. Zmienne środowiskowe nadpisują te ustawienia.",
   "f7c3ae7a79ede728": "Testuj",
-  "b93d2ec53e944576": [
-    "Działa: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " z",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": {
-        "i": 3,
-        "k": "_gt_value_3",
-        "v": "v"
-      }
-    }
-  ],
-  "ae9958ee0d8ed8e8": [
-    "Działa: wyłączone z",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "k": "_gt_value_2",
-        "v": "v"
-      }
-    }
-  ],
-  "97585565390197f6": "Odrzuć",
   "c0fce4a3555c5c17": "Połącz",
   "0d1eba54ff075d77": "Użyj tego",
   "035dc7d3b0f3e526": "Tytuły wątków i inny generowany tekst",
@@ -10716,7 +10666,6 @@
   "46dd4dc08c1e552f": "cli terminal shell ścieżka instalacja wiersz poleceń",
   "6310b97b04ef239f": "Strona powitalna",
   "df9fa3a9cb004b9b": "onboarding konfiguracja pierwsze uruchomienie zaczynamy agenci import projekty",
-  "82136480255a5106": "OTel OTLP telemetria eksport punkty końcowe logi trace'y metryki Grafana",
   "659d081051faf7ff": "logi trace'y procesy historia zasobów awarie spany cpu pamięć",
   "f537f91e1ee41d47": "skróty klawiszowe skróty komendy powiązania json",
   "f8d32e19131fd5b3": "agenci cli codex claude cursor grok fx kiro opencode antigravity google zaloguj się wyloguj się instalacja subskrypcja instancje uwierzytelnianie klucz api modele konfiguracja ścieżka binarna katalog konfiguracji codex_home shadow home punkt końcowy argumenty zmienne środowiskowe nazwa wyświetlana kolor akcentu własne ulubione ukryte auto compact natywne sesje import wznów",

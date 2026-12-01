@@ -44,7 +44,6 @@ import {
   selectProjectGroupingSettings,
 } from "@devbench/client-runtime/state/project-grouping";
 import { useUiStateStore } from "../uiStateStore";
-import { configureClientTracing } from "../observability/clientTracing";
 import { resolveInitialServerAuthGateState } from "../environments/primary";
 import { isHostedStaticApp, readPairingLinkRequest } from "../staticApp";
 import { isLocalEnvironmentDisabled } from "../localEnvironment";
@@ -76,10 +75,6 @@ export const Route = createRootRoute({
     }
 
     const authGateState = await resolveInitialServerAuthGateState();
-    if (authGateState.status === "authenticated") {
-      // Idempotent, so every navigation can ask for it.
-      void configureClientTracing();
-    }
     return {
       authGateState,
     };

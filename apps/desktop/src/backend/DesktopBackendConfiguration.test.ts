@@ -70,9 +70,6 @@ function layerEnvironment(
     readonly resourcesPath?: string;
     readonly appVersion?: string;
     readonly processArch?: NodeJS.Architecture;
-    readonly otlpTracesUrl?: string;
-    readonly otlpMetricsUrl?: string;
-    readonly otlpLogsUrl?: string;
   },
 ) {
   return DesktopEnvironment.layer({
@@ -96,9 +93,6 @@ function layerEnvironment(
           DEVBENCH_MODE: "desktop",
           DEVBENCH_DESKTOP_LAN_HOST: "192.168.1.50",
           VITE_DEV_SERVER_URL: options?.devServerUrl,
-          DEVBENCH_OTLP_TRACES_URL: options?.otlpTracesUrl,
-          DEVBENCH_OTLP_METRICS_URL: options?.otlpMetricsUrl,
-          DEVBENCH_OTLP_LOGS_URL: options?.otlpLogsUrl,
         }),
       ),
     ),
@@ -779,7 +773,7 @@ describe("DesktopBackendConfiguration", () => {
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
-  it.effect("resolveWsl carries the kill switch and resource attributes into the distro", () =>
+  it.effect("resolveWsl carries the user's do-not-track opt-out into the distro", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const baseDir = yield* fileSystem.makeTempDirectoryScoped({
@@ -790,12 +784,8 @@ describe("DesktopBackendConfiguration", () => {
         const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
         const config = yield* configuration.resolveWsl({ port: 5050, distro: null });
 
-        assert.equal(config.env.OTEL_SDK_DISABLED, "true");
-        assert.include((config.env.WSLENV ?? "").split(":"), "OTEL_SDK_DISABLED");
-        assert.equal(config.env.DEVBENCH_TELEMETRY_ENABLED, "false");
-        assert.include((config.env.WSLENV ?? "").split(":"), "DEVBENCH_TELEMETRY_ENABLED");
-        assert.equal(config.env.OTEL_RESOURCE_ATTRIBUTES, "deployment.environment.name=staging");
-        assert.include((config.env.WSLENV ?? "").split(":"), "OTEL_RESOURCE_ATTRIBUTES");
+        assert.equal(config.env.DO_NOT_TRACK, "1");
+        assert.include((config.env.WSLENV ?? "").split(":"), "DO_NOT_TRACK");
       }).pipe(
         Effect.provide(
           layerBackendConfiguration().pipe(
@@ -812,11 +802,7 @@ describe("DesktopBackendConfiguration", () => {
             Layer.provideMerge(layerEnvironment(baseDir, { platform: "win32" })),
           ),
         ),
-        Effect.provideService(HostProcess.Environment, {
-          OTEL_SDK_DISABLED: "true",
-          DEVBENCH_TELEMETRY_ENABLED: "false",
-          OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=staging",
-        }),
+        Effect.provideService(HostProcess.Environment, { DO_NOT_TRACK: "1" }),
       );
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
@@ -841,10 +827,10 @@ describe("DesktopBackendConfiguration", () => {
         assert.equal(config.httpBaseUrl.href, "http://172.27.0.99:5050/");
         assert.equal(config.env.OPENAI_API_KEY, "openai-key");
         assert.equal(config.env.ANTHROPIC_API_KEY, "anthropic-key");
-        assert.equal(config.env.DEVBENCH_OTLP_PROTOCOL, "http/protobuf");
+        assert.equal(config.env.DEVBENCH_FEATURE_FLAGS, "example");
         assert.equal(
           config.env.WSLENV,
-          "GOPATH/p:OPENAI_API_KEY/u:EMPTY::AZURE_DEVOPS_EXT_PAT/u:DEVBENCH_DESKTOP_HOST_SCOPE:ANTHROPIC_API_KEY:DEVBENCH_OTLP_HEADERS:DEVBENCH_OTLP_PROTOCOL",
+          "GOPATH/p:OPENAI_API_KEY/u:EMPTY::AZURE_DEVOPS_EXT_PAT/u:DEVBENCH_DESKTOP_HOST_SCOPE:ANTHROPIC_API_KEY:DEVBENCH_FEATURE_FLAGS",
         );
       }).pipe(
         Effect.provide(
@@ -866,8 +852,7 @@ describe("DesktopBackendConfiguration", () => {
           WSLENV: "GOPATH/p:OPENAI_API_KEY/u:EMPTY::AZURE_DEVOPS_EXT_PAT/u",
           OPENAI_API_KEY: "openai-key",
           ANTHROPIC_API_KEY: "anthropic-key",
-          DEVBENCH_OTLP_HEADERS: 'authorization="Bearer%20my-token"',
-          DEVBENCH_OTLP_PROTOCOL: "http/protobuf",
+          DEVBENCH_FEATURE_FLAGS: "example",
         }),
       );
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),

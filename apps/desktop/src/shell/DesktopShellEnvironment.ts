@@ -122,7 +122,6 @@ const LOGIN_SHELL_ENV_NAMES = [
   "SSL_CERT_FILE",
   "SSL_CERT_DIR",
   "NODE_EXTRA_CA_CERTS",
-  "DEVBENCH_TELEMETRY_ENABLED",
   "DO_NOT_TRACK",
   "DEVBENCH_FEATURE_FLAGS",
   "DEVBENCH_RELEASE_BASE_URL",
@@ -137,7 +136,6 @@ const WINDOWS_PROFILE_ENV_NAMES = [
   "PATH",
   "FNM_DIR",
   "FNM_MULTISHELL_PATH",
-  "DEVBENCH_TELEMETRY_ENABLED",
   "DO_NOT_TRACK",
 ] as const;
 const LOCALE_ENV_NAMES = ["LANG", "LC_ALL", "LC_CTYPE"] as const;
@@ -463,10 +461,8 @@ const installWindowsEnvironment = Effect.fn("desktop.shellEnvironment.installWin
     if (!config.env.FNM_MULTISHELL_PATH && profile.FNM_MULTISHELL_PATH) {
       config.env.FNM_MULTISHELL_PATH = profile.FNM_MULTISHELL_PATH;
     }
-    for (const name of ["DEVBENCH_TELEMETRY_ENABLED", "DO_NOT_TRACK"] as const) {
-      if (!config.env[name] && profile[name]) {
-        config.env[name] = profile[name];
-      }
+    if (!config.env.DO_NOT_TRACK && profile.DO_NOT_TRACK) {
+      config.env.DO_NOT_TRACK = profile.DO_NOT_TRACK;
     }
     return Boolean(noProfile.PATH && profile.PATH);
   },
@@ -571,7 +567,6 @@ const installPosixEnvironment = Effect.fn("desktop.shellEnvironment.installPosix
       "AZURE_CONFIG_DIR",
       "GH_CONFIG_DIR",
       "GLAB_CONFIG_DIR",
-      "DEVBENCH_TELEMETRY_ENABLED",
       "DO_NOT_TRACK",
       "DEVBENCH_FEATURE_FLAGS",
       "DEVBENCH_RELEASE_BASE_URL",
@@ -679,7 +674,6 @@ const CACHED_ENV_NAMES = [
   "SSL_CERT_FILE",
   "SSL_CERT_DIR",
   "NODE_EXTRA_CA_CERTS",
-  "DEVBENCH_TELEMETRY_ENABLED",
   "DO_NOT_TRACK",
   // The server reads its flags once at start, before discovery can finish.
   "DEVBENCH_FEATURE_FLAGS",

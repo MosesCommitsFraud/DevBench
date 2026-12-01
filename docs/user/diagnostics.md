@@ -19,13 +19,8 @@ Open **Settings → Maintenance → Diagnostics** (select an environment) to ins
 - Live server logs and recent failures
 - Trace spans and CPU/memory resource history
 - Running child processes (with controls to signal or stop them)
-- **OpenTelemetry export** (OTLP HTTP endpoints; see [Export diagnostics](#export-diagnostics-to-your-own-opentelemetry-receiver))
 
-## Export diagnostics to your own OpenTelemetry receiver
-
-DevBench exports nothing unless you configure an endpoint. Open **Settings → Maintenance → Diagnostics** (per environment) and enter OTLP HTTP endpoints (e.g. `http://localhost:4318/v1/traces`), save, and restart the server. Use **Test** to verify connectivity.
-
-`DEVBENCH_OTLP_*_URL` and standard `OTEL_EXPORTER_OTLP_*` env vars override saved settings (use `DEVBENCH_OTLP_HEADERS` / `DEVBENCH_OTLP_PROTOCOL=http/protobuf` or the standard `OTEL_EXPORTER_OTLP_*` equivalents for auth and protobuf).
+Everything shown there is read from files and processes on that machine. DevBench sends no diagnostics, traces, or metrics anywhere.
 
 ## Inspect local trace files (`devbench trace`)
 

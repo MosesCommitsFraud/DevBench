@@ -25,7 +25,7 @@ import {
   readManagedPolicyFile,
 } from "@devbench/shared/managedPolicyFile";
 
-import { telemetryChannel } from "../config.ts";
+import { isReleaseBuild } from "../config.ts";
 import * as ManagedProviders from "./managedProviders.ts";
 import * as ManagedSettings from "./managedSettings.ts";
 
@@ -174,12 +174,11 @@ export const load = Effect.fn("ManagedPolicy.load")(function* (path: string) {
 const make = Effect.gen(function* () {
   // Source builds may read a policy from elsewhere so it can be tried without root. Release
   // builds never do: any override a user can set is a way around the policy.
-  const devPath =
-    telemetryChannel === "dev"
-      ? yield* Config.option(Config.String("DEVBENCH_DEV_MANAGED_POLICY_PATH")).pipe(
-          Effect.orElseSucceed(() => Option.none<string>()),
-        )
-      : Option.none<string>();
+  const devPath = !isReleaseBuild
+    ? yield* Config.option(Config.String("DEVBENCH_DEV_MANAGED_POLICY_PATH")).pipe(
+        Effect.orElseSucceed(() => Option.none<string>()),
+      )
+    : Option.none<string>();
   const platform = yield* HostProcess.Platform;
   const policy = yield* Option.match(devPath, {
     onSome: load,

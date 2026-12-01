@@ -6,7 +6,7 @@ import type * as Scope from "effect/Scope";
 import * as Tracer from "effect/Tracer";
 
 const MB = 1024 * 1024;
-// Smaller growth is noise from concurrent fibers; an attribute on every span would bloat exports.
+// Smaller growth is noise from concurrent fibers; an attribute on every span would bloat the trace file.
 const SPAN_GROWTH_ATTRIBUTE_BYTES = 8 * MB;
 const SPIKE_GROWTH_BYTES = 128 * MB;
 const SPIKE_WINDOW_SAMPLES = 10;

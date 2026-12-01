@@ -200,7 +200,8 @@ describe("DesktopShellEnvironment", () => {
           "/tmp/.mount_T3-Codold123/usr/bin:/launcher/bin:/opt/devbench.AppDir/usr/bin";
         const cachedPath = "/cached/bin:/tmp/.mount_T3-Codcache1/usr/bin";
         const discoveredPath = "/fresh/bin:/tmp/.mount_T3-Codprobe1/usr/bin";
-        const retainedPath = "/tmp/tools:/tmp/.mount_Other123/usr/bin:/opt/devbench.AppDir-backup/bin";
+        const retainedPath =
+          "/tmp/tools:/tmp/.mount_Other123/usr/bin:/opt/devbench.AppDir-backup/bin";
         const cleanInherited = scrub
           ? `/launcher/bin${runtime.APPDIR ? "" : ":/opt/devbench.AppDir/usr/bin"}`
           : inheritedPath;
@@ -464,7 +465,7 @@ describe("DesktopShellEnvironment", () => {
             NODE_EXTRA_CA_CERTS: "/cached/ca.pem",
             SSL_CERT_FILE: "/cached/cert.pem",
             SSL_CERT_DIR: "/cached/certs",
-            DEVBENCH_TELEMETRY_ENABLED: "false",
+            DO_NOT_TRACK: "1",
             SSH_AUTH_SOCK: "/stale.sock",
             NODE_OPTIONS: "--bad",
           },
@@ -505,7 +506,7 @@ describe("DesktopShellEnvironment", () => {
         assert.equal(env.NODE_EXTRA_CA_CERTS, "/launcher/ca.pem");
         assert.equal(env.SSL_CERT_FILE, "");
         assert.equal(env.SSL_CERT_DIR, "/cached/certs");
-        assert.equal(env.DEVBENCH_TELEMETRY_ENABLED, "false");
+        assert.equal(env.DO_NOT_TRACK, "1");
         assert.equal(env.SSH_AUTH_SOCK, "/current.sock");
         assert.isUndefined(env.NODE_OPTIONS);
         assert.equal(yield* fs.readFileString(cachePath), contents);
@@ -1121,7 +1122,7 @@ describe("DesktopShellEnvironment", () => {
     }),
   );
 
-  it.effect("applies saved Windows user telemetry opt-outs missing from the launcher", () =>
+  it.effect("applies a saved Windows user do-not-track opt-out missing from the launcher", () =>
     Effect.gen(function* () {
       const env: NodeJS.ProcessEnv = { PATH: "C:\\Windows\\System32" };
 
@@ -1129,17 +1130,14 @@ describe("DesktopShellEnvironment", () => {
         env,
         platform: "win32",
         handler: (command) =>
-          command._tag === "StandardCommand" &&
-          String(command.args.at(-1)).includes("DEVBENCH_TELEMETRY_ENABLED")
+          command._tag === "StandardCommand" && String(command.args.at(-1)).includes("DO_NOT_TRACK")
             ? envOutput({
                 PATH: "C:\\Windows\\System32",
-                DEVBENCH_TELEMETRY_ENABLED: "false",
                 DO_NOT_TRACK: "1",
               })
             : envOutput({ PATH: "C:\\Windows\\System32" }),
       });
 
-      assert.equal(env.DEVBENCH_TELEMETRY_ENABLED, "false");
       assert.equal(env.DO_NOT_TRACK, "1");
     }),
   );

@@ -103,7 +103,7 @@ DevBench is an open-source control plane for coding agents. It gives the coding 
 - [Running DevBench in the background](./background-service.md) — Background user service, `service.env`, Linux OOM protection, and `devbench doctor`.
 - [Updating DevBench](./updating.md) — Updating desktop, servers, providers, Stable/Nightly tracks, and restart continuation.
 - [Usage and limits](./usage.md) — Token/cost tracking, custom model pricing, pooled subscription quotas, CLIProxyAPI hubs, and HTTP quota sources.
-- [Maintenance, power, and diagnostics](./diagnostics.md) — Background activity profiles, keep awake, Diagnostics UI, OTLP export, and `devbench trace`.
+- [Maintenance, power, and diagnostics](./diagnostics.md) — Background activity profiles, keep awake, Diagnostics UI, and `devbench trace`.
 - [CLI reference (`devbench`)](./cli.md) — Complete overview of `devbench` subcommands.
 - [Managed policy](./managed-policy.md) — Machine-wide enterprise configuration via JSON, macOS profiles, and Windows GPO/registry.
 - [Open source licenses](./open-source-licenses.md) — Viewing third-party license notices in the app.

@@ -1,4 +1,3 @@
-import { OtlpHeadersFromString, OtlpProtocol } from "@devbench/shared/observability";
 import * as Config from "effect/Config";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Option from "effect/Option";
@@ -45,16 +44,6 @@ export const DesktopConfig = Config.all({
   commitHashOverride: trimmedString("DEVBENCH_COMMIT_HASH"),
   desktopLanHostOverride: trimmedString("DEVBENCH_DESKTOP_LAN_HOST"),
   desktopHttpsEndpointUrls: commaSeparatedStrings("DEVBENCH_DESKTOP_HTTPS_ENDPOINTS"),
-  otlpTracesUrl: trimmedString("DEVBENCH_OTLP_TRACES_URL"),
-  otlpMetricsUrl: trimmedString("DEVBENCH_OTLP_METRICS_URL"),
-  otlpLogsUrl: trimmedString("DEVBENCH_OTLP_LOGS_URL"),
-  otlpExportIntervalMs: Config.Int("DEVBENCH_OTLP_EXPORT_INTERVAL_MS").pipe(
-    Config.withDefault(10_000),
-  ),
-  otlpHeaders: Config.schema(OtlpHeadersFromString, "DEVBENCH_OTLP_HEADERS").pipe(Config.option),
-  otlpProtocol: Config.schema(OtlpProtocol, "DEVBENCH_OTLP_PROTOCOL").pipe(
-    Config.withDefault("http/json"),
-  ),
   desktopLauncherPath: trimmedString("DEVBENCH_DESKTOP_LAUNCHER_PATH"),
   appImagePath: trimmedString("APPIMAGE"),
   disableAutoUpdate: optionalBoolean("DEVBENCH_DISABLE_AUTO_UPDATE"),
