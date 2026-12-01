@@ -39,13 +39,17 @@ jobs:
       matrix:
         include:
           - name: server 1/4
-            run: pnpm --filter devbench test -- --shard 1/4
+            run: pnpm --filter devbench exec vp test run --shard 1/4
+            browser: true
           - name: server 2/4
-            run: pnpm --filter devbench test -- --shard 2/4
+            run: pnpm --filter devbench exec vp test run --shard 2/4
+            browser: true
           - name: server 3/4
-            run: pnpm --filter devbench test -- --shard 3/4
+            run: pnpm --filter devbench exec vp test run --shard 3/4
+            browser: true
           - name: server 4/4
-            run: pnpm --filter devbench test -- --shard 4/4
+            run: pnpm --filter devbench exec vp test run --shard 4/4
+            browser: true
           - name: web
             run: pnpm --filter @devbench/web test
             browser: true
