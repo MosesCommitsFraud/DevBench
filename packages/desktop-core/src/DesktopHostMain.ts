@@ -4,13 +4,13 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@devbench/shared/HostProcess";
 import * as NetService from "@devbench/shared/Net";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import type * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
@@ -122,7 +122,8 @@ const layerHostServices = (shell: Layer.Layer<DesktopHost.DesktopShell>) =>
 const layerPlatform = Layer.mergeAll(
   NodeServices.layer,
   NodeCrypto.layer,
-  NodeHttpClient.layerUndici,
+  // Single executables cannot load undici from disk; fetch is built in.
+  FetchHttpClient.layer,
   NetService.layer,
 );
 
