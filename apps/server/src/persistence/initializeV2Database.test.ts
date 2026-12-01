@@ -4,16 +4,19 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
+import type * as NodeWorkerThreads from "node:worker_threads";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { ThreadId } from "@devbench/contracts";
+import * as HostProcess from "@devbench/shared/HostProcess";
 import * as NodeSqliteClient from "@devbench/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
 import * as SqlClient from "effect/sql/SqlClient";
+import { vi } from "vite-plus/test";
 
 import * as ServerConfig from "../config.ts";
 import * as SqlitePersistence from "./Sqlite.ts";
@@ -23,6 +26,19 @@ import * as EventStore from "../orchestration-v2/EventStore.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as LegacyV1ThreadImporter from "../orchestration-v2/legacy/LegacyV1ThreadImporter.ts";
+
+const workerSources = vi.hoisted((): Array<unknown> => []);
+
+vi.mock("node:worker_threads", async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeWorkerThreads>();
+  class RecordedWorker extends actual.Worker {
+    constructor(...args: ConstructorParameters<typeof actual.Worker>) {
+      super(...args);
+      workerSources.push(args[0]);
+    }
+  }
+  return { ...actual, Worker: RecordedWorker };
+});
 
 it.effect(
   "snapshots V1, imports transcripts lazily, and preserves both databases across switches",
@@ -155,6 +171,36 @@ it.effect("includes committed WAL data and does not publish a failed snapshot", 
     } finally {
       source.close();
     }
+  }).pipe(
+    Effect.provide(NodeServices.layer),
+    Effect.ensuring(Effect.sync(() => NodeFS.rmSync(directory, { recursive: true, force: true }))),
+  );
+});
+
+it.effect("copies V1 on the main thread on Windows, and in a worker elsewhere", () => {
+  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "devbench-v2-thread-"));
+  const sourcePath = NodePath.join(directory, "state.sqlite");
+  const source = new NodeSqlite.DatabaseSync(sourcePath);
+  source.exec("CREATE TABLE messages(text TEXT); INSERT INTO messages VALUES ('copied');");
+  source.close();
+  const copied = (platform: NodeJS.Platform) =>
+    Effect.gen(function* () {
+      const destinationPath = NodePath.join(directory, `statev2-${platform}.sqlite`);
+      const startedBefore = workerSources.length;
+      yield* initializeV2Database(destinationPath).pipe(
+        Effect.provideService(HostProcess.Platform, platform),
+      );
+      const copy = new NodeSqlite.DatabaseSync(destinationPath, { readOnly: true });
+      try {
+        assert.deepEqual(copy.prepare("SELECT text FROM messages").get(), { text: "copied" });
+      } finally {
+        copy.close();
+      }
+      return workerSources.length - startedBefore;
+    });
+  return Effect.gen(function* () {
+    assert.equal(yield* copied("win32"), 0);
+    assert.equal(yield* copied("linux"), 1);
   }).pipe(
     Effect.provide(NodeServices.layer),
     Effect.ensuring(Effect.sync(() => NodeFS.rmSync(directory, { recursive: true, force: true }))),

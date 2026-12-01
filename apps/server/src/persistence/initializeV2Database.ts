@@ -1,5 +1,7 @@
+import * as NodeSqlite from "node:sqlite";
 import * as NodeWorkerThreads from "node:worker_threads";
 
+import * as HostProcess from "@devbench/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -40,6 +42,16 @@ try {
 }
 `;
 
+const snapshotOnMainThread = (sourcePath: string, snapshotPath: string) => {
+  const database = new NodeSqlite.DatabaseSync(sourcePath, { readOnly: true });
+  try {
+    database.exec("PRAGMA auto_vacuum = INCREMENTAL");
+    database.prepare("VACUUM INTO ?").run(snapshotPath);
+  } finally {
+    database.close();
+  }
+};
+
 // Legacy names have no PID; newer copies stay while their process is alive.
 const removeAbandonedCopies = Effect.fn("removeAbandonedCopies")(function* (directory: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -74,20 +86,27 @@ export const initializeV2Database = Effect.fn("initializeV2Database")(function* 
       prefix: `.v2-import-${process.pid}-`,
     });
     const snapshotPath = path.join(temporaryDirectory, "snapshot.sqlite");
-    yield* Effect.callback<void, V2DatabaseImportError>((resume) => {
-      const fail = (cause: unknown) =>
-        resume(Effect.fail(new V2DatabaseImportError({ sourcePath, destinationPath, cause })));
-      const worker = new NodeWorkerThreads.Worker(snapshotWorkerSource, {
-        eval: true,
-        workerData: { sourcePath, snapshotPath },
-      });
-      worker.once("error", fail);
-      worker.once("exit", (code) =>
-        code === 0 ? resume(Effect.void) : fail(new Error(`Snapshot worker exited with ${code}`)),
-      );
-      // Interruption waits for the worker to exit before the scope removes its directory.
-      return Effect.promise(() => worker.terminate());
-    });
+    const failure = (cause: unknown) =>
+      new V2DatabaseImportError({ sourcePath, destinationPath, cause });
+    // On Windows, node:sqlite in worker threads corrupted the heap (see Sqlite.ts), and the server
+    // already holds its ownership lock database on the main thread, so there it copies on that thread.
+    yield* (yield* HostProcess.Platform) === "win32"
+      ? Effect.try({ try: () => snapshotOnMainThread(sourcePath, snapshotPath), catch: failure })
+      : Effect.callback<void, V2DatabaseImportError>((resume) => {
+          const fail = (cause: unknown) => resume(Effect.fail(failure(cause)));
+          const worker = new NodeWorkerThreads.Worker(snapshotWorkerSource, {
+            eval: true,
+            workerData: { sourcePath, snapshotPath },
+          });
+          worker.once("error", fail);
+          worker.once("exit", (code) =>
+            code === 0
+              ? resume(Effect.void)
+              : fail(new Error(`Snapshot worker exited with ${code}`)),
+          );
+          // Interruption waits for the worker to exit before the scope removes its directory.
+          return Effect.promise(() => worker.terminate());
+        });
     // Publish only a complete snapshot, without replacing an existing V2 database.
     yield* fs.link(snapshotPath, destinationPath).pipe(
       Effect.catchIf(
