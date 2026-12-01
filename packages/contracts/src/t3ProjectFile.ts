@@ -7,7 +7,7 @@ import type { ProjectScopedServerSettingKey, ServerSettings } from "./settings.t
 
 export const DEVBENCH_PROJECT_FILE_NAME = "devbench.json";
 
-export const DEVBENCH_PROJECT_FILE_SCHEMA_URL =
+const DEVBENCH_PROJECT_FILE_SCHEMA_URL =
   "https://github.com/MosesCommitsFraud/DevBench/blob/main/docs/user/devbench-json.md";
 
 const DEVBENCH_PROJECT_FILE_PATH_MAX_LENGTH = 512;

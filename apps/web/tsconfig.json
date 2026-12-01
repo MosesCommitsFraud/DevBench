@@ -35,7 +35,6 @@
     "vercel.ts",
     "gt.config.json",
     "test",
-    "scripts/verify-built-boot.ts",
     "scripts/warm-dep-cache.ts",
     "../../scripts/lib/cli-test-files.ts",
     "../../scripts/lib/repo-env.ts",

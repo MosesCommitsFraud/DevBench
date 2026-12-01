@@ -45,13 +45,18 @@ const SESSION_TTL = Duration.minutes(2);
 const REQUEST_TIMEOUT = Duration.seconds(30);
 
 /** A client of the server at `origin`, signed in as a short-lived session for the scope. */
-export const serverClient = Effect.fn("RunningServer.serverClient")(function* (
+const serverClient = Effect.fn("RunningServer.serverClient")(function* (
   origin: string,
   scopes: ReadonlyArray<AuthEnvironmentScope>,
 ) {
   const environmentAuth = yield* EnvironmentAuth.EnvironmentAuth;
   const session = yield* Effect.acquireRelease(
-    environmentAuth.issueSession({ scopes, subject: "cli", label: "devbench cli", ttl: SESSION_TTL }),
+    environmentAuth.issueSession({
+      scopes,
+      subject: "cli",
+      label: "devbench cli",
+      ttl: SESSION_TTL,
+    }),
     ({ sessionId }) => environmentAuth.revokeSession(sessionId).pipe(Effect.ignore({ log: true })),
   );
   return yield* HttpApiClient.make(EnvironmentHttpApi, {

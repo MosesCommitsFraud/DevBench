@@ -460,7 +460,6 @@ const BOOTSTRAP_SCRIPT = `(function(){var s=document.getElementById("devbench-th
  * A native WebView loads the render as its top page, where the bootstrap's frame bridge stays off.
  * Inject this there and read its messages with `readHtmlRenderImageRequest`.
  */
-export const HTML_RENDER_NATIVE_OPEN_IMAGE_SCRIPT = `(function(){${openImageListener((message) => `window.ReactNativeWebView.postMessage(JSON.stringify(${message}))`)}})();true;`;
 
 // The tag patterns below stop at the next `<` outside a quoted value, so matching stays linear in
 // the length of the document.

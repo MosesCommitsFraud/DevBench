@@ -9,7 +9,6 @@ import type { ServerSettings, SourceControlAppAccessInput } from "@devbench/cont
 import { parseGitRemoteRepository } from "@devbench/shared/git";
 
 export {
-  isMonochromeSourceControlIcon,
   UNKNOWN_SOURCE_CONTROL_CLIENT,
   type ChangeRequestLink,
   type ChangeRequestTerminology,
