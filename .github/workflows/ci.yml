@@ -54,7 +54,7 @@ jobs:
             run: pnpm --filter @devbench/web test
             browser: true
           - name: packages
-            run: pnpm -r --filter '!devbench' --filter '!@devbench/web' --filter '!@devbench/monorepo' test
+            run: pnpm -r --no-bail --filter '!devbench' --filter '!@devbench/web' --filter '!@devbench/monorepo' test
             electron: true
     steps:
       - uses: actions/checkout@v4
