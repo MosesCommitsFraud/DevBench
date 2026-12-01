@@ -64,6 +64,9 @@ jobs:
         run: |
           git config --global user.name "DevBench CI"
           git config --global user.email "ci@devbench.invalid"
+      - name: Install libsecret
+        if: matrix.electron
+        run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config
       - name: Install Electron runtime
         if: matrix.electron
         run: pnpm --filter @devbench/desktop ensure:electron
