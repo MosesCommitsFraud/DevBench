@@ -285,13 +285,42 @@ export function groupIssues(
   );
 }
 
+export interface IssueScopeTarget {
+  readonly environmentId: EnvironmentId;
+  readonly input: IssueScopeRef;
+  readonly tracker: IssueTrackerSummary;
+}
+
 /** The scopes whose labels and people a list filter offers, each reached through one project. */
 export function issueFilterScopes(
   held: ReadonlyMap<EnvironmentId, HeldIssuePage>,
   projects: ReadonlyArray<EnvironmentProject>,
 ) {
-  const scopes: Array<{ readonly environmentId: EnvironmentId; readonly input: IssueScopeRef }> =
-    [];
+  return collectIssueScopes(held, projects, {
+    repository: (tracker) => tracker.capabilities !== null,
+    bound: (tracker) =>
+      tracker.capabilities?.labels === true || tracker.capabilities?.assignees === true,
+  }).map(({ environmentId, input }) => ({ environmentId, input }));
+}
+
+/** The scopes a new issue can be filed in, each reached through one project. */
+export function issueCreateScopes(
+  held: ReadonlyMap<EnvironmentId, HeldIssuePage>,
+  projects: ReadonlyArray<EnvironmentProject>,
+): ReadonlyArray<IssueScopeTarget> {
+  const files = (tracker: IssueTrackerSummary) => tracker.capabilities?.create === true;
+  return collectIssueScopes(held, projects, { repository: files, bound: files });
+}
+
+function collectIssueScopes(
+  held: ReadonlyMap<EnvironmentId, HeldIssuePage>,
+  projects: ReadonlyArray<EnvironmentProject>,
+  offers: {
+    readonly repository: (tracker: IssueTrackerSummary) => boolean;
+    readonly bound: (tracker: IssueTrackerSummary) => boolean;
+  },
+) {
+  const scopes: Array<IssueScopeTarget> = [];
   // A repository's scope is the same scope on every server. A bound tracker's scope is not: two
   // accounts, or two servers, may both have an ENG team, so those are deduplicated per server only.
   const fromRepository = new Set<IssueScopeRef>();
@@ -304,7 +333,7 @@ export function issueFilterScopes(
         const tracker = page.answer.trackers.find(
           (t) => String(t.tracker) === kind && t.host.toLowerCase() === host.toLowerCase(),
         );
-        if (!tracker?.configured || tracker.capabilities === null) continue;
+        if (!tracker?.configured || !offers.repository(tracker)) continue;
         if (
           scopes.some(
             (s) => s.input.scope.toLowerCase() === scope.toLowerCase() && s.input.host === host,
@@ -313,7 +342,7 @@ export function issueFilterScopes(
           continue;
         const input = { projectId: project.id, tracker: tracker.tracker, host, scope };
         fromRepository.add(input);
-        scopes.push({ environmentId, input });
+        scopes.push({ environmentId, input, tracker });
       }
     }
     // A tracker bound in settings (a Linear team) is no repository's; the answer names its scope,
@@ -331,8 +360,7 @@ export function issueFilterScopes(
       const tracker = page.answer.trackers.find(
         (t) => t.tracker === input.tracker && t.host.toLowerCase() === host,
       );
-      if (!tracker?.configured) continue;
-      if (!tracker.capabilities?.labels && !tracker.capabilities?.assignees) continue;
+      if (!tracker?.configured || !offers.bound(tracker)) continue;
       // An answer names each scope once per account; rows standing in for one repeat.
       if (
         scopes.some(
@@ -344,7 +372,7 @@ export function issueFilterScopes(
         )
       )
         continue;
-      scopes.push({ environmentId, input });
+      scopes.push({ environmentId, input, tracker });
     }
   }
   return scopes;
