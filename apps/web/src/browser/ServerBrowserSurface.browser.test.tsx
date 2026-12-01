@@ -160,6 +160,32 @@ describe("ServerBrowserSurface clipboard commands", () => {
     }
   });
 
+  // The app's own shortcuts (focus the address bar, zoom, open or close a panel) must still
+  // work while the page has the keyboard focus, so modifier chords bubble on to the app.
+  it("lets modifier shortcuts reach the app while the page has focus", async () => {
+    setup();
+    const { screen, input, canvas } = await renderSurface("you");
+    await using _screen = screen;
+    await userEvent.click(canvas);
+    input.focus();
+    mocks.sent.length = 0;
+    const reached: string[] = [];
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!event.defaultPrevented) reached.push(event.key);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    using _listener = { [Symbol.dispose]: () => window.removeEventListener("keydown", onKeyDown) };
+
+    await userEvent.keyboard("{Control>}l{/Control}{Control>}={/Control}{Control>}0{/Control}a");
+
+    expect(reached).toEqual(["Control", "l", "Control", "=", "Control", "0"]);
+    expect(
+      keys()
+        .filter((key) => key.action === "down")
+        .map((key) => key.key),
+    ).toEqual(["Control", "l", "Control", "=", "Control", "0", "a"]);
+  });
+
   it("sends nothing when another viewer controls the page", async () => {
     setup();
     const { screen, input } = await renderSurface("another-viewer");

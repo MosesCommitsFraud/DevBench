@@ -84,11 +84,19 @@ vi.mock(import("./usePreviewSession"), async (original) => ({
 }));
 
 vi.mock(import("~/browser/browserViewportActions"), { spy: true });
-// The real surface opens a preview stream to the server; only its box matters here.
+// The real surface opens a preview stream to the server; only its box matters here. It reports
+// that the viewer holds control, which the address bar of a streamed tab needs.
 vi.mock(import("~/browser/ServerBrowserSurface"), async (original) => ({
   ...(await original()),
-  ServerBrowserSurface: ((props: { className?: string }) => (
-    <div data-testid="server-browser-surface" className={props.className} />
+  ServerBrowserSurface: ((props: {
+    className?: string;
+    onControl?: (control: { controller: "you" }) => void;
+  }) => (
+    <div
+      data-testid="server-browser-surface"
+      className={props.className}
+      ref={() => props.onControl?.({ controller: "you" })}
+    />
   )) as never,
 }));
 
