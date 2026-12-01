@@ -46,6 +46,8 @@ interface DesktopShellConfig {
   readonly localEnvironment: DesktopEnvironmentBootstrap;
   readonly frameless: boolean;
   readonly localEnvironmentEnabled: boolean;
+  /** WSL-only mode: the primary may run in WSL, named in the URL the shell opens. */
+  readonly wslPrimaryRequested: boolean;
   readonly zoomFactor: number;
 }
 
@@ -70,6 +72,10 @@ const FILE_PATH_TIMEOUT_MS = 5_000;
 const WSL_ENVIRONMENT_PREFIX = "wsl:";
 /** Their bootstrap tokens rotate, so a copy older than this is read again when the page asks. */
 const LOCAL_ENVIRONMENTS_MAX_AGE_MS = 60_000;
+/** Matches `WSL_PRIMARY_PARAM` in `src-tauri/src/startup.rs`. */
+const WSL_PRIMARY_PARAM = "devbenchWslPrimary";
+const WSL_PRIMARY_STORAGE_KEY = "devbench:desktop-wsl-primary";
+const PRIMARY_ENVIRONMENT_ID = "primary";
 
 const decodeClientSettings = Schema.decodeUnknownOption(ClientSettingsSchema);
 const encodeClientSettings = Schema.encodeSync(ClientSettingsSchema);
@@ -88,10 +94,6 @@ function subscribe<T>(event: string, listener: (payload: T) => void): () => void
 }
 
 const noSubscription = () => () => {};
-
-function notAvailable(feature: string): Error {
-  return new Error(`${feature} is not available in this desktop app yet.`);
-}
 
 // Importing the constant would bundle all of the contracts into the injected script.
 const SSH_PASSWORD_PROMPT_CANCELLED: typeof DesktopSshPasswordPromptCancelledType =
@@ -221,18 +223,72 @@ function trackZoom(initial: number, current: Promise<number>): () => number {
   return () => zoom;
 }
 
+function parseWslPrimary(text: string | null): DesktopEnvironmentBootstrap | null {
+  if (text === null) return null;
+  try {
+    const value = JSON.parse(text) as Partial<DesktopEnvironmentBootstrap> | null;
+    return value?.id === PRIMARY_ENVIRONMENT_ID &&
+      typeof value.label === "string" &&
+      typeof value.httpBaseUrl === "string" &&
+      typeof value.wsBaseUrl === "string"
+      ? {
+          id: value.id,
+          label: value.label,
+          runningDistro: value.runningDistro ?? null,
+          httpBaseUrl: value.httpBaseUrl,
+          wsBaseUrl: value.wsBaseUrl,
+        }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The WSL primary of a WSL-only launch. The page reads its primary synchronously before the
+ * host can answer, so the shell names it in the URL it opens; it is kept for reloads and taken
+ * out of the URL before the app reads it.
+ */
+function takeWslPrimary(requested: boolean): DesktopEnvironmentBootstrap | null {
+  if (!requested) return null;
+  const url = new URL(window.location.href);
+  const named = url.searchParams.get(WSL_PRIMARY_PARAM);
+  if (named !== null) {
+    sessionStorage.setItem(WSL_PRIMARY_STORAGE_KEY, named);
+    url.searchParams.delete(WSL_PRIMARY_PARAM);
+    window.history.replaceState(window.history.state, "", url.href);
+  }
+  return parseWslPrimary(named ?? sessionStorage.getItem(WSL_PRIMARY_STORAGE_KEY));
+}
+
 /**
  * The page reads its local environments synchronously and polls them, so the bridge answers from
- * a copy: the host sends one whenever the WSL backend starts, stops or becomes ready, and a read
- * of an old copy fetches a fresh one for the next read.
+ * a copy: the host sends one whenever a WSL backend starts, stops or becomes ready, and a read
+ * of an old copy fetches a fresh one for the next read. A WSL primary that comes back at another
+ * address reloads the page, which reads its primary only when it loads.
  */
-function trackSecondaryEnvironments(): () => readonly DesktopEnvironmentBootstrap[] {
+function trackLocalEnvironments(
+  wslPrimary: DesktopEnvironmentBootstrap | null,
+): () => readonly DesktopEnvironmentBootstrap[] {
   let environments: readonly DesktopEnvironmentBootstrap[] = [];
   let receivedAt = 0;
   let refreshing = false;
   const accept = (next: readonly DesktopEnvironmentBootstrap[]) => {
     environments = next;
     receivedAt = performance.now();
+    const primary = next.find((entry) => entry.id === PRIMARY_ENVIRONMENT_ID);
+    if (
+      wslPrimary !== null &&
+      primary?.httpBaseUrl != null &&
+      primary.wsBaseUrl != null &&
+      primary.httpBaseUrl !== wslPrimary.httpBaseUrl
+    ) {
+      sessionStorage.setItem(
+        WSL_PRIMARY_STORAGE_KEY,
+        JSON.stringify({ ...primary, bootstrapToken: undefined }),
+      );
+      window.location.reload();
+    }
   };
   const refresh = () => {
     if (refreshing) return;
@@ -252,9 +308,17 @@ function trackSecondaryEnvironments(): () => readonly DesktopEnvironmentBootstra
 }
 
 function createBridge(config: DesktopShellConfig): DesktopBridge {
-  const secondaryEnvironments = config.localEnvironmentEnabled
-    ? trackSecondaryEnvironments()
+  const wslPrimary = takeWslPrimary(config.localEnvironmentEnabled && config.wslPrimaryRequested);
+  const trackedEnvironments = config.localEnvironmentEnabled
+    ? trackLocalEnvironments(wslPrimary)
     : () => [];
+  // The host's copy of the WSL primary carries its current bootstrap token.
+  const primaryEnvironment = (tracked: readonly DesktopEnvironmentBootstrap[]) =>
+    wslPrimary === null
+      ? config.localEnvironment
+      : (tracked.find(
+          (entry) => entry.id === PRIMARY_ENVIRONMENT_ID && entry.httpBaseUrl !== null,
+        ) ?? wslPrimary);
   let fullscreen = false;
   const fullscreenListeners = new Set<(fullscreen: boolean) => void>();
   const readWindowState = () =>
@@ -312,8 +376,14 @@ function createBridge(config: DesktopShellConfig): DesktopBridge {
     revealWindow: () => invoke("reveal_window"),
     getSystemLocale: () => config.systemLocale,
     getPreferredSystemLanguages: () => config.preferredLanguages,
-    getLocalEnvironmentBootstraps: () =>
-      config.localEnvironmentEnabled ? [config.localEnvironment, ...secondaryEnvironments()] : [],
+    getLocalEnvironmentBootstraps: () => {
+      if (!config.localEnvironmentEnabled) return [];
+      const tracked = trackedEnvironments();
+      return [
+        primaryEnvironment(tracked),
+        ...tracked.filter((entry) => entry.id !== PRIMARY_ENVIRONMENT_ID),
+      ];
+    },
     getHostEnvironmentId: () => hostCall<string | null>("localEnvironments.hostEnvironmentId"),
     getLocalEnvironmentEnabled: () => config.localEnvironmentEnabled,
     // The app relaunches when this changes, as the page's local environment is fixed.
@@ -369,7 +439,11 @@ function createBridge(config: DesktopShellConfig): DesktopBridge {
     setWslOnly: (enabled) => hostCall<DesktopWslState>("wsl.setOnly", enabled),
     pickFolder: async (options) => {
       const target = options?.targetEnvironmentId;
-      if (target === undefined || !target.startsWith(WSL_ENVIRONMENT_PREFIX)) {
+      const browsesWsl =
+        target !== undefined &&
+        (target.startsWith(WSL_ENVIRONMENT_PREFIX) ||
+          (wslPrimary !== null && target === PRIMARY_ENVIRONMENT_ID));
+      if (!browsesWsl) {
         return invoke<string | null>("pick_folder", { initialPath: options?.initialPath ?? null });
       }
       // A WSL environment browses the distro's files and gets the path as Linux sees it.
@@ -386,7 +460,7 @@ function createBridge(config: DesktopShellConfig): DesktopBridge {
       return linuxPath ?? picked;
     },
     toLocalBackendPath: (backendId, windowsPath) =>
-      backendId === config.localEnvironment.id
+      backendId === config.localEnvironment.id && wslPrimary === null
         ? Promise.resolve(windowsPath)
         : hostCall<string | null>("localEnvironments.toBackendPath", {
             backendId,
@@ -427,10 +501,11 @@ function createBridge(config: DesktopShellConfig): DesktopBridge {
     },
     getWindowZoomFactor,
     getUpdateState: () => invoke<DesktopUpdateState>("update_get_state"),
-    setUpdateChannel: async (channel) => {
-      if (channel !== "latest") throw notAvailable("The nightly update channel");
-      return invoke<DesktopUpdateState>("update_get_state");
-    },
+    setUpdateChannel: (channel, minimumVersion) =>
+      invoke<DesktopUpdateState>("update_set_channel", {
+        channel,
+        minimumVersion: minimumVersion ?? null,
+      }),
     checkForUpdate: () => invoke<DesktopUpdateCheckResult>("update_check"),
     downloadUpdate: () => invoke<DesktopUpdateActionResult>("update_download"),
     installUpdate: (expectedVersion) =>

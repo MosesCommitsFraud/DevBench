@@ -133,6 +133,8 @@ export const readOpenCodeUsage = Effect.fn("readOpenCodeUsage")(function* (
 ): Effect.fn.Return<OpenCodeUsageReadResult, never, FileSystem.FileSystem | Path.Path> {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  // node:sqlite in worker threads corrupts the heap on Windows (see the server's Sqlite.ts).
+  const readerWorker = (yield* HostProcess.Platform) !== "win32";
   const files: { path: string; records: UsageRecord[] }[] = [];
   const seen = new Set<string>();
   let found = false;
@@ -374,11 +376,9 @@ export const readOpenCodeUsage = Effect.fn("readOpenCodeUsage")(function* (
       }
     }).pipe(
       (read) => Effect.flatMap(SqlClient.SqlClient, (sql) => sql.withTransaction(read)),
-      // Run the scan on a reader worker so large databases do not block the server's event loop.
+      // Elsewhere the scan runs on a reader worker so large databases do not block the event loop.
       NodeSqliteClient.readOnly,
-      Effect.provide(
-        NodeSqliteClient.layer({ filename: file.path, readonly: true, readerWorker: true }),
-      ),
+      Effect.provide(NodeSqliteClient.layer({ filename: file.path, readonly: true, readerWorker })),
       Effect.catchTags({
         SqlError: () => {
           error = true;

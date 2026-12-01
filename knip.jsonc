@@ -88,8 +88,8 @@
       "ignoreDependencies": ["playwright-core", "electron-builder"],
     },
     "apps/desktop-tauri": {
-      // The window injects the bridge bundle; the package scripts run the launchers by path.
-      "entry": ["src/bridge.ts!", "scripts/*.ts"],
+      // The window injects the bridge and splash bundles; the package scripts run the launchers by path.
+      "entry": ["src/bridge.ts!", "src/splash.ts!", "scripts/*.ts", "scripts/*.mjs"],
     },
     "apps/web": {
       // Worktree setup (scripts/setup-worktree.ts) runs this directly, and evidence

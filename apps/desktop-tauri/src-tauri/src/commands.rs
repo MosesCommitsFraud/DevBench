@@ -2,6 +2,7 @@
 //! the app's own origin through `BRIDGE_PERMISSIONS` in `lib.rs`.
 
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 use base64::Engine;
@@ -16,8 +17,9 @@ use crate::backend::Backend;
 use crate::file_drag;
 use crate::host::{Host, PAGE_METHODS};
 use crate::notifications;
+use crate::startup::WslPrimaryMode;
 use crate::storage::Storage;
-use crate::updates::{ActionResult, CheckResult, UpdateState, Updates};
+use crate::updates::{ActionResult, Channel, CheckResult, UpdateState, Updates};
 use crate::webview;
 
 pub const WEB_LINK_EVENT: &str = "devbench://web-link";
@@ -30,7 +32,19 @@ fn message(error: impl std::fmt::Display) -> String {
 }
 
 #[tauri::command]
-pub async fn local_bearer_token(backend: State<'_, Arc<Backend>>) -> CommandResult<String> {
+pub async fn local_bearer_token(
+    backend: State<'_, Arc<Backend>>,
+    host: State<'_, Arc<Host>>,
+    wsl_primary: State<'_, WslPrimaryMode>,
+) -> CommandResult<String> {
+    // In WSL-only mode the desktop host runs the primary and holds its bootstrap secret.
+    if wsl_primary.0.load(Ordering::SeqCst) {
+        let token = host.call("shell.primaryBearerToken", Value::Null).await?;
+        return token
+            .as_str()
+            .map(str::to_string)
+            .ok_or_else(|| "The WSL server sent no session.".to_string());
+    }
     backend.bearer_token().await
 }
 
@@ -494,6 +508,18 @@ pub fn web_links_set_ready(app: AppHandle, links: State<'_, WebLinks>, ready: bo
 #[tauri::command]
 pub fn update_get_state(updates: State<'_, Updates>) -> UpdateState {
     updates.state()
+}
+
+/// `minimum_version` is a track switch's checked release; nothing older is offered after it.
+#[tauri::command]
+pub async fn update_set_channel(
+    app: AppHandle,
+    updates: State<'_, Updates>,
+    channel: String,
+    minimum_version: Option<String>,
+) -> CommandResult<UpdateState> {
+    let channel = Channel::parse(&channel).ok_or("Unknown update channel.")?;
+    updates.set_channel(&app, channel, minimum_version).await
 }
 
 #[tauri::command]

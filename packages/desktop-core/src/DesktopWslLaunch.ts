@@ -32,6 +32,8 @@ export class DesktopWslLaunch extends Context.Service<
     readonly resolve: (input: {
       readonly port: number;
       readonly distro: string | null;
+      /** All interfaces, for a WSL primary that offers network access. */
+      readonly listenWide?: boolean;
     }) => Effect.Effect<
       DesktopBackendManager.DesktopBackendStartConfig,
       PlatformError.PlatformError

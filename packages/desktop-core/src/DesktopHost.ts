@@ -3,6 +3,7 @@ import * as NodeEvents from "node:events";
 
 import {
   DesktopServerExposureModeSchema,
+  DesktopUpdateChannelSchema,
   PickFolderOptionsSchema,
   DesktopSshBearerBootstrapInputSchema,
   DesktopSshBearerRequestInputSchema,
@@ -14,6 +15,7 @@ import {
   EDITORS,
   REMOTE_CAPABLE_EDITOR_IDS,
 } from "@devbench/contracts";
+import { bootstrapRemoteBearerSession } from "@devbench/client-runtime/authorization";
 import {
   cancelCodexAuthCallback,
   CodexAuthCallbackError,
@@ -55,6 +57,7 @@ import * as DesktopSshRequests from "./DesktopSshRequests.ts";
 import * as DesktopWslBackend from "./DesktopWslBackend.ts";
 import * as DesktopWslEnvironment from "./DesktopWslEnvironment.ts";
 import * as DesktopWslLaunch from "./DesktopWslLaunch.ts";
+import * as DesktopWslPrimary from "./DesktopWslPrimary.ts";
 import * as DesktopWslState from "./DesktopWslState.ts";
 import * as SshOnboardingClaims from "./SshOnboardingClaims.ts";
 
@@ -71,6 +74,8 @@ export const SSH_PASSWORD_PROMPT_EVENT = "ssh.passwordPrompt";
 export const SSH_PASSWORD_PROMPT_SETTLED_EVENT = "ssh.passwordPromptSettled";
 /** The local environments besides the shell's own primary, whenever one starts, stops or is ready. */
 export const LOCAL_ENVIRONMENTS_EVENT = "localEnvironments.changed";
+/** The WSL primary of a WSL-only launch: starting, ready (with its bootstrap) or failed. */
+export const WSL_PRIMARY_EVENT = "wslPrimary.changed";
 
 export class DesktopShellCallError extends Schema.TaggedError<DesktopShellCallError>()(
   "DesktopShellCallError",
@@ -93,13 +98,6 @@ export class DesktopShell extends Context.Service<
   }
 >()("@devbench/desktop-core/DesktopHost/DesktopShell") {}
 
-/**
- * The shell owns the primary server, so it cannot hand it to WSL; the WSL backend runs next to it.
- * A WSL-only setting another shell saved keeps the WSL backend off until it is turned off here.
- */
-const WSL_ONLY_NOT_RUN =
-  "This desktop app runs the WSL backend next to the Windows one. Turn off WSL only to start it.";
-
 const invalidRequest = () => new DesktopHostRequestError({ message: "Invalid request." });
 
 const decode =
@@ -113,7 +111,11 @@ const TailscaleServeInput = Schema.Struct({
   port: Schema.optionalKey(Schema.Number),
 });
 const CatalogWithClaim = Schema.Struct({ catalog: Schema.String, claim: Schema.String });
-const StartInput = Schema.Struct({ port: Schema.Number });
+const StartInput = Schema.Struct({
+  port: Schema.Number,
+  /** The launch runs its primary in WSL if the settings still ask for it and WSL is there. */
+  wslPrimary: Schema.optionalKey(Schema.Boolean),
+});
 const BackendPathInput = Schema.Struct({ backendId: Schema.String, path: Schema.String });
 const WslPathInput = Schema.Struct({ targetEnvironmentId: Schema.String, path: Schema.String });
 const WslPickFolderInput = Schema.Struct({
@@ -132,7 +134,8 @@ export type DesktopHostServices =
   | DesktopSshPasswordPrompts.DesktopSshPasswordPrompts
   | DesktopWslBackend.DesktopWslBackend
   | DesktopWslEnvironment.DesktopWslEnvironment
-  | DesktopWslLaunch.DesktopWslLaunch;
+  | DesktopWslLaunch.DesktopWslLaunch
+  | DesktopWslPrimary.DesktopWslPrimary;
 
 type Method = (params: unknown) => Effect.Effect<unknown, Error>;
 
@@ -154,6 +157,7 @@ export const makeHostMethods = Effect.gen(function* () {
   const wslBackend = yield* DesktopWslBackend.DesktopWslBackend;
   const backends = yield* DesktopBackendRegistry.DesktopBackendRegistry;
   const wslLaunch = yield* DesktopWslLaunch.DesktopWslLaunch;
+  const wslPrimary = yield* DesktopWslPrimary.DesktopWslPrimary;
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const context = yield* Effect.context<
     | DesktopHostServices
@@ -164,6 +168,8 @@ export const makeHostMethods = Effect.gen(function* () {
   >();
   const runPromise = Effect.runPromiseWith(context);
   const page = makePage();
+  // Until loaded, the settings are the defaults, and the first change would write over the file.
+  yield* appSettings.load;
 
   const wslState = DesktopWslState.readWslState(wslBackend.lastPreflightError).pipe(
     Effect.provide(context),
@@ -184,12 +190,53 @@ export const makeHostMethods = Effect.gen(function* () {
       wslLaunch.currentBootstrapToken,
     );
   });
+  const emitLocalEnvironments = localEnvironments.pipe(
+    Effect.flatMap((list) => shell.emit(LOCAL_ENVIRONMENTS_EVENT, list)),
+  );
   // The page reads its local environments synchronously, so the shell keeps a copy current there.
   yield* wslBackend.changes.pipe(
+    Stream.runForEach(() => emitLocalEnvironments),
+    Effect.forkScoped,
+  );
+
+  const primaryInstance = backends.get(DesktopBackendManager.PRIMARY_INSTANCE_ID);
+  // The shell waits on this to show the page, and moves the page when the server's address moves.
+  const wslPrimaryState = Effect.gen(function* () {
+    const failure = yield* wslPrimary.failure;
+    if (Option.isSome(failure)) return { status: "failed", ...failure.value };
+    const instance = yield* primaryInstance;
+    if (Option.isNone(instance)) return { status: "starting" };
+    const [bootstrap] = yield* DesktopLocalBackends.describeBootstraps(
+      [instance.value],
+      wslLaunch.currentBootstrapToken,
+    );
+    const ready = (yield* instance.value.snapshot).ready;
+    return ready && bootstrap?.bootstrapToken !== undefined
+      ? { status: "ready", bootstrap }
+      : { status: "starting" };
+  });
+  yield* wslPrimary.changes.pipe(
     Stream.runForEach(() =>
-      localEnvironments.pipe(Effect.flatMap((list) => shell.emit(LOCAL_ENVIRONMENTS_EVENT, list))),
+      wslPrimaryState.pipe(
+        Effect.flatMap((state) => shell.emit(WSL_PRIMARY_EVENT, state)),
+        Effect.andThen(emitLocalEnvironments),
+      ),
     ),
     Effect.forkScoped,
+  );
+
+  // Turning WSL-only mode on or off moves the primary, which the page reads when it loads.
+  const relaunchIfPrimaryMoved = Effect.fn("desktop.host.relaunchIfPrimaryMoved")(function* (
+    wasWslPrimary: boolean,
+  ) {
+    const settings = yield* appSettings.get;
+    const isWslPrimary = settings.wslOnly && settings.wslBackendEnabled;
+    if (wasWslPrimary !== isWslPrimary) yield* shell.call("relaunch").pipe(Effect.ignore);
+    else yield* wslBackend.reconcile;
+    return yield* wslState;
+  });
+  const wslPrimaryNow = appSettings.get.pipe(
+    Effect.map((settings) => settings.wslOnly && settings.wslBackendEnabled),
   );
 
   const restartServerIfNeeded = Effect.fn("desktop.host.restartServerIfNeeded")(function* (
@@ -207,21 +254,50 @@ export const makeHostMethods = Effect.gen(function* () {
 
   const methods: Record<string, Method> = {
     "shell.start": Effect.fn("desktop.host.shell.start")(function* (params: unknown) {
-      const { port } = yield* decode(StartInput)(params);
-      yield* exposure.configureFromSettings({ port });
+      const input = yield* decode(StartInput)(params);
+      yield* exposure.configureFromSettings({ port: input.port });
       const config = yield* exposure.backendConfig;
       const settings = yield* appSettings.get;
       // A fresh install puts the command on PATH once; removing it in Settings sticks.
       yield* cliCommand.installOnFirstLaunch.pipe(Effect.forkDetach);
-      // The WSL backend takes the next free port after the primary's.
-      yield* wslBackend.reconcile.pipe(Effect.forkDetach);
+      const runsWslPrimary = input.wslPrimary === true && (yield* wslPrimary.requested);
+      // Either backend takes the next free port after the page's.
+      yield* (runsWslPrimary ? wslPrimary.start : wslBackend.reconcile).pipe(Effect.forkDetach);
       return {
         bindHost: config.bindHost,
         tailscaleServeEnabled: config.tailscaleServeEnabled,
         tailscaleServePort: config.tailscaleServePort,
         localEnvironmentEnabled: settings.localEnvironmentEnabled,
+        wslPrimary: runsWslPrimary,
       };
     }),
+    "shell.wslPrimaryState": () => wslPrimaryState,
+    // The page's session with a WSL primary, as the shell's own server hands out for Windows.
+    "shell.primaryBearerToken": Effect.fn("desktop.host.shell.primaryBearerToken")(function* () {
+      const instance = yield* primaryInstance;
+      const config = Option.isSome(instance) ? yield* instance.value.currentConfig : Option.none();
+      if (Option.isNone(config)) {
+        return yield* new DesktopHostRequestError({ message: "The WSL server is not running." });
+      }
+      const result = yield* bootstrapRemoteBearerSession({
+        httpBaseUrl: config.value.httpBaseUrl.href,
+        credential: yield* wslLaunch.currentBootstrapToken,
+        clientMetadata: { label: "DevBench Desktop", deviceType: "desktop" },
+      }).pipe(
+        Effect.mapError(
+          (error) =>
+            new DesktopHostRequestError({ message: `The WSL server refused: ${error.message}` }),
+        ),
+        Effect.provide(context),
+      );
+      return result.access_token;
+    }),
+    // The shell's updater follows the saved track; it saves a new one here with the settings.
+    "shell.setUpdateChannel": (params) =>
+      decode(DesktopUpdateChannelSchema)(params).pipe(
+        Effect.flatMap((channel) => appSettings.setUpdateChannel(channel)),
+        Effect.asVoid,
+      ),
     "shell.pageLoaded": () =>
       Effect.sync(() => {
         page.emit("did-navigate");
@@ -300,19 +376,25 @@ export const makeHostMethods = Effect.gen(function* () {
       params: unknown,
     ) {
       const enabled = yield* decode(Schema.Boolean)(params);
+      const wasWslPrimary = yield* wslPrimaryNow;
       yield* enabled ? appSettings.setWslBackendEnabled(true) : appSettings.applyWslWindowsFallback;
+      return yield* relaunchIfPrimaryMoved(wasWslPrimary);
+    }),
+    "wsl.setDistro": Effect.fn("desktop.host.wsl.setDistro")(function* (params: unknown) {
+      const distro = yield* decode(Schema.NullOr(Schema.String))(params);
+      const change = yield* appSettings.setWslDistro(distro);
+      // A WSL primary picks its distro when it starts.
+      if (change.changed && (yield* wslPrimaryNow)) {
+        yield* shell.call("relaunch").pipe(Effect.ignore);
+        return yield* wslState;
+      }
       return yield* reconcileWsl;
     }),
-    "wsl.setDistro": (params) =>
-      decode(Schema.NullOr(Schema.String))(params).pipe(
-        Effect.flatMap((distro) => appSettings.setWslDistro(distro)),
-        Effect.andThen(reconcileWsl),
-      ),
     "wsl.setOnly": Effect.fn("desktop.host.wsl.setOnly")(function* (params: unknown) {
       const enabled = yield* decode(Schema.Boolean)(params);
-      if (enabled) return yield* new DesktopHostRequestError({ message: WSL_ONLY_NOT_RUN });
-      yield* appSettings.setWslOnly(false);
-      return yield* reconcileWsl;
+      const wasWslPrimary = yield* wslPrimaryNow;
+      yield* appSettings.setWslOnly(enabled);
+      return yield* relaunchIfPrimaryMoved(wasWslPrimary);
     }),
     "wsl.pickFolderDefaultPath": Effect.fn("desktop.host.wsl.pickFolderDefaultPath")(function* (
       params: unknown,

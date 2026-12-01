@@ -3,11 +3,109 @@
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use semver::Version;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime, Url};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 pub const UPDATE_STATE_EVENT: &str = "devbench://update-state";
+/// GitHub serves the stable feed from the release marked latest. The nightly feed is the
+/// `nightly.json` of a fixed prerelease, which every nightly build replaces.
+const STABLE_FEED_PATH: &str = "/releases/latest/download/latest.json";
+const NIGHTLY_FEED_PATH: &str = "/releases/download/nightly-feed/nightly.json";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Channel {
+    Latest,
+    Nightly,
+}
+
+impl Channel {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "latest" => Some(Self::Latest),
+            "nightly" => Some(Self::Nightly),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Latest => "latest",
+            Self::Nightly => "nightly",
+        }
+    }
+
+    /// The track a build belongs to, as `desktopUpdateChannelOf` in `@devbench/shared/cliRelease`
+    /// reads it: `X.Y.Z-nightly.YYYYMMDD.N` is Nightly, everything else (previews too) Stable.
+    pub fn of(version: &Version) -> Self {
+        let nightly = version
+            .pre
+            .as_str()
+            .strip_prefix("nightly.")
+            .and_then(|rest| rest.split_once('.'))
+            .is_some_and(|(date, build)| {
+                date.len() == 8
+                    && date.bytes().all(|b| b.is_ascii_digit())
+                    && !build.is_empty()
+                    && build.bytes().all(|b| b.is_ascii_digit())
+            });
+        if nightly {
+            Self::Nightly
+        } else {
+            Self::Latest
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Latest => "Stable",
+            Self::Nightly => "Nightly",
+        }
+    }
+}
+
+/// The nightly feed beside a stable one: the fixed `nightly-feed` release on GitHub, or a
+/// `nightly.json` next to the `latest.json` of any other feed (a mirror, a local test feed).
+pub fn nightly_endpoint(stable: &Url) -> Option<Url> {
+    let text = stable.as_str();
+    if let Some(base) = text.strip_suffix(STABLE_FEED_PATH) {
+        return Url::parse(&format!("{base}{NIGHTLY_FEED_PATH}")).ok();
+    }
+    let base = text.strip_suffix("latest.json")?;
+    Url::parse(&format!("{base}nightly.json")).ok()
+}
+
+/// Whether a release on the feed is offered: only releases of the chosen track, and only newer
+/// ones unless a track switch named the oldest release it may install, as in the Electron shell.
+pub fn offerable(
+    current: &Version,
+    remote: &Version,
+    channel: Channel,
+    floor: Option<&Version>,
+) -> bool {
+    if Channel::of(remote) != channel {
+        return false;
+    }
+    match floor {
+        Some(floor) => remote >= floor && remote != current,
+        None => Channel::of(current) == channel && remote > current,
+    }
+}
+
+// Clients localize `trackMismatch`; this English text serves older pages and remote reports.
+fn track_mismatch_message(build: Channel, saved: Channel) -> String {
+    let (build, saved) = (build.label(), saved.label());
+    format!(
+        "This {build} build can't update from the {saved} track on its own. Switch the update track back to {build}, or use Review beside Update track to retry the switch to {saved}."
+    )
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackMismatch {
+    build_channel: &'static str,
+}
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -36,12 +134,14 @@ pub struct UpdateState {
     message: Option<String>,
     error_context: Option<&'static str>,
     can_retry: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    track_mismatch: Option<TrackMismatch>,
 }
 
 #[derive(Serialize)]
 pub struct CheckResult {
     checked: bool,
-    state: UpdateState,
+    pub state: UpdateState,
 }
 
 #[derive(Serialize)]
@@ -55,10 +155,15 @@ struct Inner {
     state: UpdateState,
     update: Option<Update>,
     downloaded: Option<Vec<u8>>,
+    channel: Channel,
+    /// The release a track switch checked; nothing older is offered after it.
+    floor: Option<Version>,
 }
 
 pub struct Updates {
     inner: Mutex<Inner>,
+    current: Version,
+    stable_endpoints: Vec<Url>,
 }
 
 const ARCH: &str = if cfg!(target_arch = "aarch64") {
@@ -70,13 +175,23 @@ const ARCH: &str = if cfg!(target_arch = "aarch64") {
 };
 
 impl Updates {
-    pub fn new(current_version: String, enabled: bool) -> Self {
+    pub fn new(
+        current_version: String,
+        enabled: bool,
+        channel: Channel,
+        stable_endpoints: Vec<Url>,
+    ) -> Self {
+        let current = Version::parse(&current_version).unwrap_or_else(|_| Version::new(0, 0, 0));
         Self {
+            current,
+            stable_endpoints,
             inner: Mutex::new(Inner {
+                channel,
+                floor: None,
                 state: UpdateState {
                     enabled,
                     status: if enabled { "idle" } else { "disabled" },
-                    channel: "latest",
+                    channel: channel.as_str(),
                     current_version,
                     host_arch: ARCH,
                     app_arch: ARCH,
@@ -91,11 +206,91 @@ impl Updates {
                         .then(|| "Updates are turned off in development builds.".to_string()),
                     error_context: None,
                     can_retry: false,
+                    track_mismatch: None,
                 },
                 update: None,
                 downloaded: None,
             }),
         }
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.inner.lock().unwrap().state.enabled
+    }
+
+    fn endpoints(&self, channel: Channel) -> Vec<Url> {
+        match channel {
+            Channel::Latest => self.stable_endpoints.clone(),
+            Channel::Nightly => self
+                .stable_endpoints
+                .iter()
+                .filter_map(nightly_endpoint)
+                .collect(),
+        }
+    }
+
+    /// Follows another track from now on. With `minimum_version` (a track switch's checked
+    /// release) it may go back to an older build of that track, never below that release.
+    pub async fn set_channel<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        channel: Channel,
+        minimum_version: Option<String>,
+    ) -> Result<UpdateState, String> {
+        let floor = match minimum_version.as_deref() {
+            Some(version) => Some(
+                Version::parse(version.trim_start_matches('v'))
+                    .map_err(|_| format!("{version} is not a release version."))?,
+            ),
+            None => None,
+        };
+        if self.inner.lock().unwrap().state.status == "downloading" {
+            return Err(format!(
+                "Cannot change the desktop update channel to {} while an update download action is in progress.",
+                channel.as_str()
+            ));
+        }
+        // The desktop host owns the desktop settings file; the channel is saved with them.
+        if let Some(host) = app.try_state::<std::sync::Arc<crate::host::Host>>() {
+            host.call("shell.setUpdateChannel", channel.as_str().into())
+                .await
+                .map_err(|error| {
+                    format!(
+                        "Failed to persist the {} desktop update channel: {error}",
+                        channel.as_str()
+                    )
+                })?;
+        }
+        let unchanged = {
+            let mut inner = self.inner.lock().unwrap();
+            let unchanged = inner.channel == channel
+                && Channel::of(&self.current) == channel
+                && floor.is_none();
+            inner.channel = channel;
+            inner.floor = floor;
+            inner.state.channel = channel.as_str();
+            if !unchanged {
+                inner.update = None;
+                inner.downloaded = None;
+                inner.state.available_version = None;
+                inner.state.downloaded_version = None;
+                inner.state.release_notes.clear();
+                inner.state.download_percent = None;
+                inner.state.track_mismatch = None;
+                inner.state.message = None;
+                inner.state.error_context = None;
+                if inner.state.enabled {
+                    inner.state.status = "idle";
+                }
+            }
+            unchanged
+        };
+        if unchanged || !self.enabled() {
+            let state = self.state();
+            let _ = app.emit(UPDATE_STATE_EVENT, state.clone());
+            return Ok(state);
+        }
+        Ok(self.check(app).await.state)
     }
 
     pub fn state(&self) -> UpdateState {
@@ -127,13 +322,48 @@ impl Updates {
             inner.state.message = None;
             inner.state.error_context = None;
         });
-        let result = match app.updater() {
+        let (channel, floor) = {
+            let inner = self.inner.lock().unwrap();
+            (inner.channel, inner.floor.clone())
+        };
+        let comparator_floor = floor.clone();
+        let result = match app
+            .updater_builder()
+            .endpoints(self.endpoints(channel))
+            .map(|builder| {
+                builder.version_comparator(move |current, remote| {
+                    offerable(
+                        &current,
+                        &remote.version,
+                        channel,
+                        comparator_floor.as_ref(),
+                    )
+                })
+            })
+            .and_then(|builder| builder.build())
+        {
             Ok(updater) => updater.check().await,
             Err(error) => Err(error),
         };
+        let build_channel = Channel::of(&self.current);
         let state = self.change(app, |inner| {
             inner.state.checked_at = Some(now_iso());
+            inner.state.track_mismatch = None;
             match result {
+                // Without a switch's floor, a build on another track than the saved one never
+                // updates on its own; say why instead of calling it up to date.
+                Ok(None) if floor.is_none() && build_channel != channel => {
+                    inner.state.status = "error";
+                    inner.state.message = Some(track_mismatch_message(build_channel, channel));
+                    inner.state.error_context = Some("check");
+                    inner.state.can_retry = false;
+                    inner.state.available_version = None;
+                    inner.state.release_notes.clear();
+                    inner.state.track_mismatch = Some(TrackMismatch {
+                        build_channel: build_channel.as_str(),
+                    });
+                    inner.update = None;
+                }
                 Ok(Some(update)) => {
                     let already_downloaded =
                         inner.state.downloaded_version.as_deref() == Some(update.version.as_str());
@@ -303,7 +533,7 @@ fn release_notes(update: &Update) -> Vec<ReleaseNote> {
     }]
 }
 
-fn now_iso() -> String {
+pub fn now_iso() -> String {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_secs() as i64)
@@ -334,7 +564,78 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 
 #[cfg(test)]
 mod tests {
-    use super::civil_from_days;
+    use super::*;
+
+    fn v(text: &str) -> Version {
+        Version::parse(text).unwrap()
+    }
+
+    #[test]
+    fn reads_the_track_of_a_build() {
+        assert_eq!(Channel::of(&v("0.5.0")), Channel::Latest);
+        assert_eq!(
+            Channel::of(&v("0.6.0-nightly.20261201.3")),
+            Channel::Nightly
+        );
+        assert_eq!(Channel::of(&v("0.6.0-preview.20261201.3")), Channel::Latest);
+        assert_eq!(Channel::of(&v("0.6.0-beta.1")), Channel::Latest);
+        assert_eq!(Channel::of(&v("0.6.0-nightly.2026120.3")), Channel::Latest);
+    }
+
+    #[test]
+    fn offers_only_the_chosen_track() {
+        let stable = v("0.5.0");
+        let nightly = v("0.6.0-nightly.20261201.1");
+        // Stable follows newer stable releases only.
+        assert!(offerable(&stable, &v("0.5.1"), Channel::Latest, None));
+        assert!(!offerable(&stable, &v("0.4.9"), Channel::Latest, None));
+        assert!(!offerable(&stable, &nightly, Channel::Latest, None));
+        // A stable build that switched to Nightly takes nightlies from the checked one on.
+        assert!(offerable(
+            &stable,
+            &nightly,
+            Channel::Nightly,
+            Some(&nightly)
+        ));
+        assert!(!offerable(&stable, &nightly, Channel::Nightly, None));
+        // A nightly build going back to Stable may install an older stable, not one below the floor.
+        assert!(offerable(
+            &nightly,
+            &v("0.5.0"),
+            Channel::Latest,
+            Some(&v("0.5.0"))
+        ));
+        assert!(!offerable(
+            &nightly,
+            &v("0.4.9"),
+            Channel::Latest,
+            Some(&v("0.5.0"))
+        ));
+        assert!(!offerable(&nightly, &v("0.5.0"), Channel::Latest, None));
+        // Nightlies follow newer nightlies.
+        assert!(offerable(
+            &nightly,
+            &v("0.6.0-nightly.20261202.1"),
+            Channel::Nightly,
+            None
+        ));
+    }
+
+    #[test]
+    fn finds_the_nightly_feed_beside_the_stable_one() {
+        let github =
+            Url::parse("https://github.com/o/r/releases/latest/download/latest.json").unwrap();
+        assert_eq!(
+            nightly_endpoint(&github).unwrap().as_str(),
+            "https://github.com/o/r/releases/download/nightly-feed/nightly.json"
+        );
+        let local = Url::parse("http://127.0.0.1:8123/latest.json").unwrap();
+        assert_eq!(
+            nightly_endpoint(&local).unwrap().as_str(),
+            "http://127.0.0.1:8123/nightly.json"
+        );
+        assert!(nightly_endpoint(&Url::parse("https://example.test/feed").unwrap()).is_none());
+    }
 
     #[test]
     fn converts_days_to_dates() {

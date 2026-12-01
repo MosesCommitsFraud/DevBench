@@ -30,19 +30,30 @@ const COMMANDS: &[&str] = &[
     "notification_close",
     "app_quit",
     "window_zoom",
+    "update_set_channel",
 ];
 
 fn main() {
-    // `pnpm --filter @devbench/desktop-tauri build:bridge` writes the bridge the window injects.
-    let bridge = PathBuf::from("../dist/bridge.js");
-    println!("cargo:rerun-if-changed=../dist/bridge.js");
-    let out =
-        PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets OUT_DIR")).join("bridge.js");
-    let script = std::fs::read_to_string(&bridge).unwrap_or_else(|_| {
-        println!("cargo:warning=dist/bridge.js is missing; build it with `pnpm --filter @devbench/desktop-tauri build:bridge`.");
-        "console.error('The DevBench desktop bridge was not built.');".to_string()
-    });
-    std::fs::write(out, script).expect("OUT_DIR is writable");
+    // `pnpm --filter @devbench/desktop-tauri build:bridge` writes the scripts the window injects.
+    let out_dir = PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets OUT_DIR"));
+    for (name, fallback) in [
+        (
+            "bridge.js",
+            "console.error('The DevBench desktop bridge was not built.');",
+        ),
+        (
+            "splash.js",
+            "console.error('The DevBench startup page was not built.');",
+        ),
+    ] {
+        let source = PathBuf::from("../dist").join(name);
+        println!("cargo:rerun-if-changed=../dist/{name}");
+        let script = std::fs::read_to_string(&source).unwrap_or_else(|_| {
+            println!("cargo:warning=dist/{name} is missing; build it with `pnpm --filter @devbench/desktop-tauri build:bridge`.");
+            fallback.to_string()
+        });
+        std::fs::write(out_dir.join(name), script).expect("OUT_DIR is writable");
+    }
 
     tauri_build::try_build(
         tauri_build::Attributes::new()

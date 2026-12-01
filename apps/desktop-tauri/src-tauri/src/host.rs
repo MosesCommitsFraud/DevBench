@@ -171,8 +171,13 @@ impl Host {
             // A restarted host starts without the server's port; the first one gets it from setup.
             if !first {
                 let host = self.clone();
+                // In WSL-only mode the host also runs the primary, which went with it.
+                let wsl_primary = app
+                    .try_state::<crate::startup::WslPrimaryMode>()
+                    .is_some_and(|mode| mode.0.load(Ordering::SeqCst));
                 tauri::async_runtime::spawn(async move {
-                    let _ = host.call("shell.start", json!({ "port": host.port })).await;
+                    let start = json!({ "port": host.port, "wslPrimary": wsl_primary });
+                    let _ = host.call("shell.start", start).await;
                 });
             }
             first = false;
@@ -337,6 +342,13 @@ async fn read_messages(
             }
             Some("event") => {
                 let payload = message.get("payload").cloned().unwrap_or(Value::Null);
+                // The shell's own: it opens the page once the WSL primary is ready.
+                if message.get("event").and_then(Value::as_str) == Some("wslPrimary.changed") {
+                    if let Some(startup) = app.try_state::<Arc<crate::startup::Startup>>() {
+                        startup.wsl_primary_changed(&app, &payload);
+                    }
+                    continue;
+                }
                 let event = match message.get("event").and_then(Value::as_str) {
                     Some("ssh.passwordPrompt") => SSH_PASSWORD_PROMPT_EVENT,
                     Some("ssh.passwordPromptSettled") => SSH_PASSWORD_PROMPT_SETTLED_EVENT,

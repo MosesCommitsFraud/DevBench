@@ -54,8 +54,34 @@ do yet.
   grant. Navigation to any other origin is cancelled and web links open in the system browser.
 - **The server dies with the app.** On Windows the server runs in a job object that kills its
   whole process tree when the app exits, even if the app crashes. The shell restarts a crashed
-  server on the same port, at most three times in two minutes; the local bearer session survives
-  restarts because sessions are stored by the server.
+  server on the same port after a delay that doubles up to ten seconds, for as long as the app
+  runs, as the Electron shell does; the local bearer session survives restarts because sessions
+  are stored by the server.
+- **A server that cannot start gets the recovery screen.** After three starts in a row that
+  never became ready (or at once for the managed policy's exit code 77), the window shows the
+  Electron shell's startup recovery screen with the server's last output, while restarts go on
+  behind it. It is the splash page with `src/splash.ts` injected as a second initialization
+  script, only into pages outside the app's origins, and translated from the app's own catalog
+  (`src/i18n`, checked by `pnpm i18n:check` like the web and Electron catalogs) because it must
+  work when the server, and the desktop host that is the same executable, cannot run. The shell
+  renders states with `window.__devbenchSplash.render` and draws again when the page finishes
+  loading, since an `eval` before that is lost. Buttons are links to
+  `https://startup-recovery.invalid/<action>`, which the navigation handler cancels and runs, so
+  the page needs no IPC grant.
+- **Another server holding the DevBench home is found before the start.** The server's ownership
+  lock is an exclusive SQLite transaction on `server-owner.sqlite`; the shell takes and drops the
+  shared lock a SQLite reader would take (`LockFileEx` on SQLite's shared byte range), which fails
+  only while that transaction is held, so it needs no SQLite of its own. It waits eight seconds
+  for a server that is quitting (an update's relaunch), then shows the Electron dialog's text for
+  the owner in `server-runtime.json`, with retry, stopping that server (not the background
+  service, which its launcher would restart), and opening without the local environment for this
+  launch. Exit code 78 from the server leads to the same screen.
+- **A server a previous run left behind is stopped by its identity.** The shell writes
+  `desktop-backend.json` with its own and its servers' PIDs and creation times (the child it
+  spawned, and the server that recorded itself as the owner, in case a launcher sits between).
+  At the next start, before the port is chosen, it stops those processes only if the run that
+  recorded them is gone and each PID still has the recorded creation time. The job object makes
+  this rare; it covers a server that ended up outside the job.
 - **Own title bar on Windows.** The window is frameless. The bridge draws the caption buttons,
   starts window drags on elements whose computed `-webkit-app-region` is `drag` (the same CSS the
   Electron shell honors), and stands in for `navigator.windowControlsOverlay` with a 40 px title
@@ -67,6 +93,23 @@ do yet.
 - **Updates come from the GitHub releases of this repository** through `tauri-plugin-updater`
   and `latest.json`, with the identifier and public key of the earlier Tauri builds, so installs
   of those versions update into this app. See the [release runbook](../operations/03_release.md).
+- **The update track picks the feed.** Stable reads the configured `latest.json`; Nightly reads
+  `nightly.json` beside it (on GitHub, the fixed `nightly-feed` release). The comparator offers
+  only builds of the chosen track, and only newer ones unless a track switch named its floor, as
+  the Electron shell's `offerable` does. The track is saved by the desktop host
+  (`shell.setUpdateChannel`), which owns `desktop-settings.json`.
+- **The server reaches the app through two named pipes.** The server's desktop host channel
+  (`DesktopHostReceiver`) reads the app's messages from one descriptor and writes its own to
+  another; the Electron shell passes them as extra descriptors, which Rust's process API cannot
+  on Windows. The shell creates `\\.\pipe\devbench-host-<random>` and its control twin per
+  launch (one instance each, created first, remote clients refused), names them in the bootstrap
+  (`desktopHostPipe`, `desktopHostControlPipe`), and serves them only once the client's PID is the
+  server it spawned. The server opens them with `fs.openSync`, so the rest of the receiver works
+  on descriptors as before. Over it the shell reports power as the Electron shell does on Windows
+  (battery or AC, battery saver, idle time, a locked input desktop, sleep and resume from a
+  suspend notification, and the CPU speed limit; no thermal state, which Windows does not give),
+  and handles the server's update requests: check and download, report ready, install on commit.
+  With the updater on it sends `desktopAppUpdate: true`, so the server leaves updating to the app.
 - **Shared desktop services run in Node, not Rust.** SSH environments, network access, WSL,
   the CLI command and provider sign-in were written for the Electron main process as Effect
   services without Electron in them. They live in `packages/desktop-core`, which both shells use;
@@ -92,7 +135,7 @@ do yet.
 - **SSH tunnel claims follow the page.** A tunnel opened while adding an SSH environment stays
   only if the connection catalog is saved with its claim; the host writes that catalog through
   the shell and drops unsaved claims when the page reloads, as Electron does per renderer.
-- **The host runs the WSL backend; the shell keeps the primary.** The Windows server's lifecycle
+- **The host runs the WSL backend; the shell keeps the Windows primary.** The Windows server's lifecycle
   is tied to the window's origin, its grant and the readiness page, so it stays in Rust. The WSL
   backend is the Electron one, moved to `packages/desktop-core` (backend manager, registry, WSL
   launch, runtime install into the distro, restart policy) and run by the host, which already has
@@ -106,9 +149,21 @@ do yet.
   (`localEnvironments.changed`, forwarded as `devbench://local-environments`) whenever the backend
   starts, stops or becomes ready, and a read of a copy older than a minute fetches a fresh one,
   since the bootstrap token rotates. Turning the WSL backend on or off needs no relaunch.
-- **No WSL-only mode.** The primary is the shell's Windows server, so `setWslOnly(true)` is
-  refused; a WSL-only setting the Electron app saved keeps the WSL backend off until it is turned
-  off.
+- **WSL-only mode keeps the page's origin.** With WSL only on, the desktop host runs the
+  primary in WSL (`DesktopWslPrimary`, the WSL launch registered as `primary`) on the next free
+  port after the page's, because mirrored networking shares loopback ports. The page stays on
+  the shell's origin, served by the shell itself in packaged builds (`static_site.rs`, as without
+  a local environment) and by Vite in development, so the grant, `localStorage` and the sticky
+  port do not change. The shell shows the splash until the host reports the primary ready, then
+  opens the page with the primary's bootstrap in a query parameter: the page reads its primary
+  synchronously before the host could answer, so the bridge takes it from the URL, keeps it in
+  `sessionStorage` for reloads and removes it from the URL before the app reads it. The bearer
+  session comes from the host (`shell.primaryBearerToken`), which holds the WSL launch's bootstrap
+  secret. A primary that comes back at another address reloads the page. Turning WSL only, the
+  WSL backend or the distro on or off while WSL only is on relaunches the app. A distro that
+  cannot run the server turns WSL only off (as the Electron shell does) and the splash says so
+  before the app relaunches on Windows; one that is only unavailable now opens on Windows for one
+  launch. Without WSL installed, the shell starts its Windows server.
 - **The Linux runtime is built on Linux.** The WSL backend runs the Linux x64 CLI archive (the
   `devbench` executable with its libatomic, RUNPATH set with patchelf; `--without-client`, since
   the primary serves the page, which halves it), installed into
@@ -193,27 +248,27 @@ webview into the page or these features need a local browser.
 Methods the web app checks before offering a feature return "not available" answers it already
 handles in browsers: empty lists, a disabled state, or a rejected promise for actions.
 
-| Area                                  | Methods                                                                                                                                                                                                                                            | State                                         |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| Local environment                     | `getLocalEnvironmentBootstraps`, `getLocalEnvironmentBearerToken`, `getLocalEnvironmentEnabled`, `getDatabaseMigrationProgress`, `getHostEnvironmentId`                                                                                            | Implemented                                   |
-| Persistence                           | `getClientSettings`, `setClientSettings`, `getConnectionCatalog`, `setConnectionCatalog` (with an SSH tunnel claim through the host)                                                                                                               | Implemented                                   |
-| Platform and branding                 | `getClientPlatform`, `getAppBranding`, `getSystemLocale`, `getPreferredSystemLanguages`                                                                                                                                                            | Implemented                                   |
-| Dialogs and links                     | `pickFolder`, `pickProjectFavicon`, `pickThemeFiles`, `openExternal` (http, https, mailto only)                                                                                                                                                    | Implemented                                   |
-| Window                                | `setTheme`, `revealWindow`, `getWindowFullscreenState`, `onWindowFullscreenStateChange`, `getWindowZoomFactor` (kept across launches)                                                                                                              | Implemented                                   |
-| Keyboard                              | `onQuitShortcut` (Ctrl+Q with the quit confirmation setting), `onMenuAction` (Ctrl+, opens settings); F11, Ctrl+M and zoom from the bridge                                                                                                         | Implemented                                   |
-| Notifications                         | `setNotificationBadge` (taskbar overlay), `onNotificationBadgeClear`; web `Notification` as Windows toasts, a click opens the thread                                                                                                               | Implemented                                   |
-| Updates                               | `getUpdateState`, `checkForUpdate`, `downloadUpdate`, `installUpdate`, `onUpdateState`, `setUpdateChannel` (`latest` only)                                                                                                                         | Implemented; off in development builds        |
-| App links                             | `webLinks.setReady`, `webLinks.onOpen` (`devbench://` and web links from the OS)                                                                                                                                                                   | Implemented                                   |
-| Context menus, paste                  | `showContextMenu` (resolves `null`; the web app draws its own menus), `pasteAsText`                                                                                                                                                                | Implemented                                   |
-| SSH environments                      | `discoverSshHosts`, `resolveSshHost`, `ensureSshEnvironment`, `fetchSshEnvironmentDescriptor`, `bootstrapSshBearerSession`, `fetchSshSessionState`, `releaseSshTunnelClaim`, `disconnectSshEnvironment`, `resolveSshPasswordPrompt`, prompt events | Implemented (host)                            |
-| WSL                                   | `getWslState`, `setWslBackendEnabled`, `setWslDistro`, `setWslOnly` (`true` rejects), WSL entries in `getLocalEnvironmentBootstraps`, `toLocalBackendPath`, `pickFolder` for WSL environments                                                      | Implemented (host); WSL-only mode not planned |
-| Network access                        | `getServerExposureState`, `getAdvertisedEndpoints`, `setServerExposureMode`, `setTailscaleServeEnabled`                                                                                                                                            | Implemented (host)                            |
-| Embedded browser                      | `preview` is absent; tabs stream from the server's browser as on the web, see [Browser tabs](#browser-tabs)                                                                                                                                        | Not planned for now                           |
-| Turning off the local environment     | `setLocalEnvironmentEnabled` (relaunches)                                                                                                                                                                                                          | Implemented (host)                            |
-| Provider sign-in through the app      | `receiveProviderAuthCallback`, `cancelProviderAuthCallback` (loopback callback as in Electron)                                                                                                                                                     | Implemented (host)                            |
-| CLI command, drag-out, media, editors | `cliCommand.*` and `probeRemoteEditors` (host), `readMedia` (shell, without the page's cookies); `startFileDrag` (OLE drag), `getPathForFile` (WebView2's file paths)                                                                              | Implemented                                   |
-| macOS only                            | `openSystemSettings`, `checkSystemPermission` (false), `appleSpeech` (absent)                                                                                                                                                                      | Not planned on Windows                        |
-| No equivalent needed                  | `onTrackpadScrollBegin/End` (macOS trackpads), `appActivation.*` (no-ops)                                                                                                                                                                          | Pending where the Electron shell has a use    |
+| Area                                  | Methods                                                                                                                                                                                                                                            | State                                      |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| Local environment                     | `getLocalEnvironmentBootstraps`, `getLocalEnvironmentBearerToken`, `getLocalEnvironmentEnabled`, `getDatabaseMigrationProgress`, `getHostEnvironmentId`                                                                                            | Implemented                                |
+| Persistence                           | `getClientSettings`, `setClientSettings`, `getConnectionCatalog`, `setConnectionCatalog` (with an SSH tunnel claim through the host)                                                                                                               | Implemented                                |
+| Platform and branding                 | `getClientPlatform`, `getAppBranding`, `getSystemLocale`, `getPreferredSystemLanguages`                                                                                                                                                            | Implemented                                |
+| Dialogs and links                     | `pickFolder`, `pickProjectFavicon`, `pickThemeFiles`, `openExternal` (http, https, mailto only)                                                                                                                                                    | Implemented                                |
+| Window                                | `setTheme`, `revealWindow`, `getWindowFullscreenState`, `onWindowFullscreenStateChange`, `getWindowZoomFactor` (kept across launches)                                                                                                              | Implemented                                |
+| Keyboard                              | `onQuitShortcut` (Ctrl+Q with the quit confirmation setting), `onMenuAction` (Ctrl+, opens settings); F11, Ctrl+M and zoom from the bridge                                                                                                         | Implemented                                |
+| Notifications                         | `setNotificationBadge` (taskbar overlay), `onNotificationBadgeClear`; web `Notification` as Windows toasts, a click opens the thread                                                                                                               | Implemented                                |
+| Updates                               | `getUpdateState`, `checkForUpdate`, `downloadUpdate`, `installUpdate`, `onUpdateState`, `setUpdateChannel` (Stable and Nightly, with a switch's floor)                                                                                             | Implemented; off in development builds     |
+| App links                             | `webLinks.setReady`, `webLinks.onOpen` (`devbench://` and web links from the OS)                                                                                                                                                                   | Implemented                                |
+| Context menus, paste                  | `showContextMenu` (resolves `null`; the web app draws its own menus), `pasteAsText`                                                                                                                                                                | Implemented                                |
+| SSH environments                      | `discoverSshHosts`, `resolveSshHost`, `ensureSshEnvironment`, `fetchSshEnvironmentDescriptor`, `bootstrapSshBearerSession`, `fetchSshSessionState`, `releaseSshTunnelClaim`, `disconnectSshEnvironment`, `resolveSshPasswordPrompt`, prompt events | Implemented (host)                         |
+| WSL                                   | `getWslState`, `setWslBackendEnabled`, `setWslDistro`, `setWslOnly` (relaunches), WSL entries in `getLocalEnvironmentBootstraps`, `toLocalBackendPath`, `pickFolder` for WSL environments                                                          | Implemented (host)                         |
+| Network access                        | `getServerExposureState`, `getAdvertisedEndpoints`, `setServerExposureMode`, `setTailscaleServeEnabled`                                                                                                                                            | Implemented (host)                         |
+| Embedded browser                      | `preview` is absent; tabs stream from the server's browser as on the web, see [Browser tabs](#browser-tabs)                                                                                                                                        | Not planned for now                        |
+| Turning off the local environment     | `setLocalEnvironmentEnabled` (relaunches)                                                                                                                                                                                                          | Implemented (host)                         |
+| Provider sign-in through the app      | `receiveProviderAuthCallback`, `cancelProviderAuthCallback` (loopback callback as in Electron)                                                                                                                                                     | Implemented (host)                         |
+| CLI command, drag-out, media, editors | `cliCommand.*` and `probeRemoteEditors` (host), `readMedia` (shell, without the page's cookies); `startFileDrag` (OLE drag), `getPathForFile` (WebView2's file paths)                                                                              | Implemented                                |
+| macOS only                            | `openSystemSettings`, `checkSystemPermission` (false), `appleSpeech` (absent)                                                                                                                                                                      | Not planned on Windows                     |
+| No equivalent needed                  | `onTrackpadScrollBegin/End` (macOS trackpads), `appActivation.*` (no-ops)                                                                                                                                                                          | Pending where the Electron shell has a use |
 
 ## Traps
 
@@ -221,6 +276,11 @@ handles in browsers: empty lists, a disabled state, or a rejected promise for ac
   shell exports for the WSL backend and its runtime cache; without either it is `~/.devbench`
   in the distro. Point it at a temporary directory when testing so the distro's own DevBench
   state stays untouched.
+- The desktop host reads `desktop-settings.json` only when it starts (`appSettings.load`); until
+  then its services see the defaults, and a change saved before would write them over the file.
+- The recovery screens' strings live in `apps/desktop-tauri/src/i18n`. After changing them, run
+  `vp run i18n:generate` in `apps/desktop-tauri` and translate the new keys in every locale;
+  strings the Electron catalog already has keep their keys, so their translations can be copied.
 - The host's stdout is the protocol. It routes Effect's loggers and `console.log` to stderr at
   startup; anything else that prints to stdout breaks the connection.
 - Turning the local environment on or off restarts the app. Under `vp run dev:tauri` the

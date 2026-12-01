@@ -48,7 +48,7 @@ const buildLabel = (distro: string | null): string =>
   distro === null ? "WSL (default distro)" : `WSL (${distro})`;
 
 // WSL auto-forwards loopback ports, so only IPv4 loopback availability matters.
-const scanForWslPort = Effect.fn("desktop.wslBackend.scanForWslPort")(function* (
+export const scanForWslPort = Effect.fn("desktop.wslBackend.scanForWslPort")(function* (
   startPort: number,
 ): Effect.fn.Return<number, NetService.NetError, NetService.NetService> {
   const net = yield* NetService.NetService;
