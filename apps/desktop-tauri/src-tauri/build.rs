@@ -23,6 +23,8 @@ const COMMANDS: &[&str] = &[
     "update_check",
     "update_download",
     "update_install",
+    "host_call",
+    "read_media",
 ];
 
 fn main() {

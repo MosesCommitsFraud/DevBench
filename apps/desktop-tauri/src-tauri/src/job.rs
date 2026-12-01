@@ -1,5 +1,5 @@
-//! A Windows job object that holds the server and everything it starts, so the whole tree
-//! ends with the app, even when the app itself is killed.
+//! A Windows job object that holds a child process (the server, the desktop host) and everything
+//! it starts, so the whole tree ends with the app, even when the app itself is killed.
 
 use std::ffi::c_void;
 
@@ -41,7 +41,7 @@ impl Job {
         }
         // SAFETY: `process` is the live handle of a child this app just spawned.
         if unsafe { AssignProcessToJobObject(self.0, process as HANDLE) } == 0 {
-            eprintln!("[desktop] Could not tie the server's lifetime to the app.");
+            eprintln!("[desktop] Could not tie a child process's lifetime to the app.");
         }
     }
 

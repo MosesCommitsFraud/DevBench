@@ -3,8 +3,10 @@
 
 mod backend;
 mod commands;
+mod host;
 #[cfg(windows)]
 mod job;
+mod static_site;
 mod storage;
 mod updates;
 
@@ -15,7 +17,7 @@ use std::time::Duration;
 use base64::Engine;
 use serde_json::json;
 use tauri::ipc::CapabilityBuilder;
-use tauri::webview::NewWindowResponse;
+use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::window::Color;
 use tauri::{
     App, AppHandle, Manager, RunEvent, Theme, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
@@ -25,12 +27,13 @@ use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_window_state::{StateFlags, WindowExt};
 
-use backend::{Backend, BackendStatus, LaunchSpec};
+use backend::{Backend, BackendStatus, LaunchSpec, ServerExposure};
 use commands::WebLinks;
+use host::{Host, HostLaunch};
 use storage::Storage;
 use updates::Updates;
 
-const MAIN_WINDOW: &str = "main";
+pub(crate) const MAIN_WINDOW: &str = "main";
 const APP_SCHEME: &str = "devbench";
 const SPLASH_PAGE: &str = include_str!("../../splash/index.html");
 const BRIDGE_SCRIPT: &str = include_str!(concat!(env!("OUT_DIR"), "/bridge.js"));
@@ -62,7 +65,12 @@ const BRIDGE_PERMISSIONS: &[&str] = &[
     "allow-update-check",
     "allow-update-download",
     "allow-update-install",
+    "allow-host-call",
+    "allow-read-media",
 ];
+/// How long the server waits for the desktop host to say how it listens, when the settings ask
+/// for more than loopback. Without an answer it stays on loopback.
+const HOST_START_TIMEOUT: Duration = Duration::from_secs(30);
 /// Frameless on Windows: the app draws its own title bar, as the Electron shell does.
 const FRAMELESS: bool = cfg!(windows);
 
@@ -118,6 +126,60 @@ fn launch_spec(app: &App, state_dir: &Path, dev_url: Option<&Url>) -> LaunchSpec
     }
 }
 
+/// The desktop host is the server executable's `__desktop-host` command, from source in development.
+fn host_launch(app: &App, state_dir: &Path, dev_url: Option<&Url>) -> HostLaunch {
+    let version = app.package_info().version.to_string();
+    let mut env = vec![("DEVBENCH_DESKTOP_HOST_APP_VERSION".to_string(), version)];
+    let remove_env = vec![
+        "VITE_DEV_SERVER_URL".to_string(),
+        "DEVBENCH_DESKTOP_HOST_PACKAGED".to_string(),
+    ];
+    if IS_DEV {
+        let repo_root =
+            dunce_canonicalize(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.."));
+        let node = std::env::var("DEVBENCH_TAURI_NODE").unwrap_or_else(|_| "node".to_string());
+        let entry = std::env::var("DEVBENCH_TAURI_SERVER_ENTRY")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| repo_root.join("apps/server/src/bin.ts"));
+        if let Some(url) = dev_url {
+            // Development state lives apart, as it does for the server.
+            env.push(("VITE_DEV_SERVER_URL".to_string(), url.to_string()));
+        }
+        return HostLaunch {
+            program: PathBuf::from(node),
+            args: vec![
+                entry.to_string_lossy().into_owned(),
+                "__desktop-host".to_string(),
+            ],
+            cwd: repo_root,
+            env,
+            remove_env,
+            log_file: None,
+        };
+    }
+    env.push((
+        "DEVBENCH_DESKTOP_HOST_PACKAGED".to_string(),
+        "1".to_string(),
+    ));
+    let resources = app
+        .path()
+        .resource_dir()
+        .unwrap_or_else(|_| PathBuf::from("."));
+    let executable = if cfg!(windows) {
+        "devbench.exe"
+    } else {
+        "devbench"
+    };
+    HostLaunch {
+        program: resources.join("server").join(executable),
+        args: vec!["__desktop-host".to_string()],
+        cwd: app.path().home_dir().unwrap_or_else(|_| PathBuf::from(".")),
+        env,
+        remove_env,
+        log_file: Some(state_dir.join("logs").join("desktop-host.log")),
+    }
+}
+
 /// `canonicalize` on Windows returns a `\\?\` path, which Node does not accept as an entry.
 fn dunce_canonicalize(path: PathBuf) -> PathBuf {
     let Ok(canonical) = path.canonicalize() else {
@@ -154,7 +216,12 @@ fn bridge_capability(server_origin: &str) -> CapabilityBuilder {
         })
 }
 
-fn bridge_script(app: &App, backend: &Backend, app_origins: &[String]) -> String {
+fn bridge_script(
+    app: &App,
+    backend: &Backend,
+    app_origins: &[String],
+    local_environment_enabled: bool,
+) -> String {
     let version = app.package_info().version.to_string();
     let stage = if IS_DEV {
         "Dev"
@@ -187,6 +254,7 @@ fn bridge_script(app: &App, backend: &Backend, app_origins: &[String]) -> String
             "wsBaseUrl": backend.ws_base_url(),
         },
         "frameless": FRAMELESS,
+        "localEnvironmentEnabled": local_environment_enabled,
     });
     let origins = serde_json::to_string(app_origins).unwrap_or_else(|_| "[]".to_string());
     // Windows runs initialization scripts in subframes too; only the app's own top-level page
@@ -197,7 +265,7 @@ fn bridge_script(app: &App, backend: &Backend, app_origins: &[String]) -> String
     )
 }
 
-fn reveal(window: &WebviewWindow) {
+pub(crate) fn reveal(window: &WebviewWindow) {
     let _ = window.show();
     let _ = window.unminimize();
     let _ = window.set_focus();
@@ -238,6 +306,7 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         "userdata"
     });
     let storage = Storage::new(state_dir);
+    let startup = storage.read_startup_settings();
     let port = backend::choose_port(storage.read_port())
         .ok_or("No free port is left for the DevBench server.")?;
     storage.write_port(port);
@@ -248,6 +317,10 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         None
     };
     let spec = launch_spec(app, storage.state_dir(), dev_url.as_ref());
+    let desktop_host = Host::new(
+        host_launch(app, storage.state_dir(), dev_url.as_ref()),
+        port,
+    );
     let backend = Backend::new(spec, port, home);
     let server_url = Url::parse(&backend.http_base_url())?;
     let mut app_origins = vec![origin_of(&server_url)];
@@ -256,6 +329,8 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let updater_enabled = !IS_DEV && updater_configured(app);
+    app.manage(desktop_host.clone());
+    tauri::async_runtime::spawn(desktop_host.clone().supervise(app.handle().clone()));
     app.manage(storage);
     app.manage(Updates::new(
         app.package_info().version.to_string(),
@@ -263,10 +338,33 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     ));
     app.manage(WebLinks::default());
     app.manage(backend.clone());
-    tauri::async_runtime::spawn(backend.clone().supervise());
+    let static_site = if startup.local_environment_enabled {
+        start_backend(&backend, &desktop_host, port, startup.wider_than_loopback);
+        None
+    } else {
+        backend.disable();
+        tauri::async_runtime::spawn(desktop_host_start(desktop_host.clone(), port));
+        // Without a server, packaged builds serve the web app themselves on the same origin.
+        (!IS_DEV)
+            .then(|| {
+                let client = app
+                    .path()
+                    .resource_dir()
+                    .unwrap_or_else(|_| PathBuf::from("."))
+                    .join("server")
+                    .join("client");
+                static_site::bind(port).map(|listener| (listener, client))
+            })
+            .transpose()?
+    };
 
     app.add_capability(bridge_capability(&origin_of(&server_url)))?;
-    let script = bridge_script(app, &backend, &app_origins);
+    let script = bridge_script(
+        app,
+        &backend,
+        &app_origins,
+        startup.local_environment_enabled,
+    );
     let allowed_origins = app_origins;
     let opener = app.handle().clone();
     let popup_opener = app.handle().clone();
@@ -323,6 +421,18 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let _ = window.restore_state(StateFlags::all());
     window.show()?;
 
+    if !startup.local_environment_enabled {
+        if let Some((listener, client)) = static_site {
+            tauri::async_runtime::spawn(async move {
+                if let Err(error) = static_site::serve(listener, client).await {
+                    eprintln!("[desktop] Could not serve the app: {error}");
+                }
+            });
+        }
+        window.navigate(app_url)?;
+        return finish_setup(app, updater_enabled);
+    }
+
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         let mut status = backend.status();
@@ -356,6 +466,49 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
+    finish_setup(app, updater_enabled)
+}
+
+/// Hands the desktop host the server's port and returns how the server should listen.
+async fn desktop_host_start(desktop_host: Arc<Host>, port: u16) -> Option<ServerExposure> {
+    let started = tokio::time::timeout(
+        HOST_START_TIMEOUT,
+        desktop_host.call("shell.start", json!({ "port": port })),
+    )
+    .await;
+    match started {
+        Ok(Ok(config)) => serde_json::from_value(config).ok(),
+        Ok(Err(error)) => {
+            eprintln!("[desktop] The desktop helper did not start: {error}");
+            None
+        }
+        Err(_) => {
+            eprintln!("[desktop] The desktop helper did not answer in time.");
+            None
+        }
+    }
+}
+
+/// A loopback server starts at once; network access or Tailscale Serve waits for the host,
+/// which applies the managed policy and finds a network address before anything listens wider.
+fn start_backend(backend: &Arc<Backend>, desktop_host: &Arc<Host>, port: u16, wider: bool) {
+    if !wider {
+        tauri::async_runtime::spawn(backend.clone().supervise());
+    }
+    let backend = backend.clone();
+    let desktop_host = desktop_host.clone();
+    tauri::async_runtime::spawn(async move {
+        let exposure = desktop_host_start(desktop_host, port).await;
+        if wider {
+            backend.set_exposure(exposure.unwrap_or_default());
+            backend.supervise().await;
+        } else if let Some(exposure) = exposure.filter(|e| *e != ServerExposure::default()) {
+            backend.restart_with(exposure);
+        }
+    });
+}
+
+fn finish_setup(app: &mut App, updater_enabled: bool) -> Result<(), Box<dyn std::error::Error>> {
     if updater_enabled {
         let handle = app.handle().clone();
         tauri::async_runtime::spawn(async move {
@@ -432,7 +585,17 @@ pub fn run() {
             commands::update_check,
             commands::update_download,
             commands::update_install,
+            commands::host_call,
+            commands::read_media,
         ])
+        .on_page_load(|webview, payload| {
+            // A reload or navigation ends the page's unsaved SSH tunnel claims, as in Electron.
+            if webview.label() == MAIN_WINDOW && payload.event() == PageLoadEvent::Started {
+                if let Some(desktop_host) = webview.app_handle().try_state::<Arc<Host>>() {
+                    desktop_host.notify("shell.pageLoaded");
+                }
+            }
+        })
         .on_window_event(|window, event| {
             if let WindowEvent::Focused(true) = event {
                 if let Some(webview) = window.app_handle().get_webview_window(window.label()) {
@@ -446,9 +609,25 @@ pub fn run() {
 
     app.run(|app, event| {
         if let RunEvent::Exit = event {
-            if let Some(backend) = app.try_state::<Arc<Backend>>() {
-                tauri::async_runtime::block_on(backend.stop());
-            }
+            let backend = app
+                .try_state::<Arc<Backend>>()
+                .map(|state| state.inner().clone());
+            let desktop_host = app
+                .try_state::<Arc<Host>>()
+                .map(|state| state.inner().clone());
+            tauri::async_runtime::block_on(async move {
+                let stop_backend = async {
+                    if let Some(backend) = backend {
+                        backend.stop().await;
+                    }
+                };
+                let stop_host = async {
+                    if let Some(desktop_host) = desktop_host {
+                        desktop_host.stop().await;
+                    }
+                };
+                tokio::join!(stop_backend, stop_host);
+            });
         }
     });
 }

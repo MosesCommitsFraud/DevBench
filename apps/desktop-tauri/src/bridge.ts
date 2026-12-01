@@ -1,19 +1,29 @@
 /**
- * `window.desktopBridge` for the Tauri shell. The window injects this script into the app's
- * own origins before any app script runs; `window.__DEVBENCH_DESKTOP__` carries what the
- * synchronous methods return. Features the shell does not offer yet answer the way the web
- * app already handles: empty lists, "not available" states, or a rejected promise for actions.
+ * `window.desktopBridge` for the Tauri shell, injected into the app's own origins before any app
+ * script; `window.__DEVBENCH_DESKTOP__` carries what synchronous methods return. Missing features
+ * answer as the web app already handles: empty lists, "not available" states, rejected actions.
  */
 import type {
+  DesktopSshPasswordPromptCancelledType,
+  AdvertisedEndpoint,
+  AuthAccessTokenResult,
+  AuthSessionState,
   DesktopAppBranding,
   DesktopBridge,
   DesktopCliCommandState,
+  DesktopDiscoveredSshHost,
   DesktopEnvironmentBootstrap,
+  DesktopMediaRead,
   DesktopServerExposureState,
+  DesktopSshEnvironmentBootstrap,
+  DesktopSshEnvironmentTarget,
+  DesktopSshPasswordPromptRequest,
   DesktopUpdateActionResult,
   DesktopUpdateCheckResult,
   DesktopUpdateState,
   DesktopWslState,
+  EditorId,
+  ExecutionEnvironmentDescriptor,
   PickedThemeFile,
 } from "@devbench/contracts";
 import { ClientSettingsSchema } from "@devbench/contracts/settings";
@@ -33,6 +43,7 @@ interface DesktopShellConfig {
   readonly preferredLanguages: readonly string[];
   readonly localEnvironment: DesktopEnvironmentBootstrap;
   readonly frameless: boolean;
+  readonly localEnvironmentEnabled: boolean;
 }
 
 interface DesktopShellWindow {
@@ -44,6 +55,8 @@ const WEB_LINK_EVENT = "devbench://web-link";
 const BADGE_CLEAR_EVENT = "devbench://notification-badge-clear";
 const UPDATE_STATE_EVENT = "devbench://update-state";
 const RESIZE_EVENT = "tauri://resize";
+const SSH_PASSWORD_PROMPT_EVENT = "devbench://ssh-password-prompt";
+const SSH_PASSWORD_PROMPT_SETTLED_EVENT = "devbench://ssh-password-prompt-settled";
 
 const decodeClientSettings = Schema.decodeUnknownOption(ClientSettingsSchema);
 const encodeClientSettings = Schema.encodeSync(ClientSettingsSchema);
@@ -67,29 +80,55 @@ function notAvailable(feature: string): Error {
   return new Error(`${feature} is not available in this desktop app yet.`);
 }
 
-const WSL_UNAVAILABLE: DesktopWslState = {
-  enabled: false,
-  distro: null,
-  available: false,
-  wslOnly: false,
-  distros: [],
-  preflightError: null,
-};
+// Importing the constant would bundle all of the contracts into the injected script.
+const SSH_PASSWORD_PROMPT_CANCELLED: typeof DesktopSshPasswordPromptCancelledType =
+  "ssh-password-prompt-cancelled";
 
-const LOCAL_ONLY_EXPOSURE: DesktopServerExposureState = {
-  mode: "local-only",
-  endpointUrl: null,
-  advertisedHost: null,
-  tailscaleServeEnabled: false,
-  tailscaleServePort: 443,
-};
+/** The desktop host answers with a message string; the web app reads errors' messages. */
+async function hostCall<T>(method: string, params?: unknown): Promise<T> {
+  try {
+    return await invoke<T>("host_call", { method, params: params ?? null });
+  } catch (cause) {
+    throw new Error(typeof cause === "string" ? cause : String(cause), { cause });
+  }
+}
 
-const CLI_COMMAND_UNSUPPORTED: DesktopCliCommandState = {
-  supported: false,
-  installedPath: null,
-  onPath: false,
-  launcherPath: null,
-};
+function unwrapEnsureSshEnvironmentResult(result: unknown) {
+  if (
+    typeof result === "object" &&
+    result !== null &&
+    "type" in result &&
+    result.type === SSH_PASSWORD_PROMPT_CANCELLED
+  ) {
+    throw new Error(
+      "message" in result && typeof result.message === "string"
+        ? result.message
+        : "SSH authentication cancelled.",
+    );
+  }
+  return result as DesktopSshEnvironmentBootstrap;
+}
+
+/** `read_media` answers with a length-prefixed JSON head (status, type) and then the body. */
+async function readMedia(url: string): Promise<DesktopMediaRead | null> {
+  let bytes: ArrayBuffer;
+  try {
+    bytes = await invoke<ArrayBuffer>("read_media", { url });
+  } catch {
+    return null;
+  }
+  const view = new DataView(bytes);
+  const headLength = view.getUint32(0);
+  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 4, headLength))) as {
+    status: number;
+    mimeType: string;
+  };
+  return {
+    status: head.status,
+    mimeType: head.mimeType,
+    data: new Uint8Array(bytes, 4 + headLength),
+  };
+}
 
 function parseClientSettings(document: string | null) {
   if (document === null) return null;
@@ -177,11 +216,15 @@ function createBridge(config: DesktopShellConfig): DesktopBridge {
     revealWindow: () => invoke("reveal_window"),
     getSystemLocale: () => config.systemLocale,
     getPreferredSystemLanguages: () => config.preferredLanguages,
-    getLocalEnvironmentBootstraps: () => [config.localEnvironment],
-    getLocalEnvironmentEnabled: () => true,
-    setLocalEnvironmentEnabled: () =>
-      Promise.reject(notAvailable("Turning off the local environment")),
-    getLocalEnvironmentBearerToken: () => invoke<string>("local_bearer_token"),
+    getLocalEnvironmentBootstraps: () =>
+      config.localEnvironmentEnabled ? [config.localEnvironment] : [],
+    getLocalEnvironmentEnabled: () => config.localEnvironmentEnabled,
+    // The app relaunches when this changes, as the page's local environment is fixed.
+    setLocalEnvironmentEnabled: (enabled) => hostCall("localEnvironment.setEnabled", enabled),
+    getLocalEnvironmentBearerToken: () =>
+      config.localEnvironmentEnabled
+        ? invoke<string>("local_bearer_token")
+        : Promise.reject(new Error("The local environment is off.")),
     getClientSettings: async () =>
       parseClientSettings(await invoke<string | null>("client_settings_get")),
     setClientSettings: (settings) =>
@@ -189,26 +232,44 @@ function createBridge(config: DesktopShellConfig): DesktopBridge {
         document: JSON.stringify(encodeClientSettings(settings), null, 2),
       }),
     getConnectionCatalog: () => invoke<string | null>("connection_catalog_get"),
-    setConnectionCatalog: (catalog) => invoke<boolean>("connection_catalog_set", { catalog }),
-    discoverSshHosts: () => Promise.resolve([]),
-    resolveSshHost: () => Promise.reject(notAvailable("SSH environments")),
-    ensureSshEnvironment: () => Promise.reject(notAvailable("SSH environments")),
-    releaseSshTunnelClaim: () => Promise.resolve(),
-    disconnectSshEnvironment: () => Promise.resolve(),
-    fetchSshEnvironmentDescriptor: () => Promise.reject(notAvailable("SSH environments")),
-    bootstrapSshBearerSession: () => Promise.reject(notAvailable("SSH environments")),
-    fetchSshSessionState: () => Promise.reject(notAvailable("SSH environments")),
-    onSshPasswordPrompt: noSubscription,
-    onSshPasswordPromptSettled: noSubscription,
-    resolveSshPasswordPrompt: () => Promise.resolve(),
-    getServerExposureState: () => Promise.resolve(LOCAL_ONLY_EXPOSURE),
-    setServerExposureMode: () => Promise.reject(notAvailable("Network access")),
-    setTailscaleServeEnabled: () => Promise.reject(notAvailable("Tailscale Serve")),
-    getAdvertisedEndpoints: () => Promise.resolve([]),
-    getWslState: () => Promise.resolve(WSL_UNAVAILABLE),
-    setWslBackendEnabled: () => Promise.reject(notAvailable("WSL")),
-    setWslDistro: () => Promise.reject(notAvailable("WSL")),
-    setWslOnly: () => Promise.reject(notAvailable("WSL")),
+    setConnectionCatalog: (catalog, sshTunnelClaim) =>
+      invoke<boolean>("connection_catalog_set", {
+        catalog,
+        sshTunnelClaim: sshTunnelClaim ?? null,
+      }),
+    discoverSshHosts: () => hostCall<readonly DesktopDiscoveredSshHost[]>("ssh.discoverHosts"),
+    resolveSshHost: (alias) => hostCall<DesktopSshEnvironmentTarget>("ssh.resolveHost", alias),
+    ensureSshEnvironment: async (target, options) =>
+      unwrapEnsureSshEnvironmentResult(
+        await hostCall("ssh.ensureEnvironment", {
+          target,
+          ...(options === undefined ? {} : { options }),
+        }),
+      ),
+    releaseSshTunnelClaim: (claim) => hostCall("ssh.releaseTunnelClaim", claim),
+    disconnectSshEnvironment: (target) => hostCall("ssh.disconnectEnvironment", target),
+    fetchSshEnvironmentDescriptor: (httpBaseUrl) =>
+      hostCall<ExecutionEnvironmentDescriptor>("ssh.fetchEnvironmentDescriptor", { httpBaseUrl }),
+    bootstrapSshBearerSession: (httpBaseUrl, credential) =>
+      hostCall<AuthAccessTokenResult>("ssh.bootstrapBearerSession", { httpBaseUrl, credential }),
+    fetchSshSessionState: (httpBaseUrl, bearerToken) =>
+      hostCall<AuthSessionState>("ssh.fetchSessionState", { httpBaseUrl, bearerToken }),
+    onSshPasswordPrompt: (listener) =>
+      subscribe<DesktopSshPasswordPromptRequest>(SSH_PASSWORD_PROMPT_EVENT, listener),
+    onSshPasswordPromptSettled: (listener) =>
+      subscribe<string>(SSH_PASSWORD_PROMPT_SETTLED_EVENT, listener),
+    resolveSshPasswordPrompt: (requestId, password) =>
+      hostCall("ssh.resolvePasswordPrompt", { requestId, password }),
+    getServerExposureState: () => hostCall<DesktopServerExposureState>("exposure.getState"),
+    setServerExposureMode: (mode) => hostCall<DesktopServerExposureState>("exposure.setMode", mode),
+    setTailscaleServeEnabled: (input) =>
+      hostCall<DesktopServerExposureState>("exposure.setTailscaleServeEnabled", input),
+    getAdvertisedEndpoints: () =>
+      hostCall<readonly AdvertisedEndpoint[]>("exposure.getAdvertisedEndpoints"),
+    getWslState: () => hostCall<DesktopWslState>("wsl.getState"),
+    setWslBackendEnabled: (enabled) => hostCall<DesktopWslState>("wsl.setBackendEnabled", enabled),
+    setWslDistro: (distro) => hostCall<DesktopWslState>("wsl.setDistro", distro),
+    setWslOnly: (enabled) => hostCall<DesktopWslState>("wsl.setOnly", enabled),
     pickFolder: (options) =>
       invoke<string | null>("pick_folder", { initialPath: options?.initialPath ?? null }),
     toLocalBackendPath: (backendId, windowsPath) =>
@@ -223,15 +284,16 @@ function createBridge(config: DesktopShellConfig): DesktopBridge {
     setTheme: (theme) => invoke("set_theme", { theme }),
     // Context menus are drawn by the web app itself.
     showContextMenu: () => Promise.resolve(null),
-    receiveProviderAuthCallback: () =>
-      Promise.reject(notAvailable("Signing in through the desktop app")),
-    cancelProviderAuthCallback: () => Promise.resolve(),
+    receiveProviderAuthCallback: (authorizationUrl) =>
+      hostCall<string>("providerAuth.receive", authorizationUrl),
+    cancelProviderAuthCallback: (authorizationUrl) =>
+      hostCall("providerAuth.cancel", authorizationUrl),
     startFileDrag: () => Promise.resolve(false),
     openExternal: (url) => invoke<boolean>("open_external", { url }),
-    readMedia: () => Promise.resolve(null),
+    readMedia,
     openSystemSettings: () => Promise.resolve(false),
     checkSystemPermission: () => Promise.resolve(false),
-    probeRemoteEditors: () => Promise.resolve([]),
+    probeRemoteEditors: () => hostCall<readonly EditorId[]>("editors.probeRemote"),
     pasteAsText: async () => {
       const text = await navigator.clipboard.readText();
       // execCommand is the only way to insert text that the editor's undo history keeps.
@@ -258,10 +320,10 @@ function createBridge(config: DesktopShellConfig): DesktopBridge {
       }),
     onUpdateState: (listener) => subscribe<DesktopUpdateState>(UPDATE_STATE_EVENT, listener),
     cliCommand: {
-      getState: () => Promise.resolve(CLI_COMMAND_UNSUPPORTED),
-      install: () => Promise.resolve(CLI_COMMAND_UNSUPPORTED),
-      uninstall: () => Promise.resolve(CLI_COMMAND_UNSUPPORTED),
-      addToPath: () => Promise.resolve(CLI_COMMAND_UNSUPPORTED),
+      getState: () => hostCall<DesktopCliCommandState>("cliCommand.getState"),
+      install: () => hostCall<DesktopCliCommandState>("cliCommand.install"),
+      uninstall: () => hostCall<DesktopCliCommandState>("cliCommand.uninstall"),
+      addToPath: () => hostCall<DesktopCliCommandState>("cliCommand.addToPath"),
     },
     webLinks: {
       setReady: (ready) => invoke("web_links_set_ready", { ready }),

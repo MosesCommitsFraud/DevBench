@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use hmac::{Hmac, Mac};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use tokio::io::AsyncWriteExt;
 use tokio::process::{Child, Command};
@@ -54,6 +54,25 @@ pub enum BackendStatus {
     Stopped,
 }
 
+/** How the server listens, as the desktop host resolves it from the desktop settings. */
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerExposure {
+    pub bind_host: String,
+    pub tailscale_serve_enabled: bool,
+    pub tailscale_serve_port: u16,
+}
+
+impl Default for ServerExposure {
+    fn default() -> Self {
+        Self {
+            bind_host: "127.0.0.1".to_string(),
+            tailscale_serve_enabled: false,
+            tailscale_serve_port: 443,
+        }
+    }
+}
+
 pub struct LaunchSpec {
     pub program: PathBuf,
     pub args: Vec<String>,
@@ -76,6 +95,8 @@ pub struct Backend {
     bearer: tokio::sync::Mutex<Option<String>>,
     stopping: AtomicBool,
     stop_requested: Notify,
+    restart_requested: Notify,
+    exposure: Mutex<ServerExposure>,
     generation: AtomicU64,
     http: reqwest::Client,
     #[cfg(windows)]
@@ -110,6 +131,8 @@ impl Backend {
             bearer: tokio::sync::Mutex::new(None),
             stopping: AtomicBool::new(false),
             stop_requested: Notify::new(),
+            restart_requested: Notify::new(),
+            exposure: Mutex::new(ServerExposure::default()),
             generation: AtomicU64::new(0),
             http: reqwest::Client::builder()
                 .no_proxy()
@@ -127,6 +150,21 @@ impl Backend {
 
     pub fn ws_base_url(&self) -> String {
         format!("ws://127.0.0.1:{}/", self.port)
+    }
+
+    pub fn set_exposure(&self, exposure: ServerExposure) {
+        *self.exposure.lock().unwrap() = exposure;
+    }
+
+    /// Starts the server again with a new exposure, on the same port; the page reconnects.
+    pub fn restart_with(&self, exposure: ServerExposure) {
+        self.set_exposure(exposure);
+        self.restart_requested.notify_one();
+    }
+
+    /// The local environment is off: no server runs, and asking for its session fails.
+    pub fn disable(&self) {
+        self.status.send_replace(BackendStatus::Stopped);
     }
 
     pub fn status(&self) -> watch::Receiver<BackendStatus> {
@@ -164,46 +202,54 @@ impl Backend {
             });
 
             let exit = tokio::select! {
-                exit = child.wait() => Some(exit),
+                exit = child.wait() => Exit::Exited(exit),
                 () = self.wait_until_ready(generation, &readiness_secret) => {
                     tokio::select! {
-                        exit = child.wait() => Some(exit),
-                        () = self.stop_requested.notified() => None,
+                        exit = child.wait() => Exit::Exited(exit),
+                        () = self.stop_requested.notified() => Exit::Stop,
+                        () = self.restart_requested.notified() => Exit::Restart,
                     }
                 }
-                () = self.stop_requested.notified() => None,
+                () = self.stop_requested.notified() => Exit::Stop,
+                () = self.restart_requested.notified() => Exit::Restart,
             };
             *self.launch.lock().unwrap() = None;
 
-            match exit {
-                None => {
+            let exit = match exit {
+                Exit::Stop => {
                     self.kill(&mut child).await;
                     break;
                 }
-                Some(result) => {
-                    if self.stopping.load(Ordering::SeqCst) {
-                        break;
-                    }
-                    let reason = match result {
-                        Ok(status) => format!("The DevBench server exited ({status})."),
-                        Err(error) => format!("The DevBench server could not be watched: {error}"),
-                    };
-                    eprintln!("[desktop] {reason}");
-                    let now = Instant::now();
-                    crashes.retain(|at| now.duration_since(*at) < RESTART_WINDOW);
-                    crashes.push(now);
-                    if crashes.len() > MAX_RESTARTS {
-                        self.status.send_replace(BackendStatus::Failed(reason));
-                        return;
-                    }
-                    self.status
-                        .send_replace(BackendStatus::Starting { migration: None });
-                    let backoff = Duration::from_millis(500 * (1 << crashes.len().min(4)));
-                    tokio::select! {
-                        () = tokio::time::sleep(backoff) => {}
-                        () = self.stop_requested.notified() => break,
-                    }
+                Exit::Restart => {
+                    eprintln!(
+                        "[desktop] Restarting the DevBench server with new network settings."
+                    );
+                    self.kill(&mut child).await;
+                    continue;
                 }
+                Exit::Exited(exit) => exit,
+            };
+            if self.stopping.load(Ordering::SeqCst) {
+                break;
+            }
+            let reason = match exit {
+                Ok(status) => format!("The DevBench server exited ({status})."),
+                Err(error) => format!("The DevBench server could not be watched: {error}"),
+            };
+            eprintln!("[desktop] {reason}");
+            let now = Instant::now();
+            crashes.retain(|at| now.duration_since(*at) < RESTART_WINDOW);
+            crashes.push(now);
+            if crashes.len() > MAX_RESTARTS {
+                self.status.send_replace(BackendStatus::Failed(reason));
+                return;
+            }
+            self.status
+                .send_replace(BackendStatus::Starting { migration: None });
+            let backoff = Duration::from_millis(500 * (1 << crashes.len().min(4)));
+            tokio::select! {
+                () = tokio::time::sleep(backoff) => {}
+                () = self.stop_requested.notified() => break,
             }
         }
         self.status.send_replace(BackendStatus::Stopped);
@@ -373,16 +419,17 @@ impl Backend {
             self.job.assign(handle);
         }
 
+        let exposure = self.exposure.lock().unwrap().clone();
         let bootstrap = serde_json::json!({
             "mode": "desktop",
             "noBrowser": true,
             "port": self.port,
             "devbenchHome": self.home.to_string_lossy(),
-            "host": "127.0.0.1",
+            "host": exposure.bind_host,
             "desktopBootstrapToken": token,
             "desktopReadinessSecret": readiness_secret,
-            "tailscaleServeEnabled": false,
-            "tailscaleServePort": 443,
+            "tailscaleServeEnabled": exposure.tailscale_serve_enabled,
+            "tailscaleServePort": exposure.tailscale_serve_port,
             "desktopAppUpdate": false,
         });
         let mut stdin = child
@@ -438,12 +485,18 @@ impl Backend {
     }
 }
 
+enum Exit {
+    Exited(std::io::Result<std::process::ExitStatus>),
+    Stop,
+    Restart,
+}
+
 enum Exchange {
     Transient(String),
     Rejected(String),
 }
 
-fn open_log(path: &PathBuf) -> std::io::Result<std::fs::File> {
+pub fn open_log(path: &PathBuf) -> std::io::Result<std::fs::File> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }

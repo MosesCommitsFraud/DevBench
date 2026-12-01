@@ -14,6 +14,16 @@ const CATALOG_FILE: &str = "desktop-connection-catalog.bin";
 /// Shared with the Electron shell, which reads and writes the same document.
 const CLIENT_SETTINGS_FILE: &str = "client-settings.json";
 const PORT_FILE: &str = "desktop-port";
+/// Written by the desktop host (and the Electron shell); the shell only peeks at it at startup.
+const DESKTOP_SETTINGS_FILE: &str = "desktop-settings.json";
+
+/// What the shell needs from the desktop settings before the desktop host answers.
+#[derive(Debug, PartialEq)]
+pub struct StartupSettings {
+    pub local_environment_enabled: bool,
+    /// Network access or Tailscale Serve is on; the host decides how the server listens.
+    pub wider_than_loopback: bool,
+}
 
 impl Storage {
     pub fn new(state_dir: PathBuf) -> Self {
@@ -51,6 +61,14 @@ impl Storage {
         write_atomic(&self.state_dir.join(CATALOG_FILE), &sealed)
     }
 
+    pub fn read_startup_settings(&self) -> StartupSettings {
+        let document = fs::read(self.state_dir.join(DESKTOP_SETTINGS_FILE))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+            .unwrap_or_default();
+        startup_settings(&document)
+    }
+
     pub fn read_port(&self) -> Option<u16> {
         fs::read_to_string(self.state_dir.join(PORT_FILE))
             .ok()
@@ -63,6 +81,16 @@ impl Storage {
         {
             eprintln!("[desktop] Could not remember the server port: {error}");
         }
+    }
+}
+
+fn startup_settings(document: &serde_json::Value) -> StartupSettings {
+    StartupSettings {
+        local_environment_enabled: document.get("localEnvironmentEnabled")
+            != Some(&serde_json::Value::Bool(false)),
+        wider_than_loopback: document.get("serverExposureMode")
+            == Some(&serde_json::Value::from("network-accessible"))
+            || document.get("tailscaleServeEnabled") == Some(&serde_json::Value::Bool(true)),
     }
 }
 
@@ -179,6 +207,27 @@ mod protect {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn startup_settings_default_to_a_local_loopback_server() {
+        assert_eq!(
+            startup_settings(&serde_json::Value::Null),
+            StartupSettings {
+                local_environment_enabled: true,
+                wider_than_loopback: false
+            }
+        );
+        assert_eq!(
+            startup_settings(&serde_json::json!({
+                "localEnvironmentEnabled": false,
+                "serverExposureMode": "network-accessible"
+            })),
+            StartupSettings {
+                local_environment_enabled: false,
+                wider_than_loopback: true
+            }
+        );
+    }
 
     #[test]
     fn catalog_round_trips_through_protection() {
