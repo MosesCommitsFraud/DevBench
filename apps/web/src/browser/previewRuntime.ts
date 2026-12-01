@@ -8,7 +8,7 @@ import {
 import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "~/connection/catalog";
-import { isElectron } from "~/env";
+import { hasDesktopPreview } from "~/env";
 import { isPreviewSupportedInRuntime } from "~/previewStateStore";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
@@ -75,7 +75,7 @@ export function rendersServerTabNatively(
   snapshot: Pick<PreviewSessionSnapshot, "runtime" | "headless"> | null | undefined,
 ): boolean {
   return (
-    isElectron &&
+    hasDesktopPreview &&
     snapshot?.runtime === "server" &&
     !snapshot.headless &&
     primaryEnvironmentId !== null &&
