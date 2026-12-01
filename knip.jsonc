@@ -12,30 +12,18 @@
       "vitest": { "entry": [".github/**/*.test.cjs"] },
     },
     "scripts": {
-      // Knip loads its preprocessor through a CLI option; native verification and
-      // worktree setup (from devbench.json) run directly. release-desktop.yml bundles the
-      // Windows verify script with esbuild through a path knip does not trace,
-      // electron-builder loads the macOS signer and the Linux afterPack hook by path.
-      // release-desktop.yml runs the desktop launch check through xvfb-run, which knip
-      // does not trace.
+      // Knip loads its preprocessor through a CLI option; worktree setup (from devbench.json)
+      // runs directly.
       "entry": [
         // These fixture scripts are injected into a browser page by path.
         "fixtures/*/*.js",
         "knip-schemas.ts",
-        "linux-after-pack.ts",
         // e2e loads its config and the scenarios by path, and starts the app script.
         "e2e.config.ts",
         "prove-scenario.ts",
-        // release-smoke.ts runs it by path.
-        "resolve-nightly-release.ts",
         "scenarios/*.ts",
         "setup-worktree.ts",
-        "sign-macos.ts",
-        "prepare-server-compile-cache.cjs",
-        "smoke-desktop-app.ts",
-        "verify-windows-desktop-artifact.ts",
       ],
-      "ignoreDependencies": ["esbuild"],
       // The `devbench` npm package's files: copied into the package, never imported.
       // knip-schemas.test.ts writes a throwaway project to .knip-test-*, which a
       // knip run beside it in check:changed must not report.
@@ -60,7 +48,7 @@
       // Keep the transitive Effect runtime pinned for standalone npm installs.
       // The Vite+ web build prerequisite.
       // Native and disk-loaded provider packages stay external to the bundle; the
-      // CLI archive and desktop sidecar stage them from this manifest.
+      // CLI archive stages them from this manifest.
       "ignoreDependencies": [
         "@effect/platform-node-shared",
         "@devbench/web",
@@ -69,25 +57,6 @@
       ],
     },
     "apps/desktop": {
-      // Electron loads these bundles by filename rather than importing them.
-      "entry": [
-        "src/backend/DesktopBackendRecoveryWorker.ts!",
-        "src/electron/WindowsForegroundFocusWorker.ts!",
-        "src/boot.ts!",
-        "src/compileCache.ts!",
-        "src/serverCompileCache.ts!",
-        "src/main.ts!",
-        "src/preload.ts!",
-        "src/preview-pick-preload.ts!",
-        "src/preview-pip-preload.ts!",
-        "src/mac-permission-preload.ts!",
-        "src/preview/Annotation.css!",
-      ],
-      // The injected runtime resolves Playwright by string; release tooling runs
-      // electron-builder from this workspace, outside its package scripts.
-      "ignoreDependencies": ["playwright-core", "electron-builder"],
-    },
-    "apps/desktop-tauri": {
       // The window injects the bridge and splash bundles; the package scripts run the launchers by path.
       "entry": ["src/bridge.ts!", "src/splash.ts!", "scripts/*.ts", "scripts/*.mjs"],
     },

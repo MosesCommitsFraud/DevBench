@@ -16,7 +16,7 @@ describe("resolveCatalogDependencies", () => {
           lodash: "4.17.21",
         },
         catalog,
-        "apps/desktop",
+        "apps/server",
       ),
       {
         "@example/backend": "3.18.1",
@@ -39,7 +39,7 @@ describe("resolveCatalogDependencies", () => {
           "parent@^1>@example/backend@^3": "catalog:",
         },
         { ...catalog, undici: "8.11.2", ws: "8.21.0" },
-        "apps/desktop",
+        "apps/server",
       ),
       {
         "undici@^8": "8.11.2",

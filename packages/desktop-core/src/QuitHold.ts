@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off globalTimers:off -- Synchronous key handler (Electron's before-input-event, the Tauri bridge's keydown); key events must be timed and the watchdog scheduled outside any Effect runtime.
+// @effect-diagnostics globalDate:off globalTimers:off -- Synchronous key handler (the desktop bridge's keydown); key events must be timed and the watchdog scheduled outside any Effect runtime.
 
 import type { QuitConfirmationMode, QuitShortcutHintEvent } from "@devbench/contracts";
 

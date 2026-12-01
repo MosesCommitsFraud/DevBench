@@ -1,38 +1,48 @@
 import { resolveLocale } from "@devbench/client-runtime/locales";
-import * as Effect from "effect/Effect";
 import { decodeOptions, gtFallback } from "gt-i18n";
 import { hashMessage } from "gt-i18n/internal";
 
-import * as ElectronApp from "../electron/ElectronApp.ts";
+import de from "./translations/de.json" with { type: "json" };
+import es from "./translations/es.json" with { type: "json" };
+import fr from "./translations/fr.json" with { type: "json" };
+import ja from "./translations/ja.json" with { type: "json" };
+import ko from "./translations/ko.json" with { type: "json" };
+import pl from "./translations/pl.json" with { type: "json" };
+import ptBR from "./translations/pt-BR.json" with { type: "json" };
+import ru from "./translations/ru.json" with { type: "json" };
+import sv from "./translations/sv.json" with { type: "json" };
+import zh from "./translations/zh.json" with { type: "json" };
 
 type Catalog = Readonly<Record<string, string>>;
 
 const DEFAULT_LOCALE = "en";
 
-// English is the source text and loads nothing. Keep the keys in step with gt.config.json.
-const CATALOGS: Readonly<Record<string, () => Promise<{ readonly default: Catalog }>>> = {
-  de: () => import("./translations/de.json", { with: { type: "json" } }),
-  es: () => import("./translations/es.json", { with: { type: "json" } }),
-  fr: () => import("./translations/fr.json", { with: { type: "json" } }),
-  ja: () => import("./translations/ja.json", { with: { type: "json" } }),
-  ko: () => import("./translations/ko.json", { with: { type: "json" } }),
-  pl: () => import("./translations/pl.json", { with: { type: "json" } }),
-  "pt-BR": () => import("./translations/pt-BR.json", { with: { type: "json" } }),
-  ru: () => import("./translations/ru.json", { with: { type: "json" } }),
-  sv: () => import("./translations/sv.json", { with: { type: "json" } }),
-  zh: () => import("./translations/zh.json", { with: { type: "json" } }),
+// The pages that use these are small and shown before anything else loads, so every catalog is
+// bundled. Keep the keys in step with gt.config.json.
+const CATALOGS: Readonly<Record<string, Catalog>> = {
+  [DEFAULT_LOCALE]: {},
+  de,
+  es,
+  fr,
+  ja,
+  ko,
+  pl,
+  "pt-BR": ptBR,
+  ru,
+  sv,
+  zh,
 };
-const SUPPORTED_LOCALES = [DEFAULT_LOCALE, ...Object.keys(CATALOGS)];
 
-const loadedCatalogs = new Map<string, Catalog>([[DEFAULT_LOCALE, {}]]);
-const listeners = new Set<() => void>();
 let activeLocale = DEFAULT_LOCALE;
-let activeCatalog: Catalog = {};
-let requestedLocale = DEFAULT_LOCALE;
+
+/** Picks the UI language from the saved `language` setting and the system's languages. */
+export function setLanguage(language: string, systemLocales: ReadonlyArray<string>): void {
+  activeLocale = resolveLocale(language, systemLocales, Object.keys(CATALOGS), DEFAULT_LOCALE);
+}
 
 /**
- * Resolves a `msg()` string in the active UI language at call time. Variables are strings so
- * ICU never reformats a number (a PID of 12345 would print "12,345").
+ * Resolves a `msg()` string in the active UI language. Variables are strings so ICU never
+ * reformats a number (a PID of 12345 would print "12,345").
  */
 export function m(message: string, variables: Readonly<Record<string, string>> = {}): string {
   const decoded = decodeOptions(message);
@@ -41,44 +51,9 @@ export function m(message: string, variables: Readonly<Record<string, string>> =
   const target =
     activeLocale === DEFAULT_LOCALE
       ? undefined
-      : activeCatalog[hashMessage(source, { ...options, $format: "ICU" })];
+      : CATALOGS[activeLocale]?.[hashMessage(source, { ...options, $format: "ICU" })];
   // Untranslated text is English, so it takes English plural rules.
   return target === undefined
     ? gtFallback(source, { ...options, $locale: DEFAULT_LOCALE })
     : gtFallback(target, { ...options, $locale: activeLocale, $_fallback: source });
 }
-
-/** Runs `listener` after each switch to a different UI language. */
-export function onLocaleChange(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-const loadCatalog = async (locale: string): Promise<Catalog> => {
-  const loaded = loadedCatalogs.get(locale);
-  if (loaded) return loaded;
-  const catalog = (await CATALOGS[locale]!()).default;
-  loadedCatalogs.set(locale, catalog);
-  return catalog;
-};
-
-/** Activates the saved `language` client setting; "system" follows the OS language order. */
-export const applyLanguage = Effect.fn("desktop.i18n.applyLanguage")(function* (language: string) {
-  const electronApp = yield* ElectronApp.ElectronApp;
-  const locale = resolveLocale(
-    language,
-    yield* electronApp.preferredSystemLanguages,
-    SUPPORTED_LOCALES,
-    DEFAULT_LOCALE,
-  );
-  requestedLocale = locale;
-  if (locale === activeLocale) return;
-  const catalog = yield* Effect.promise(() => loadCatalog(locale));
-  // A later call may have asked for another language while this catalog loaded.
-  if (requestedLocale !== locale) return;
-  activeLocale = locale;
-  activeCatalog = catalog;
-  for (const listener of listeners) listener();
-});

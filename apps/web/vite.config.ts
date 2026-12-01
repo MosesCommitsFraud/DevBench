@@ -298,7 +298,10 @@ export default defineConfig(({ command }) => {
             packageManifests: [
               { bundle: "web", path: new URL("./package.json", import.meta.url) },
               { bundle: "server", path: new URL("../server/package.json", import.meta.url) },
-              { bundle: "desktop", path: new URL("../desktop/package.json", import.meta.url) },
+              {
+                bundle: "desktop",
+                path: new URL("../desktop/package.json", import.meta.url),
+              },
             ],
           }),
       tanstackRouter({ autoCodeSplitting: true }),
@@ -365,7 +368,7 @@ export default defineConfig(({ command }) => {
             ),
           }
         : {}),
-      // Electron needs an explicit HMR host; elsewhere derive it from page origin for Tailscale/LAN.
+      // The desktop dev launcher sets HOST for an explicit HMR host; elsewhere derive it from page origin for Tailscale/LAN.
       ...(explicitHost
         ? {
             hmr: {

@@ -14,18 +14,13 @@
     "@devbench/tailscale": "workspace:*",
     "@e2e-dev/web": "0.15.5",
     "@effect/platform-node": "catalog:",
-    "@electron/asar": "^4.3.0",
-    "@electron/osx-sign": "2.7.0",
     "e2e": "0.24.0",
     "effect": "catalog:",
     "playwright-core": "1.64.1",
-    "plist": "catalog:",
     "sharp": "0.35.5"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
-    "@types/plist": "catalog:",
-    "esbuild": "0.28.2",
     "jszip": "3.10.1",
     "postject": "1.0.0-alpha.6",
     "typescript-legacy": "npm:typescript@~6.0.3",

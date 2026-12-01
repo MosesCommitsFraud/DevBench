@@ -188,7 +188,7 @@ jobs:
           path: ${{ runner.temp }}/wsl-runtime
 
       # Server, web client and desktop app report the version from these manifests; the Tauri
-      # app's tauri.conf.json reads it from apps/desktop-tauri/package.json.
+      # app's tauri.conf.json reads it from apps/desktop/package.json.
       - name: Set the release version
         env:
           VERSION: ${{ needs.meta.outputs.version }}
@@ -260,7 +260,7 @@ jobs:
           DRY_RUN: ${{ needs.meta.outputs.dry_run }}
         run: |
           set -euo pipefail
-          bundle=apps/desktop-tauri/src-tauri/target/release/bundle/nsis
+          bundle=apps/desktop/src-tauri/target/release/bundle/nsis
           ls -l "$bundle"
           installer="$(cd "$bundle" && ls -- *_"$VERSION"_x64-setup.exe 2> /dev/null | head -n 1 || true)"
           test -n "$installer" || { echo "::error::$bundle has no installer for $VERSION."; exit 1; }
@@ -299,7 +299,7 @@ jobs:
         with:
           sparse-checkout: |
             .github/scripts/tauri-update-manifest.mjs
-            apps/desktop-tauri/src-tauri/tauri.conf.json
+            apps/desktop/src-tauri/tauri.conf.json
           sparse-checkout-cone-mode: false
 
       - uses: actions/download-artifact@v4

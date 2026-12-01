@@ -9,12 +9,11 @@ const TEST_EXCLUDE = [
   "**/.devbench/**",
   "**/node_modules/**",
   "**/dist/**",
-  "**/dist-electron/**",
   "**/.{idea,git,cache,output,temp}/**",
 ];
 
 // Directories whose tests belong to a package's own test config.
-const TEST_CONFIG_PACKAGES = ["apps/desktop", "apps/server", "apps/web", "packages/client-runtime"];
+const TEST_CONFIG_PACKAGES = ["apps/server", "apps/web", "packages/client-runtime"];
 
 // `vp test run <file>` from the repo root hands each file to its package's
 // config. Packages that borrow this config (`--config ../../vite.config.ts`) run
@@ -156,7 +155,6 @@ export default defineConfig({
       ".macroscope/ignore.md",
       ".alchemy",
       "dist",
-      "dist-electron",
       "node_modules",
       "pnpm-lock.yaml",
       "*.tsbuildinfo",
@@ -181,7 +179,6 @@ export default defineConfig({
       ".repos",
       ".repos/**",
       "dist",
-      "dist-electron",
       "node_modules",
       "pnpm-lock.yaml",
       "*.tsbuildinfo",
@@ -312,7 +309,7 @@ export default defineConfig({
         rules: { "devbench/no-dom-test-environment": "error" },
       },
       {
-        files: ["packages/client-runtime/src/state/**", "apps/{web,desktop}/src/**"],
+        files: ["packages/client-runtime/src/state/**", "apps/web/src/**"],
         rules: { "devbench/no-rpc-permission-bypass": ["error", { allowRawClientAccess: false }] },
       },
       {

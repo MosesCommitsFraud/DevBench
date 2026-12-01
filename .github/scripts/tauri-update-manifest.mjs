@@ -8,7 +8,7 @@ import * as NodeUtil from "node:util";
 
 const TAURI_CONFIG = NodePath.resolve(
   import.meta.dirname,
-  "../../apps/desktop-tauri/src-tauri/tauri.conf.json",
+  "../../apps/desktop/src-tauri/tauri.conf.json",
 );
 // The DER prefix that turns 32 raw bytes into an Ed25519 SubjectPublicKeyInfo.
 const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");

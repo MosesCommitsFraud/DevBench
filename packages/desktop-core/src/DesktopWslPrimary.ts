@@ -81,7 +81,7 @@ const make = Effect.gen(function* () {
         distro: settings.wslDistro,
         listenWide: !isLoopbackHost(config.bindHost),
       }),
-      // A distro that cannot run the server turns WSL-only mode off, as in the Electron shell; the
+      // A distro that cannot run the server turns WSL-only mode off; the
       // shell then starts its Windows server.
       onPreflightFailed: (preflight) =>
         (preflight.fatal ? appSettings.applyWslWindowsFallback : Effect.void).pipe(
