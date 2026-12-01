@@ -145,6 +145,7 @@ it.effect("upgrades an existing database on a read-write worker connection", () 
       Effect.provide(
         SqlitePersistence.layerFromPath(dbPath).pipe(Layer.provide(NodeServices.layer)),
       ),
+      Effect.provideService(HostProcess.Platform, "linux"),
     );
     assert.deepInclude(workerData.slice(startedBefore), {
       filename: dbPath,
@@ -153,6 +154,27 @@ it.effect("upgrades an existing database on a read-write worker connection", () 
       allowExtension: false,
       prepareCacheSize: 200,
     });
+  }).pipe(
+    Effect.ensuring(Effect.sync(() => NodeFS.rmSync(tempDir, { recursive: true, force: true }))),
+  );
+});
+
+it.effect("keeps the database on the main thread on Windows", () => {
+  const tempDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "devbench-sqlite-windows-"));
+  const dbPath = NodePath.join(tempDir, "state.sqlite");
+
+  return Effect.gen(function* () {
+    const startedBefore = workerData.length;
+    yield* Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`SELECT 1`;
+    }).pipe(
+      Effect.provide(
+        SqlitePersistence.layerFromPath(dbPath).pipe(Layer.provide(NodeServices.layer)),
+      ),
+      Effect.provideService(HostProcess.Platform, "win32"),
+    );
+    assert.deepStrictEqual(workerData.slice(startedBefore), []);
   }).pipe(
     Effect.ensuring(Effect.sync(() => NodeFS.rmSync(tempDir, { recursive: true, force: true }))),
   );
