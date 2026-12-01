@@ -1,0 +1,30 @@
+{
+  "name": "@devbench/desktop-core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": {
+      "types": "./src/*.ts",
+      "import": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "test": "vp test run --config ../../vite.config.ts --dir ."
+  },
+  "dependencies": {
+    "@devbench/client-runtime": "workspace:*",
+    "@devbench/contracts": "workspace:*",
+    "@devbench/shared": "workspace:*",
+    "@devbench/ssh": "workspace:*",
+    "@devbench/tailscale": "workspace:*",
+    "effect": "catalog:",
+    "ffi-rs": "1.3.2"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

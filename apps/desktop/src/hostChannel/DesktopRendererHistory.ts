@@ -8,8 +8,8 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 
-import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
-import { makeRotatingLogFileWriter } from "../app/DesktopObservability.ts";
+import * as DesktopEnvironment from "@devbench/desktop-core/DesktopEnvironment";
+import { makeRotatingLogFileWriter } from "@devbench/desktop-core/DesktopObservability";
 
 export interface RendererIdentity {
   readonly surface: "main" | "preview" | "splash" | "picture-in-picture" | "devtools";

@@ -29,7 +29,7 @@ export class DesktopManagedPolicy extends Context.Service<
     /** The policy on this machine, undefined without one; fails when it cannot be used. */
     readonly read: Effect.Effect<FoundPolicy, ManagedPolicyFileError>;
   }
->()("@devbench/desktop/app/DesktopManagedPolicy") {}
+>()("@devbench/desktop-core/DesktopManagedPolicy") {}
 
 export const layer = Layer.effect(
   DesktopManagedPolicy,

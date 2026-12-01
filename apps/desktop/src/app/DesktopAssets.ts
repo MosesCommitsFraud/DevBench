@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import * as DesktopEnvironment from "./DesktopEnvironment.ts";
+import * as DesktopEnvironment from "@devbench/desktop-core/DesktopEnvironment";
 
 export interface DesktopIconPaths {
   readonly ico: Option.Option<string>;

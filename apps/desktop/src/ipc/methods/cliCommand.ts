@@ -2,7 +2,7 @@ import { DesktopCliCommandStateSchema } from "@devbench/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import * as DesktopCliCommand from "../../app/DesktopCliCommand.ts";
+import * as DesktopCliCommand from "@devbench/desktop-core/DesktopCliCommand";
 import * as IpcChannels from "../channels.ts";
 import { makeIpcMethod } from "../DesktopIpc.ts";
 

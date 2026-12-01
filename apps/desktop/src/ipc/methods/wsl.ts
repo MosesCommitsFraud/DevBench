@@ -4,9 +4,9 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import * as DesktopLifecycle from "../../app/DesktopLifecycle.ts";
-import * as DesktopAppSettings from "../../settings/DesktopAppSettings.ts";
+import * as DesktopAppSettings from "@devbench/desktop-core/DesktopAppSettings";
 import * as DesktopWslBackend from "../../wsl/DesktopWslBackend.ts";
-import * as DesktopWslEnvironment from "../../wsl/DesktopWslEnvironment.ts";
+import * as DesktopWslEnvironment from "@devbench/desktop-core/DesktopWslEnvironment";
 import * as IpcChannels from "../channels.ts";
 import { makeIpcMethod } from "../DesktopIpc.ts";
 

@@ -5,8 +5,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
-import * as DesktopConfig from "../../app/DesktopConfig.ts";
-import * as DesktopEnvironment from "../../app/DesktopEnvironment.ts";
+import * as DesktopConfig from "@devbench/desktop-core/DesktopConfig";
+import * as DesktopEnvironment from "@devbench/desktop-core/DesktopEnvironment";
 import * as LinuxBrowserSecret from "./LinuxBrowserSecret.ts";
 
 it.layer(NodeServices.layer)("Linux browser secret path", (it) => {
@@ -14,7 +14,9 @@ it.layer(NodeServices.layer)("Linux browser secret path", (it) => {
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "devbench-browser-secret-path-" });
+      const root = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "devbench-browser-secret-path-",
+      });
       const resourcesPath = path.join(root, "install", "resources");
       const native = path.join(
         root,

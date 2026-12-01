@@ -8,12 +8,12 @@ import * as Semaphore from "effect/Semaphore";
 
 import * as NetService from "@devbench/shared/Net";
 
-import * as DesktopObservability from "../app/DesktopObservability.ts";
+import * as DesktopObservability from "@devbench/desktop-core/DesktopObservability";
 import * as DesktopBackendConfiguration from "../backend/DesktopBackendConfiguration.ts";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
-import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
-import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
-import * as DesktopWslEnvironment from "./DesktopWslEnvironment.ts";
+import * as DesktopServerExposure from "@devbench/desktop-core/DesktopServerExposure";
+import * as DesktopAppSettings from "@devbench/desktop-core/DesktopAppSettings";
+import * as DesktopWslEnvironment from "@devbench/desktop-core/DesktopWslEnvironment";
 
 export const WSL_INSTANCE_ID_PREFIX = "wsl:";
 const WSL_DEFAULT_DISTRO_ID = `${WSL_INSTANCE_ID_PREFIX}default`;

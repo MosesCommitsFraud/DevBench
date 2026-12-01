@@ -12,9 +12,9 @@ import type {
   DesktopBackendSnapshot,
   DesktopBackendStartConfig,
 } from "../backend/DesktopBackendManager.ts";
-import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
-import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
-import * as DesktopWslEnvironment from "./DesktopWslEnvironment.ts";
+import * as DesktopServerExposure from "@devbench/desktop-core/DesktopServerExposure";
+import * as DesktopAppSettings from "@devbench/desktop-core/DesktopAppSettings";
+import * as DesktopWslEnvironment from "@devbench/desktop-core/DesktopWslEnvironment";
 import * as DesktopWslBackend from "./DesktopWslBackend.ts";
 
 function makeStubInstance(input: {

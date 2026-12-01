@@ -12,9 +12,9 @@ import type * as Electron from "electron";
 
 import * as HostProcess from "@devbench/shared/HostProcess";
 
-import * as DesktopEnvironment from "./DesktopEnvironment.ts";
+import * as DesktopEnvironment from "@devbench/desktop-core/DesktopEnvironment";
 import { stopChildProcessesBeforeExit, stopZygotesBeforeExit } from "./DesktopExitChildren.ts";
-import { makeComponentLogger } from "./DesktopObservability.ts";
+import { makeComponentLogger } from "@devbench/desktop-core/DesktopObservability";
 import * as DesktopShutdown from "./DesktopShutdown.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronProtocol from "../electron/ElectronProtocol.ts";

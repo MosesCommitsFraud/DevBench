@@ -6,7 +6,7 @@ import * as Electron from "electron";
 import * as DesktopConnectionCatalogStore from "../../app/DesktopConnectionCatalogStore.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
-import * as SshOnboardingClaims from "../SshOnboardingClaims.ts";
+import * as SshOnboardingClaims from "@devbench/desktop-core/SshOnboardingClaims";
 
 export const getConnectionCatalog = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.GET_CONNECTION_CATALOG_CHANNEL,

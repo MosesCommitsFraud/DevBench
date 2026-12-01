@@ -1,12 +1,4 @@
 import {
-  bootstrapRemoteBearerSession,
-  fetchRemoteSessionState,
-  RemoteEnvironmentAuthUndeclaredStatusError,
-  type RemoteEnvironmentAuthError,
-} from "@devbench/client-runtime/authorization";
-import { fetchRemoteEnvironmentDescriptor } from "@devbench/client-runtime/environment";
-import {
-  EnvironmentAuthInvalidError,
   DesktopDiscoveredSshHostSchema,
   DesktopSshBearerBootstrapInputSchema,
   DesktopSshBearerRequestInputSchema,
@@ -17,98 +9,19 @@ import {
   DesktopSshPasswordPromptCancelledType,
   DesktopSshPasswordPromptResolutionInputSchema,
   ExecutionEnvironmentDescriptor,
-  EnvironmentInternalError,
-  EnvironmentOperationForbiddenError,
-  EnvironmentRequestInvalidError,
-  EnvironmentScopeRequiredError,
   AuthAccessTokenResult,
   AuthSessionState,
 } from "@devbench/contracts";
-import { SshHttpBridgeError } from "@devbench/ssh/errors";
-import { resolveLoopbackSshHttpBaseUrl } from "@devbench/ssh/tunnel";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Electron from "electron";
 
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
-import * as SshOnboardingClaims from "../SshOnboardingClaims.ts";
-import * as DesktopSshEnvironment from "../../ssh/DesktopSshEnvironment.ts";
-import * as DesktopSshPasswordPrompts from "../../ssh/DesktopSshPasswordPrompts.ts";
-
-const DesktopSshEnvironmentRequestOperation = Schema.Literals([
-  "fetch-environment-descriptor",
-  "bootstrap-bearer-session",
-  "fetch-session-state",
-]);
-type DesktopSshEnvironmentRequestOperation = typeof DesktopSshEnvironmentRequestOperation.Type;
-
-type DesktopSshEnvironmentRequestCause = RemoteEnvironmentAuthError | SshHttpBridgeError;
-
-const isEnvironmentAuthInvalidError = Schema.is(EnvironmentAuthInvalidError);
-const isEnvironmentInternalError = Schema.is(EnvironmentInternalError);
-const isEnvironmentOperationForbiddenError = Schema.is(EnvironmentOperationForbiddenError);
-const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidError);
-const isEnvironmentScopeRequiredError = Schema.is(EnvironmentScopeRequiredError);
-const isRemoteEnvironmentAuthUndeclaredStatusError = Schema.is(
-  RemoteEnvironmentAuthUndeclaredStatusError,
-);
-const isSshHttpBridgeError = Schema.is(SshHttpBridgeError);
-
-function readSshHttpStatus(cause: DesktopSshEnvironmentRequestCause): number | null {
-  if (isRemoteEnvironmentAuthUndeclaredStatusError(cause) || isSshHttpBridgeError(cause)) {
-    return cause.status ?? null;
-  }
-  if (isEnvironmentRequestInvalidError(cause)) {
-    return 400;
-  }
-  if (isEnvironmentAuthInvalidError(cause)) {
-    return 401;
-  }
-  if (isEnvironmentScopeRequiredError(cause)) {
-    return 403;
-  }
-  if (isEnvironmentOperationForbiddenError(cause)) {
-    return 403;
-  }
-  if (isEnvironmentInternalError(cause)) {
-    return 500;
-  }
-  return null;
-}
-
-export class DesktopSshEnvironmentRequestError extends Schema.TaggedError<DesktopSshEnvironmentRequestError>()(
-  "DesktopSshEnvironmentRequestError",
-  {
-    operation: DesktopSshEnvironmentRequestOperation,
-    cause: Schema.Defect(),
-    sshHttpStatus: Schema.NullOr(Schema.Number),
-  },
-) {
-  // The web client matches "[ssh_http:500]" to explain version-skewed SSH pairing.
-  override get message() {
-    const prefix = this.sshHttpStatus === null ? "" : `[ssh_http:${this.sshHttpStatus}] `;
-    return `${prefix}SSH remote API request failed during ${this.operation}.`;
-  }
-}
-
-const withLoopbackSshApi =
-  <A, R>(
-    operation: DesktopSshEnvironmentRequestOperation,
-    use: (httpBaseUrl: string) => Effect.Effect<A, RemoteEnvironmentAuthError, R>,
-  ) =>
-  (httpBaseUrl: string): Effect.Effect<A, DesktopSshEnvironmentRequestError, R> =>
-    resolveLoopbackSshHttpBaseUrl(httpBaseUrl).pipe(
-      Effect.flatMap(use),
-      Effect.mapError(
-        (cause) =>
-          new DesktopSshEnvironmentRequestError({
-            operation,
-            cause,
-            sshHttpStatus: readSshHttpStatus(cause),
-          }),
-      ),
-    );
+import * as SshOnboardingClaims from "@devbench/desktop-core/SshOnboardingClaims";
+import * as DesktopSshEnvironment from "@devbench/desktop-core/DesktopSshEnvironment";
+import * as DesktopSshPasswordPrompts from "@devbench/desktop-core/DesktopSshPasswordPrompts";
+import * as DesktopSshRequests from "@devbench/desktop-core/DesktopSshRequests";
 
 export const discoverSshHosts = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.DISCOVER_SSH_HOSTS_CHANNEL,
@@ -188,9 +101,7 @@ export const fetchSshEnvironmentDescriptor = DesktopIpc.makeIpcMethod({
   payload: DesktopSshHttpBaseUrlInputSchema,
   result: ExecutionEnvironmentDescriptor,
   handler: Effect.fn("desktop.ipc.sshEnvironment.fetchDescriptor")(function* ({ httpBaseUrl }) {
-    return yield* withLoopbackSshApi("fetch-environment-descriptor", (resolvedHttpBaseUrl) =>
-      fetchRemoteEnvironmentDescriptor({ httpBaseUrl: resolvedHttpBaseUrl }),
-    )(httpBaseUrl);
+    return yield* DesktopSshRequests.fetchSshEnvironmentDescriptor(httpBaseUrl);
   }),
 });
 
@@ -198,16 +109,8 @@ export const bootstrapSshBearerSession = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.BOOTSTRAP_SSH_BEARER_SESSION_CHANNEL,
   payload: DesktopSshBearerBootstrapInputSchema,
   result: AuthAccessTokenResult,
-  handler: Effect.fn("desktop.ipc.sshEnvironment.bootstrapBearerSession")(function* ({
-    httpBaseUrl,
-    credential,
-  }) {
-    return yield* withLoopbackSshApi("bootstrap-bearer-session", (resolvedHttpBaseUrl) =>
-      bootstrapRemoteBearerSession({
-        httpBaseUrl: resolvedHttpBaseUrl,
-        credential,
-      }),
-    )(httpBaseUrl);
+  handler: Effect.fn("desktop.ipc.sshEnvironment.bootstrapBearerSession")(function* (input) {
+    return yield* DesktopSshRequests.bootstrapSshBearerSession(input);
   }),
 });
 
@@ -215,16 +118,8 @@ export const fetchSshSessionState = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.FETCH_SSH_SESSION_STATE_CHANNEL,
   payload: DesktopSshBearerRequestInputSchema,
   result: AuthSessionState,
-  handler: Effect.fn("desktop.ipc.sshEnvironment.fetchSessionState")(function* ({
-    httpBaseUrl,
-    bearerToken,
-  }) {
-    return yield* withLoopbackSshApi("fetch-session-state", (resolvedHttpBaseUrl) =>
-      fetchRemoteSessionState({
-        httpBaseUrl: resolvedHttpBaseUrl,
-        bearerToken,
-      }),
-    )(httpBaseUrl);
+  handler: Effect.fn("desktop.ipc.sshEnvironment.fetchSessionState")(function* (input) {
+    return yield* DesktopSshRequests.fetchSshSessionState(input);
   }),
 });
 

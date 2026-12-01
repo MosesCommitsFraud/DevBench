@@ -5,14 +5,11 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
-import type * as Electron from "electron";
 
-import * as ElectronWindow from "../electron/ElectronWindow.ts";
-import {
-  SSH_PASSWORD_PROMPT_CHANNEL,
-  SSH_PASSWORD_PROMPT_SETTLED_CHANNEL,
-} from "../ipc/channels.ts";
 import * as DesktopSshPasswordPrompts from "./DesktopSshPasswordPrompts.ts";
+
+const SSH_PASSWORD_PROMPT_CHANNEL = "prompt";
+const SSH_PASSWORD_PROMPT_SETTLED_CHANNEL = "settled";
 
 interface SentMessage {
   readonly channel: string;
@@ -61,19 +58,21 @@ function makeTestWindow(
     removeListener: (eventName: string, listener: () => void) => {
       listeners.get(eventName)?.delete(listener);
     },
-    webContents: {
-      send: (channel: string, ...args: readonly unknown[]) => {
-        const message = { channel, args };
-        sentMessages.push(message);
-        if (options.sendError !== undefined) {
-          throw options.sendError;
-        }
-      },
-    },
+  };
+  const send = (channel: string, ...args: readonly unknown[]) => {
+    sentMessages.push({ channel, args });
+    if (options.sendError !== undefined) {
+      throw options.sendError;
+    }
+  };
+  const promptWindow: DesktopSshPasswordPrompts.SshPromptWindow = {
+    ...window,
+    sendPrompt: (request) => send(SSH_PASSWORD_PROMPT_CHANNEL, request),
+    sendSettled: (requestId) => send(SSH_PASSWORD_PROMPT_SETTLED_CHANNEL, requestId),
   };
 
   return {
-    window,
+    window: promptWindow,
     sentMessages,
     isRestored: () => restored,
     isFocused: () => focused,
@@ -89,28 +88,15 @@ function makeTestWindow(
   };
 }
 
-function layerElectronWindow(window: ReturnType<typeof makeTestWindow>["window"]) {
-  return Layer.succeed(
-    ElectronWindow.ElectronWindow,
-    ElectronWindow.ElectronWindow.of({
-      create: () => Effect.die("unexpected BrowserWindow creation"),
-      main: Effect.succeedSome(window as Electron.BrowserWindow),
-      currentMainOrFirst: Effect.succeedSome(window as Electron.BrowserWindow),
-      focusedMainOrFirst: Effect.succeedSome(window as Electron.BrowserWindow),
-      setMain: () => Effect.void,
-      clearMain: () => Effect.void,
-      prepareReveal: () => Effect.succeed(false),
-      reveal: () => Effect.void,
-      sendAll: () => Effect.void,
-      destroyAll: Effect.void,
-      syncAllAppearance: () => Effect.void,
-    }),
-  );
+function layerPromptWindow(window: DesktopSshPasswordPrompts.SshPromptWindow) {
+  return Layer.succeed(DesktopSshPasswordPrompts.DesktopSshPromptWindow, {
+    main: Effect.succeedSome(window),
+  });
 }
 
 function layer(window: ReturnType<typeof makeTestWindow>["window"]) {
   return DesktopSshPasswordPrompts.layer({ passwordPromptTimeoutMs: 1_000 }).pipe(
-    Layer.provide(layerElectronWindow(window)),
+    Layer.provide(layerPromptWindow(window)),
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
     Layer.provideMerge(TestClock.layer()),
   );

@@ -39,29 +39,30 @@ import * as DesktopWebLinks from "./app/DesktopWebLinks.ts";
 import * as DesktopAppIdentity from "./app/DesktopAppIdentity.ts";
 import * as DesktopConnectionCatalogStore from "./app/DesktopConnectionCatalogStore.ts";
 import * as DesktopAppLinks from "./app/DesktopAppLinks.ts";
-import * as DesktopCliCommand from "./app/DesktopCliCommand.ts";
+import * as DesktopCliCommand from "@devbench/desktop-core/DesktopCliCommand";
 import * as DesktopApplicationMenu from "./window/DesktopApplicationMenu.ts";
 import * as DesktopAssets from "./app/DesktopAssets.ts";
 import * as DesktopPrimaryPaste from "./app/DesktopPrimaryPaste.ts";
 import * as DesktopBackendConfiguration from "./backend/DesktopBackendConfiguration.ts";
 import * as DesktopBackendPool from "./backend/DesktopBackendPool.ts";
 import * as DesktopLocalEnvironmentAuth from "./backend/DesktopLocalEnvironmentAuth.ts";
-import * as DesktopNetworkInterfaces from "./backend/DesktopNetworkInterfaces.ts";
-import * as DesktopEnvironment from "./app/DesktopEnvironment.ts";
-import * as DesktopManagedPolicy from "./app/DesktopManagedPolicy.ts";
+import * as DesktopNetworkInterfaces from "@devbench/desktop-core/DesktopNetworkInterfaces";
+import * as DesktopEnvironment from "@devbench/desktop-core/DesktopEnvironment";
+import * as DesktopManagedPolicy from "@devbench/desktop-core/DesktopManagedPolicy";
 import * as DesktopLifecycle from "./app/DesktopLifecycle.ts";
 import * as DesktopLinuxUrlHandler from "./app/DesktopLinuxUrlHandler.ts";
 import * as DesktopShutdown from "./app/DesktopShutdown.ts";
-import * as DesktopObservability from "./app/DesktopObservability.ts";
-import * as DesktopServerExposure from "./backend/DesktopServerExposure.ts";
+import * as DesktopObservability from "@devbench/desktop-core/DesktopObservability";
+import * as DesktopServerExposure from "@devbench/desktop-core/DesktopServerExposure";
 import * as DesktopClientSettings from "./settings/DesktopClientSettings.ts";
 import * as DesktopSavedEnvironments from "./settings/DesktopSavedEnvironments.ts";
-import * as DesktopAppSettings from "./settings/DesktopAppSettings.ts";
+import * as DesktopAppSettings from "@devbench/desktop-core/DesktopAppSettings";
 import * as DesktopPreReadyFileSystem from "./app/DesktopPreReadyFileSystem.ts";
 import * as DesktopPreReadyPlatform from "./app/DesktopPreReadyPlatform.ts";
 import * as DesktopShellEnvironment from "./shell/DesktopShellEnvironment.ts";
-import * as DesktopSshEnvironment from "./ssh/DesktopSshEnvironment.ts";
-import * as DesktopSshPasswordPrompts from "./ssh/DesktopSshPasswordPrompts.ts";
+import * as DesktopSshEnvironment from "@devbench/desktop-core/DesktopSshEnvironment";
+import * as DesktopSshPasswordPrompts from "@devbench/desktop-core/DesktopSshPasswordPrompts";
+import * as ElectronSshPromptWindow from "./ssh/ElectronSshPromptWindow.ts";
 import * as DesktopState from "./app/DesktopState.ts";
 import * as DesktopLegacyLocalStorage from "./app/DesktopLegacyLocalStorage.ts";
 import * as DesktopHostPublisher from "./hostChannel/DesktopHostPublisher.ts";
@@ -78,7 +79,7 @@ import * as PreviewManager from "./preview/Manager.ts";
 import * as PreviewPasskeys from "./preview/Passkeys.ts";
 import * as DesktopWindow from "./window/DesktopWindow.ts";
 import * as DesktopWslBackend from "./wsl/DesktopWslBackend.ts";
-import * as DesktopWslEnvironment from "./wsl/DesktopWslEnvironment.ts";
+import * as DesktopWslEnvironment from "@devbench/desktop-core/DesktopWslEnvironment";
 import * as DesktopWslServerTree from "./wsl/DesktopWslServerTree.ts";
 
 if (process.argv.includes("--version")) {
@@ -160,7 +161,9 @@ const layerDesktopFoundation = Layer.mergeAll(
 ).pipe(Layer.provideMerge(layerDesktopEnvironment));
 
 const layerDesktopSsh = layerDesktopSshEnvironment.pipe(
-  Layer.provideMerge(DesktopSshPasswordPrompts.layer()),
+  Layer.provideMerge(
+    DesktopSshPasswordPrompts.layer().pipe(Layer.provide(ElectronSshPromptWindow.layer)),
+  ),
 );
 
 const layerDesktopServerExposure = DesktopServerExposure.layer.pipe(

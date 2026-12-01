@@ -17,9 +17,9 @@ import * as Schema from "effect/Schema";
 
 import * as ElectronSafeStorage from "../electron/ElectronSafeStorage.ts";
 import * as DesktopSavedEnvironments from "../settings/DesktopSavedEnvironments.ts";
-import * as DesktopConfig from "./DesktopConfig.ts";
+import * as DesktopConfig from "@devbench/desktop-core/DesktopConfig";
 import * as DesktopConnectionCatalogStore from "./DesktopConnectionCatalogStore.ts";
-import * as DesktopEnvironment from "./DesktopEnvironment.ts";
+import * as DesktopEnvironment from "@devbench/desktop-core/DesktopEnvironment";
 
 const textDecoder = new TextDecoder();
 const textEncoder = new TextEncoder();

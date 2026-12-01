@@ -12,11 +12,22 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 
-import * as ElectronWindow from "../electron/ElectronWindow.ts";
-import {
-  SSH_PASSWORD_PROMPT_CHANNEL,
-  SSH_PASSWORD_PROMPT_SETTLED_CHANNEL,
-} from "../ipc/channels.ts";
+/** The window that shows SSH password prompts; each desktop shell supplies its own. */
+export interface SshPromptWindow {
+  readonly isDestroyed: () => boolean;
+  readonly isMinimized: () => boolean;
+  readonly restore: () => void;
+  readonly focus: () => void;
+  readonly once: (event: "closed", listener: () => void) => void;
+  readonly removeListener: (event: "closed", listener: () => void) => void;
+  readonly sendPrompt: (request: DesktopSshPasswordPromptRequest) => void;
+  readonly sendSettled: (requestId: string) => void;
+}
+
+export class DesktopSshPromptWindow extends Context.Service<
+  DesktopSshPromptWindow,
+  { readonly main: Effect.Effect<Option.Option<SshPromptWindow>> }
+>()("@devbench/desktop-core/DesktopSshPasswordPrompts/DesktopSshPromptWindow") {}
 
 const DEFAULT_SSH_PASSWORD_PROMPT_TIMEOUT_MS = 3 * 60 * 1000;
 
@@ -190,7 +201,7 @@ export class DesktopSshPasswordPrompts extends Context.Service<
       input: DesktopSshPasswordPromptResolutionInput,
     ) => Effect.Effect<void, DesktopSshPasswordPromptResolveError>;
   }
->()("@devbench/desktop/ssh/DesktopSshPasswordPrompts") {}
+>()("@devbench/desktop-core/DesktopSshPasswordPrompts") {}
 
 interface PendingSshPasswordPrompt {
   readonly requestId: string;
@@ -226,7 +237,7 @@ const failPending = (
 export const make = Effect.fn("desktop.sshPasswordPrompts.make")(function* (
   options: DesktopSshPasswordPromptsOptions = {},
 ) {
-  const electronWindow = yield* ElectronWindow.ElectronWindow;
+  const promptWindow = yield* DesktopSshPromptWindow;
   const random = yield* SecureRandom.SecureRandom;
   const pendingRef = yield* Ref.make(new Map<string, PendingSshPasswordPrompt>());
   const passwordPromptTimeoutMs =
@@ -284,7 +295,7 @@ export const make = Effect.fn("desktop.sshPasswordPrompts.make")(function* (
   const request: DesktopSshPasswordPrompts["Service"]["request"] = Effect.fn(
     "desktop.sshPasswordPrompts.request",
   )(function* (input) {
-    const window = yield* electronWindow.main;
+    const window = yield* promptWindow.main;
     if (Option.isNone(window)) {
       return yield* new DesktopSshPromptWindowUnavailableError({
         destination: input.destination,
@@ -378,7 +389,7 @@ export const make = Effect.fn("desktop.sshPasswordPrompts.make")(function* (
     // However the request ends, the window drops its prompt, so no ended prompt stays on screen.
     const notifySettled = runPresentationOperation("send-prompt-settled", () => {
       if (!window.value.isDestroyed()) {
-        window.value.webContents.send(SSH_PASSWORD_PROMPT_SETTLED_CHANNEL, requestId);
+        window.value.sendSettled(requestId);
       }
     }).pipe(Effect.ignore);
     const cleanup = runPresentationOperation("remove-window-close-listener", () => {
@@ -438,7 +449,7 @@ export const make = Effect.fn("desktop.sshPasswordPrompts.make")(function* (
       );
       return yield* Effect.gen(function* () {
         yield* runPresentationOperation("send-prompt-request", () =>
-          window.value.webContents.send(SSH_PASSWORD_PROMPT_CHANNEL, promptRequest),
+          window.value.sendPrompt(promptRequest),
         );
         yield* Effect.yieldNow;
         const unavailableAfterSend = yield* runPresentationOperation(

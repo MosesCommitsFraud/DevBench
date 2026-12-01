@@ -15,8 +15,8 @@ import * as NodeChildProcess from "node:child_process";
 
 import { ManagedPolicyFileError } from "@devbench/shared/managedPolicyFile";
 
-import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
-import * as DesktopManagedPolicy from "../app/DesktopManagedPolicy.ts";
+import * as DesktopEnvironment from "./DesktopEnvironment.ts";
+import * as DesktopManagedPolicy from "./DesktopManagedPolicy.ts";
 import {
   DesktopWslEnvironment,
   layer as layerDesktopWslEnvironment,

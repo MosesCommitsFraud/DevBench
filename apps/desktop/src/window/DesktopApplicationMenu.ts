@@ -8,11 +8,11 @@ import type { DesktopUpdateChannel } from "@devbench/contracts";
 import * as Electron from "electron";
 import { msg } from "gt-i18n";
 
-import { makeComponentLogger } from "../app/DesktopObservability.ts";
+import { makeComponentLogger } from "@devbench/desktop-core/DesktopObservability";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import * as ElectronMenu from "../electron/ElectronMenu.ts";
-import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import * as DesktopEnvironment from "@devbench/desktop-core/DesktopEnvironment";
 import { applyLanguage, m, onLocaleChange } from "../i18n/messages.ts";
 import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";

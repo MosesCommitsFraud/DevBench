@@ -16,7 +16,7 @@ import { vi } from "vite-plus/test";
 
 import * as BrowserSession from "../BrowserSession.ts";
 import { readManagedPolicyFile } from "@devbench/shared/managedPolicyFile";
-import * as DesktopManagedPolicy from "../../app/DesktopManagedPolicy.ts";
+import * as DesktopManagedPolicy from "@devbench/desktop-core/DesktopManagedPolicy";
 import * as BrowserImport from "./BrowserImport.ts";
 import { LinuxBrowserSecretPath } from "./LinuxBrowserSecret.ts";
 import { BROWSER_IMPORT_SOURCES, sourcePathContext } from "./Sources.ts";

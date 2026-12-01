@@ -12,8 +12,8 @@ import * as Electron from "electron";
 import * as HostProcess from "@devbench/shared/HostProcess";
 
 import * as DesktopEarlyElectronStartup from "./DesktopEarlyElectronStartup.ts";
-import { trimmedString } from "./DesktopConfig.ts";
-import { resolveDesktopAppBranding } from "./DesktopEnvironment.ts";
+import { trimmedString } from "@devbench/desktop-core/DesktopConfig";
+import { resolveDesktopAppBranding } from "@devbench/desktop-core/DesktopEnvironment";
 import {
   renderUrlHandlerDesktopEntry,
   replacedVersionedAppImagePath,

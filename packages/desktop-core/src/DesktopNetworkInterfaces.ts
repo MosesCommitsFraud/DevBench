@@ -37,7 +37,7 @@ export class DesktopNetworkInterfaces extends Context.Service<
   {
     readonly read: Effect.Effect<NetworkInterfaces>;
   }
->()("@devbench/desktop/backend/DesktopNetworkInterfaces") {}
+>()("@devbench/desktop-core/DesktopNetworkInterfaces") {}
 
 /** @public */
 export const make = Effect.gen(function* () {
