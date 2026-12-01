@@ -271,6 +271,7 @@ import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { Checkbox } from "./ui/checkbox";
 import { ProjectFilePicker } from "./files/ProjectFilePicker";
 import { openLinkPullRequestDialog } from "./pullRequest/LinkPullRequestDialog";
+import { requestIssueCreateDialog } from "./issue/IssueCreateDialog";
 import { ProjectContentSearchDialog } from "./search/ProjectContentSearchDialog";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { resolveShortcutCommand, threadJumpIndexFromCommand } from "../keybindings";
@@ -1759,6 +1760,17 @@ function OpenCommandPaletteDialog(props: {
       title: gt("Open issues"),
       icon: <IssueGlyph.issue className={ITEM_ICON_CLASS} />,
       run: async () => {
+        await navigate({ to: "/issues", search: readIssueListPreferences() });
+      },
+    });
+    actionItems.push({
+      kind: "action",
+      value: "action:new-issue",
+      searchTerms: ["new issue", "create issue", "file issue", "report bug", "issue", "bug"],
+      title: gt("New issue"),
+      icon: <IssueGlyph.issue className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        requestIssueCreateDialog();
         await navigate({ to: "/issues", search: readIssueListPreferences() });
       },
     });

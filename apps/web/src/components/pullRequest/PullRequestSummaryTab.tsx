@@ -6,6 +6,7 @@ import { sourceControlClients } from "@devbench/client-runtime/source-control-cl
 import { useAtomCommand } from "~/state/use-atom-command";
 import {
   type EnvironmentId,
+  type PullRequestCheck,
   type PullRequestComment,
   type PullRequestDetailView,
   type PullRequestRef,
@@ -515,6 +516,7 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
   onAddToChat,
   onRefresh,
   onRefreshChecks = onRefresh,
+  onOpenCheck,
 }: {
   /** A clicked link to scroll to, until onRevealSettled reports it shown. */
   revealUrl?: string | undefined;
@@ -537,6 +539,8 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
   onAddToChat?: (subject: PullRequestChatSubject) => void;
   onRefresh: () => void;
   onRefreshChecks?: () => void;
+  /** Opens the check's log in the panel; absent, the check's page opens instead. */
+  onOpenCheck?: (check: PullRequestCheck) => void;
 }) {
   const gt = useGT();
   const resolve = useMessages();
@@ -674,12 +678,10 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const location = parsePullRequestAnchor(revealUrl);
-  const [checksReveals, setChecksReveals] = useState(0);
   const [descriptionReveals, setDescriptionReveals] = useState(0);
   const [seenRevealUrl, setSeenRevealUrl] = useState<string | undefined>(undefined);
   if (revealUrl !== seenRevealUrl) {
     setSeenRevealUrl(revealUrl);
-    if (location?.kind === "checks") setChecksReveals((count) => count + 1);
     if (location?.kind === "summary" && location.anchor !== "top") {
       setDescriptionReveals((count) => count + 1);
     }
@@ -691,9 +693,7 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
     const root = scrollRef.current;
     if (revealUrl === undefined || !root) return;
     let target: HTMLElement | null | undefined;
-    if (location?.kind === "checks") {
-      target = root.querySelector<HTMLElement>('[data-pull-request-summary-section="checks"]');
-    } else if (location?.kind === "summary") {
+    if (location?.kind === "summary") {
       if (location.anchor === "top") {
         stopHolding.current?.();
         root.scrollTop = 0;
@@ -723,7 +723,7 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
   useEffect(() => {
     revealSummary();
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- retries once the description markdown renders, including after its editor closes
-  }, [revealUrl, description, checksReveals, descriptionReveals, editingDescription]);
+  }, [revealUrl, description, descriptionReveals, editingDescription]);
   // oxlint-disable-next-line devbench/no-unreasoned-state-sync -- puts a remounted Summary back at the scroll position it left, before paint
   useLayoutEffect(() => {
     const scrollTop = summaryViewByScopeKey.get(viewKey)?.scrollTop ?? 0;
@@ -1119,7 +1119,6 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
         title={gt("Checks", { $context: "CI checks section" })}
         name="checks"
         defaultOpen={false}
-        revealCount={checksReveals}
       >
         {checksStale ? (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -1149,11 +1148,14 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
                   >
                     <button
                       type="button"
-                      disabled={!check.url}
-                      onClick={() => check.url && openCheck(check.url)}
+                      disabled={!onOpenCheck && !check.url}
+                      onClick={() => {
+                        if (onOpenCheck) onOpenCheck(check);
+                        else if (check.url) openCheck(check.url);
+                      }}
                       className={cn(
                         "flex min-w-0 flex-1 items-start gap-2 rounded-md px-2 py-2 text-left text-xs leading-5 [&>svg]:mt-0.5",
-                        check.url ? "cursor-pointer" : "cursor-default",
+                        onOpenCheck || check.url ? "cursor-pointer" : "cursor-default",
                       )}
                     >
                       <PullRequestCheckStatusIcon status={check.status} />

@@ -1289,6 +1289,13 @@ export function createPullRequestEnvironmentAtoms<R, E>(
     preview,
     previewCard,
     checks,
+    /** One check's log, read when a reader opens it. Logs are large, so no signal re-reads them. */
+    checkLog: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:pull-requests:check-log",
+      tag: WS_METHODS.pullRequestsCheckLogs,
+      execute: (input) => routedRequest(WS_METHODS.pullRequestsCheckLogs, input),
+      staleTimeMs: 60_000,
+    }),
     activity,
     threadComments: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:pull-requests:thread-comments",
@@ -1566,6 +1573,14 @@ export function createPullRequestEnvironmentAtoms<R, E>(
       }),
       labelEdit,
     ),
+    /** The server signals a refresh once the host accepted, so checks readers re-read on their own. */
+    rerunChecks: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:pull-requests:rerun-checks",
+      tag: WS_METHODS.pullRequestsRerunChecks,
+      execute: (input) => routedRequest(WS_METHODS.pullRequestsRerunChecks, input),
+      scheduler: commandScheduler,
+      concurrency: serialPerEnvironment,
+    }),
     setThreadResolution: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:pull-requests:set-thread-resolution",
       tag: WS_METHODS.pullRequestsSetThreadResolution,

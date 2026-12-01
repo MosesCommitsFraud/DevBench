@@ -14,6 +14,7 @@ import {
   groupIssues,
   holdIssuePages,
   issueCursorsForHost,
+  issueCreateScopes,
   issueFilterScopes,
   issueMoreFailureForHost,
   rereadIssuePage,
@@ -312,6 +313,33 @@ describe("issueFilterScopes", () => {
       ],
     ]);
     expect(issueFilterScopes(held, [])).toEqual([]);
+  });
+
+  it("offers a scope to file in only where its tracker can create issues", () => {
+    const scope = {
+      projectId: api,
+      tracker: "linear" as IssueTrackerKind,
+      host: "linear.app",
+      scope: "ENG",
+    };
+    const filing = tracker({
+      capabilities: { create: true } as IssueTrackerSummary["capabilities"],
+    });
+    const readOnly = tracker({});
+    const scopesFor = (summary: IssueTrackerSummary) =>
+      issueCreateScopes(
+        new Map([[environmentId, hold(answer({ trackers: [summary], scopes: [scope] }))]]),
+        [],
+      );
+    expect(scopesFor(filing)).toEqual([{ environmentId, input: scope, tracker: filing }]);
+    expect(scopesFor(readOnly)).toEqual([]);
+    // Filters still offer the read-only scope's labels.
+    expect(
+      issueFilterScopes(
+        new Map([[environmentId, hold(answer({ trackers: [readOnly], scopes: [scope] }))]]),
+        [],
+      ),
+    ).toEqual([{ environmentId, input: scope }]);
   });
 });
 

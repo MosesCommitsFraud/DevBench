@@ -5,6 +5,7 @@ import {
   holdIssuePages,
   issueCursorsForHost,
   issueMoreFailureForHost,
+  issueCreateScopes,
   issueFilterScopes,
   issueTrackerKey,
   createIssuePageRereader,
@@ -33,6 +34,7 @@ import {
   LayersIcon,
   PenLineIcon,
   Plug2Icon,
+  PlusIcon,
   UserCheckIcon,
   UsersIcon,
 } from "lucide-react";
@@ -50,6 +52,11 @@ import {
 
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { IssueDetailPanel } from "~/components/issue/IssueDetailPanel";
+import {
+  IssueCreateDialog,
+  issueCreateDialogRequestAtom,
+  settleIssueCreateDialogRequest,
+} from "~/components/issue/IssueCreateDialog";
 import { IssueRow, type IssueRowTarget } from "~/components/issue/IssueRow";
 import {
   issueListPreferences,
@@ -147,6 +154,15 @@ const SORT_OPTIONS = [
 ] as const satisfies ReadonlyArray<PullRequestFilterOption<IssueListSort>>;
 
 const PAGE_SIZE = 50;
+
+// The environments whose connection may file issues, so the create form offers only their scopes.
+const issueWritingEnvironments = Atom.family((key: string) =>
+  Atom.make((get) =>
+    (JSON.parse(key) as ReadonlyArray<EnvironmentId>).filter((environmentId) =>
+      get(issueEnvironment.create.permissionAtom(environmentId)),
+    ),
+  ),
+);
 const EMPTY_SET: ReadonlySet<string> = new Set();
 const EMPTY_RECORD = {} as const;
 const EMPTY_MAP = new Map<string, string>();
@@ -536,7 +552,21 @@ export function IssuesPage() {
     return () => document.removeEventListener("keydown", onRightPanelKeyDown);
   }, []);
 
-  // Every writable scope the workspace has, for the composer.
+  const writingEnvironments = new Set(
+    useAtomValue(
+      issueWritingEnvironments(JSON.stringify(capableEnvironments.map((e) => e.environmentId))),
+    ),
+  );
+  const createTargets = issueCreateScopes(
+    shown,
+    projects.filter((project) => !hiddenProjects.has(pullRequestProjectKey(project))),
+  ).filter((target) => writingEnvironments.has(target.environmentId));
+  const [creating, setCreating] = useState(false);
+  const createRequested = useAtomValue(issueCreateDialogRequestAtom);
+  const setCreateOpen = (open: boolean) => {
+    setCreating(open);
+    if (!open) settleIssueCreateDialogRequest();
+  };
 
   const showTracker = groups.length > 1;
   const noneAnswered = list.answers.length === 0;
@@ -808,11 +838,35 @@ export function IssuesPage() {
                 >
                   <RefreshIcon size="md" refreshing={list.isPending} />
                 </Button>
+                {createTargets.length > 0 ? (
+                  <Button variant="outline" onClick={() => setCreateOpen(true)}>
+                    <PlusIcon aria-hidden className="size-4" />
+                    <T>New issue</T>
+                  </Button>
+                ) : null}
               </div>
               {listBody}
             </WorkspacePageContainer>
           </div>
         </div>
+
+        <IssueCreateDialog
+          open={creating || createRequested}
+          onOpenChange={setCreateOpen}
+          targets={createTargets}
+          targetsPending={list.isPending}
+          onCreated={(target, created) =>
+            selectEntry({
+              environmentId: target.environmentId,
+              projectId: target.input.projectId,
+              tracker: target.input.tracker,
+              ...(target.input.host === undefined ? {} : { host: target.input.host }),
+              scope: target.input.scope,
+              key: created.key,
+              url: created.url,
+            })
+          }
+        />
 
         {presence.present &&
         renderedSurface &&

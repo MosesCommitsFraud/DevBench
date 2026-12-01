@@ -1653,7 +1653,8 @@ export const layerWsRpc = (
             if (importedThread !== null) {
               return yield* new AcpRegistryOperationError({
                 reason: "session_delete_failed",
-                message: "Delete the imported DevBench thread before deleting its native ACP session.",
+                message:
+                  "Delete the imported DevBench thread before deleting its native ACP session.",
               });
             }
             yield* manager.deleteSession({
@@ -2867,6 +2868,19 @@ export const layerWsRpc = (
           withPullRequestViewer(input, pullRequests.preview(input)),
         [WS_METHODS.pullRequestsChecks]: (input) =>
           withPullRequestViewer(input, pullRequests.checks(input)),
+        [WS_METHODS.pullRequestsCheckLogs]: (input) =>
+          withPullRequestViewer(input, openedPullRequestRead(pullRequests.checkLog(input))).pipe(
+            Effect.map(({ name, url, log, truncated, detail, annotations }) => ({
+              name,
+              url,
+              log,
+              truncated,
+              detail,
+              ...(annotations === undefined ? {} : { annotations }),
+            })),
+          ),
+        [WS_METHODS.pullRequestsRerunChecks]: (input) =>
+          withPullRequestViewer(input, pullRequests.rerunChecks(input)),
         [WS_METHODS.pullRequestsActivity]: (input) =>
           withPullRequestViewer(input, openedPullRequestRead(pullRequests.activity(input))),
         [WS_METHODS.pullRequestsReviewGuide]: (input) =>

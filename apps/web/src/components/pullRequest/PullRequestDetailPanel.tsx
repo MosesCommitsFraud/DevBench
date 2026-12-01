@@ -18,6 +18,7 @@ import {
   AuthSourceControlWriteScope,
   type EnvironmentId,
   type PullRequestAction,
+  type PullRequestCheck,
   type PullRequestDetail,
   type PullRequestMergeMethod,
   type PullRequestListEntry,
@@ -166,6 +167,8 @@ import {
 } from "./pullRequestDetail.logic";
 import { resolvePickableEnvironments } from "./pullRequestProjectAssignment.logic";
 import { PullRequestChecksPopover } from "./PullRequestChecksPopover";
+import { PullRequestChecksTab } from "./PullRequestChecksTab";
+import { usePullRequestCheckSelection } from "./pullRequestCheckSelection";
 import {
   PullRequestActorLabel,
   PullRequestMetaLine,
@@ -278,6 +281,7 @@ const TABS: ReadonlyArray<{ value: PullRequestDetailTab; label: string }> = [
   { value: "guide", label: msg("Guide", { $context: "pull request tab" }) },
   { value: "timeline", label: msg("Timeline", { $context: "pull request tab" }) },
   { value: "code", label: msg("Code", { $context: "pull request tab" }) },
+  { value: "checks", label: msg("Checks", { $context: "pull request tab" }) },
 ];
 
 // Defer the diff viewer's worker pool until Code is approached.
@@ -346,6 +350,7 @@ function linkedTab(anchor: PullRequestAnchor | null): PullRequestDetailTab | nul
     case "timeline":
       return "timeline";
     case "checks":
+      return "checks";
     case "summary":
       return "summary";
     default:
@@ -530,7 +535,12 @@ export function PullRequestDetailPanel({
     }
     selectTab(next);
     // These name a tab, not a place in it.
-    if (revealAnchor?.kind === "code" || revealAnchor?.kind === "commits") settleReveal(revealUrl);
+    if (
+      revealAnchor?.kind === "code" ||
+      revealAnchor?.kind === "commits" ||
+      revealAnchor?.kind === "checks"
+    )
+      settleReveal(revealUrl);
   });
   // oxlint-disable-next-line devbench/no-unreasoned-state-sync -- a clicked link lives in the panel store and selects its tab even when the panel is already mounted
   useEffect(() => {
@@ -574,6 +584,9 @@ export function PullRequestDetailPanel({
     },
     code: (node: HTMLElement | null) => {
       scrollerByTab.current.code = node;
+    },
+    checks: (node: HTMLElement | null) => {
+      scrollerByTab.current.checks = node;
     },
   }));
   const foldRef = useRef<HTMLDivElement | null>(null);
@@ -1559,6 +1572,11 @@ export function PullRequestDetailPanel({
   const startFixFindingStable = useStableCallback(startFixFinding);
   const addCommentToChatStable = useStableCallback(addCommentToChat);
   const refreshFromHostStable = useStableCallback(refreshFromHost);
+  const openCheck = (check: PullRequestCheck) => {
+    if (detail) usePullRequestCheckSelection.getState().select(detail.url, check.name);
+    selectTab("checks");
+  };
+  const openCheckStable = useStableCallback(openCheck);
 
   if (detailQuery.isPending && !detail) {
     return (
@@ -2007,6 +2025,7 @@ export function PullRequestDetailPanel({
                         stale={checksStale}
                         checksState={checksState}
                         threadRef={threadRef}
+                        onOpenCheck={openCheckStable}
                       />
                     ) : (
                       <CircleDotIcon aria-hidden className="size-3.5" />
@@ -2187,6 +2206,23 @@ export function PullRequestDetailPanel({
                   {...(attachTarget === null ? {} : { onAddToChat: addCommentToChatStable })}
                   onRefresh={refreshDetail}
                   onRefreshChecks={refreshFromHostStable}
+                  onOpenCheck={openCheckStable}
+                />
+              </div>
+            ) : null}
+            {mountedTabs.has("checks") ? (
+              <div className={cn("absolute inset-0", tab !== "checks" && "invisible")}>
+                <PullRequestChecksTab
+                  scrollerRef={scrollerRefs.checks}
+                  environmentId={environmentId}
+                  threadRef={threadRef}
+                  reference={reference}
+                  detail={detail}
+                  checksStale={checksStale}
+                  pendingFinding={handoff}
+                  fixCheckLabel={handoffLabels.fixCheck}
+                  {...(canFixFindings ? { onFixFinding: startFixFinding } : {})}
+                  onRefreshChecks={refreshFromHost}
                 />
               </div>
             ) : null}

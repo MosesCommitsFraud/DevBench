@@ -35,6 +35,8 @@ import {
 } from "../ThreadStatusIndicators";
 
 import { ThreadDetailsPrRow } from "./ThreadDetailsPrRow";
+import { pullRequestChecksUrl } from "../pullRequest/pullRequestCheckLog.logic";
+import { usePullRequestCheckSelection } from "../pullRequest/pullRequestCheckSelection";
 
 function ThreadDetailsPrLinkRow({
   environmentId,
@@ -197,6 +199,10 @@ export function ThreadDetailsThreadPrRows({
       project={rowProject}
       label={`#${number}${pr?.title.trim() ? `: ${pr.title}` : ""}`}
       onOpen={(event) => openPrLink(event, url)}
+      onOpenCheck={(check, event) => {
+        usePullRequestCheckSelection.getState().select(url, check.name);
+        openPrLink(event, pullRequestChecksUrl(url));
+      }}
       composerTarget={composerTarget}
       {...(onActed ? { onActed } : {})}
     />
