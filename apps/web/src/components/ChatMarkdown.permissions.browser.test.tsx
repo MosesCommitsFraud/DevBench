@@ -105,7 +105,11 @@ vi.mock(import("../hooks/useFileMetadata"), async (original) => ({
       : { kind: path.includes("src") ? "directory" : "file" }) as never,
 }));
 vi.mock(import("./files/useFileDownload"), () => ({ useFileDownload: () => state.download }));
-vi.mock(import("../env"), async (original) => ({ ...(await original()), isElectron: true }));
+vi.mock(import("../env"), async (original) => ({
+  ...(await original()),
+  isElectron: true,
+  hasDesktopPreview: true,
+}));
 // Desktop can forward this environment's ports: it runs on another machine.
 vi.mock(import("../state/portForwards"), async (original) => ({
   ...(await original()),
