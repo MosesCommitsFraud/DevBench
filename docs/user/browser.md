@@ -5,8 +5,8 @@ DevBench includes a built-in preview browser beside your conversation so you and
 ## Open and navigate
 
 - Open the right panel in a thread and choose **Browser** (or click a running dev server in the thread's **Servers** list).
-- **Local vs. remote**: On the desktop app, tabs for your local environment run natively. On web or remote environments, tabs stream from the host's headless Chromium (~120 MB one-time download; see [Browser host setup](./remote-access.md#browser-host-setup)). On desktop, tabs you open for a remote environment can also load locally over the [preview tunnel](./remote-access.md#browser-on-a-remote-environment).
-- **Find on page**: Press `mod+f` inside a desktop browser tab (or use its **⋮** menu if the page intercepts `mod+f`).
+- **Where tabs run**: Tabs stream from the environment's headless Chromium (~120 MB one-time download; see [Browser host setup](./remote-access.md#browser-host-setup)), in the Windows desktop app as on the web. Copy, paste, file pickers and downloads go through the stream; **Open in system browser** in the address bar opens the page in your own browser.
+- **Find on page**: Press `mod+f` inside a native desktop browser tab (or use its **⋮** menu if the page intercepts `mod+f`). Streamed tabs do not have it yet.
 - **Default browser (macOS)**: You can set the desktop app as your [default web browser](./default-browser.md).
 
 ## Profiles, viewports, and settings
@@ -19,7 +19,7 @@ Configure defaults in **Settings → Browser**:
 
 ## Pick elements, annotate, and record
 
-- **Element picker & annotations**: Pick elements or annotate regions on the page to attach them directly into the composer as inline context chips.
+- **Element picker & annotations**: Pick elements or annotate regions on the page to attach them directly into the composer as inline context chips. They need a native desktop tab; streamed tabs do not offer them.
 - **Screen recordings**: Record browser interactions directly from the tab toolbar. Configure **Browser recording frame rate**, **Show key presses in recordings**, and **Show mouse presses in recordings** in **Settings → Browser**.
 
 ## Agent browser access

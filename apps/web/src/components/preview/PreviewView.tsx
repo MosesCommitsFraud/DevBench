@@ -8,7 +8,6 @@ import type {
   DesktopPreviewRecordingArtifact,
   DesktopPreviewScreenshotArtifact,
 } from "@devbench/contracts";
-import { previewStreamDownloadUrl } from "@devbench/client-runtime/preview/server-browser-stream";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -62,7 +61,6 @@ import {
   usePrimaryEnvironmentId,
 } from "~/state/environments";
 import { previewEnvironment } from "~/state/preview";
-import { usePreviewStreamAccess } from "~/state/previewStream";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { browserMiniPlayerSource, usePreviewMiniPlayerStore } from "~/previewMiniPlayerStore";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
@@ -97,7 +95,11 @@ import {
   useDesktopLoadsLoopback,
   useRendersServerTabNatively,
 } from "~/browser/previewRuntime";
-import { ServerBrowserSurface, type ServerBrowserHandle } from "~/browser/ServerBrowserSurface";
+import {
+  saveServerTabDownload,
+  ServerBrowserSurface,
+  type ServerBrowserHandle,
+} from "~/browser/ServerBrowserSurface";
 import { cn } from "~/lib/utils";
 import { useBrowserSurfaceStore } from "~/browser/browserSurfaceStore";
 import { usePreviewSession } from "./usePreviewSession";
@@ -151,19 +153,20 @@ function ServerTabFileNotShown(props: {
   readonly url: string;
   readonly download: { readonly id: string; readonly fileName: string };
 }) {
-  const access = usePreviewStreamAccess(props.threadRef.environmentId);
+  const download = () =>
+    saveServerTabDownload(
+      {
+        environmentId: props.threadRef.environmentId,
+        threadId: props.threadRef.threadId,
+        tabId: props.tabId,
+      },
+      props.download,
+    );
   return (
     <PreviewFileNotShown
       url={props.url}
       fileName={props.download.fileName}
-      downloadUrl={
-        access
-          ? previewStreamDownloadUrl(
-              { access, threadId: props.threadRef.threadId, tabId: props.tabId },
-              props.download.id,
-            )
-          : null
-      }
+      onDownload={download}
       onOpen={() => void localApi?.shell.openExternal(props.url).catch(() => undefined)}
     />
   );

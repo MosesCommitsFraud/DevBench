@@ -110,19 +110,20 @@ export type PreviewStreamInput =
   | { readonly type: "probe"; readonly x: number; readonly y: number }
   | { readonly type: "selectMenu"; readonly id: string; readonly index: number };
 
+/**
+ * Saving a download or answering a picker can come long after the stream connected, when the
+ * ticket in its access has expired, so both take the access to use when they happen.
+ */
 export interface PreviewStreamDownload {
+  readonly id: string;
   readonly fileName: string;
   readonly sizeBytes: number;
-  /** Authenticated with the stream's own access; cookie sessions must send credentials. */
-  readonly url: string;
 }
 
 export interface PreviewStreamFileChooser {
+  readonly id: string;
   readonly multiple: boolean;
   readonly accept: string;
-  /** POST multipart `file` parts here; an empty form cancels the page's picker. */
-  readonly uploadUrl: string;
-  readonly credentials: boolean;
 }
 
 const previewStreamUploadUrl = (
@@ -138,16 +139,18 @@ const previewStreamUploadUrl = (
     target.access,
   );
 
+/** An empty `files` cancels the page's picker. Cookie sessions send credentials. */
 export async function uploadPreviewStreamFiles(
-  chooser: PreviewStreamFileChooser,
+  target: Pick<PreviewStreamTarget, "access" | "threadId" | "tabId">,
+  chooserId: string,
   files: ReadonlyArray<Blob & { readonly name?: string }>,
 ): Promise<void> {
   const body = new FormData();
   for (const file of files) body.append("file", file, file.name ?? "file");
-  const response = await fetch(chooser.uploadUrl, {
+  const response = await fetch(previewStreamUploadUrl(target, chooserId), {
     method: "POST",
     body,
-    credentials: chooser.credentials ? "include" : "omit",
+    credentials: target.access.credentials ? "include" : "omit",
   });
   if (!response.ok) throw new Error((await response.text()) || "The upload was refused.");
 }
@@ -336,12 +339,7 @@ export function createPreviewStreamClient(
         typeof accept === "string"
       ) {
         fileChooser = id;
-        events.onFileChooser?.({
-          multiple,
-          accept,
-          uploadUrl: previewStreamUploadUrl(target, id),
-          credentials: target.access.credentials,
-        });
+        events.onFileChooser?.({ id, multiple, accept });
       } else if (
         type === "selectMenu" &&
         typeof id === "string" &&
@@ -378,11 +376,7 @@ export function createPreviewStreamClient(
         typeof fileName === "string" &&
         typeof sizeBytes === "number"
       ) {
-        events.onDownload?.({
-          fileName,
-          sizeBytes,
-          url: previewStreamDownloadUrl(target, id),
-        });
+        events.onDownload?.({ id, fileName, sizeBytes });
       } else if (type === "viewport" && typeof width === "number" && typeof height === "number") {
         failures = 0;
         events.onViewport({ width, height });
