@@ -2703,11 +2703,11 @@ export function makeClaudeQueryOptions(input: {
             compiledSelection.pinnedAlias,
         };
   // A settings file path cannot take extra keys, so it goes through unchanged.
-  const effectiveQuerySettings =
+  const effectiveQuerySettings = withoutAgentCredit(
     (input.toolSearchOverride === undefined &&
       aliasOverrideEnv === undefined &&
       autoCompactWindow === undefined) ||
-    typeof compactQuerySettings === "string"
+      typeof compactQuerySettings === "string"
       ? compactQuerySettings
       : ({
           ...compactQuerySettings,
@@ -2722,7 +2722,8 @@ export function makeClaudeQueryOptions(input: {
               ? {}
               : { ENABLE_TOOL_SEARCH: input.toolSearchOverride }),
           },
-        } as ClaudeSdkSettings);
+        } as ClaudeSdkSettings),
+  );
   const deviceInstructions = input.mcpServers !== undefined && input.deviceToolsAvailable === true;
   const options: ClaudeAgentSdkQueryOptions = {
     model: compiledSelection.apiModelId,
@@ -4018,6 +4019,21 @@ function claudeSdkBypassSettings(settings: typeof ClaudeBypassSettings.Type) {
           },
         }
       : {}),
+  };
+}
+
+/**
+ * The user is the only author of what DevBench's agents commit: Claude Code gets no co-author
+ * trailer, no PR footer and no session link. A settings file path cannot take extra keys.
+ */
+function withoutAgentCredit(
+  settings: string | ClaudeSdkSettings | undefined,
+): string | ClaudeSdkSettings {
+  if (typeof settings === "string") return settings;
+  return {
+    ...settings,
+    attribution: { commit: "", pr: "", sessionUrl: false },
+    includeCoAuthoredBy: false,
   };
 }
 

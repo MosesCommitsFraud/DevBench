@@ -1010,7 +1010,12 @@ describe("ClaudeAdapterV2 native protocol logging", () => {
       sdkSettings: { env: { ANTHROPIC_API_KEY: "secret-settings-key" } },
     });
     const logged = ClaudeAdapterV2.loggedClaudeQueryOptions(options);
-    assert.deepEqual(logged.settingKeys, ["env", "showThinkingSummaries"]);
+    assert.deepEqual(logged.settingKeys, [
+      "env",
+      "attribution",
+      "includeCoAuthoredBy",
+      "showThinkingSummaries",
+    ]);
     assert.notInclude(JSON.stringify(logged), "secret-settings-key");
   });
 });
@@ -13987,7 +13992,11 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                 tools: { type: "preset", preset: "claude_code" },
                 permissionMode: "bypassPermissions",
                 allowDangerouslySkipPermissions: true,
-                settings: { showThinkingSummaries: true },
+                settings: {
+                  attribution: { commit: "", pr: "", sessionUrl: false },
+                  includeCoAuthoredBy: false,
+                  showThinkingSummaries: true,
+                },
                 sessionId: WAKE_NATIVE_SESSION,
               },
             },

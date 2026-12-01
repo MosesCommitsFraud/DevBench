@@ -22,8 +22,8 @@ Stand 2026-12-01. DevBench läuft ab jetzt auf einer React/Vite-Oberfläche mit 
    - CI-Checks mit Logs direkt in der App ansehen (`PullRequestService.checkLogs` gibt es schon)
      und einem Agenten zur Behebung übergeben.
    - Linux-Server und VMs (siehe unten).
-   - Kein Agent erscheint je als Co-Autor: Claude bekommt `includeCoAuthoredBy: false`,
-     "Agent-Credits beim Mergen entfernen" ist standardmäßig an.
+   - Kein Agent erscheint je als Co-Autor (erledigt): Claude-Sitzungen bekommen `attribution` leer und
+     `includeCoAuthoredBy: false`, "Agent-Credits beim Mergen entfernen" ist standardmäßig an.
 
 ## Linux-Server und VMs
 
