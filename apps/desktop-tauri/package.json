@@ -1,0 +1,23 @@
+{
+  "name": "@devbench/desktop-tauri",
+  "version": "0.1.13",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:bridge": "vp pack",
+    "dev": "node scripts/dev.ts",
+    "build": "node scripts/build.ts",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0"
+  },
+  "devDependencies": {
+    "@devbench/contracts": "workspace:*",
+    "@devbench/shared": "workspace:*",
+    "@tauri-apps/cli": "2.13.0",
+    "@types/node": "catalog:",
+    "effect": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

@@ -1081,7 +1081,8 @@ export interface DesktopBridge {
     complete: (response: DesktopAppActivationResponse) => Promise<void>;
     onRequest: (listener: (request: DesktopAppActivationRequest) => void) => () => void;
   };
-  preview: DesktopPreviewBridge;
+  /** The embedded browser. Absent in shells without one; tabs then stream from the server's browser, as on the web. */
+  preview?: DesktopPreviewBridge;
   /** On-device dictation through macOS 26 SpeechAnalyzer; absent in older desktop builds. */
   appleSpeech?: {
     supportedLocales: () => Promise<readonly string[]>;

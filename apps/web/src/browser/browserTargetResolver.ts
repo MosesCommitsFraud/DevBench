@@ -9,7 +9,7 @@ import { isLocalLoopbackHost, isPrivateNetworkHost } from "@devbench/shared/host
 import type { ConnectionTarget } from "@devbench/client-runtime/connection";
 
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
-import { isElectron } from "~/env";
+import { hasDesktopPreview } from "~/env";
 import { readPreparedConnection } from "~/state/session";
 
 export { normalizeHostname, isLocalLoopbackHost } from "@devbench/shared/hostClassification";
@@ -60,12 +60,12 @@ const resolveEnvironmentPortTarget = (
 
 // Loopback servers on the desktop's own primary and WSL backends answer on this machine's localhost.
 const reachesEnvironmentLoopback = (target: ConnectionTarget): boolean =>
-  isElectron &&
+  hasDesktopPreview &&
   (target._tag === "PrimaryConnectionTarget" || isDesktopLocalConnectionTarget(target));
 
 /** Desktop carries every other environment's loopback traffic through the preview tunnel. */
 export const tunnelsEnvironmentLoopback = (target: ConnectionTarget | undefined): boolean =>
-  isElectron && !(target !== undefined && reachesEnvironmentLoopback(target));
+  hasDesktopPreview && !(target !== undefined && reachesEnvironmentLoopback(target));
 
 const resolveLoopbackUrlOrThrow = (
   environmentId: EnvironmentId,
@@ -105,7 +105,7 @@ const resolveLoopbackUrl = (
 
 /** The URL an in-app tab loads. A desktop webview keeps localhost; its partition reaches the environment. */
 export const resolveDiscoveredServerUrl = (environmentId: EnvironmentId, rawUrl: string): string =>
-  resolveLoopbackUrl(environmentId, rawUrl, isElectron);
+  resolveLoopbackUrl(environmentId, rawUrl, hasDesktopPreview);
 
 /** The URL for the system browser, which has no tunnel and needs an address it can reach itself. */
 export const resolveExternalServerUrl = (environmentId: EnvironmentId, rawUrl: string): string =>

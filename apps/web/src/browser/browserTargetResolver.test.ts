@@ -3,7 +3,7 @@ import { isPrivateNetworkHost, isPublicFaviconHost } from "@devbench/shared/host
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const readPreparedConnection = vi.fn();
-const env = vi.hoisted(() => ({ isElectron: false }));
+const env = vi.hoisted(() => ({ isElectron: false, hasDesktopPreview: false }));
 
 vi.mock("~/state/session", () => ({ readPreparedConnection }));
 vi.mock("~/env", () => env);
@@ -60,6 +60,7 @@ describe("browser target resolver", () => {
     const { resolveDiscoveredServerUrl, resolveExternalServerUrl } =
       await import("./browserTargetResolver");
     env.isElectron = true;
+    env.hasDesktopPreview = true;
     try {
       for (const target of [
         { _tag: "BearerConnectionTarget", connectionId: "local:wsl:Ubuntu" },
@@ -83,6 +84,7 @@ describe("browser target resolver", () => {
       );
     } finally {
       env.isElectron = false;
+      env.hasDesktopPreview = false;
     }
   });
 

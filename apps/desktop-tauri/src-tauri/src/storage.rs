@@ -1,0 +1,198 @@
+//! Files the desktop shell keeps in DevBench's state directory.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+pub struct Storage {
+    state_dir: PathBuf,
+}
+
+/// The connection catalog holds credentials for remote environments, so it is encrypted
+/// for the signed-in user where the OS offers that.
+const CATALOG_FILE: &str = "desktop-connection-catalog.bin";
+/// Shared with the Electron shell, which reads and writes the same document.
+const CLIENT_SETTINGS_FILE: &str = "client-settings.json";
+const PORT_FILE: &str = "desktop-port";
+
+impl Storage {
+    pub fn new(state_dir: PathBuf) -> Self {
+        Self { state_dir }
+    }
+
+    pub fn state_dir(&self) -> &Path {
+        &self.state_dir
+    }
+
+    pub fn read_client_settings(&self) -> io::Result<Option<String>> {
+        read_optional(&self.state_dir.join(CLIENT_SETTINGS_FILE))
+            .map(|bytes| bytes.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
+    }
+
+    pub fn write_client_settings(&self, document: &str) -> io::Result<()> {
+        write_atomic(
+            &self.state_dir.join(CLIENT_SETTINGS_FILE),
+            format!("{document}\n").as_bytes(),
+        )
+    }
+
+    pub fn read_connection_catalog(&self) -> io::Result<Option<String>> {
+        let Some(bytes) = read_optional(&self.state_dir.join(CATALOG_FILE))? else {
+            return Ok(None);
+        };
+        let plain = protect::unprotect(&bytes)?;
+        String::from_utf8(plain)
+            .map(Some)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+    }
+
+    pub fn write_connection_catalog(&self, catalog: &str) -> io::Result<()> {
+        let sealed = protect::protect(catalog.as_bytes())?;
+        write_atomic(&self.state_dir.join(CATALOG_FILE), &sealed)
+    }
+
+    pub fn read_port(&self) -> Option<u16> {
+        fs::read_to_string(self.state_dir.join(PORT_FILE))
+            .ok()
+            .and_then(|text| text.trim().parse().ok())
+    }
+
+    pub fn write_port(&self, port: u16) {
+        if let Err(error) =
+            write_atomic(&self.state_dir.join(PORT_FILE), port.to_string().as_bytes())
+        {
+            eprintln!("[desktop] Could not remember the server port: {error}");
+        }
+    }
+}
+
+fn read_optional(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Writes beside the target and renames over it, so a crash never leaves half a file.
+fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no parent directory"))?;
+    fs::create_dir_all(parent)?;
+    let temp = path.with_extension(format!("{}.tmp", crate::backend::random_hex(8)));
+    fs::write(&temp, bytes)?;
+    fs::rename(&temp, path).inspect_err(|_| {
+        let _ = fs::remove_file(&temp);
+    })
+}
+
+#[cfg(windows)]
+mod protect {
+    use std::io;
+
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Cryptography::{
+        CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+    };
+
+    fn blob(bytes: &[u8]) -> CRYPT_INTEGER_BLOB {
+        CRYPT_INTEGER_BLOB {
+            cbData: bytes.len() as u32,
+            pbData: bytes.as_ptr() as *mut u8,
+        }
+    }
+
+    fn take(out: CRYPT_INTEGER_BLOB) -> Vec<u8> {
+        // SAFETY: DPAPI allocated `out` with LocalAlloc and handed ownership to the caller.
+        unsafe {
+            let bytes = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
+            LocalFree(out.pbData.cast());
+            bytes
+        }
+    }
+
+    /// DPAPI scoped to the signed-in Windows user.
+    pub fn protect(plain: &[u8]) -> io::Result<Vec<u8>> {
+        let input = blob(plain);
+        let mut out = CRYPT_INTEGER_BLOB {
+            cbData: 0,
+            pbData: std::ptr::null_mut(),
+        };
+        // SAFETY: the input blob borrows `plain` for the duration of the call.
+        let ok = unsafe {
+            CryptProtectData(
+                &input,
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null(),
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut out,
+            )
+        };
+        if ok == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(take(out))
+    }
+
+    pub fn unprotect(sealed: &[u8]) -> io::Result<Vec<u8>> {
+        let input = blob(sealed);
+        let mut out = CRYPT_INTEGER_BLOB {
+            cbData: 0,
+            pbData: std::ptr::null_mut(),
+        };
+        // SAFETY: the input blob borrows `sealed` for the duration of the call.
+        let ok = unsafe {
+            CryptUnprotectData(
+                &input,
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null(),
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut out,
+            )
+        };
+        if ok == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(take(out))
+    }
+}
+
+#[cfg(not(windows))]
+mod protect {
+    use std::io;
+
+    // Other platforms get a keychain-backed store when the shell supports them.
+    pub fn protect(plain: &[u8]) -> io::Result<Vec<u8>> {
+        Ok(plain.to_vec())
+    }
+
+    pub fn unprotect(sealed: &[u8]) -> io::Result<Vec<u8>> {
+        Ok(sealed.to_vec())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn catalog_round_trips_through_protection() {
+        let dir = std::env::temp_dir().join(format!(
+            "devbench-desktop-storage-{}",
+            crate::backend::random_hex(6)
+        ));
+        let storage = Storage::new(dir.clone());
+        assert_eq!(storage.read_connection_catalog().unwrap(), None);
+        storage.write_connection_catalog("{\"version\":1}").unwrap();
+        assert_eq!(
+            storage.read_connection_catalog().unwrap().as_deref(),
+            Some("{\"version\":1}")
+        );
+        let _ = fs::remove_dir_all(dir);
+    }
+}

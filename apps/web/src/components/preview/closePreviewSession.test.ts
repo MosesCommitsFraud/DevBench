@@ -22,6 +22,7 @@ import { closePreviewSession } from "./closePreviewSession";
 vi.mock("~/env", async (importOriginal) => ({
   ...(await importOriginal<typeof import("~/env")>()),
   isElectron: true,
+  hasDesktopPreview: true,
 }));
 vi.mock("~/state/primaryEnvironment", async (importOriginal) => ({
   ...(await importOriginal<typeof import("~/state/primaryEnvironment")>()),

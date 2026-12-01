@@ -2,7 +2,7 @@ import { AuthTerminalOperateScope, type EnvironmentId } from "@devbench/contract
 import { isLoopbackHost } from "@devbench/shared/preview";
 import { msg } from "gt-react";
 
-import { isElectron } from "~/env";
+import { hasDesktopPreview } from "~/env";
 import { m } from "~/i18n/messages";
 import { readLocalApi } from "~/localApi";
 import { useEnvironment } from "~/state/environments";
@@ -62,7 +62,7 @@ export function useOpenInSystemBrowser(
           ),
         ),
       );
-    if (!isElectron) {
+    if (!hasDesktopPreview) {
       // No forward on the web: use the environment's own private address, or refuse.
       let reachable: string;
       try {

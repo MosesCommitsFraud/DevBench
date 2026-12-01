@@ -15,6 +15,12 @@ Stand 2026-12-01. DevBench läuft ab jetzt auf einer React/Vite-Oberfläche mit 
 3. **Tauri statt Electron:** `apps/desktop` wird durch eine Tauri-Hülle ersetzt. Die Web-App bleibt;
    der Node-Server läuft als Sidecar. Die Desktop-Bridge (`window.desktopBridge`) wird als
    Tauri-Commands nachgebaut; der eingebaute Browser zuerst vereinfacht.
+   - **Phase A (fertig):** `apps/desktop-tauri` startet den Server, lädt die App, hat eigene
+     Titelleiste, Ordnerauswahl, Links, Benachrichtigungen und den Updater
+     ([Tauri desktop shell](internals/18_tauri-desktop.md)). `vp run dev:tauri`,
+     `vp run build:tauri`.
+   - **Phase B (offen):** SSH- und WSL-Umgebungen, Netzwerkzugriff/Tailscale, eingebauter Browser,
+     Release-Workflow mit `latest.json`, danach `apps/desktop` (Electron) entfernen.
 4. **Eigene Funktionen:**
    - Rechtsklick-Menüs als eigenes In-App-Menü (nicht das native OS-Menü).
    - Issues in der Oberfläche anlegen (RPC `issues.create` gibt es schon).
