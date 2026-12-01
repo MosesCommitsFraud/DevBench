@@ -252,10 +252,11 @@ export const openDesktopChannelPipe = Effect.fn("openDesktopChannelPipe")(functi
   flags: "r" | "w",
 ) {
   if (pipePath === undefined || !pipePath.startsWith(NAMED_PIPE_PREFIX)) return undefined;
-  return yield* Effect.try(() => NodeFS.openSync(pipePath, flags)).pipe(
-    Effect.tapError((cause) =>
-      Effect.logWarning("Could not open the desktop host channel", { cause: String(cause) }),
+  return yield* Effect.try({ try: () => NodeFS.openSync(pipePath, flags), catch: String }).pipe(
+    Effect.catch((cause) =>
+      Effect.logWarning("Could not open the desktop host channel", { cause }).pipe(
+        Effect.as(undefined),
+      ),
     ),
-    Effect.orElseSucceed(() => undefined),
   );
 });
