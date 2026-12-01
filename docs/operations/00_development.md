@@ -26,7 +26,7 @@ Open the pairing URL printed by the dev runner (the bare origin does not authent
 
 ## Running dev servers
 
-- `vp run dev` (server + web), `vp run dev:desktop` (Electron), `vp run dev:server`, `vp run dev:web`.
+- `vp run dev` (server + web), `vp run dev:desktop` (Electron), `vp run dev:tauri` (Tauri shell, see below), `vp run dev:server`, `vp run dev:web`.
 - Pass flags directly after the task name (e.g. `vp run dev --home-dir /tmp/devbench-dev`, `--browser`).
 - **State and ports:** Linked worktrees default to `<worktree>/.devbench/userdata` (outranking `DEVBENCH_HOME`) and seed on first start from a read-only snapshot of `~/.devbench/userdata/statev2.sqlite` when it is at most 500 MiB (`--no-seed` or `DEVBENCH_DEV_SEED=0` skips; `vp run migrate-dev-db` refreshes manually). Plain clones and the main checkout default to `~/.devbench/dev`. Never point a dev server at `~/.devbench/userdata`. Read actual ports from `[dev-runner]` output (`DEVBENCH_PORT_OFFSET` / `DEVBENCH_DEV_INSTANCE` override).
 - **Resource monitor:** First start builds `native/resource-monitor` via Cargo when missing; without Rust, dev starts without process telemetry.
@@ -54,6 +54,24 @@ Restart `vp run dev --share` and open its printed pairing URL once per browser p
 - Focused iteration: `vp test run <files>`, `vp lint <files>`, `vp run --filter <pkg> typecheck`, `vp run knip:check`.
 - `apps/web` uses real Chromium (`*.browser.test.{ts,tsx}`) for DOM/React tests (no jsdom) and Node for `*.test.ts`.
 - Typechecking uses `effect-tsgo tsrs --noEmit` (`@effect/tsgo`), not `typescript`. On Windows, open the workspace through WSL for VS Code's `.vscode/tsdk/tsgo`.
+
+## Tauri desktop shell
+
+`vp run dev:tauri` builds the bridge, starts the web app's Vite server on `127.0.0.1:5743` (or the
+next free port) and runs `tauri dev`. The shell starts the server from source with the `node` on
+your `PATH` and stops it when the window closes. It needs Rust and the Windows build tools listed
+under [Windows installer prerequisites](#windows-installer-prerequisites).
+
+- **State:** like the Electron dev shell, it keeps state in `~/.devbench/dev`, or in
+  `$DEVBENCH_HOME/userdata` when `DEVBENCH_HOME` is set. Point `DEVBENCH_HOME` at a folder in your
+  worktree (for example `.devbench/tauri-home`, which git ignores) to keep worktrees apart.
+- **Inspecting the page:** WebView2 takes Chromium flags from the environment:
+  `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333` lets DevTools or
+  Playwright's `connectOverCDP` attach.
+- **Installer:** `vp run build:tauri` (Windows x64) builds the server's single-executable runtime
+  and the NSIS installer under `apps/desktop-tauri/src-tauri/target/release/bundle/nsis`.
+  `DEVBENCH_TAURI_BUILD_VERSION` sets the version. How it fits together:
+  [Tauri desktop shell](../internals/18_tauri-desktop.md).
 
 ## Desktop artifacts
 

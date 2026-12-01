@@ -113,6 +113,36 @@ To try an update without publishing anything:
 
 Builds with `--mock-updates` bake that local feed into the app and write to `release-mock/`.
 
+## Tauri desktop app (not wired into the workflow yet)
+
+The [Tauri shell](../internals/18_tauri-desktop.md) in `apps/desktop-tauri` will replace the
+Electron app. The workflow above still builds the Electron installer. A Tauri release needs:
+
+- **Version.** Above every existing `v*` tag, and above `v0.4.2` in particular. The releases
+  `v0.2.0` to `v0.4.2` came from an earlier Tauri app with the same identifier
+  (`io.github.devbench.desktop`) and updater key, so a Tauri release of this app updates those
+  installs. The installer keeps that app's product name `DevBench` and binary name `devbench`,
+  so it installs over it. The version comes from `apps/desktop-tauri/package.json` or
+  `DEVBENCH_TAURI_BUILD_VERSION`.
+- **Signing key.** Updates are verified against the public key in
+  `apps/desktop-tauri/src-tauri/tauri.conf.json`. The workflow needs the matching private key as
+  the repository secret `TAURI_SIGNING_PRIVATE_KEY` (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if it
+  has one). Never commit the private key. Without the secret, `vp run build:tauri` builds an
+  installer without updater artifacts.
+- **Build.** On `windows-latest`: `vp run build:tauri`. It builds the server runtime that the CLI
+  archive ships and the NSIS installer with `createUpdaterArtifacts`, which writes
+  `DevBench_<version>_x64-setup.exe` and its `.sig` under
+  `apps/desktop-tauri/src-tauri/target/release/bundle/nsis`.
+- **Manifest.** Installs read
+  `https://github.com/MosesCommitsFraud/DevBench/releases/latest/download/latest.json`. The
+  publish job writes `latest.json` with `version`, `notes`, `pub_date` and
+  `platforms["windows-x86_64"] = { "signature": <contents of the .sig>, "url": <installer asset
+  URL> }` and attaches it with the installer. As with `latest.yml`, it must be attached before
+  the release is published, and installs only see the release GitHub marks as latest.
+- **Switching over.** Electron installs read `latest.yml` and Tauri installs read `latest.json`.
+  While both apps exist, a release can carry both manifests; once the Electron app is removed,
+  its build and `latest.yml` leave the workflow.
+
 ## Not covered yet
 
 - **macOS and Linux.** Each is another `desktop` matrix entry. macOS needs the Apple signing and
