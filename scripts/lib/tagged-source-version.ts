@@ -4,6 +4,7 @@ import * as NodeChildProcess from "node:child_process";
 export const releasePackageFiles = [
   "apps/server/package.json",
   "apps/desktop/package.json",
+  "apps/desktop-tauri/package.json",
   "apps/web/package.json",
   "packages/contracts/package.json",
 ] as const;

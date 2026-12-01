@@ -70,7 +70,9 @@ under [Windows installer prerequisites](#windows-installer-prerequisites).
   Playwright's `connectOverCDP` attach.
 - **Installer:** `vp run build:tauri` (Windows x64) builds the server's single-executable runtime
   and the NSIS installer under `apps/desktop-tauri/src-tauri/target/release/bundle/nsis`.
-  `DEVBENCH_TAURI_BUILD_VERSION` sets the version. How it fits together:
+  `DEVBENCH_TAURI_BUILD_VERSION` sets the version, and `DEVBENCH_TAURI_BUILD_CONFIG` names one
+  more Tauri config file to merge (the [release runbook](./03_release.md) uses it for code
+  signing and a local update feed). How it fits together:
   [Tauri desktop shell](../internals/18_tauri-desktop.md).
 
 ## Desktop artifacts

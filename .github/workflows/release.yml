@@ -1,10 +1,12 @@
 # Publishes a GitHub release that installed desktop apps update from.
 #
 # - Pushing a tag vX.Y.Z (or vX.Y.Z-<pre>) builds that commit. "Run workflow" with a version
-#   builds the selected commit and creates the tag with the release.
-# - Each desktop job builds one installer with scripts/build-desktop-artifact.ts. electron-builder
-#   writes the update manifest electron-updater reads (latest.yml, or nightly.yml for nightly
-#   versions) and the blockmap for differential downloads.
+#   builds the selected commit and creates the tag with the release. With "dry run" it only
+#   builds and keeps the files as a workflow artifact.
+# - The desktop job builds the Tauri app's NSIS installer with `pnpm build:tauri`, which signs it
+#   for the updater (.sig) with TAURI_SIGNING_PRIVATE_KEY. .github/scripts/tauri-update-manifest.mjs
+#   checks that signature against the app's updater key and writes latest.json, the feed that
+#   installs read from the release GitHub marks as latest.
 # - The release is created as a draft, gets every asset, and only then is published, so the
 #   update feed never points at a release whose manifest or installer is missing.
 #
@@ -21,6 +23,11 @@ on:
         description: "Version to release, for example 0.5.0. Creates tag v<version> on the selected commit."
         required: true
         type: string
+      dry_run:
+        description: "Dry run: build and keep the files as a workflow artifact, without a tag or release."
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -37,41 +44,31 @@ jobs:
     outputs:
       version: ${{ steps.meta.outputs.version }}
       tag: ${{ steps.meta.outputs.tag }}
-      channel: ${{ steps.meta.outputs.channel }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
+      dry_run: ${{ steps.meta.outputs.dry_run }}
     steps:
       - id: meta
-        name: Resolve version and channel
+        name: Resolve version
         env:
           RAW_VERSION: ${{ inputs.version || github.ref_name }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
         run: |
           version="${RAW_VERSION#v}"
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::'$RAW_VERSION' is not a release version like 1.2.3 or 1.2.3-beta.1."
             exit 1
           fi
-          # Preview builds carry no update feed (isDesktopPreviewVersion in build-desktop-artifact.ts).
-          if [[ "$version" =~ -(pr|preview)\. ]]; then
-            echo "::error::Preview versions get no update feed and are not released. Build them locally."
-            exit 1
-          fi
-          # The update channels the app knows (resolveDesktopUpdateChannel, desktopUpdateChannelOf).
-          if [[ "$version" =~ -nightly\.[0-9]{8}\.[0-9]+$ ]]; then
-            channel=nightly
-          else
-            channel=latest
-          fi
-          # Stable installs only follow the release GitHub marks as latest, so anything with a
-          # hyphen is a prerelease they never see.
+          # Installs only read the release GitHub marks as latest, so anything with a hyphen is a
+          # prerelease they never see.
           prerelease=false
           if [[ "$version" == *-* ]]; then prerelease=true; fi
           {
             echo "version=$version"
             echo "tag=v$version"
-            echo "channel=$channel"
             echo "prerelease=$prerelease"
+            echo "dry_run=$DRY_RUN"
           } >> "$GITHUB_OUTPUT"
-          echo "Releasing v$version on the $channel update channel (prerelease: $prerelease)."
+          echo "Releasing v$version (prerelease: $prerelease, dry run: $DRY_RUN)."
 
       - name: Refuse a tag that names another commit
         if: github.event_name == 'workflow_dispatch'
@@ -86,62 +83,63 @@ jobs:
             exit 1
           fi
 
-  # One job per installer. A new platform or architecture is a matrix entry. Two Windows
-  # architectures would both write <channel>.yml, so they would need their manifests renamed per
-  # arch and merged (scripts/merge-release-update-manifests.ts) before publishing.
+      # The updater installs only a higher version, and installs of the earlier app run up to
+      # v0.4.2, so a release that is not above every stable tag would reach nobody.
+      - name: Refuse a version below an existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          core="${VERSION%%-*}"
+          highest="$(gh api --paginate "repos/$GH_REPO/git/matching-refs/tags/v" --jq '.[].ref' |
+            sed -n 's|^refs/tags/v\([0-9]*\.[0-9]*\.[0-9]*\)$|\1|p' |
+            grep -vxF "$VERSION" | sort -V | tail -n 1 || true)"
+          if [[ -n "$highest" ]] &&
+            [[ "$core" == "$highest" || "$(printf '%s\n%s\n' "$highest" "$core" | sort -V | tail -n 1)" != "$core" ]]; then
+            echo "::error::$VERSION is not above v$highest, the highest released version."
+            exit 1
+          fi
+          echo "$VERSION is above v${highest:-<none>}."
+
+  # Another platform or architecture is another build job whose installer the publish job adds
+  # to the same latest.json.
   desktop:
-    name: Desktop ${{ matrix.label }}
+    name: Desktop Windows x64
     needs: meta
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          - label: Windows x64
-            runner: windows-latest
-            platform: win
-            target: nsis
-            arch: x64
-            rust_target: x86_64-pc-windows-msvc
-            # Appended to the channel in the manifest name: latest.yml here, latest-mac.yml on macOS.
-            feed_suffix: ""
-            # Where the packaged app keeps the feed it updates from, inside the build's stage.
-            app_update_yml: win-unpacked/resources/app-update.yml
+    runs-on: windows-latest
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash
     steps:
+      # A feed without signatures breaks updates, so a real release stops here, before building.
+      - name: Require the updater signing key
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          DRY_RUN: ${{ needs.meta.outputs.dry_run }}
+        run: |
+          if [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
+            echo "TAURI_SIGNING_PRIVATE_KEY is set."
+          elif [[ "$DRY_RUN" == "true" ]]; then
+            echo "::warning::TAURI_SIGNING_PRIVATE_KEY is not set: the dry run builds without update signature and latest.json."
+          else
+            echo "::error::The repository secret TAURI_SIGNING_PRIVATE_KEY is missing. Without it the release has no update signature and installs could not update. See docs/operations/03_release.md."
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
 
-      - name: Cache Electron and electron-builder downloads
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/AppData/Local/electron/Cache
-            ~/AppData/Local/electron-builder/Cache
-            ~/.cache/electron
-            ~/.cache/electron-builder
-            ~/Library/Caches/electron
-            ~/Library/Caches/electron-builder
-          key: electron-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: electron-${{ runner.os }}-${{ matrix.arch }}-
-
-      - name: Cache resource monitor build
-        uses: actions/cache@v4
-        with:
-          path: native/resource-monitor/target
-          key: resource-monitor-${{ matrix.rust_target }}-${{ hashFiles('native/resource-monitor/Cargo.lock', 'native/resource-monitor/Cargo.toml', 'native/resource-monitor/build.rs', 'native/resource-monitor/src/**') }}
-
-      - name: Add the Rust target
-        run: rustup target add ${{ matrix.rust_target }}
-
-      # Server, web client and desktop all report the version from these manifests.
+      # Server, web client and desktop app report the version from these manifests; the Tauri
+      # app's tauri.conf.json reads it from apps/desktop-tauri/package.json.
       - name: Set the release version
-        run: node scripts/update-release-package-versions.ts "${{ needs.meta.outputs.version }}"
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: node scripts/update-release-package-versions.ts "$VERSION"
 
-      - name: Build installer
+      - name: Prepare Windows code signing
         env:
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
@@ -149,72 +147,82 @@ jobs:
           AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ secrets.AZURE_TRUSTED_SIGNING_ENDPOINT }}
           AZURE_TRUSTED_SIGNING_ACCOUNT_NAME: ${{ secrets.AZURE_TRUSTED_SIGNING_ACCOUNT_NAME }}
           AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME: ${{ secrets.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME }}
-          AZURE_TRUSTED_SIGNING_PUBLISHER_NAME: ${{ secrets.AZURE_TRUSTED_SIGNING_PUBLISHER_NAME }}
-          # The feed baked into app-update.yml. Defaults to this repository.
-          DEVBENCH_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
         run: |
-          args=(
-            --platform "${{ matrix.platform }}"
-            --target "${{ matrix.target }}"
-            --arch "${{ matrix.arch }}"
-            --build-version "${{ needs.meta.outputs.version }}"
-            --output-dir release
-            --keep-stage
-            --verbose
-          )
+          set -euo pipefail
           signing_vars=(
             AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET AZURE_TRUSTED_SIGNING_ENDPOINT
             AZURE_TRUSTED_SIGNING_ACCOUNT_NAME AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME
-            AZURE_TRUSTED_SIGNING_PUBLISHER_NAME
           )
-          signed=true
           for name in "${signing_vars[@]}"; do
-            if [[ -z "${!name}" ]]; then signed=false; fi
+            if [[ -z "${!name}" ]]; then
+              echo "::warning::Building an unsigned installer (no $name secret). SmartScreen warns on the first install; updates still install."
+              exit 0
+            fi
           done
-          if [[ "${{ matrix.platform }}" == "win" && "$signed" == "true" ]]; then
-            echo "Signing with Azure Trusted Signing."
-            args+=(--signed)
-          else
-            echo "::warning::Building an unsigned installer (no signing secrets for ${{ matrix.platform }})."
-          fi
-          pnpm exec node scripts/build-desktop-artifact.ts "${args[@]}"
+          cargo install artifact-signing-cli --version 0.12.0 --locked
+          config="$RUNNER_TEMP/tauri-code-signing.conf.json"
+          # Tauri runs the sign command for the app's executable and the installer, with %1
+          # replaced by the file.
+          node -e '
+            const env = process.env;
+            const args = ["-e", env.AZURE_TRUSTED_SIGNING_ENDPOINT, "-a", env.AZURE_TRUSTED_SIGNING_ACCOUNT_NAME,
+              "-c", env.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME, "-d", "DevBench", "%1"];
+            const config = { bundle: { windows: { signCommand: { cmd: "artifact-signing-cli", args } } } };
+            require("node:fs").writeFileSync(process.argv[1], JSON.stringify(config));
+          ' "$config"
+          echo "DEVBENCH_TAURI_BUILD_CONFIG=$config" >> "$GITHUB_ENV"
+          echo "Signing with Azure Trusted Signing."
 
-      - name: Check the update manifest
+      - name: Build installer
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
+            # A key copied out of PowerShell often carries a BOM or line breaks, which minisign
+            # rejects ("Invalid symbol").
+            TAURI_SIGNING_PRIVATE_KEY="$(printf '%s' "$TAURI_SIGNING_PRIVATE_KEY" | sed $'s/\xEF\xBB\xBF//g' | tr -d '\r\n\t ')"
+            echo "::add-mask::$TAURI_SIGNING_PRIVATE_KEY"
+            export TAURI_SIGNING_PRIVATE_KEY
+          else
+            unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+          fi
+          pnpm build:tauri
+
+      - name: Check the installer and write latest.json
         env:
           VERSION: ${{ needs.meta.outputs.version }}
-          FEED: ${{ needs.meta.outputs.channel }}${{ matrix.feed_suffix }}
+          TAG: ${{ needs.meta.outputs.tag }}
           REPOSITORY: ${{ github.repository }}
+          DRY_RUN: ${{ needs.meta.outputs.dry_run }}
         run: |
           set -euo pipefail
-          manifest="release/$FEED.yml"
-          test -f "$manifest" || { echo "::error::$manifest is missing."; ls release; exit 1; }
-          cat "$manifest"
-          grep -qx "version: $VERSION" "$manifest" || { echo "::error::$manifest is not for $VERSION."; exit 1; }
-          installer="$(sed -n 's/^path: //p' "$manifest")"
-          test -f "release/$installer" || { echo "::error::release/$installer is missing."; exit 1; }
-          test -f "release/$installer.blockmap" || { echo "::error::release/$installer.blockmap is missing."; exit 1; }
-          # --keep-stage left the packaged app in the system temp folder.
-          stage_root="$(node -p 'require("node:os").tmpdir()')"
-          if command -v cygpath > /dev/null; then stage_root="$(cygpath -u "$stage_root")"; fi
-          app_update="$(ls -d "$stage_root"/devbench-desktop-${{ matrix.platform }}-stage-*/app/dist/${{ matrix.app_update_yml }} 2> /dev/null | head -n 1 || true)"
-          test -f "$app_update" || { echo "::error::The packaged app has no app-update.yml."; exit 1; }
-          cat "$app_update"
-          grep -qx "owner: ${REPOSITORY%/*}" "$app_update" && grep -qx "repo: ${REPOSITORY#*/}" "$app_update" ||
-            { echo "::error::The build's update feed is not $REPOSITORY."; exit 1; }
-
-      - name: Collect release assets
-        env:
-          FEED: ${{ needs.meta.outputs.channel }}${{ matrix.feed_suffix }}
-        run: |
-          set -euo pipefail
+          bundle=apps/desktop-tauri/src-tauri/target/release/bundle/nsis
+          ls -l "$bundle"
+          installer="$(cd "$bundle" && ls -- *_"$VERSION"_x64-setup.exe 2> /dev/null | head -n 1 || true)"
+          test -n "$installer" || { echo "::error::$bundle has no installer for $VERSION."; exit 1; }
           mkdir -p release-publish
-          installer="$(sed -n 's/^path: //p' "release/$FEED.yml")"
-          cp "release/$installer" "release/$installer.blockmap" "release/$FEED.yml" release-publish/
+          cp "$bundle/$installer" release-publish/
+          if [[ -f "$bundle/$installer.sig" ]]; then
+            cp "$bundle/$installer.sig" release-publish/
+            node .github/scripts/tauri-update-manifest.mjs --dir release-publish \
+              --version "$VERSION" --tag "$TAG" --repository "$REPOSITORY"
+            cat release-publish/latest.json
+          elif [[ "$DRY_RUN" == "true" ]]; then
+            echo "::warning::No update signature, so no latest.json (dry run without TAURI_SIGNING_PRIVATE_KEY)."
+          else
+            echo "::error::The build wrote no $installer.sig."
+            exit 1
+          fi
           ls -l release-publish
 
       - uses: actions/upload-artifact@v4
         with:
-          name: desktop-${{ matrix.platform }}-${{ matrix.arch }}
+          name: desktop-windows-x64
           path: release-publish/*
           if-no-files-found: error
           compression-level: 0
@@ -222,11 +230,19 @@ jobs:
   publish:
     name: Publish GitHub release
     needs: [meta, desktop]
+    if: needs.meta.outputs.dry_run != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github/scripts/tauri-update-manifest.mjs
+            apps/desktop-tauri/src-tauri/tauri.conf.json
+          sparse-checkout-cone-mode: false
+
       - uses: actions/download-artifact@v4
         with:
           pattern: desktop-*
@@ -237,6 +253,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.meta.outputs.version }}
           TAG: ${{ needs.meta.outputs.tag }}
           PRERELEASE: ${{ needs.meta.outputs.prerelease }}
           TRIGGER: ${{ github.event_name }}
@@ -251,8 +268,7 @@ jobs:
               echo "::error::$TAG is already published. Release a new version instead."
               exit 1
             fi
-            # A rerun after a failed upload finishes the draft it left.
-            gh release upload "$TAG" release-assets/* --clobber
+            echo "Finishing the draft $TAG that an earlier run left."
           else
             create=(--draft --title "DevBench $TAG" --generate-notes --prerelease="$PRERELEASE")
             if [[ "$TRIGGER" == "push" ]]; then
@@ -260,8 +276,15 @@ jobs:
             else
               create+=(--target "$GITHUB_SHA")
             fi
-            gh release create "$TAG" "${create[@]}" release-assets/*
+            gh release create "$TAG" "${create[@]}"
           fi
+
+          # The app lists the release notes, so latest.json carries the draft's.
+          gh release view "$TAG" --json body --jq .body > "$RUNNER_TEMP/notes.md"
+          node .github/scripts/tauri-update-manifest.mjs --dir release-assets --version "$VERSION" \
+            --tag "$TAG" --repository "$GH_REPO" --notes-file "$RUNNER_TEMP/notes.md"
+          cat release-assets/latest.json
+          gh release upload "$TAG" release-assets/* --clobber
 
           gh release edit "$TAG" --draft=false --prerelease="$PRERELEASE" --latest="$latest"
           gh release view "$TAG" --json url,assets --jq '.url, (.assets[].name)'

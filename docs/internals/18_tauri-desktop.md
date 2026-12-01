@@ -2,7 +2,7 @@
 
 `apps/desktop-tauri` is the desktop app that replaces the Electron shell in `apps/desktop`. Both
 stay in the repository until the Tauri shell covers what the Electron one does; then
-`apps/desktop` goes. This page records how the Tauri shell is put together and what it does not
+`apps/desktop` goes. Only the Tauri shell is released. This page records how the Tauri shell is put together and what it does not
 do yet.
 
 ## Shape
