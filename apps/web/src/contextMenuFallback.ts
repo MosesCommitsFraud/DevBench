@@ -167,6 +167,32 @@ const ICON_PATHS: Record<string, ReadonlyArray<{ tag: string; attrs: Record<stri
     { tag: "circle", attrs: { cx: "17", cy: "15", r: "3" } },
     { tag: "path", attrs: { d: "m21 19-1.9-1.9" } },
   ],
+  scissors: [
+    { tag: "circle", attrs: { cx: "6", cy: "6", r: "3" } },
+    { tag: "path", attrs: { d: "M8.12 8.12 12 12" } },
+    { tag: "path", attrs: { d: "M20 4 8.12 15.88" } },
+    { tag: "circle", attrs: { cx: "6", cy: "18", r: "3" } },
+    { tag: "path", attrs: { d: "M14.8 14.8 20 20" } },
+  ],
+  "clipboard-paste": [
+    { tag: "path", attrs: { d: "M11 14h10" } },
+    { tag: "path", attrs: { d: "M16 4h2a2 2 0 0 1 2 2v1.344" } },
+    { tag: "path", attrs: { d: "m17 18 4-4-4-4" } },
+    {
+      tag: "path",
+      attrs: { d: "M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113" },
+    },
+    { tag: "rect", attrs: { x: "8", y: "2", width: "8", height: "4", rx: "1" } },
+  ],
+  link: [
+    { tag: "path", attrs: { d: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" } },
+    { tag: "path", attrs: { d: "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" } },
+  ],
+  image: [
+    { tag: "rect", attrs: { width: "18", height: "18", x: "3", y: "3", rx: "2", ry: "2" } },
+    { tag: "circle", attrs: { cx: "9", cy: "9", r: "2" } },
+    { tag: "path", attrs: { d: "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" } },
+  ],
   trash: [
     { tag: "path", attrs: { d: "M3 6h18" } },
     { tag: "path", attrs: { d: "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" } },
