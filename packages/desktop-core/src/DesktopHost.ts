@@ -165,6 +165,8 @@ export const makeHostMethods = Effect.gen(function* () {
   >();
   const runPromise = Effect.runPromiseWith(context);
   const page = makePage();
+  // Until loaded, the settings are the defaults, and the first change would write over the file.
+  yield* appSettings.load;
 
   const wslState = DesktopWslState.readWslState(wslBackend.lastPreflightError).pipe(
     Effect.provide(context),
