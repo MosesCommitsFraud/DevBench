@@ -1,3 +1,4 @@
+import type { DesktopServerExposureState } from "@devbench/contracts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import type * as Cause from "effect/Cause";
@@ -23,6 +24,7 @@ import * as DesktopSshPasswordPrompts from "./DesktopSshPasswordPrompts.ts";
 import * as DesktopWslBackend from "./DesktopWslBackend.ts";
 import * as DesktopWslEnvironment from "./DesktopWslEnvironment.ts";
 import * as DesktopWslLaunch from "./DesktopWslLaunch.ts";
+import * as DesktopWslPrimary from "./DesktopWslPrimary.ts";
 
 interface Outbound {
   readonly type: string;
@@ -74,14 +76,25 @@ const readyWsl: DesktopBackendManager.DesktopBackendInstance = {
 
 const services = (wsl: {
   readonly reconciles: Ref.Ref<number>;
+  readonly primaryStarts: Ref.Ref<number>;
   readonly changes?: Stream.Stream<void>;
+  readonly wslPrimaryRequested?: boolean;
 }) =>
   Layer.mergeAll(
     DesktopWslEnvironment.layerTest({ isAvailable: true, distros: [] }),
-    Layer.mock(DesktopServerExposure.DesktopServerExposure, {}),
+    Layer.mock(DesktopServerExposure.DesktopServerExposure, {
+      configureFromSettings: () => Effect.succeed({} as DesktopServerExposureState),
+      backendConfig: Effect.succeed({
+        port: 3773,
+        bindHost: "127.0.0.1",
+        httpBaseUrl: new URL("http://127.0.0.1:3773"),
+        tailscaleServeEnabled: false,
+        tailscaleServePort: 443,
+      }),
+    }),
     Layer.mock(DesktopSshEnvironment.DesktopSshEnvironment, {}),
     Layer.mock(DesktopSshPasswordPrompts.DesktopSshPasswordPrompts, {}),
-    Layer.mock(DesktopCliCommand.DesktopCliCommand, {}),
+    Layer.mock(DesktopCliCommand.DesktopCliCommand, { installOnFirstLaunch: Effect.void }),
     // Only the host's own files would need it; none are read here.
     Layer.succeed(
       DesktopEnvironment.DesktopEnvironment,
@@ -99,11 +112,17 @@ const services = (wsl: {
       resolve: () => Effect.die("no launch in this test"),
       currentBootstrapToken: Effect.succeed("current-token"),
     }),
+    Layer.succeed(DesktopWslPrimary.DesktopWslPrimary, {
+      requested: Effect.succeed(wsl.wslPrimaryRequested ?? false),
+      start: Ref.update(wsl.primaryStarts, (count) => count + 1),
+      failure: Effect.succeedNone,
+      changes: Stream.empty,
+    }),
   ).pipe(Layer.provideMerge(DesktopAppSettings.layerTest()));
 
 /** A shell on the other end of the host's stdin and stdout. */
 const connect = Effect.fn("connect")(function* (
-  wsl: { readonly changes?: Stream.Stream<void> } = {},
+  wsl: { readonly changes?: Stream.Stream<void>; readonly wslPrimaryRequested?: boolean } = {},
 ) {
   const stdin = yield* Queue.unbounded<Uint8Array, Cause.Done>();
   const stdout = yield* Queue.unbounded<Outbound>();
@@ -123,7 +142,8 @@ const connect = Effect.fn("connect")(function* (
       ),
   });
   const reconciles = yield* Ref.make(0);
-  yield* DesktopHost.runDesktopHost(() => services({ reconciles, ...wsl })).pipe(
+  const primaryStarts = yield* Ref.make(0);
+  yield* DesktopHost.runDesktopHost(() => services({ reconciles, primaryStarts, ...wsl })).pipe(
     // The stdio layer comes last, so it stands in for the process's own.
     Effect.provide(
       Layer.mergeAll(
@@ -141,6 +161,7 @@ const connect = Effect.fn("connect")(function* (
     send: (message: unknown) => Queue.offer(stdin, encoder.encode(`${JSON.stringify(message)}\n`)),
     next: Queue.take(stdout),
     reconciles: Ref.get(reconciles),
+    primaryStarts: Ref.get(primaryStarts),
   };
 });
 
@@ -176,13 +197,44 @@ describe("DesktopHost", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("keeps the primary on Windows when asked for WSL only", () =>
+  it.effect("relaunches to move the primary into WSL when WSL only is turned on", () =>
     Effect.gen(function* () {
       const shell = yield* connect();
-      yield* shell.send({ type: "request", id: 1, method: "wsl.setOnly", params: true });
+      yield* shell.send({ type: "request", id: 1, method: "wsl.setBackendEnabled", params: true });
+      assert.isUndefined((yield* shell.next).error);
+      yield* shell.send({ type: "request", id: 2, method: "wsl.setOnly", params: true });
+      const relaunch = yield* shell.next;
+      assert.equal(relaunch.method, "relaunch");
+      yield* shell.send({ type: "response", id: relaunch.id, result: null });
       const response = yield* shell.next;
-      assert.include(response.error?.message ?? "", "Turn off WSL only");
-      assert.equal(yield* shell.reconciles, 0);
+      assert.equal(response.id, 2);
+      assert.include(response.result as object, { wslOnly: true });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("runs the primary in WSL only when the shell asks and the settings still do", () =>
+    Effect.gen(function* () {
+      const asked = yield* connect({ wslPrimaryRequested: true });
+      yield* asked.send({ type: "request", id: 1, method: "shell.start", params: { port: 3773 } });
+      assert.include((yield* asked.next).result as object, { wslPrimary: false });
+      yield* asked.send({
+        type: "request",
+        id: 2,
+        method: "shell.start",
+        params: { port: 3773, wslPrimary: true },
+      });
+      assert.include((yield* asked.next).result as object, { wslPrimary: true });
+      assert.equal(yield* asked.primaryStarts, 1);
+
+      const unavailable = yield* connect({ wslPrimaryRequested: false });
+      yield* unavailable.send({
+        type: "request",
+        id: 1,
+        method: "shell.start",
+        params: { port: 3773, wslPrimary: true },
+      });
+      assert.include((yield* unavailable.next).result as object, { wslPrimary: false });
+      assert.equal(yield* unavailable.primaryStarts, 0);
     }).pipe(Effect.scoped),
   );
 

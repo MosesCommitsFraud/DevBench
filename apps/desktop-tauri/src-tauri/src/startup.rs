@@ -22,11 +22,20 @@ const RELEASES_URL: &str = "https://github.com/MosesCommitsFraud/DevBench/releas
 const LAST_STARTED_VERSION_FILE: &str = "desktop-last-started-version";
 /// Set for one launch by "Open without the local environment".
 pub const WITHOUT_LOCAL_ENVIRONMENT_ENV: &str = "DEVBENCH_DESKTOP_WITHOUT_LOCAL_ENVIRONMENT";
+/// Set for one launch when the WSL primary could not start and the person continues on Windows.
+pub const WINDOWS_PRIMARY_ENV: &str = "DEVBENCH_DESKTOP_WINDOWS_PRIMARY";
+/// The query parameter that hands the page its WSL primary; the bridge keeps it and strips it.
+const WSL_PRIMARY_PARAM: &str = "devbenchWslPrimary";
+
+/// Whether this launch's primary server runs in WSL, under the desktop host.
+#[derive(Default)]
+pub struct WslPrimaryMode(pub AtomicBool);
 
 enum Shown {
     Starting { wsl: bool },
     Failed(StartupFailure),
     HomeOwned(Option<HomeOwner>),
+    WslFailed { reason: String, fatal: bool },
 }
 
 pub struct Startup {
@@ -39,6 +48,8 @@ pub struct Startup {
     /// Once the app's page loads, it shows the server's state itself.
     page_loaded: AtomicBool,
     checked_for_update: AtomicBool,
+    /// Set while a WSL-only launch waits for its WSL primary: the page to open once it is ready.
+    wsl_app_url: Mutex<Option<Url>>,
 }
 
 impl Startup {
@@ -63,6 +74,7 @@ impl Startup {
             shown: Mutex::new(Shown::Starting { wsl }),
             page_loaded: AtomicBool::new(false),
             checked_for_update: AtomicBool::new(false),
+            wsl_app_url: Mutex::new(None),
         })
     }
 
@@ -124,6 +136,9 @@ impl Startup {
                 "owner": owner,
                 "canStop": owner.as_ref().is_some_and(|owner| !owner.service_managed),
             }),
+            Shown::WslFailed { reason, fatal } => {
+                json!({ "kind": "wslFailed", "reason": reason, "fatal": fatal })
+            }
         };
         json!({ "language": self.language, "systemLocales": self.system_locales, "state": state })
     }
@@ -148,6 +163,50 @@ impl Startup {
 
     pub fn show_starting(&self, app: &AppHandle, wsl: bool) {
         self.show(app, Shown::Starting { wsl });
+    }
+
+    /// Follows the WSL primary of a WSL-only launch until the app's page loads: the page opens
+    /// once the server is ready, with its address, which the bridge reads before anything else.
+    pub fn follow_wsl_primary(&self, app: &AppHandle, app_url: Url) {
+        *self.wsl_app_url.lock().unwrap() = Some(app_url);
+        self.show(app, Shown::Starting { wsl: true });
+    }
+
+    pub fn wsl_primary_changed(&self, app: &AppHandle, state: &Value) {
+        let Some(app_url) = self.wsl_app_url.lock().unwrap().clone() else {
+            return;
+        };
+        if self.page_loaded.load(Ordering::SeqCst) {
+            return;
+        }
+        match state["status"].as_str() {
+            Some("ready") => {
+                let bootstrap = &state["bootstrap"];
+                let primary = json!({
+                    "id": bootstrap["id"],
+                    "label": bootstrap["label"],
+                    "runningDistro": bootstrap["runningDistro"],
+                    "httpBaseUrl": bootstrap["httpBaseUrl"],
+                    "wsBaseUrl": bootstrap["wsBaseUrl"],
+                });
+                let mut url = app_url.clone();
+                url.query_pairs_mut()
+                    .append_pair(WSL_PRIMARY_PARAM, &primary.to_string());
+                self.open_app(app, url);
+            }
+            Some("failed") => {
+                let reason = state["reason"].as_str().unwrap_or_default().to_string();
+                eprintln!("[desktop] The WSL server could not start: {reason}");
+                self.show(
+                    app,
+                    Shown::WslFailed {
+                        reason,
+                        fatal: state["fatal"] == true,
+                    },
+                );
+            }
+            _ => self.show(app, Shown::Starting { wsl: true }),
+        }
     }
 
     /// Navigates to the app's page and stops drawing the splash.
@@ -279,6 +338,12 @@ impl Startup {
             }
             "without-local" => {
                 std::env::set_var(WITHOUT_LOCAL_ENVIRONMENT_ENV, "1");
+                app.request_restart();
+            }
+            // A distro that cannot run the server already turned WSL-only mode off; one that is only
+            // unavailable now keeps it for the next launch.
+            "windows" => {
+                std::env::set_var(WINDOWS_PRIMARY_ENV, "1");
                 app.request_restart();
             }
             _ => {}

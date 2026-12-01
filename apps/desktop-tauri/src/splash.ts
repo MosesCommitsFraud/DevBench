@@ -35,7 +35,8 @@ type SplashState =
       readonly appVersion: string;
       readonly logDir: string;
     }
-  | { readonly kind: "homeOwned"; readonly owner: HomeOwner | null; readonly canStop: boolean };
+  | { readonly kind: "homeOwned"; readonly owner: HomeOwner | null; readonly canStop: boolean }
+  | { readonly kind: "wslFailed"; readonly reason: string; readonly fatal: boolean };
 
 interface SplashMessage {
   readonly language: string;
@@ -233,6 +234,38 @@ function renderState(state: SplashState): HTMLElement {
         }),
       );
     }
+    // The Electron shell's dialogs for a WSL-only primary that cannot start.
+    case "wslFailed":
+      return element(
+        "main",
+        { className: "recovery" },
+        element("h1", {
+          text: state.fatal
+            ? m(msg("WSL backend couldn't start"))
+            : m(msg("WSL backend is still unavailable")),
+        }),
+        element("p", { text: state.reason }),
+        element("p", {
+          text: state.fatal
+            ? m(
+                msg(
+                  "Falling back to the Windows backend so DevBench can open. Re-enable the WSL backend from Settings > Sharing & access once the WSL distro is fixed.",
+                ),
+              )
+            : m(
+                msg(
+                  "DevBench will use the Windows backend for this launch and retry WSL the next time the app starts.",
+                ),
+              ),
+        }),
+        element(
+          "div",
+          { className: "actions" },
+          actionLink("windows", m(msg("Continue")), true),
+          actionLink("logs", m(msg("Open logs folder"))),
+          actionLink("quit", quitLabel()),
+        ),
+      );
     case "homeOwned":
       return element(
         "main",

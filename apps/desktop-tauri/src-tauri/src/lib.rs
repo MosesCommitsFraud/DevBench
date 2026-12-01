@@ -38,7 +38,10 @@ use backend::{Backend, LaunchSpec, ServerExposure};
 use commands::WebLinks;
 use host::{Host, HostLaunch};
 use host_channel::HostChannel;
-use startup::{Startup, RECOVERY_ACTION_ORIGIN, WITHOUT_LOCAL_ENVIRONMENT_ENV};
+use startup::{
+    Startup, WslPrimaryMode, RECOVERY_ACTION_ORIGIN, WINDOWS_PRIMARY_ENV,
+    WITHOUT_LOCAL_ENVIRONMENT_ENV,
+};
 use storage::Storage;
 use updates::{Channel, Updates};
 
@@ -275,6 +278,7 @@ fn bridge_script(
     backend: &Backend,
     app_origins: &[String],
     local_environment_enabled: bool,
+    wsl_primary: bool,
     zoom_factor: f64,
 ) -> String {
     let version = app.package_info().version.to_string();
@@ -310,6 +314,7 @@ fn bridge_script(
         },
         "frameless": FRAMELESS,
         "localEnvironmentEnabled": local_environment_enabled,
+        "wslPrimaryRequested": wsl_primary,
         "zoomFactor": zoom_factor,
     });
     let origins = serde_json::to_string(app_origins).unwrap_or_else(|_| "[]".to_string());
@@ -389,11 +394,12 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     });
     let storage = Storage::new(state_dir);
     let mut startup = storage.read_startup_settings();
-    // "Open without the local environment" on the recovery screen holds for one launch.
-    if std::env::var(WITHOUT_LOCAL_ENVIRONMENT_ENV).as_deref() == Ok("1") {
-        std::env::remove_var(WITHOUT_LOCAL_ENVIRONMENT_ENV);
+    // Choices on the recovery screens hold for one launch.
+    if take_flag(WITHOUT_LOCAL_ENVIRONMENT_ENV) {
         startup.local_environment_enabled = false;
     }
+    let wsl_primary =
+        startup.local_environment_enabled && startup.wsl_only && !take_flag(WINDOWS_PRIMARY_ENV);
     if startup.local_environment_enabled {
         // Before the port is chosen: a server a crashed run left behind holds the app's port.
         for pid in home::recover_previous_backend(storage.state_dir()) {
@@ -444,9 +450,10 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         system_locales,
         version.to_string(),
         storage.state_dir().to_path_buf(),
-        false,
+        wsl_primary,
     );
     app.manage(startup_screens.clone());
+    app.manage(WslPrimaryMode::default());
     app.manage(desktop_host.clone());
     tauri::async_runtime::spawn(desktop_host.clone().supervise(app.handle().clone()));
     app.manage(storage);
@@ -458,7 +465,10 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     ));
     app.manage(WebLinks::default());
     app.manage(backend.clone());
-    let static_site = if startup.local_environment_enabled {
+    let static_site = if wsl_primary {
+        // The desktop host decides once it answers; see `start_wsl_primary`.
+        None
+    } else if startup.local_environment_enabled {
         start_backend(&backend, &desktop_host, port, startup.wider_than_loopback);
         None
     } else {
@@ -466,15 +476,7 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         tauri::async_runtime::spawn(desktop_host_start(desktop_host.clone(), port));
         // Without a server, packaged builds serve the web app themselves on the same origin.
         (!IS_DEV)
-            .then(|| {
-                let client = app
-                    .path()
-                    .resource_dir()
-                    .unwrap_or_else(|_| PathBuf::from("."))
-                    .join("server")
-                    .join("client");
-                static_site::bind(port).map(|listener| (listener, client))
-            })
+            .then(|| static_site::bind(port).map(|listener| (listener, bundled_client(app))))
             .transpose()?
     };
 
@@ -484,6 +486,7 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         &backend,
         &app_origins,
         startup.local_environment_enabled,
+        wsl_primary,
         zoom_factor,
     );
     let splash = splash_script(&app_origins);
@@ -572,9 +575,102 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         return finish_setup(app, updater_enabled);
     }
 
+    if wsl_primary {
+        let client = (!IS_DEV).then(|| bundled_client(app));
+        tauri::async_runtime::spawn(start_wsl_primary(
+            app.handle().clone(),
+            desktop_host,
+            backend,
+            port,
+            app_url,
+            client,
+        ));
+        return finish_setup(app, updater_enabled);
+    }
+
     startup_screens.watch(app.handle().clone(), backend, app_url);
 
     finish_setup(app, updater_enabled)
+}
+
+/// Reads and clears a one-launch flag the recovery screens set before a relaunch.
+fn take_flag(name: &str) -> bool {
+    let set = std::env::var(name).as_deref() == Ok("1");
+    if set {
+        std::env::remove_var(name);
+    }
+    set
+}
+
+/// The web app the server executable carries, which the shell serves when no Windows server runs.
+fn bundled_client(app: &App) -> PathBuf {
+    app.path()
+        .resource_dir()
+        .unwrap_or_else(|_| PathBuf::from("."))
+        .join("server")
+        .join("client")
+}
+
+/// WSL-only mode: the desktop host runs the primary server inside WSL, and the page keeps the
+/// shell's origin, served by the shell itself in packaged builds, so its grant and storage stay.
+/// When WSL is gone or the setting changed, the Windows server starts as usual.
+async fn start_wsl_primary(
+    app: AppHandle,
+    desktop_host: Arc<Host>,
+    backend: Arc<Backend>,
+    port: u16,
+    app_url: Url,
+    client: Option<PathBuf>,
+) {
+    let startup = app.state::<Arc<Startup>>().inner().clone();
+    let started = tokio::time::timeout(
+        HOST_START_TIMEOUT,
+        desktop_host.call("shell.start", json!({ "port": port, "wslPrimary": true })),
+    )
+    .await;
+    let config = match started {
+        Ok(Ok(config)) => config,
+        Ok(Err(error)) => {
+            eprintln!("[desktop] The desktop helper did not start: {error}");
+            serde_json::Value::Null
+        }
+        Err(_) => {
+            eprintln!("[desktop] The desktop helper did not answer in time.");
+            serde_json::Value::Null
+        }
+    };
+    if config["wslPrimary"] == true {
+        app.state::<WslPrimaryMode>()
+            .0
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        backend.disable();
+        if let Some(client) = client {
+            match static_site::bind(port) {
+                Ok(listener) => {
+                    tauri::async_runtime::spawn(async move {
+                        if let Err(error) = static_site::serve(listener, client).await {
+                            eprintln!("[desktop] Could not serve the app: {error}");
+                        }
+                    });
+                }
+                Err(error) => eprintln!("[desktop] Could not serve the app: {error}"),
+            }
+        }
+        startup.follow_wsl_primary(&app, app_url);
+        // It may have reported before the shell followed it.
+        if let Ok(state) = desktop_host
+            .call("shell.wslPrimaryState", serde_json::Value::Null)
+            .await
+        {
+            startup.wsl_primary_changed(&app, &state);
+        }
+        return;
+    }
+    eprintln!("[desktop] WSL is not available; the server runs on Windows for this launch.");
+    startup.show_starting(&app, false);
+    backend.set_exposure(serde_json::from_value(config).unwrap_or_default());
+    startup.watch(app.clone(), backend.clone(), app_url);
+    backend.supervise().await;
 }
 
 /// Hands the desktop host the server's port and returns how the server should listen.

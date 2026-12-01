@@ -2,6 +2,7 @@
 //! the app's own origin through `BRIDGE_PERMISSIONS` in `lib.rs`.
 
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 use base64::Engine;
@@ -16,6 +17,7 @@ use crate::backend::Backend;
 use crate::file_drag;
 use crate::host::{Host, PAGE_METHODS};
 use crate::notifications;
+use crate::startup::WslPrimaryMode;
 use crate::storage::Storage;
 use crate::updates::{ActionResult, Channel, CheckResult, UpdateState, Updates};
 use crate::webview;
@@ -30,7 +32,19 @@ fn message(error: impl std::fmt::Display) -> String {
 }
 
 #[tauri::command]
-pub async fn local_bearer_token(backend: State<'_, Arc<Backend>>) -> CommandResult<String> {
+pub async fn local_bearer_token(
+    backend: State<'_, Arc<Backend>>,
+    host: State<'_, Arc<Host>>,
+    wsl_primary: State<'_, WslPrimaryMode>,
+) -> CommandResult<String> {
+    // In WSL-only mode the desktop host runs the primary and holds its bootstrap secret.
+    if wsl_primary.0.load(Ordering::SeqCst) {
+        let token = host.call("shell.primaryBearerToken", Value::Null).await?;
+        return token
+            .as_str()
+            .map(str::to_string)
+            .ok_or_else(|| "The WSL server sent no session.".to_string());
+    }
     backend.bearer_token().await
 }
 

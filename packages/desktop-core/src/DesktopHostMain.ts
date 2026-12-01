@@ -30,6 +30,7 @@ import * as DesktopSshPasswordPrompts from "./DesktopSshPasswordPrompts.ts";
 import * as DesktopWslBackend from "./DesktopWslBackend.ts";
 import * as DesktopWslEnvironment from "./DesktopWslEnvironment.ts";
 import * as DesktopWslLaunch from "./DesktopWslLaunch.ts";
+import * as DesktopWslPrimary from "./DesktopWslPrimary.ts";
 import * as DesktopWslServerTree from "./DesktopWslServerTree.ts";
 
 /** Set by the shell that starts the host. */
@@ -117,14 +118,14 @@ const layerPromptWindow = Layer.effect(
   }),
 );
 
-/** The WSL backend runs here, next to the primary server the shell starts. */
+/** The WSL backend runs here, next to the shell's primary server or, in WSL-only mode, as it. */
 const layerWslBackend = (options: DesktopHostMainOptions) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const env = yield* HostProcess.Environment;
       const runtimeArchivePath = env[WSL_RUNTIME_ENV]?.trim() || null;
       const devbenchHome = env[WSL_HOME_ENV]?.trim() || null;
-      return DesktopWslBackend.layer.pipe(
+      return Layer.merge(DesktopWslBackend.layer, DesktopWslPrimary.layer).pipe(
         Layer.provideMerge(
           Layer.effect(
             DesktopBackendRegistry.DesktopBackendRegistry,

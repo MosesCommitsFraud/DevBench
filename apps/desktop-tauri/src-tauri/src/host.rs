@@ -337,6 +337,13 @@ async fn read_messages(
             }
             Some("event") => {
                 let payload = message.get("payload").cloned().unwrap_or(Value::Null);
+                // The shell's own: it opens the page once the WSL primary is ready.
+                if message.get("event").and_then(Value::as_str) == Some("wslPrimary.changed") {
+                    if let Some(startup) = app.try_state::<Arc<crate::startup::Startup>>() {
+                        startup.wsl_primary_changed(&app, &payload);
+                    }
+                    continue;
+                }
                 let event = match message.get("event").and_then(Value::as_str) {
                     Some("ssh.passwordPrompt") => SSH_PASSWORD_PROMPT_EVENT,
                     Some("ssh.passwordPromptSettled") => SSH_PASSWORD_PROMPT_SETTLED_EVENT,
