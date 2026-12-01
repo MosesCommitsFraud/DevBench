@@ -101,8 +101,10 @@ import { IssuesToolkit } from "./toolkits/issues/tools.ts";
 import * as DeviceHandlers from "./toolkits/device/handlers.ts";
 import * as MachineHandlers from "./toolkits/machines/handlers.ts";
 import {
+  MachineActToolkit,
   MachineScreenshotToolkit,
   MachineStandardToolkit,
+  VmActTool,
   VmScreenshotTool,
 } from "./toolkits/machines/tools.ts";
 import {
@@ -847,7 +849,8 @@ const registerPreviewSnapshot = Effect.fn("McpHttpServer.registerPreviewSnapshot
 });
 
 interface ImageToolResult {
-  readonly screenshot: {
+  /** Unset when the tool had no picture to show, as `vm_act` without a screenshot. */
+  readonly screenshot?: {
     readonly mimeType: "image/png";
     readonly data: string;
     readonly width: number;
@@ -952,25 +955,32 @@ const registerImageTool = Effect.fn("McpHttpServer.registerImageTool")(function*
             onFailure: imageToolFailure(tool.name, operation, failureText),
             onSuccess: ({ encodedResult }) => {
               const { screenshot, ...rest } = encodedResult as ImageToolResult;
-              const metadata = {
-                ...rest,
-                screenshot: {
-                  mimeType: screenshot.mimeType,
-                  width: screenshot.width,
-                  height: screenshot.height,
-                },
-              };
+              const metadata =
+                screenshot === undefined
+                  ? rest
+                  : {
+                      ...rest,
+                      screenshot: {
+                        mimeType: screenshot.mimeType,
+                        width: screenshot.width,
+                        height: screenshot.height,
+                      },
+                    };
               return Effect.succeed(
                 new McpSchema.CallToolResult({
                   isError: false,
                   structuredContent: metadata,
                   content: [
                     { type: "text", text: JSON.stringify(metadata) },
-                    {
-                      type: "image" as const,
-                      data: new Uint8Array(Buffer.from(screenshot.data, "base64")),
-                      mimeType: screenshot.mimeType,
-                    },
+                    ...(screenshot === undefined
+                      ? []
+                      : [
+                          {
+                            type: "image" as const,
+                            data: new Uint8Array(Buffer.from(screenshot.data, "base64")),
+                            mimeType: screenshot.mimeType,
+                          },
+                        ]),
                   ],
                 }),
               );
@@ -1036,6 +1046,29 @@ const registerVmScreenshot = Effect.fn("McpHttpServer.registerVmScreenshot")(fun
   );
 });
 
+const registerVmAct = Effect.fn("McpHttpServer.registerVmAct")(function* () {
+  const machines = yield* MachineService.MachineService;
+  const threads = yield* ThreadManagementService.ThreadManagementService;
+  const built = yield* decodeAsAdvertised(MachineActToolkit);
+  yield* registerImageTool(
+    VmActTool,
+    (payload) =>
+      built
+        .handle("vm_act", payload)
+        .pipe(Stream.unwrap, Stream.run(Sink.last()), Effect.flatMap(Effect.fromOption)),
+    (effect) =>
+      effect.pipe(
+        Effect.provideService(MachineService.MachineService, machines),
+        Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
+      ),
+    "act",
+    (error) =>
+      isMachineError(error) || isOrchestratorMcpFailure(error)
+        ? error.message
+        : (parameterValidationMessage(error) ?? "VM input failed."),
+  );
+});
+
 const registerHtmlPreview = Effect.fn("McpHttpServer.registerHtmlPreview")(function* () {
   const htmlRender = yield* HtmlRender.HtmlRender;
   const threads = yield* ThreadManagementService.ThreadManagementService;
@@ -1065,6 +1098,7 @@ const SCREENSHOT_TOOLS: ReadonlySet<string> = new Set([
   "device_screenshot",
   "html_preview",
   "vm_screenshot",
+  "vm_act",
 ]);
 
 /** A screenshot tool's images and details, in the shape an MCP result takes on a tool item. */
@@ -1379,6 +1413,7 @@ export const layerDeviceToolkit = Layer.mergeAll(
 const layerMachineToolkit = Layer.mergeAll(
   toolkitRegistration(MachineStandardToolkit, MachineHandlers.layerStandard),
   imageToolRegistration(registerVmScreenshot(), MachineHandlers.layerScreenshot),
+  imageToolRegistration(registerVmAct(), MachineHandlers.layerAct),
 );
 
 /**

@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { SettingsSecretValue } from "./settingsSecretValue.ts";
 
 /**
  * Machines are computers DevBench reaches over SSH to wake, inspect and drive for the user and
@@ -102,12 +103,54 @@ export const MachineVmGuestConfig = Schema.Struct({
 });
 export type MachineVmGuestConfig = typeof MachineVmGuestConfig.Type;
 
+/**
+ * `libvirt`: QEMU's own VNC display, found with `virsh domdisplay` unless a port is given.
+ * `guest`: a VNC server inside the guest, at the guest's address unless a host is given.
+ */
+export const MachineVmDisplayMode = Schema.Literals(["libvirt", "guest"]);
+export type MachineVmDisplayMode = typeof MachineVmDisplayMode.Type;
+
+export const DEFAULT_GUEST_VNC_PORT = 5900;
+
+// The host and port reach `ssh -W host:port`: a DNS name, an IPv4 address or a bracketed IPv6
+// address, never a leading "-" or anything ssh would split.
+const DisplayHost = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(253),
+  Schema.makeFilter(
+    (value: string) =>
+      /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*$/.test(
+        value,
+      ) ||
+      /^\[[0-9A-Fa-f:.]+\]$/.test(value) ||
+      "Enter a host name or an IP address such as 192.0.2.20.",
+  ),
+);
+
+/** Where DevBench finds a VM's screen to watch and drive over VNC, through the machine. */
+export const MachineVmDisplayConfig = Schema.Struct({
+  mode: MachineVmDisplayMode,
+  /** As the machine sees it. libvirt: defaults to what libvirt reports; guest: the guest's address. */
+  host: Schema.optional(DisplayHost),
+  /** libvirt: defaults to what libvirt reports; guest: 5900. */
+  port: Schema.optional(Port),
+  /**
+   * The VNC password, kept in the secret store, or the secret provider to read it from. VNC uses
+   * its first 8 characters. This is `secretSetting` from settings.ts, which imports this module.
+   */
+  password: SettingsSecretValue.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed("")),
+    Schema.annotateKey({ settingsSecret: true }),
+  ),
+});
+export type MachineVmDisplayConfig = typeof MachineVmDisplayConfig.Type;
+
 export const MachineVmConfig = Schema.Struct({
   id: MachineVmId,
   label: TrimmedNonEmptyString,
   /** The libvirt domain name. */
   domain: TrimmedNonEmptyString.check(Schema.isPattern(/^[^\s-][^\s]*$/)),
   guest: Schema.optional(MachineVmGuestConfig),
+  display: Schema.optional(MachineVmDisplayConfig),
 });
 export type MachineVmConfig = typeof MachineVmConfig.Type;
 
@@ -116,8 +159,14 @@ const off = Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(fal
 /**
  * What agents may do on a machine and its VMs. `see`: list, status and screenshots.
  * `exec`: run commands. `power`: wake the machine and start or stop its VMs.
+ * `control`: mouse and keyboard on its VMs' screens.
  */
-export const MachineAgentAccess = Schema.Struct({ see: off, exec: off, power: off });
+export const MachineAgentAccess = Schema.Struct({
+  see: off,
+  exec: off,
+  power: off,
+  control: off,
+});
 export type MachineAgentAccess = typeof MachineAgentAccess.Type;
 export type MachineAgentPermission = keyof MachineAgentAccess;
 
@@ -125,10 +174,14 @@ const NO_MACHINE_AGENT_ACCESS: MachineAgentAccess = {
   see: false,
   exec: false,
   power: false,
+  control: false,
 };
 
 export const machineAllowsAgents = (machine: { readonly agentAccess: MachineAgentAccess }) =>
-  machine.agentAccess.see || machine.agentAccess.exec || machine.agentAccess.power;
+  machine.agentAccess.see ||
+  machine.agentAccess.exec ||
+  machine.agentAccess.power ||
+  machine.agentAccess.control;
 
 const uniqueIds = (what: string) =>
   Schema.makeFilter(
@@ -220,6 +273,8 @@ export const MachineListEntry = Schema.Struct({
       label: Schema.String,
       domain: Schema.String,
       guestOs: Schema.optional(MachineGuestOs),
+      /** A VNC display is set up, so its screen can be watched and driven. */
+      display: Schema.Boolean,
     }),
   ),
   /** The last status DevBench read, or null before the first one. */
@@ -367,7 +422,164 @@ export const MachineToolVmListResult = Schema.Struct({
       guestOs: Schema.optional(MachineGuestOs),
       /** The guest has an SSH address, so `machine_exec` can run inside it. */
       exec: Schema.Boolean,
+      /** A VNC display is set up, so `vm_act` can drive it. */
+      display: Schema.Boolean,
     }),
   ),
 });
 export type MachineToolVmListResult = typeof MachineToolVmListResult.Type;
+
+// Driving a VM's screen. Coordinates are pixels of the last screenshot `vm_screenshot` or
+// `vm_act` returned; DevBench scales them to the screen.
+
+const Coordinate = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0));
+const ScreenPoint = Schema.Struct({ x: Coordinate, y: Coordinate });
+
+export const MachineMouseButton = Schema.Literals(["left", "right", "middle"]);
+export type MachineMouseButton = typeof MachineMouseButton.Type;
+
+export const MachineInputAction = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("move"), x: Coordinate, y: Coordinate }),
+  Schema.Struct({
+    type: Schema.Literal("click"),
+    x: Coordinate,
+    y: Coordinate,
+    button: Schema.optional(MachineMouseButton.annotate({ description: "Default left." })),
+    double: Schema.optional(Schema.Boolean),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("drag"),
+    from: ScreenPoint,
+    to: ScreenPoint,
+    button: Schema.optional(MachineMouseButton.annotate({ description: "Default left." })),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("scroll"),
+    x: Coordinate,
+    y: Coordinate,
+    dx: Schema.optional(
+      Schema.Int.check(Schema.isBetween({ minimum: -50, maximum: 50 })).annotate({
+        description: "Wheel steps; positive scrolls right.",
+      }),
+    ),
+    dy: Schema.optional(
+      Schema.Int.check(Schema.isBetween({ minimum: -50, maximum: 50 })).annotate({
+        description: "Wheel steps; positive scrolls down.",
+      }),
+    ),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("type"),
+    text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4000)).annotate({
+      description: "Typed key by key into the focused field; a newline presses Enter.",
+    }),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("key"),
+    keys: TrimmedNonEmptyString.check(Schema.isMaxLength(100)).annotate({
+      description:
+        "A key or a combo joined by +, such as enter, ctrl+c, alt+f4, win+r, ctrl+alt+delete.",
+    }),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("wait"),
+    ms: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10_000 })),
+  }),
+]);
+export type MachineInputAction = typeof MachineInputAction.Type;
+
+export const MachineToolActInput = Schema.Struct({
+  machineId: machineSelector,
+  vmId: vmSelector,
+  actions: Schema.Array(MachineInputAction).check(Schema.isMinLength(1), Schema.isMaxLength(50)),
+  screenshot: Schema.optional(
+    Schema.Boolean.annotate({
+      description: "Return a screenshot after acting. Default true; needs the see permission.",
+    }),
+  ),
+});
+export type MachineToolActInput = typeof MachineToolActInput.Type;
+
+export const MachineToolActResult = Schema.Struct({
+  machineId: MachineId,
+  vmId: MachineVmId,
+  actions: Schema.Int,
+  screenshot: Schema.optional(MachineToolScreenshotResult.fields.screenshot),
+});
+export type MachineToolActResult = typeof MachineToolActResult.Type;
+
+// The app's desktop viewer. Each open viewer has its own id, so control is held by one of them.
+
+export const MachineDisplayViewerId = TrimmedNonEmptyString.check(Schema.isMaxLength(64));
+
+/** `user` names the viewer holding control; `agent` means an agent acted in the last seconds. */
+export const MachineDisplayController = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("none") }),
+  Schema.Struct({ kind: Schema.Literal("agent"), threadId: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("user"), viewerId: Schema.String }),
+]);
+export type MachineDisplayController = typeof MachineDisplayController.Type;
+
+export const MachineDisplayFrameInput = Schema.Struct({
+  machineId: MachineId,
+  vmId: MachineVmId,
+  viewerId: MachineDisplayViewerId,
+  /** The last frame's `seq`: waits a little for a newer one and sends no pixels if none came. */
+  after: Schema.optional(Schema.Int),
+  maxEdge: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 160, maximum: 4096 }))),
+});
+export type MachineDisplayFrameInput = typeof MachineDisplayFrameInput.Type;
+
+export const MachineDisplayFrame = Schema.Struct({
+  seq: Schema.Int,
+  /** Null when nothing changed since `after`. */
+  image: Schema.NullOr(
+    Schema.Struct({
+      mimeType: Schema.Literal("image/png"),
+      data: Schema.String,
+      width: Schema.Int,
+      height: Schema.Int,
+    }),
+  ),
+  /** The VM's screen size; input coordinates are in these pixels. */
+  screen: Schema.Struct({ width: Schema.Int, height: Schema.Int }),
+  controller: MachineDisplayController,
+});
+export type MachineDisplayFrame = typeof MachineDisplayFrame.Type;
+
+/** Raw input from the viewer, in screen pixels; `key` is a DOM `KeyboardEvent.key`. */
+export const MachineDisplayInputEvent = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("pointer"),
+    x: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 65535 })),
+    y: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 65535 })),
+    /** Bit 0 left, 1 middle, 2 right, 3 and 4 wheel up and down, 5 and 6 wheel left and right. */
+    buttons: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 255 })),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("key"),
+    key: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(32)),
+    down: Schema.Boolean,
+  }),
+]);
+export type MachineDisplayInputEvent = typeof MachineDisplayInputEvent.Type;
+
+export const MachineDisplayInputInput = Schema.Struct({
+  machineId: MachineId,
+  vmId: MachineVmId,
+  viewerId: MachineDisplayViewerId,
+  events: Schema.Array(MachineDisplayInputEvent).check(Schema.isMaxLength(500)),
+});
+export type MachineDisplayInputInput = typeof MachineDisplayInputInput.Type;
+
+export const MachineDisplayControlInput = Schema.Struct({
+  machineId: MachineId,
+  vmId: MachineVmId,
+  viewerId: MachineDisplayViewerId,
+  /** True takes control from an agent or another viewer; false hands it back. */
+  take: Schema.Boolean,
+});
+export type MachineDisplayControlInput = typeof MachineDisplayControlInput.Type;
+
+export const MachineDisplayControlResult = Schema.Struct({ controller: MachineDisplayController });
+export type MachineDisplayControlResult = typeof MachineDisplayControlResult.Type;

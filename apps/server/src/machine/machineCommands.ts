@@ -244,6 +244,27 @@ export function screenshotCommand(machine: MachineConfig, vm: MachineVmConfig): 
   ].join("\n");
 }
 
+/** QEMU's own VNC display for the domain, as `vnc://host:display`. */
+export function vncDisplayCommand(machine: MachineConfig, vm: MachineVmConfig): string {
+  return `${virsh(machine)} domdisplay --type vnc ${shellSingleQuote(vm.domain)}`;
+}
+
+/**
+ * Host and port from `virsh domdisplay`'s `vnc://127.0.0.1:0` (a display number, port 5900 + n).
+ * A display listening on every address is reached on the machine's loopback.
+ */
+export function parseVncDisplay(output: string): { host: string; port: number } | null {
+  const line = output
+    .split(/\r?\n/)
+    .map((entry) => entry.trim())
+    .find((entry) => entry.startsWith("vnc://"));
+  const match = line === undefined ? null : /^vnc:\/\/(\[[^\]]+\]|[^:/]+):(\d+)/.exec(line);
+  if (!match) return null;
+  const listen = match[1]!;
+  const host = ["0.0.0.0", "[::]", "localhost"].includes(listen) ? "127.0.0.1" : listen;
+  return { host, port: 5900 + Number(match[2]) };
+}
+
 // ssh exits 255 for its own failures. These lines mean nothing answered at that address:
 // the machine is asleep or off rather than misconfigured.
 const OFFLINE_PATTERNS = [

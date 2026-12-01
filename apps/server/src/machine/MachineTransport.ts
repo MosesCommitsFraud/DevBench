@@ -2,13 +2,16 @@ import { resolveSshCommand } from "@devbench/ssh/command";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import type { SshInvocation } from "./machineCommands.ts";
+import { type SshInvocation, sshFailureLine } from "./machineCommands.ts";
 import { type MagicPacketTarget, sendUdpBroadcast } from "./wakeOnLan.ts";
 
 export class MachineTransportError extends Schema.TaggedError<MachineTransportError>()(
@@ -44,13 +47,36 @@ export interface SshRunResult {
   readonly stderrTruncated: boolean;
 }
 
-/** The two ways DevBench reaches a machine: ssh, and a UDP broadcast while it sleeps. */
+export interface TunnelInput {
+  readonly invocation: SshInvocation;
+  /** As the machine sees it. */
+  readonly host: string;
+  readonly port: number;
+}
+
+/** Called from the tunnel's own fibers: bytes that arrived, and why it ended (once). */
+export interface TunnelHandlers {
+  readonly onData: (bytes: Uint8Array) => void;
+  readonly onClose: (reason: string) => void;
+}
+
+/** A TCP connection the machine opened for DevBench, carried over ssh's stdin and stdout. */
+export interface Tunnel {
+  readonly write: (bytes: Uint8Array) => void;
+  readonly close: () => void;
+}
+
+/** The ways DevBench reaches a machine: ssh, a port through it, and a UDP broadcast while it sleeps. */
 export class MachineTransport extends Context.Service<
   MachineTransport,
   {
     /** `ssh` or `ssh.exe`, for a ProxyCommand that starts ssh again. */
     readonly sshCommand: string;
     readonly ssh: (input: SshRunInput) => Effect.Effect<SshRunResult, MachineTransportError>;
+    readonly tunnel: (
+      input: TunnelInput,
+      handlers: TunnelHandlers,
+    ) => Effect.Effect<Tunnel, MachineTransportError>;
     readonly sendWakePacket: (
       target: MagicPacketTarget,
     ) => Effect.Effect<void, MachineTransportError>;
@@ -131,6 +157,76 @@ const make = Effect.gen(function* () {
     } satisfies SshRunResult;
   });
 
+  // `ssh -W` connects its stdin and stdout to host:port as the machine sees it. Unlike `-L` it
+  // needs no local port, so nothing else on this computer can reach the forwarded display.
+  const tunnel = Effect.fn("MachineTransport.tunnel")(function* (
+    input: TunnelInput,
+    handlers: TunnelHandlers,
+  ) {
+    const runFork = Effect.runForkWith(yield* Effect.context<never>());
+    const scope = yield* Scope.make();
+    const outgoing = yield* Queue.unbounded<Uint8Array>();
+    const target =
+      input.host.includes(":") && !input.host.startsWith("[")
+        ? `[${input.host}]:${input.port}`
+        : `${input.host}:${input.port}`;
+    const child = yield* spawner
+      .spawn(
+        ChildProcess.make(
+          sshCommand,
+          [...input.invocation.args, "-W", target, "--", input.invocation.destination],
+          {
+            extendEnv: true,
+            forceKillAfter: "1 second",
+            stdin: { stream: Stream.fromQueue(outgoing), endOnDone: true },
+          },
+        ),
+      )
+      .pipe(
+        Effect.provideService(Scope.Scope, scope),
+        Effect.mapError((cause) => new MachineTransportError({ operation: "ssh", cause })),
+        Effect.onError(() => Scope.close(scope, Exit.void)),
+      );
+    let stderr = "";
+    let closed = false;
+    const finish = (reason: string) => {
+      if (closed) return;
+      closed = true;
+      Queue.shutdownUnsafe(outgoing);
+      handlers.onClose(reason);
+      runFork(Scope.close(scope, Exit.void));
+    };
+    yield* Effect.forkIn(
+      Effect.all(
+        [
+          Stream.runForEach(child.stdout, (chunk) => Effect.sync(() => handlers.onData(chunk))),
+          Stream.runForEach(child.stderr, (chunk) =>
+            Effect.sync(() => {
+              stderr = (stderr + new TextDecoder().decode(chunk)).slice(-2000);
+            }),
+          ),
+        ],
+        { concurrency: "unbounded", discard: true },
+      ).pipe(
+        Effect.andThen(child.exitCode),
+        Effect.match({
+          onFailure: () => finish(stderr.trim() ? sshFailureLine(stderr) : "ssh ended."),
+          onSuccess: (code) =>
+            finish(
+              stderr.trim() ? sshFailureLine(stderr) : `ssh exited with code ${Number(code)}.`,
+            ),
+        }),
+      ),
+      scope,
+    );
+    return {
+      write: (bytes: Uint8Array) => {
+        if (!closed) Queue.offerUnsafe(outgoing, bytes);
+      },
+      close: () => finish("Closed."),
+    } satisfies Tunnel;
+  });
+
   const sendWakePacket = Effect.fn("MachineTransport.sendWakePacket")(function* (
     target: MagicPacketTarget,
   ) {
@@ -144,7 +240,7 @@ const make = Effect.gen(function* () {
     }
   });
 
-  return MachineTransport.of({ sshCommand, ssh, sendWakePacket });
+  return MachineTransport.of({ sshCommand, ssh, tunnel, sendWakePacket });
 });
 
 export const layer = Layer.effect(MachineTransport, make);

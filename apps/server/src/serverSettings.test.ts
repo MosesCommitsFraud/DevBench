@@ -2179,10 +2179,55 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         "cloudSpeechCredentials.openrouter",
         "easDeviceHosts.[].accessToken",
         "simlockDeviceHosts.[].agentToken",
+        "machines.[].vms.[].display.password",
         "usageLimitSources.*.managementKey",
         "textGenerators.*.apiKey",
       ]);
     }),
+  );
+
+  it.effect("keeps a VM's VNC password in the secret store and sends it only to its display", () =>
+    Effect.gen(function* () {
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const machine = (host: string, password: SettingsSecretValue) => ({
+        id: "server",
+        label: "Server",
+        ssh: { target: "admin@192.0.2.10" },
+        vms: [
+          {
+            id: "win",
+            label: "Windows",
+            domain: "win11",
+            display: { mode: "guest" as const, host, password },
+          },
+        ],
+        agentAccess: { see: false, exec: false, power: false, control: false },
+      });
+      const passwordOf = (settings: ServerSettings) =>
+        settings.machines[0]?.vms[0]?.display?.password;
+
+      const saved = yield* service.updateSettings({
+        machines: [machine("192.0.2.20", "vnc-pass")],
+      });
+      assert.equal(passwordOf(saved), "vnc-pass");
+      assert.notInclude(yield* fs.readFileString(config.settingsPath), "vnc-pass");
+      const client = ServerSettingsModule.redactServerSettingsForClient(saved, {
+        secretReferences: true,
+      });
+      assert.notInclude(JSON.stringify(client), "vnc-pass");
+      assert.equal(passwordOf(client), SECRET_REDACTED);
+      assert.equal(
+        passwordOf(yield* service.updateSettings({ machines: client.machines })),
+        "vnc-pass",
+      );
+
+      const moved = yield* service.updateSettings({
+        machines: [machine("192.0.2.30", SECRET_REDACTED)],
+      });
+      assert.equal(passwordOf(moved), "");
+    }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
   );
 
   it.effect(

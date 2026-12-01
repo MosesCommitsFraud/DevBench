@@ -1,7 +1,16 @@
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "@effect/vitest";
 
-import { MachineConfig, MachineConfigs, parseMacAddress } from "./machine.ts";
+import {
+  MachineConfig,
+  MachineConfigs,
+  MachineToolActInput,
+  MachineVmDisplayConfig,
+  machineAllowsAgents,
+  parseMacAddress,
+} from "./machine.ts";
+import { isSecretSetting } from "./settings.ts";
+import { acceptsSecretReference } from "./settingsSecretValue.ts";
 
 const decode = Schema.decodeUnknownSync(MachineConfig);
 const decodeAll = Schema.decodeUnknownExit(MachineConfigs);
@@ -23,7 +32,7 @@ describe("parseMacAddress", () => {
 describe("MachineConfig", () => {
   it("turns every agent permission off and lists no VMs unless the settings say otherwise", () => {
     const machine = decode({ id: "server", label: "Server", ssh: { target: "server" } });
-    expect(machine.agentAccess).toEqual({ see: false, exec: false, power: false });
+    expect(machine.agentAccess).toEqual({ see: false, exec: false, power: false, control: false });
     expect(machine.vms).toEqual([]);
     expect(
       decode({
@@ -32,7 +41,7 @@ describe("MachineConfig", () => {
         ssh: { target: "server" },
         agentAccess: { exec: true },
       }).agentAccess,
-    ).toEqual({ see: false, exec: true, power: false });
+    ).toEqual({ see: false, exec: true, power: false, control: false });
   });
 
   it("rejects a bad MAC, broadcast address, SSH target or libvirt URI", () => {
@@ -92,5 +101,94 @@ describe("MachineConfig", () => {
         { ...machine, id: "other" },
       ])._tag,
     ).toBe("Success");
+  });
+});
+
+describe("MachineVmDisplayConfig", () => {
+  const withDisplay = (display: object) =>
+    decode({
+      id: "server",
+      label: "Server",
+      ssh: { target: "server" },
+      vms: [{ id: "win", label: "Windows", domain: "win11", display }],
+    }).vms[0]?.display;
+
+  it("defaults the password to none and keeps a secret reference", () => {
+    expect(withDisplay({ mode: "libvirt" })).toEqual({ mode: "libvirt", password: "" });
+    expect(
+      withDisplay({
+        mode: "guest",
+        host: "192.0.2.20",
+        port: 5901,
+        password: { provider: "vault", reference: "vm/vnc" },
+      }),
+    ).toEqual({
+      mode: "guest",
+      host: "192.0.2.20",
+      port: 5901,
+      password: { provider: "vault", reference: "vm/vnc" },
+    });
+    expect(withDisplay({ mode: "guest", host: "[2001:db8::20]" })?.host).toBe("[2001:db8::20]");
+    expect(withDisplay({ mode: "guest", host: "win11.example.test" })?.host).toBe(
+      "win11.example.test",
+    );
+  });
+
+  it("refuses hosts and ports that ssh -W could misread", () => {
+    expect(() => withDisplay({ mode: "vnc" })).toThrow();
+    for (const host of [
+      "-oProxyCommand=x",
+      "192.0.2.20:5900",
+      "a b",
+      "host;reboot",
+      "2001:db8::1",
+      "x.",
+      "@host",
+    ]) {
+      expect(() => withDisplay({ mode: "guest", host })).toThrow();
+    }
+    for (const port of [0, 65536, 5900.5]) {
+      expect(() => withDisplay({ mode: "libvirt", port })).toThrow();
+    }
+  });
+
+  it("marks the password as a settings secret", () => {
+    const password = MachineVmDisplayConfig.fields.password;
+    expect(isSecretSetting(password)).toBe(true);
+    expect(acceptsSecretReference(password)).toBe(true);
+  });
+
+  it("counts mouse and keyboard as letting agents use a machine", () => {
+    const access = { see: false, exec: false, power: false, control: true };
+    expect(machineAllowsAgents({ agentAccess: access })).toBe(true);
+    expect(machineAllowsAgents({ agentAccess: { ...access, control: false } })).toBe(false);
+  });
+});
+
+describe("MachineInputAction", () => {
+  const decodeAct = Schema.decodeUnknownSync(MachineToolActInput);
+
+  it("takes the actions vm_act offers and refuses unknown ones", () => {
+    const input = decodeAct({
+      machineId: "server",
+      vmId: "win",
+      actions: [
+        { type: "click", x: 10, y: 20, button: "right", double: true },
+        { type: "drag", from: { x: 0, y: 0 }, to: { x: 5, y: 5 } },
+        { type: "scroll", x: 1, y: 1, dy: 3 },
+        { type: "type", text: "hello" },
+        { type: "key", keys: "ctrl+alt+delete" },
+        { type: "wait", ms: 500 },
+        { type: "move", x: 1, y: 2 },
+      ],
+    });
+    expect(input.actions).toHaveLength(7);
+    expect(() =>
+      decodeAct({ machineId: "server", vmId: "win", actions: [{ type: "shell", command: "x" }] }),
+    ).toThrow();
+    expect(() => decodeAct({ machineId: "server", vmId: "win", actions: [] })).toThrow();
+    expect(() =>
+      decodeAct({ machineId: "server", vmId: "win", actions: [{ type: "move", x: -1, y: 0 }] }),
+    ).toThrow();
   });
 });

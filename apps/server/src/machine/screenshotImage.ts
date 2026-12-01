@@ -16,6 +16,8 @@ export interface PngImage {
   readonly png: Uint8Array;
   readonly width: number;
   readonly height: number;
+  /** The screen's own size, before scaling down. */
+  readonly screen: { readonly width: number; readonly height: number };
 }
 
 const isPng = (bytes: Uint8Array) =>
@@ -118,8 +120,11 @@ const chunk = (type: string, data: Uint8Array) => {
   return out;
 };
 
-/** An 8-bit RGB PNG. Rows use the Sub filter, which suits flat screen content. */
-export function encodePng(image: RgbImage): Uint8Array {
+/**
+ * An 8-bit RGB PNG. Rows use the Sub filter, which suits flat screen content. A live view trades
+ * size for speed with a lower `level`.
+ */
+export function encodePng(image: RgbImage, level = 6): Uint8Array {
   const header = new Uint8Array(13);
   const view = new DataView(header.buffer);
   view.setUint32(0, image.width);
@@ -140,7 +145,7 @@ export function encodePng(image: RgbImage): Uint8Array {
   const parts = [
     PNG_SIGNATURE,
     chunk("IHDR", header),
-    chunk("IDAT", NodeZlib.deflateSync(raw, { level: 6 })),
+    chunk("IDAT", NodeZlib.deflateSync(raw, { level })),
     chunk("IEND", new Uint8Array(0)),
   ];
   const png = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
@@ -157,7 +162,20 @@ export function encodePng(image: RgbImage): Uint8Array {
  * a PNG it may write instead passes through unscaled.
  */
 export function screenshotToPng(bytes: Uint8Array): PngImage {
-  if (isPng(bytes)) return { png: bytes, ...pngSize(bytes) };
-  const image = downscale(decodePpm(bytes), MAX_SCREENSHOT_EDGE);
-  return { png: encodePng(image), width: image.width, height: image.height };
+  if (isPng(bytes)) {
+    const size = pngSize(bytes);
+    return { png: bytes, ...size, screen: size };
+  }
+  return rgbToPng(decodePpm(bytes), MAX_SCREENSHOT_EDGE);
+}
+
+/** `image` as a PNG no larger than `maxEdge`. */
+export function rgbToPng(image: RgbImage, maxEdge: number, level = 6): PngImage {
+  const scaled = downscale(image, maxEdge);
+  return {
+    png: encodePng(scaled, level),
+    width: scaled.width,
+    height: scaled.height,
+    screen: { width: image.width, height: image.height },
+  };
 }

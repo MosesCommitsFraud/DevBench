@@ -3,6 +3,8 @@ import {
   MachineExecResult,
   MachineListResult,
   MachineStatus,
+  MachineToolActInput,
+  MachineToolActResult,
   MachineToolExecInput,
   MachineToolListInput,
   MachineToolScreenshotResult,
@@ -31,7 +33,7 @@ const failure = Schema.Union([MachineError, OrchestratorMcpFailure]);
 
 const MachineListTool = Tool.make("machine_list", {
   description:
-    "List the machines (servers and their VMs) the user lets agents use, with each one's permissions: see, exec, power. The user sets them per machine in Settings > Machines.",
+    "List the machines (servers and their VMs) the user lets agents use, with each one's permissions: see, exec, power, control. The user sets them per machine in Settings > Machines.",
   parameters: MachineToolListInput,
   success: MachineListResult,
   failure,
@@ -90,7 +92,7 @@ const MachineExecTool = Tool.make("machine_exec", {
 
 const VmListTool = Tool.make("vm_list", {
   description:
-    "List a machine's VMs with their libvirt state and whether `machine_exec` can run inside them.",
+    "List a machine's VMs with their libvirt state, whether `machine_exec` can run inside them, and whether `vm_act` can drive their screen (display).",
   parameters: MachineToolTargetInput,
   success: MachineToolVmListResult,
   failure,
@@ -118,7 +120,7 @@ const VmActionTool = Tool.make("vm_action", {
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutMachines);
 
 export const VmScreenshotTool = Tool.make("vm_screenshot", {
-  description: "Get a PNG of a running VM's screen.",
+  description: "Get a PNG of a running VM's screen. Its pixels are the coordinates `vm_act` takes.",
   parameters: MachineToolVmInput,
   success: MachineToolScreenshotResult,
   failure,
@@ -128,6 +130,21 @@ export const VmScreenshotTool = Tool.make("vm_screenshot", {
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutMachines);
+
+export const VmActTool = Tool.make("vm_act", {
+  description:
+    "Drive a VM's screen over VNC: click, drag, scroll, type and press keys, in order, then get a screenshot. x and y are pixels of the last `vm_screenshot` or `vm_act` image of that VM; take one first. While the user has taken control in DevBench this fails; wait and try again.",
+  parameters: MachineToolActInput,
+  success: MachineToolActResult,
+  failure,
+  dependencies,
+})
+  .annotate(Tool.Title, "Act on VM screen")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.Idempotent, false)
   .annotate(Tool.OpenWorld, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutMachines);
 
@@ -142,6 +159,8 @@ export const MachineStandardToolkit = Toolkit.make(
 
 export const MachineScreenshotToolkit = Toolkit.make(VmScreenshotTool);
 
+export const MachineActToolkit = Toolkit.make(VmActTool);
+
 export const MachineToolkit = Toolkit.make(
   MachineListTool,
   MachineStatusTool,
@@ -150,4 +169,5 @@ export const MachineToolkit = Toolkit.make(
   VmListTool,
   VmActionTool,
   VmScreenshotTool,
+  VmActTool,
 );

@@ -1,4 +1,5 @@
 import { type MachineAgentAccess, type MachineConfig, MachineError } from "@devbench/contracts";
+import * as SecretResolver from "@devbench/secret-provider-core/server/SecretResolver";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -8,8 +9,10 @@ import * as TestClock from "effect/testing/TestClock";
 import * as ServerSettings from "../serverSettings.ts";
 import * as MachineService from "./MachineService.ts";
 import * as MachineTransport from "./MachineTransport.ts";
+import type { InputStep } from "./vnc/inputPlan.ts";
+import * as VncDisplay from "./vnc/VncDisplay.ts";
 
-const NONE: MachineAgentAccess = { see: false, exec: false, power: false };
+const NONE: MachineAgentAccess = { see: false, exec: false, power: false, control: false };
 const agent: MachineService.MachineActor = { kind: "agent", threadId: "thread-1" };
 
 const machine = (agentAccess: Partial<MachineAgentAccess>): MachineConfig => ({
@@ -23,6 +26,7 @@ const machine = (agentAccess: Partial<MachineAgentAccess>): MachineConfig => ({
       label: "Windows",
       domain: "win11",
       guest: { os: "windows", address: "192.0.2.20" },
+      display: { mode: "libvirt", password: "" },
     },
   ],
   agentAccess: { ...NONE, ...agentAccess },
@@ -54,15 +58,53 @@ const makeTransport = (options: { readonly online?: () => boolean } = {}) => {
           : new TextEncoder().encode(input.command === "sh -s" ? STATUS : "done\n");
         return { exitCode: 0, stdout, stderr: "", stdoutTruncated: false, stderrTruncated: false };
       }),
+    tunnel: () => Effect.die("The tests use a fake VNC display."),
     sendWakePacket: (target) => Effect.sync(() => void packets.push(target.address)),
   });
   return { calls, packets, transport };
 };
 
+/** A VNC display whose screen is 1920x1080 and whose captures are scaled to half of it. */
+const makeDisplay = (options: { readonly fail?: string } = {}) => {
+  const sent: Array<ReadonlyArray<InputStep>> = [];
+  let captures = 0;
+  const failure = () => new VncDisplay.VncDisplayError({ reason: options.fail ?? "" });
+  const display = VncDisplay.VncDisplay.of({
+    capture: () =>
+      options.fail !== undefined
+        ? Effect.fail(failure())
+        : Effect.sync(() => {
+            captures++;
+            return {
+              png: new Uint8Array([1]),
+              width: 960,
+              height: 540,
+              screen: { width: 1920, height: 1080 },
+              seq: captures,
+            };
+          }),
+    frame: () => Effect.succeed({ seq: 1, capture: null, screen: { width: 1920, height: 1080 } }),
+    screenSize: () =>
+      options.fail !== undefined
+        ? Effect.fail(failure())
+        : Effect.succeed({ width: 1920, height: 1080 }),
+    send: (_key, _open, steps) => Effect.sync(() => void sent.push(steps)),
+    close: () => Effect.void,
+  });
+  return { display, sent, captures: () => captures };
+};
+
+const secrets = SecretResolver.SecretResolver.of({
+  label: (provider) => Effect.succeed(provider),
+  read: (references) => Effect.succeed(references.map(() => undefined)),
+  invalidate: () => Effect.void,
+});
+
 const run = <A, E>(
   machines: ReadonlyArray<MachineConfig>,
   body: (machines: MachineService.MachineService["Service"]) => Effect.Effect<A, E>,
   transport = makeTransport(),
+  display = makeDisplay(),
 ) =>
   MachineService.MachineService.pipe(
     Effect.flatMap(body),
@@ -70,10 +112,14 @@ const run = <A, E>(
       MachineService.layer.pipe(
         Layer.provide(ServerSettings.layerTest({ machines })),
         Layer.provide(Layer.succeed(MachineTransport.MachineTransport, transport.transport)),
+        Layer.provide(Layer.succeed(VncDisplay.VncDisplay, display.display)),
+        Layer.provide(Layer.succeed(SecretResolver.SecretResolver, secrets)),
         Layer.orDie,
       ),
     ),
   );
+
+const click = { type: "click", x: 100, y: 50 } as const;
 
 type Operation = (
   machines: MachineService.MachineService["Service"],
@@ -82,7 +128,12 @@ type Operation = (
 const OPERATIONS: ReadonlyArray<readonly [string, keyof MachineAgentAccess, Operation]> = [
   ["status", "see", (m) => m.status("server", agent)],
   ["vm list", "see", (m) => m.vmList("server", agent)],
-  ["vm screenshot", "see", (m) => m.vmScreenshot("server", "win", agent)],
+  ["vm screenshot", "see", (m) => m.vmCapture("server", "win", agent)],
+  [
+    "vm act",
+    "control",
+    (m) => m.vmInput("server", "win", { actor: agent, actions: [click], capture: false }),
+  ],
   ["exec", "exec", (m) => m.exec("server", { actor: agent, command: "uptime", timeoutSecs: 5 })],
   [
     "exec in a guest",
@@ -98,19 +149,28 @@ describe("MachineService agent permissions", () => {
     "%s needs %s and reaches the machine only with it",
     ([, permission, operation]) =>
       Effect.gen(function* () {
-        const others = { see: true, exec: true, power: true, [permission]: false };
+        const others = { see: true, exec: true, power: true, control: true, [permission]: false };
         const denied = makeTransport();
+        const deniedDisplay = makeDisplay();
         const error = yield* Effect.flip(
-          run([machine(others)], (m) => Effect.asVoid(operation(m)), denied),
+          run([machine(others)], (m) => Effect.asVoid(operation(m)), denied, deniedDisplay),
         );
         expect(error.kind).toBe("permission-denied");
         expect(error.reason).toContain("Settings > Machines");
         expect(denied.calls).toEqual([]);
         expect(denied.packets).toEqual([]);
+        expect(deniedDisplay.sent).toEqual([]);
+        expect(deniedDisplay.captures()).toBe(0);
 
         const allowed = makeTransport();
-        yield* run([machine({ [permission]: true })], operation, allowed);
-        expect(allowed.calls.length + allowed.packets.length).toBeGreaterThan(0);
+        const allowedDisplay = makeDisplay();
+        yield* run([machine({ [permission]: true })], operation, allowed, allowedDisplay);
+        expect(
+          allowed.calls.length +
+            allowed.packets.length +
+            allowedDisplay.sent.length +
+            allowedDisplay.captures(),
+        ).toBeGreaterThan(0);
       }),
   );
 
@@ -207,5 +267,123 @@ describe("MachineService.wake", () => {
       );
       expect(error.kind).toBe("not-configured");
     }),
+  );
+});
+
+describe("MachineService screen", () => {
+  it.effect("takes screenshots over VNC, and with virsh when the display fails or is missing", () =>
+    Effect.gen(function* () {
+      const vnc = makeTransport();
+      const shot = yield* run(
+        [machine({ see: true })],
+        (m) => m.vmCapture("server", "win", agent),
+        vnc,
+      );
+      expect(shot.source).toBe("vnc");
+      expect(vnc.calls).toEqual([]);
+
+      const fallback = makeTransport();
+      const fallen = yield* run(
+        [machine({ see: true })],
+        (m) => m.vmCapture("server", "win", agent),
+        fallback,
+        makeDisplay({ fail: "The VNC server did not accept the password." }),
+      );
+      expect(fallen.source).toBe("libvirt");
+      expect(fallen.screen).toEqual({ width: 1, height: 1 });
+      expect(fallback.calls[0]?.command).toContain("screenshot 'win11'");
+
+      const plain = machine({ see: true, control: true });
+      const { display: _, ...noDisplay } = plain.vms[0]!;
+      const without = { ...plain, vms: [noDisplay] };
+      const virsh = makeTransport();
+      const shotWithout = yield* run([without], (m) => m.vmCapture("server", "win", agent), virsh);
+      expect(shotWithout.source).toBe("libvirt");
+      const error = yield* Effect.flip(
+        run([without], (m) =>
+          m.vmInput("server", "win", { actor: agent, actions: [click], capture: true }),
+        ),
+      );
+      expect(error.kind).toBe("not-configured");
+    }),
+  );
+
+  it.effect("maps an agent's coordinates from its last screenshot to the screen", () =>
+    Effect.gen(function* () {
+      const display = makeDisplay();
+      const result = yield* run(
+        [machine({ see: true, control: true })],
+        (m) =>
+          m
+            .vmCapture("server", "win", agent)
+            .pipe(
+              Effect.andThen(
+                m.vmInput("server", "win", { actor: agent, actions: [click], capture: true }),
+              ),
+            ),
+        makeTransport(),
+        display,
+      );
+      const pointers = display.sent[0]!.filter((step) => step.type === "pointer");
+      expect(pointers[0]).toEqual({ type: "pointer", x: 200, y: 100, buttons: 0 });
+      expect(pointers[1]).toEqual({ type: "pointer", x: 200, y: 100, buttons: 1 });
+      expect(result.screenshot?.width).toBe(960);
+    }),
+  );
+
+  it.effect("returns no screenshot after acting unless agents may also see the machine", () =>
+    Effect.gen(function* () {
+      const result = yield* run([machine({ control: true })], (m) =>
+        m.vmInput("server", "win", { actor: agent, actions: [click], capture: true }),
+      );
+      expect(result.actions).toBe(1);
+      expect(result.screenshot).toBeUndefined();
+    }),
+  );
+
+  it.effect(
+    "refuses an agent's input while a viewer holds control, and a viewer's without it",
+    () =>
+      Effect.gen(function* () {
+        const display = makeDisplay();
+        yield* run(
+          [machine({ control: true })],
+          (m) =>
+            Effect.gen(function* () {
+              const target = { machineId: "server", vmId: "win", viewerId: "viewer-1" };
+              const refused = yield* Effect.flip(
+                m.displayInput({ ...target, viewerId: "viewer-2", events: [] }),
+              );
+              expect(refused.kind).toBe("declined");
+              expect(yield* m.displayControl({ ...target, take: true })).toEqual({
+                kind: "user",
+                viewerId: "viewer-1",
+              });
+              const blocked = yield* Effect.flip(
+                m.vmInput("server", "win", { actor: agent, actions: [click], capture: false }),
+              );
+              expect(blocked.kind).toBe("declined");
+              expect(blocked.reason).toContain("taken control");
+              yield* m.displayInput({
+                ...target,
+                events: [
+                  { type: "pointer", x: 5, y: 6, buttons: 1 },
+                  { type: "key", key: "Enter", down: true },
+                  { type: "key", key: "Unidentified", down: true },
+                ],
+              });
+              expect(display.sent.at(-1)).toEqual([
+                { type: "pointer", x: 5, y: 6, buttons: 1 },
+                { type: "key", keysym: 0xff0d, down: true },
+              ]);
+              expect(yield* m.displayControl({ ...target, take: false })).toEqual({ kind: "none" });
+              yield* m.vmInput("server", "win", { actor: agent, actions: [click], capture: false });
+              const frame = yield* m.displayFrame({ ...target, after: 0 });
+              expect(frame.controller).toEqual({ kind: "agent", threadId: "thread-1" });
+            }),
+          makeTransport(),
+          display,
+        );
+      }),
   );
 });

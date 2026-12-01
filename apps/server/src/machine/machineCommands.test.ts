@@ -6,7 +6,9 @@ import {
   isOfflineSshFailure,
   machineSsh,
   parseStatusOutput,
+  parseVncDisplay,
   vmStatuses,
+  vncDisplayCommand,
 } from "./machineCommands.ts";
 import { magicPacket, magicPacketTarget } from "./wakeOnLan.ts";
 
@@ -23,7 +25,7 @@ const machine: MachineConfig = {
     },
     { id: "lab", label: "Lab", domain: "lab" },
   ],
-  agentAccess: { see: true, exec: false, power: false },
+  agentAccess: { see: true, exec: false, power: false, control: false },
 };
 
 describe("Wake-on-LAN", () => {
@@ -120,5 +122,23 @@ describe("ssh invocations", () => {
       'ProxyCommand=ssh.exe -o BatchMode=yes -o ConnectTimeout=10 -p 2222 -i "C:\\Keys\\server key" -W %h:%p admin@192.0.2.10',
     );
     expect(guestSsh("ssh", machine, machine.vms[1]!)).toBeNull();
+  });
+});
+
+describe("VNC display lookup", () => {
+  it("asks libvirt for the domain's VNC display", () => {
+    expect(vncDisplayCommand(machine, machine.vms[0]!)).toBe(
+      "virsh -c 'qemu:///system' domdisplay --type vnc 'win11'",
+    );
+  });
+
+  it("reads host and port from virsh domdisplay, using loopback for a wildcard listen", () => {
+    expect(parseVncDisplay("vnc://127.0.0.1:0")).toEqual({ host: "127.0.0.1", port: 5900 });
+    expect(parseVncDisplay("vnc://localhost:3")).toEqual({ host: "127.0.0.1", port: 5903 });
+    expect(parseVncDisplay("vnc://0.0.0.0:1")).toEqual({ host: "127.0.0.1", port: 5901 });
+    expect(parseVncDisplay("vnc://192.0.2.10:2")).toEqual({ host: "192.0.2.10", port: 5902 });
+    expect(parseVncDisplay("vnc://[::]:0")).toEqual({ host: "127.0.0.1", port: 5900 });
+    expect(parseVncDisplay("spice://127.0.0.1:5930")).toBeNull();
+    expect(parseVncDisplay("")).toBeNull();
   });
 });

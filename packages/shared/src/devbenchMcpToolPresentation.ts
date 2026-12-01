@@ -353,6 +353,7 @@ const DEVBENCH_MCP_TOOLS: Readonly<Record<string, DevBenchMcpToolDefinition>> = 
     ["Take a screenshot of", "Taking a screenshot of", "Took a screenshot of", "a VM"],
     "machine",
   ),
+  vm_act: tool(["Use", "Using", "Used", "a VM's mouse and keyboard"], "machine"),
   devbench_queue: tool(["Manage", "Managing", "Managed", "queued messages"], "queue-edit"),
   devbench_pending_request: tool(
     ["Handle", "Handling", "Handled", "pending questions"],
