@@ -1,0 +1,404 @@
+//! The DevBench desktop shell: starts the local server, shows the web app in one window and
+//! gives it `window.desktopBridge`.
+
+mod backend;
+mod commands;
+#[cfg(windows)]
+mod job;
+mod storage;
+mod updates;
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use base64::Engine;
+use serde_json::json;
+use tauri::webview::NewWindowResponse;
+use tauri::window::Color;
+use tauri::{
+    App, AppHandle, Manager, RunEvent, Theme, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent,
+};
+use tauri_plugin_deep_link::DeepLinkExt;
+use tauri_plugin_opener::OpenerExt;
+use tauri_plugin_window_state::{StateFlags, WindowExt};
+
+use backend::{Backend, BackendStatus, LaunchSpec};
+use commands::WebLinks;
+use storage::Storage;
+use updates::Updates;
+
+const MAIN_WINDOW: &str = "main";
+const APP_SCHEME: &str = "devbench";
+const SPLASH_PAGE: &str = include_str!("../../splash/index.html");
+const BRIDGE_SCRIPT: &str = include_str!(concat!(env!("OUT_DIR"), "/bridge.js"));
+const IS_DEV: bool = cfg!(debug_assertions);
+/// Frameless on Windows: the app draws its own title bar, as the Electron shell does.
+const FRAMELESS: bool = cfg!(windows);
+
+fn explicit_home() -> Option<PathBuf> {
+    std::env::var("DEVBENCH_HOME")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+}
+
+/// Development runs the server from source; packaged builds run the bundled CLI runtime.
+fn launch_spec(app: &App, state_dir: &Path, dev_url: Option<&Url>) -> LaunchSpec {
+    let mut env = Vec::new();
+    if IS_DEV {
+        let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let repo_root = dunce_canonicalize(repo_root);
+        let node = std::env::var("DEVBENCH_TAURI_NODE").unwrap_or_else(|_| "node".to_string());
+        let entry = std::env::var("DEVBENCH_TAURI_SERVER_ENTRY")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| repo_root.join("apps/server/src/bin.ts"));
+        if let Some(url) = dev_url {
+            // The server then allows the Vite origin and keeps dev state apart.
+            env.push(("VITE_DEV_SERVER_URL".to_string(), url.to_string()));
+        }
+        if std::env::var_os("DEVBENCH_TELEMETRY_ENABLED").is_none() {
+            env.push((
+                "DEVBENCH_TELEMETRY_ENABLED".to_string(),
+                "false".to_string(),
+            ));
+        }
+        return LaunchSpec {
+            program: PathBuf::from(node),
+            args: vec![
+                entry.to_string_lossy().into_owned(),
+                "--bootstrap-fd".to_string(),
+                "0".to_string(),
+            ],
+            cwd: repo_root,
+            env,
+            log_file: None,
+        };
+    }
+    let resources = app
+        .path()
+        .resource_dir()
+        .unwrap_or_else(|_| PathBuf::from("."));
+    let executable = if cfg!(windows) {
+        "devbench.exe"
+    } else {
+        "devbench"
+    };
+    LaunchSpec {
+        program: resources.join("server").join(executable),
+        args: vec!["--bootstrap-fd".to_string(), "0".to_string()],
+        cwd: app.path().home_dir().unwrap_or_else(|_| PathBuf::from(".")),
+        env,
+        log_file: Some(state_dir.join("logs").join("desktop-server.log")),
+    }
+}
+
+/// `canonicalize` on Windows returns a `\\?\` path, which Node does not accept as an entry.
+fn dunce_canonicalize(path: PathBuf) -> PathBuf {
+    let Ok(canonical) = path.canonicalize() else {
+        return path;
+    };
+    let text = canonical.to_string_lossy();
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if !rest.starts_with("UNC") => PathBuf::from(rest),
+        _ => canonical,
+    }
+}
+
+fn origin_of(url: &Url) -> String {
+    url.origin().ascii_serialization()
+}
+
+fn bridge_script(app: &App, backend: &Backend, app_origins: &[String]) -> String {
+    let version = app.package_info().version.to_string();
+    let stage = if IS_DEV {
+        "Dev"
+    } else if version.contains("-nightly.") {
+        "Nightly"
+    } else {
+        "Beta"
+    };
+    let languages: Vec<String> = sys_locale::get_locales().collect();
+    let locale = sys_locale::get_locale().or_else(|| languages.first().cloned());
+    let platform = match std::env::consts::OS {
+        "windows" => "win32",
+        "macos" => "darwin",
+        other => other,
+    };
+    let config = json!({
+        "platform": platform,
+        "appOrigins": app_origins,
+        "branding": {
+            "baseName": "DevBench",
+            "stageLabel": stage,
+            "displayName": format!("DevBench ({stage})"),
+        },
+        "systemLocale": locale,
+        "preferredLanguages": languages,
+        "localEnvironment": {
+            "id": "primary",
+            "label": if cfg!(windows) { "Windows" } else { "Local environment" },
+            "httpBaseUrl": backend.http_base_url(),
+            "wsBaseUrl": backend.ws_base_url(),
+        },
+        "frameless": FRAMELESS,
+    });
+    format!("window.__DEVBENCH_DESKTOP__ = {config};\n{BRIDGE_SCRIPT}")
+}
+
+fn reveal(window: &WebviewWindow) {
+    let _ = window.show();
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+}
+
+fn route_link(app: &AppHandle, url: &str) {
+    let lower = url.to_ascii_lowercase();
+    if lower.starts_with(&format!("{APP_SCHEME}:")) || commands::is_external_url(url) {
+        app.state::<WebLinks>().receive(app, url.to_string());
+    }
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        reveal(&window);
+    }
+}
+
+fn updater_configured(app: &App) -> bool {
+    app.config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|updater| updater.get("pubkey"))
+        .and_then(|key| key.as_str())
+        .is_some_and(|key| !key.is_empty())
+}
+
+fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
+    let explicit_home = explicit_home();
+    let home = explicit_home.clone().unwrap_or_else(|| {
+        app.path()
+            .home_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join(".devbench")
+    });
+    // Same layout as the Electron shell and the server: dev state stays out of `userdata`.
+    let state_dir = home.join(if IS_DEV && explicit_home.is_none() {
+        "dev"
+    } else {
+        "userdata"
+    });
+    let storage = Storage::new(state_dir);
+    let port = backend::choose_port(storage.read_port())
+        .ok_or("No free port is left for the DevBench server.")?;
+    storage.write_port(port);
+
+    let dev_url = if IS_DEV {
+        app.config().build.dev_url.clone()
+    } else {
+        None
+    };
+    let spec = launch_spec(app, storage.state_dir(), dev_url.as_ref());
+    let backend = Backend::new(spec, port, home);
+    let server_url = Url::parse(&backend.http_base_url())?;
+    let mut app_origins = vec![origin_of(&server_url)];
+    if let Some(url) = dev_url.as_ref() {
+        app_origins.push(origin_of(url));
+    }
+
+    let updater_enabled = !IS_DEV && updater_configured(app);
+    app.manage(storage);
+    app.manage(Updates::new(
+        app.package_info().version.to_string(),
+        updater_enabled,
+    ));
+    app.manage(WebLinks::default());
+    app.manage(backend.clone());
+    tauri::async_runtime::spawn(backend.clone().supervise());
+
+    let script = bridge_script(app, &backend, &app_origins);
+    let allowed_origins = app_origins;
+    let opener = app.handle().clone();
+    let popup_opener = app.handle().clone();
+    // The app's first requests need a ready server, so the window waits on a local page first.
+    // Development has no bundled pages (the dev URL replaces them), so it inlines the same one.
+    let start_url = if IS_DEV {
+        WebviewUrl::External(Url::parse(&format!(
+            "data:text/html;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(SPLASH_PAGE)
+        ))?)
+    } else {
+        WebviewUrl::App("index.html".into())
+    };
+    let app_url = dev_url.clone().unwrap_or_else(|| server_url.clone());
+    let window = WebviewWindowBuilder::new(app, MAIN_WINDOW, start_url)
+        .title("DevBench")
+        .inner_size(1280.0, 820.0)
+        .min_inner_size(760.0, 520.0)
+        .decorations(!FRAMELESS)
+        .shadow(true)
+        .visible(false)
+        .disable_drag_drop_handler()
+        .zoom_hotkeys_enabled(true)
+        .initialization_script(script)
+        .on_navigation(move |url| {
+            if allowed_origins.contains(&origin_of(url))
+                || matches!(url.scheme(), "tauri" | "about" | "data" | "blob")
+                || url.host_str() == Some("tauri.localhost")
+            {
+                return true;
+            }
+            if commands::is_external_url(url.as_str()) {
+                let _ = opener.opener().open_url(url.as_str(), None::<&str>);
+            }
+            false
+        })
+        .on_new_window(move |url, _features| {
+            if commands::is_external_url(url.as_str()) {
+                let _ = popup_opener.opener().open_url(url.as_str(), None::<&str>);
+            }
+            NewWindowResponse::Deny
+        })
+        .build()?;
+    let dark = window
+        .theme()
+        .map(|theme| theme == Theme::Dark)
+        .unwrap_or(true);
+    let background = if dark {
+        Color(0, 0, 0, 255)
+    } else {
+        Color(255, 255, 255, 255)
+    };
+    let _ = window.set_background_color(Some(background));
+    let _ = window.restore_state(StateFlags::all());
+    window.show()?;
+
+    let handle = app.handle().clone();
+    tauri::async_runtime::spawn(async move {
+        let mut status = backend.status();
+        let mut navigated = false;
+        loop {
+            let current = status.borrow_and_update().clone();
+            match current {
+                BackendStatus::Ready { .. } if !navigated => {
+                    navigated = true;
+                    if let Some(window) = handle.get_webview_window(MAIN_WINDOW) {
+                        let _ = window.navigate(app_url.clone());
+                    }
+                }
+                BackendStatus::Failed(reason) => {
+                    eprintln!("[desktop] {reason}");
+                    if !navigated {
+                        if let Some(window) = handle.get_webview_window(MAIN_WINDOW) {
+                            let reason = serde_json::to_string(&reason).unwrap_or_default();
+                            let _ = window
+                                .eval(format!("window.__devbenchShowStartupError?.({reason})"));
+                        }
+                    }
+                    break;
+                }
+                BackendStatus::Stopped => break,
+                _ => {}
+            }
+            if status.changed().await.is_err() {
+                break;
+            }
+        }
+    });
+
+    if updater_enabled {
+        let handle = app.handle().clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(15)).await;
+            let _ = handle.state::<Updates>().check(&handle).await;
+        });
+    }
+
+    let link_handle = app.handle().clone();
+    app.deep_link().on_open_url(move |event| {
+        for url in event.urls() {
+            route_link(&link_handle, url.as_str());
+        }
+    });
+    if let Ok(Some(urls)) = app.deep_link().get_current() {
+        for url in urls {
+            route_link(app.handle(), url.as_str());
+        }
+    }
+    Ok(())
+}
+
+pub fn run() {
+    // reqwest is built without a TLS provider (the updater picks ring); install it before any client.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let app = tauri::Builder::default()
+        // Registered first so a second launch hands over before anything else starts.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            let links: Vec<&String> = argv
+                .iter()
+                .skip(1)
+                .filter(|arg| {
+                    arg.to_ascii_lowercase()
+                        .starts_with(&format!("{APP_SCHEME}:"))
+                })
+                .collect();
+            for link in &links {
+                route_link(app, link);
+            }
+            if links.is_empty() {
+                if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+                    reveal(&window);
+                }
+            }
+        }))
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .skip_initial_state(MAIN_WINDOW)
+                .build(),
+        )
+        .invoke_handler(tauri::generate_handler![
+            commands::local_bearer_token,
+            commands::migration_progress,
+            commands::client_settings_get,
+            commands::client_settings_set,
+            commands::connection_catalog_get,
+            commands::connection_catalog_set,
+            commands::pick_folder,
+            commands::pick_file,
+            commands::pick_theme_files,
+            commands::open_external,
+            commands::set_theme,
+            commands::reveal_window,
+            commands::window_control,
+            commands::window_state,
+            commands::set_notification_badge,
+            commands::web_links_set_ready,
+            commands::update_get_state,
+            commands::update_check,
+            commands::update_download,
+            commands::update_install,
+        ])
+        .on_window_event(|window, event| {
+            if let WindowEvent::Focused(true) = event {
+                if let Some(webview) = window.app_handle().get_webview_window(window.label()) {
+                    commands::clear_notification_badge(window.app_handle(), &webview);
+                }
+            }
+        })
+        .setup(setup)
+        .build(tauri::generate_context!())
+        .expect("the DevBench desktop shell could not start");
+
+    app.run(|app, event| {
+        if let RunEvent::Exit = event {
+            if let Some(backend) = app.try_state::<Arc<Backend>>() {
+                tauri::async_runtime::block_on(backend.stop());
+            }
+        }
+    });
+}

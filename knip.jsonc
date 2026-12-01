@@ -87,6 +87,10 @@
       // electron-builder from this workspace, outside its package scripts.
       "ignoreDependencies": ["playwright-core", "electron-builder"],
     },
+    "apps/desktop-tauri": {
+      // The window injects the bridge bundle; the package scripts run the launchers by path.
+      "entry": ["src/bridge.ts!", "scripts/*.ts"],
+    },
     "apps/web": {
       // Worktree setup (scripts/setup-worktree.ts) runs this directly, and evidence
       // fixtures run under node.

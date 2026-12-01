@@ -1,0 +1,35 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "What the DevBench web app may call: its own server's origin in packaged builds, the Vite server in development.",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["http://127.0.0.1:*"]
+  },
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "notification:allow-notify",
+    "notification:allow-is-permission-granted",
+    "allow-local-bearer-token",
+    "allow-migration-progress",
+    "allow-client-settings-get",
+    "allow-client-settings-set",
+    "allow-connection-catalog-get",
+    "allow-connection-catalog-set",
+    "allow-pick-folder",
+    "allow-pick-file",
+    "allow-pick-theme-files",
+    "allow-open-external",
+    "allow-set-theme",
+    "allow-reveal-window",
+    "allow-window-control",
+    "allow-window-state",
+    "allow-set-notification-badge",
+    "allow-web-links-set-ready",
+    "allow-update-get-state",
+    "allow-update-check",
+    "allow-update-download",
+    "allow-update-install"
+  ]
+}
