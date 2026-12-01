@@ -219,7 +219,7 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
 
       yield* git(cwd, ["init"]);
       yield* git(cwd, ["remote", "add", "origin", "git@github.com:example/devbench.git"]);
-      yield* git(cwd, ["remote", "set-url", "--push", "origin", "git@github.com:T3Tools/push.git"]);
+      yield* git(cwd, ["remote", "set-url", "--push", "origin", "git@github.com:Acme/push.git"]);
       yield* git(cwd, ["config", "remote.origin.promisor", "true"]);
       yield* git(cwd, ["config", "remote.origin.partialclonefilter", "blob:none"]);
 
@@ -444,13 +444,13 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
         yield* git(cwd, ["init"]);
         yield* git(cwd, ["remote", "add", "origin", "git@github.com:julius/devbench.git"]);
         if (change === "replace") {
-          yield* git(cwd, ["remote", "add", "upstream", "git@github.com:T3Tools/previous.git"]);
+          yield* git(cwd, ["remote", "add", "upstream", "git@github.com:Acme/previous.git"]);
         }
 
         const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
         const initialIdentity = yield* resolver.resolve(cwd);
         expect(initialIdentity?.canonicalKey).toBe(
-          change === "add" ? "github.com/julius/devbench" : "github.com/t3tools/previous",
+          change === "add" ? "github.com/julius/devbench" : "github.com/acme/previous",
         );
 
         yield* git(cwd, [
@@ -591,15 +591,15 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
       });
 
       yield* git(cwd, ["init"]);
-      yield* git(cwd, ["remote", "add", "origin", "git@gitlab.com:T3Tools/platform/devbench.git"]);
+      yield* git(cwd, ["remote", "add", "origin", "git@gitlab.com:Acme/platform/devbench.git"]);
 
       const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
       const identity = yield* resolver.resolve(cwd);
 
       expect(identity).not.toBeNull();
-      expect(identity?.canonicalKey).toBe("gitlab.com/t3tools/platform/devbench");
-      expect(identity?.displayName).toBe("T3Tools/platform/devbench");
-      expect(identity?.owner).toBe("T3Tools");
+      expect(identity?.canonicalKey).toBe("gitlab.com/acme/platform/devbench");
+      expect(identity?.displayName).toBe("Acme/platform/devbench");
+      expect(identity?.owner).toBe("Acme");
       expect(identity?.name).toBe("devbench");
     }).pipe(Effect.provide(RepositoryIdentityResolver.layer)),
   );

@@ -19,7 +19,7 @@ it.each([
   ["git@github.com:/example/devbench.git", "example/devbench"],
   ["github.com:example/devbench.git", "example/devbench"],
   ["github.com:/example/devbench.git", "example/devbench"],
-  ["gitlab.com:T3Tools/platform/devbench", "T3Tools/platform/devbench"],
+  ["gitlab.com:Acme/platform/devbench", "Acme/platform/devbench"],
   ["hg::user@host:Owner/Repo.git", null],
   ["https://github.com/example/devbench.git", "example/devbench"],
   ["https://github.com/example/devbench.git?view=compact", "example/devbench"],

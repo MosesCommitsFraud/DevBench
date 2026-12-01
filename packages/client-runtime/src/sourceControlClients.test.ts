@@ -96,9 +96,9 @@ describe("sourceControlClients.parseChangeRequestUrl", () => {
   });
 
   it("reads a GitLab merge request on any host, nested groups and all", () => {
-    expect(parse("https://gitlab.com/t3tools/platform/devbench/-/merge_requests/42")).toEqual({
+    expect(parse("https://gitlab.com/acme/platform/devbench/-/merge_requests/42")).toEqual({
       host: "gitlab.com",
-      repository: "t3tools/platform/devbench",
+      repository: "acme/platform/devbench",
       number: 42,
     });
     expect(parse("https://code.acme.test/team/project/-/merge_requests/9")).toEqual({
@@ -319,16 +319,16 @@ describe("sourceControlClients repository keys", () => {
     ["git@github.com:example/devbench.git", "github.com/example/devbench"],
     ["ssh://git@gitlab.company.com:2222/team/project.git", "gitlab.company.com/team/project"],
     [
-      "git@ssh.dev.azure.com:v3/T3Tools/Platform/DevBench",
-      "dev.azure.com/t3tools/platform/_git/devbench",
+      "git@ssh.dev.azure.com:v3/Acme/Platform/DevBench",
+      "dev.azure.com/acme/platform/_git/devbench",
     ],
     [
-      "T3Tools@vs-ssh.visualstudio.com:v3/T3Tools/Platform/DevBench",
-      "t3tools.visualstudio.com/platform/_git/devbench",
+      "Acme@vs-ssh.visualstudio.com:v3/Acme/Platform/DevBench",
+      "acme.visualstudio.com/platform/_git/devbench",
     ],
     [
-      "https://T3Tools.visualstudio.com/DefaultCollection/Platform/_git/DevBench",
-      "t3tools.visualstudio.com/defaultcollection/platform/_git/devbench",
+      "https://Acme.visualstudio.com/DefaultCollection/Platform/_git/DevBench",
+      "acme.visualstudio.com/defaultcollection/platform/_git/devbench",
     ],
     ["git@ssh.dev.azure.com:v3/o/p", "ssh.dev.azure.com/v3/o/p"],
     ["ssh.dev.azure.com/v3/o/p/r", "ssh.dev.azure.com/v3/o/p/r"],

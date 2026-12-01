@@ -140,12 +140,12 @@ describe("Azure DevOps repository keys", () => {
 
   it("gives a repository the same key over SSH as over HTTPS", () => {
     for (const remote of [
-      "git@ssh.dev.azure.com:v3/T3Tools/Platform/DevBench",
-      "ssh://git@ssh.dev.azure.com:22/v3/T3Tools/Platform/DevBench",
-      "https://T3Tools@dev.azure.com/T3Tools/Platform/_git/DevBench",
+      "git@ssh.dev.azure.com:v3/Acme/Platform/DevBench",
+      "ssh://git@ssh.dev.azure.com:22/v3/Acme/Platform/DevBench",
+      "https://Acme@dev.azure.com/Acme/Platform/_git/DevBench",
     ]) {
       expect(registry.repositoryKeyFromRemote(remote), remote).toBe(
-        "dev.azure.com/t3tools/platform/_git/devbench",
+        "dev.azure.com/acme/platform/_git/devbench",
       );
     }
   });
@@ -223,11 +223,11 @@ describe("Azure DevOps repository keys", () => {
 
   it("keeps the organization in the host for the legacy visualstudio.com remotes", () => {
     for (const remote of [
-      "T3Tools@vs-ssh.visualstudio.com:v3/T3Tools/Platform/DevBench",
-      "https://T3Tools.visualstudio.com/Platform/_git/DevBench",
+      "Acme@vs-ssh.visualstudio.com:v3/Acme/Platform/DevBench",
+      "https://Acme.visualstudio.com/Platform/_git/DevBench",
     ]) {
       expect(registry.repositoryKeyFromRemote(remote), remote).toBe(
-        "t3tools.visualstudio.com/platform/_git/devbench",
+        "acme.visualstudio.com/platform/_git/devbench",
       );
     }
   });

@@ -34,11 +34,11 @@ A managed policy lets an administrator set defaults, lock settings, and restrict
 
 Use **one** source per machine (having both a native policy and a policy file prevents DevBench from starting):
 
-| OS          | Native policy                                                                     | Policy file (admin-writable only)                 |
-| ----------- | --------------------------------------------------------------------------------- | ------------------------------------------------- |
-| **macOS**   | Device configuration profile for `dev.devbench.app`                             | `/Library/Application Support/DevBench/policy.json` |
-| **Windows** | GPO template or `Policy` (`REG_SZ`) under `HKLM\SOFTWARE\Policies\T3Tools\DevBench` | `C:\Program Files\DevBench\policy.json`             |
-| **Linux**   | —                                                                                 | `/etc/devbench/policy.json`                         |
+| OS          | Native policy                                                               | Policy file (admin-writable only)                   |
+| ----------- | --------------------------------------------------------------------------- | --------------------------------------------------- |
+| **macOS**   | Device configuration profile for `dev.devbench.app`                         | `/Library/Application Support/DevBench/policy.json` |
+| **Windows** | GPO template or `Policy` (`REG_SZ`) under `HKLM\SOFTWARE\Policies\DevBench` | `C:\Program Files\DevBench\policy.json`             |
+| **Linux**   | —                                                                           | `/etc/devbench/policy.json`                         |
 
 - **macOS profile**: Generate `macos/devbench.mobileconfig` with `devbench policy templates <dir> --policy policy.json` (or `plutil -convert xml1 -o dev.devbench.app.plist policy.json`). Deploy as a single device profile (profiles cannot represent `null`; use a policy file if needed).
 - **Windows GPO**: Generate `windows/devbench.admx` and `windows/en-US/devbench.adml` with `devbench policy templates <dir>`, import into `PolicyDefinitions`/Intune under **Computer Configuration → Administrative Templates → DevBench**, set **Organization**, run `gpupdate /target:computer /force`, and restart DevBench.

@@ -82,11 +82,11 @@ describe("normalizeGitRemoteUrl", () => {
   });
 
   it("preserves nested group paths for providers like GitLab", () => {
-    expect(normalizeGitRemoteUrl("git@gitlab.com:T3Tools/platform/DevBench.git")).toBe(
-      "gitlab.com/t3tools/platform/devbench",
+    expect(normalizeGitRemoteUrl("git@gitlab.com:Acme/platform/DevBench.git")).toBe(
+      "gitlab.com/acme/platform/devbench",
     );
-    expect(normalizeGitRemoteUrl("https://gitlab.com/T3Tools/platform/DevBench.git")).toBe(
-      "gitlab.com/t3tools/platform/devbench",
+    expect(normalizeGitRemoteUrl("https://gitlab.com/Acme/platform/DevBench.git")).toBe(
+      "gitlab.com/acme/platform/devbench",
     );
   });
 

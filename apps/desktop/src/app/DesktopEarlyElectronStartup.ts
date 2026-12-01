@@ -31,7 +31,7 @@ export interface EarlyLinuxElectronOptions {
 }
 
 export const resolveLinuxDesktopEntryName = (isDevelopment: boolean): string =>
-  isDevelopment ? "com.t3tools.DevBench.Development.desktop" : "com.t3tools.DevBench.desktop";
+  isDevelopment ? "dev.devbench.DevBench.Development.desktop" : "dev.devbench.DevBench.desktop";
 
 const trimNonEmpty = (value: string | undefined): string | null => {
   const trimmed = value?.trim();

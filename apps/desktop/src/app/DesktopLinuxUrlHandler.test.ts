@@ -37,7 +37,7 @@ const makeEnvironment = (path: Path.Path, overrides: Record<string, unknown> = {
     isPackaged: true,
     isDevelopment: false,
     displayName: "DevBench (Alpha)",
-    linuxDesktopEntryName: "com.t3tools.DevBench.desktop",
+    linuxDesktopEntryName: "dev.devbench.DevBench.desktop",
     linuxApplicationsDir: "/home/alice/.local/share/applications",
     desktopLauncherPath: Option.none(),
     appImagePath: Option.some("/home/alice/Applications/DevBench.AppImage"),
@@ -249,7 +249,7 @@ describe("DesktopLinuxUrlHandler", () => {
         assert.equal(recorded.files.length, 1);
         assert.equal(
           recorded.files[0]?.path,
-          "/home/alice/.local/share/applications/com.t3tools.DevBench.desktop",
+          "/home/alice/.local/share/applications/dev.devbench.DevBench.desktop",
         );
         assert.include(
           recorded.files[0]?.content,
@@ -263,7 +263,7 @@ describe("DesktopLinuxUrlHandler", () => {
           },
           {
             command: "xdg-mime",
-            args: ["default", "com.t3tools.DevBench.desktop", "x-scheme-handler/devbench"],
+            args: ["default", "dev.devbench.DevBench.desktop", "x-scheme-handler/devbench"],
           },
         ]);
       });
@@ -282,7 +282,7 @@ describe("DesktopLinuxUrlHandler", () => {
           displayName: "DevBench (Alpha)",
           execTarget: process.execPath,
           scheme: "devbench",
-          iconPath: "/home/alice/.local/share/icons/com.t3tools.DevBench.desktop.png",
+          iconPath: "/home/alice/.local/share/icons/dev.devbench.DevBench.desktop.png",
         }),
       );
     });
@@ -309,7 +309,7 @@ describe("DesktopLinuxUrlHandler", () => {
           displayName: "DevBench (Alpha)",
           execTarget: "/home/alice/Applications/DevBench.AppImage",
           scheme: "devbench",
-          iconPath: "/home/alice/.local/share/icons/com.t3tools.DevBench.desktop.png",
+          iconPath: "/home/alice/.local/share/icons/dev.devbench.DevBench.desktop.png",
         }),
       });
 
@@ -322,7 +322,7 @@ describe("DesktopLinuxUrlHandler", () => {
         },
         {
           command: "xdg-mime",
-          args: ["default", "com.t3tools.DevBench.desktop", "x-scheme-handler/devbench"],
+          args: ["default", "dev.devbench.DevBench.desktop", "x-scheme-handler/devbench"],
         },
       ]);
     });
@@ -330,7 +330,7 @@ describe("DesktopLinuxUrlHandler", () => {
 
   it.effect("installs a persistent icon even when the desktop entry is already current", () => {
     const recorded = emptyRecording();
-    const iconPath = "/home/alice/.local/share/icons/com.t3tools.DevBench.desktop.png";
+    const iconPath = "/home/alice/.local/share/icons/dev.devbench.DevBench.desktop.png";
     return Effect.gen(function* () {
       yield* runRegister(recorded, {
         iconSource: "/tmp/.mount_T3/resources/icon.png",
@@ -377,14 +377,14 @@ describe("DesktopLinuxUrlHandler", () => {
       yield* runRegister(unpackaged, {
         environment: {
           isPackaged: false,
-          linuxDesktopEntryName: "com.t3tools.DevBench.Development.desktop",
+          linuxDesktopEntryName: "dev.devbench.DevBench.Development.desktop",
         },
       });
 
       assert.deepEqual(nonLinux.files, []);
       assert.equal(
         unpackaged.files[0]?.path,
-        "/home/alice/.local/share/applications/com.t3tools.DevBench.Development.desktop",
+        "/home/alice/.local/share/applications/dev.devbench.DevBench.Development.desktop",
       );
       assert.deepEqual(unpackaged.commands, []);
     });
@@ -404,7 +404,7 @@ describe("DesktopLinuxUrlHandler", () => {
           module: "FileSystem",
           method: "writeFileString",
           description: "read-only filesystem",
-          pathOrDescriptor: "/home/alice/.local/share/applications/com.t3tools.DevBench.desktop",
+          pathOrDescriptor: "/home/alice/.local/share/applications/dev.devbench.DevBench.desktop",
         }),
       });
 
@@ -619,17 +619,17 @@ it.layer(NodeServices.layer)("DesktopLinuxUrlHandler theme icons", (it) => {
 
       yield* registerWithRealFileSystem(run);
       assert.deepEqual([...(yield* fileSystem.readDirectory(fixture.appsDir))].sort(), [
-        "com.t3tools.DevBench.png",
-        "com.t3tools.devbench.png",
+        "dev.devbench.DevBench.png",
+        "dev.devbench.devbench.png",
       ]);
-      for (const name of ["com.t3tools.devbench", "com.t3tools.DevBench"]) {
+      for (const name of ["dev.devbench.devbench", "dev.devbench.DevBench"]) {
         const target = path.join(fixture.appsDir, `${name}.png`);
         assert.deepEqual([...(yield* fileSystem.readFile(target))], [...icon]);
         yield* fileSystem.utimes(target, fixture.pastSeconds, fixture.pastSeconds);
       }
 
       yield* registerWithRealFileSystem(run);
-      for (const name of ["com.t3tools.devbench", "com.t3tools.DevBench"]) {
+      for (const name of ["dev.devbench.devbench", "dev.devbench.DevBench"]) {
         const info = yield* fileSystem.stat(path.join(fixture.appsDir, `${name}.png`));
         assert.equal(Option.getOrThrow(info.mtime).getTime(), fixture.pastSeconds * 1000);
       }
@@ -644,8 +644,8 @@ it.layer(NodeServices.layer)("DesktopLinuxUrlHandler theme icons", (it) => {
       const path = yield* Path.Path;
       const fixture = yield* themeIconFixture(new Uint8Array([1, 2, 3]));
       yield* fixture.seedCache;
-      const lower = path.join(fixture.appsDir, "com.t3tools.devbench.png");
-      const upper = path.join(fixture.appsDir, "com.t3tools.DevBench.png");
+      const lower = path.join(fixture.appsDir, "dev.devbench.devbench.png");
+      const upper = path.join(fixture.appsDir, "dev.devbench.DevBench.png");
       yield* fileSystem.writeFile(lower, new Uint8Array([3, 2, 1]));
       yield* fileSystem.writeFile(upper, new Uint8Array([1, 2, 3]));
       for (const target of [lower, upper]) {
@@ -687,7 +687,7 @@ it.layer(NodeServices.layer)("DesktopLinuxUrlHandler theme icons", (it) => {
       yield* registerWithRealFileSystem(run);
 
       assert.isTrue(
-        yield* fileSystem.exists(path.join(fixture.appsDir, "com.t3tools.DevBench.png")),
+        yield* fileSystem.exists(path.join(fixture.appsDir, "dev.devbench.DevBench.png")),
       );
       assert.equal(iconCacheRuns(run), 1);
     }),

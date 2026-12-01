@@ -88,7 +88,7 @@ const repositoryIdentity = {
     remoteUrl: "https://github.com/example/devbench.git",
   },
   provider: SourceControlProviderKind.make("github"),
-  owner: "t3tools",
+  owner: "acme",
   name: "devbench",
   displayName: "DevBench",
 };
@@ -360,7 +360,10 @@ describe("buildProjectGroups", () => {
         repositoryIdentity: { ...repositoryIdentity, rootPath: root },
         ...overrides,
       });
-    const renamed = checkout("renamed", "/work/devbench", { title: "DevBench", hasCustomTitle: true });
+    const renamed = checkout("renamed", "/work/devbench", {
+      title: "DevBench",
+      hasCustomTitle: true,
+    });
     const joined = checkout("joined", "/remote/devbench", {
       environmentId: EnvironmentId.make("remote"),
     });
@@ -527,7 +530,7 @@ describe("buildProjectGroups", () => {
   it("uses the freshest winner's repository identity when stale duplicates disagree", () => {
     const staleIdentity = {
       ...repositoryIdentity,
-      canonicalKey: "github.com/t3tools/old-repository",
+      canonicalKey: "github.com/acme/old-repository",
       name: "old-repository",
       displayName: "Old Repository",
     };
@@ -551,7 +554,7 @@ describe("buildProjectGroups", () => {
   it("uses the freshest identity-bearing duplicate when the winner lacks identity", () => {
     const staleIdentity = {
       ...repositoryIdentity,
-      canonicalKey: "github.com/t3tools/old-repository",
+      canonicalKey: "github.com/acme/old-repository",
       name: "old-repository",
       displayName: "Old Repository",
     };
