@@ -33,6 +33,11 @@ export async function runCliCommand() {
     if (mode !== "discover" && mode !== "model") throw new Error("Unknown speech worker mode.");
     const { runNativeSpeechWorker } = await import("./speech/native.ts");
     await runNativeSpeechWorker(mode, process.argv[4]);
+  } else if (command === "__desktop-host") {
+    // The desktop app's helper for SSH environments, network access and the CLI command; it talks
+    // to the app over stdin and stdout.
+    const { runDesktopHostMain } = await import("@devbench/desktop-core/DesktopHostMain");
+    runDesktopHostMain();
   } else if (command === "__cursor-sdk-worker") {
     const [NodeServices, { runCursorSdkWorker }] = await Promise.all([
       import("@effect/platform-node/NodeServices"),

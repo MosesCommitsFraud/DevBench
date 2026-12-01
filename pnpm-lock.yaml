@@ -496,6 +496,9 @@ importers:
       '@cursor/sdk':
         specifier: 1.5.2
         version: 1.5.2(patch_hash=38c103d5c83bd2276fa1b8788747df0b9aedb5ae0006aeb5bc351cd4cd32f95a)(zod@4.6.7)
+      '@devbench/desktop-core':
+        specifier: workspace:*
+        version: link:../../packages/desktop-core
       '@devbench/issue-tracker-jira':
         specifier: workspace:*
         version: link:../../packages/issue-tracker-jira

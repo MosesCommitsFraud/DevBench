@@ -130,6 +130,8 @@ const layerDesktopSshEnvironment = Layer.unwrap(
   }),
 );
 
+const layerDesktopManagedPolicy = DesktopManagedPolicy.layer(() => import("ffi-rs"));
+
 const layerElectron = Layer.mergeAll(
   ElectronApp.layer,
   ElectronDialog.layer,
@@ -146,7 +148,7 @@ const layerElectron = Layer.mergeAll(
 
 const layerDesktopFoundation = Layer.mergeAll(
   MacPermissions.layer,
-  DesktopManagedPolicy.layer,
+  layerDesktopManagedPolicy,
   DesktopState.layer,
   DesktopShutdown.layer,
   DesktopLegacyLocalStorage.layer,
@@ -224,7 +226,7 @@ const layerDesktopApplication = Layer.mergeAll(
     DesktopUpdates.layer.pipe(
       Layer.provide(DesktopUpdatePolicy.layer),
       // The same layer as the foundation's, so the policy is still read once.
-      Layer.provide(DesktopManagedPolicy.layer),
+      Layer.provide(layerDesktopManagedPolicy),
     ),
   ),
   // Updates closes the same tunnels the SSH IPC opens before quitAndInstall.

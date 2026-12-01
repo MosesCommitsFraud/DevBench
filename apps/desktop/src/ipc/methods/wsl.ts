@@ -1,12 +1,12 @@
 import { DesktopWslStateSchema, type DesktopWslState } from "@devbench/contracts";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import * as DesktopLifecycle from "../../app/DesktopLifecycle.ts";
 import * as DesktopAppSettings from "@devbench/desktop-core/DesktopAppSettings";
 import * as DesktopWslBackend from "../../wsl/DesktopWslBackend.ts";
 import * as DesktopWslEnvironment from "@devbench/desktop-core/DesktopWslEnvironment";
+import { readWslState as readSharedWslState } from "@devbench/desktop-core/DesktopWslState";
 import * as IpcChannels from "../channels.ts";
 import { makeIpcMethod } from "../DesktopIpc.ts";
 
@@ -17,22 +17,8 @@ const readWslState: Effect.Effect<
   | DesktopWslEnvironment.DesktopWslEnvironment
   | DesktopWslBackend.DesktopWslBackend
 > = Effect.gen(function* () {
-  const appSettings = yield* DesktopAppSettings.DesktopAppSettings;
-  const wslEnvironment = yield* DesktopWslEnvironment.DesktopWslEnvironment;
   const wslBackend = yield* DesktopWslBackend.DesktopWslBackend;
-  const settings = yield* appSettings.get;
-  const available = settings.localEnvironmentEnabled && (yield* wslEnvironment.isAvailable);
-  // Listing distros on non-WSL hosts spawns wsl.exe only to time out.
-  const distros = available ? yield* wslEnvironment.listDistros : [];
-  const preflightError = yield* wslBackend.lastPreflightError;
-  return {
-    enabled: settings.wslBackendEnabled,
-    distro: settings.wslDistro,
-    available,
-    wslOnly: settings.wslOnly,
-    distros,
-    preflightError: settings.wslOnly ? null : Option.getOrNull(preflightError),
-  };
+  return yield* readSharedWslState(wslBackend.lastPreflightError);
 });
 
 export const getWslState = makeIpcMethod({
