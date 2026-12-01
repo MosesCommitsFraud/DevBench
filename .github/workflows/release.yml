@@ -9,6 +9,8 @@
 #   for the updater (.sig) with TAURI_SIGNING_PRIVATE_KEY. .github/scripts/tauri-update-manifest.mjs
 #   checks that signature against the app's updater key and writes latest.json, the feed that
 #   installs read from the release GitHub marks as latest.
+# - A nightly (X.Y.Z-nightly.YYYYMMDD.N) also replaces nightly.json on the nightly-feed release,
+#   the feed installs on the Nightly update track read.
 # - The release is created as a draft, gets every asset, and only then is published, so the
 #   update feed never points at a release whose manifest or installer is missing.
 #
@@ -47,6 +49,7 @@ jobs:
       version: ${{ steps.meta.outputs.version }}
       tag: ${{ steps.meta.outputs.tag }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
+      nightly: ${{ steps.meta.outputs.nightly }}
       dry_run: ${{ steps.meta.outputs.dry_run }}
     steps:
       - id: meta
@@ -64,13 +67,17 @@ jobs:
           # prerelease they never see.
           prerelease=false
           if [[ "$version" == *-* ]]; then prerelease=true; fi
+          # The Nightly update track reads these, and only these, from the nightly feed.
+          nightly=false
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9]{8}\.[0-9]+$ ]]; then nightly=true; fi
           {
             echo "version=$version"
             echo "tag=v$version"
             echo "prerelease=$prerelease"
+            echo "nightly=$nightly"
             echo "dry_run=$DRY_RUN"
           } >> "$GITHUB_OUTPUT"
-          echo "Releasing v$version (prerelease: $prerelease, dry run: $DRY_RUN)."
+          echo "Releasing v$version (prerelease: $prerelease, nightly: $nightly, dry run: $DRY_RUN)."
 
       - name: Refuse a tag that names another commit
         if: github.event_name == 'workflow_dispatch'
@@ -340,3 +347,31 @@ jobs:
 
           gh release edit "$TAG" --draft=false --prerelease="$PRERELEASE" --latest="$latest"
           gh release view "$TAG" --json url,assets --jq '.url, (.assets[].name)'
+
+      # Only after the release is published, so the feed never offers an installer that is not up.
+      - name: Update the nightly feed
+        if: needs.meta.outputs.nightly == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          FEED_TAG: nightly-feed
+        run: |
+          set -euo pipefail
+          if ! gh release view "$FEED_TAG" > /dev/null 2>&1; then
+            gh release create "$FEED_TAG" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Nightly update feed" \
+              --notes "nightly.json names the newest nightly build. Installs on the Nightly update track read it; the builds are their own releases."
+          fi
+          # A rerun of an older nightly must not take the feed back.
+          current=""
+          if gh release download "$FEED_TAG" --pattern nightly.json --output "$RUNNER_TEMP/current.json" 2> /dev/null; then
+            current="$(node -p "require(process.argv[1]).version" "$RUNNER_TEMP/current.json")"
+          fi
+          if [[ -n "$current" && "$(printf '%s\n%s\n' "$current" "$VERSION" | sort -V | tail -n 1)" != "$VERSION" ]]; then
+            echo "::warning::The nightly feed already names $current, which is newer than $VERSION; leaving it."
+            exit 0
+          fi
+          cp release-assets/latest.json "$RUNNER_TEMP/nightly.json"
+          gh release upload "$FEED_TAG" "$RUNNER_TEMP/nightly.json" --clobber
+          echo "The nightly feed now names $VERSION (was ${current:-nothing})."

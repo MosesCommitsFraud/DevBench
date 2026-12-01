@@ -113,19 +113,29 @@ that already updated keep that version. Check which release GitHub marks latest 
 
 ## Prereleases and nightlies
 
-The app has one update channel. Its feed is
-`https://github.com/MosesCommitsFraud/DevBench/releases/latest/download/latest.json`, which GitHub
-resolves to the release marked latest, and prereleases are never marked latest:
+The app follows one of two update tracks, picked under Settings > About > Update track. Stable
+reads `https://github.com/MosesCommitsFraud/DevBench/releases/latest/download/latest.json`, which
+GitHub resolves to the release marked latest; prereleases are never marked latest. Nightly reads
+`https://github.com/MosesCommitsFraud/DevBench/releases/download/nightly-feed/nightly.json`, a
+file on the fixed `nightly-feed` prerelease that every nightly replaces:
 
-| Version                                          | GitHub release           | Who gets it                                         |
-| ------------------------------------------------ | ------------------------ | --------------------------------------------------- |
-| `X.Y.Z`                                          | published, marked latest | Every install                                       |
-| `X.Y.Z-<pre>` (`-beta.1`, `-nightly.20261201.1`) | prerelease, not latest   | Nobody automatically; people download the installer |
+| Version                         | GitHub release           | Who gets it                                           |
+| ------------------------------- | ------------------------ | ----------------------------------------------------- |
+| `X.Y.Z`                         | published, marked latest | Every install on the Stable track                     |
+| `X.Y.Z-nightly.YYYYMMDD.N`      | prerelease, not latest   | Installs on the Nightly track, through `nightly.json` |
+| Other `X.Y.Z-<pre>` (`-beta.1`) | prerelease, not latest   | Nobody automatically; people download the installer   |
 
-A prerelease still carries its `latest.json` and `.sig`, so it can be checked, but no install
-reads them. A prerelease installed by hand updates to the next stable release above it
-(`0.5.0-beta.1` is below `0.5.0`). Nightlies are not scheduled and there is no nightly channel;
-tag one by hand when you want one.
+Each track offers only its own builds, and only newer ones, except right after a switch: the
+switch names the release whose database it checked, and the app may then install an older build
+of the new track down to that release (a Nightly going back to the last Stable). A build on one
+track with the other one saved and no switch says so instead of updating.
+
+The publish job writes `nightly.json` only after the nightly's own release is published, from that
+release's `latest.json`, and never replaces a newer nightly with an older one (a rerun). It
+creates the `nightly-feed` release the first time. Nightlies are not scheduled; tag one by hand,
+for example `v0.6.0-nightly.20261201.1`. To take a nightly back, delete its release and upload the
+previous nightly's `latest.json` as `nightly.json` to `nightly-feed`
+(`gh release upload nightly-feed nightly.json --clobber`). Never mark `nightly-feed` latest.
 
 ## Code signing (optional)
 
@@ -143,8 +153,8 @@ has not run in CI yet; check the first signed release's installer properties.
 
 ## How installs update
 
-- **Tauri app installs** check the feed on start and from Settings, compare versions (only a
-  higher one counts), download the installer, verify it against the public key, run it
+- **Tauri app installs** check their track's feed on start and from Settings, compare versions
+  (only a higher one counts, except right after a track switch), download the installer, verify it against the public key, run it
   (`installMode: passive`) and restart. Development builds do not check.
 - **Installs of the earlier app** (`v0.2.0` to `v0.4.2`) have the same identifier
   (`io.github.devbench.desktop`), product name, binary name, updater key and feed, so they find
@@ -210,7 +220,9 @@ To try an update without publishing anything:
    python -m http.server 8123 --bind 127.0.0.1 --directory <dir>/feed
    ```
 
-5. Start the installed `0.5.0`. It offers `0.5.1`, installs it and restarts. The test builds
+5. Start the installed `0.5.0`. It offers `0.5.1`, installs it and restarts. On the Nightly
+   track the app reads `nightly.json` next to `latest.json` in the same folder; copy the feed of a
+   `-nightly.` build there under that name to try a track switch. The test builds
    trust only the test key, so reinstall a release build afterwards.
 
 `DEVBENCH_TAURI_BUILD_VERSION` sets only the app's version; the server inside reports the
