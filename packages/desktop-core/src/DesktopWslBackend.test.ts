@@ -6,23 +6,21 @@ import * as Option from "effect/Option";
 
 import * as NetService from "@devbench/shared/Net";
 
-import * as DesktopBackendConfiguration from "../backend/DesktopBackendConfiguration.ts";
-import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
-import type {
-  DesktopBackendSnapshot,
-  DesktopBackendStartConfig,
-} from "../backend/DesktopBackendManager.ts";
-import * as DesktopServerExposure from "@devbench/desktop-core/DesktopServerExposure";
-import * as DesktopAppSettings from "@devbench/desktop-core/DesktopAppSettings";
-import * as DesktopWslEnvironment from "@devbench/desktop-core/DesktopWslEnvironment";
+import * as DesktopAppSettings from "./DesktopAppSettings.ts";
+import * as DesktopBackendManager from "./DesktopBackendManager.ts";
+import type { DesktopBackendSnapshot, DesktopBackendStartConfig } from "./DesktopBackendManager.ts";
+import * as DesktopBackendRegistry from "./DesktopBackendRegistry.ts";
+import * as DesktopServerExposure from "./DesktopServerExposure.ts";
 import * as DesktopWslBackend from "./DesktopWslBackend.ts";
+import * as DesktopWslEnvironment from "./DesktopWslEnvironment.ts";
+import * as DesktopWslLaunch from "./DesktopWslLaunch.ts";
 
 function makeStubInstance(input: {
-  readonly id: DesktopBackendPool.BackendInstanceId;
+  readonly id: DesktopBackendRegistry.BackendInstanceId;
   readonly label: string;
   readonly snapshot: DesktopBackendSnapshot;
   readonly start?: Effect.Effect<void>;
-}): DesktopBackendPool.DesktopBackendInstance {
+}): DesktopBackendRegistry.DesktopBackendInstance {
   return {
     id: input.id,
     label: Effect.succeed(input.label),
@@ -65,15 +63,10 @@ const layerServerExposure = Layer.succeed(DesktopServerExposure.DesktopServerExp
   getAdvertisedEndpoints: Effect.succeed([]),
 } satisfies DesktopServerExposure.DesktopServerExposure["Service"]);
 
-const layerBackendConfiguration = Layer.succeed(
-  DesktopBackendConfiguration.DesktopBackendConfiguration,
-  {
-    resolvePrimary: Effect.die("unexpected resolvePrimary"),
-    resolvePrimaryLabel: Effect.succeed("Windows"),
-    resolveWsl: () => Effect.die("unexpected resolveWsl"),
-    currentBootstrapToken: Effect.die("unexpected currentBootstrapToken"),
-  } satisfies DesktopBackendConfiguration.DesktopBackendConfiguration["Service"],
-);
+const layerWslLaunch = Layer.succeed(DesktopWslLaunch.DesktopWslLaunch, {
+  resolve: () => Effect.die("unexpected resolve"),
+  currentBootstrapToken: Effect.die("unexpected currentBootstrapToken"),
+});
 
 const layerNet = Layer.succeed(NetService.NetService, {
   canListenOnHost: () => Effect.succeed(true),
@@ -86,23 +79,22 @@ const layerNet = Layer.succeed(NetService.NetService, {
 
 describe("DesktopWslBackend", () => {
   it.effect("clears the stored preflight error when a registered WSL backend becomes ready", () => {
-    let registeredSpec: DesktopBackendPool.BackendInstanceSpec | undefined;
-    let registeredWsl: DesktopBackendPool.DesktopBackendInstance | undefined;
+    let registeredSpec: DesktopBackendRegistry.BackendInstanceSpec | undefined;
+    let registeredWsl: DesktopBackendRegistry.DesktopBackendInstance | undefined;
     let startCount = 0;
     const primary = makeStubInstance({
-      id: DesktopBackendPool.PRIMARY_INSTANCE_ID,
+      id: DesktopBackendManager.PRIMARY_INSTANCE_ID,
       label: "Windows",
       snapshot: primarySnapshot,
     });
-    const layerPool = Layer.succeed(DesktopBackendPool.DesktopBackendPool, {
+    const layerPool = Layer.succeed(DesktopBackendRegistry.DesktopBackendRegistry, {
       get: (id) =>
         Effect.succeed(
-          id === DesktopBackendPool.PRIMARY_INSTANCE_ID
+          id === DesktopBackendManager.PRIMARY_INSTANCE_ID
             ? Option.some(primary)
-            : Option.none<DesktopBackendPool.DesktopBackendInstance>(),
+            : Option.none<DesktopBackendRegistry.DesktopBackendInstance>(),
         ),
       list: Effect.sync(() => (registeredWsl === undefined ? [primary] : [primary, registeredWsl])),
-      primary: Effect.succeed(primary),
       register: (spec) =>
         Effect.sync(() => {
           registeredSpec = spec;
@@ -120,7 +112,7 @@ describe("DesktopWslBackend", () => {
         Effect.sync(() => {
           registeredWsl = undefined;
         }),
-    } satisfies DesktopBackendPool.DesktopBackendPool["Service"]);
+    } satisfies DesktopBackendRegistry.DesktopBackendRegistry["Service"]);
 
     return Effect.gen(function* () {
       const backend = yield* DesktopWslBackend.DesktopWslBackend;
@@ -176,7 +168,7 @@ describe("DesktopWslBackend", () => {
       Effect.provide(
         DesktopWslBackend.layer.pipe(
           Layer.provideMerge(layerPool),
-          Layer.provideMerge(layerBackendConfiguration),
+          Layer.provideMerge(layerWslLaunch),
           Layer.provideMerge(layerServerExposure),
           Layer.provideMerge(layerNet),
           Layer.provideMerge(

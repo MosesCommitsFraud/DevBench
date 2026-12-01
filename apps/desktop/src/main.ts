@@ -66,6 +66,7 @@ import * as ElectronSshPromptWindow from "./ssh/ElectronSshPromptWindow.ts";
 import * as DesktopState from "./app/DesktopState.ts";
 import * as DesktopLegacyLocalStorage from "./app/DesktopLegacyLocalStorage.ts";
 import * as DesktopHostPublisher from "./hostChannel/DesktopHostPublisher.ts";
+import * as DesktopBackendChannels from "./backend/DesktopBackendChannels.ts";
 import * as DesktopRendererHistory from "./hostChannel/DesktopRendererHistory.ts";
 import * as DesktopUpdatePolicy from "./updates/DesktopUpdatePolicy.ts";
 import * as DesktopUpdates from "./updates/DesktopUpdates.ts";
@@ -78,9 +79,9 @@ import * as LoopbackTunnel from "./preview/LoopbackTunnel.ts";
 import * as PreviewManager from "./preview/Manager.ts";
 import * as PreviewPasskeys from "./preview/Passkeys.ts";
 import * as DesktopWindow from "./window/DesktopWindow.ts";
-import * as DesktopWslBackend from "./wsl/DesktopWslBackend.ts";
+import * as DesktopWslBackend from "@devbench/desktop-core/DesktopWslBackend";
 import * as DesktopWslEnvironment from "@devbench/desktop-core/DesktopWslEnvironment";
-import * as DesktopWslServerTree from "./wsl/DesktopWslServerTree.ts";
+import * as DesktopWslServerTree from "@devbench/desktop-core/DesktopWslServerTree";
 
 if (process.argv.includes("--version")) {
   try {
@@ -200,12 +201,16 @@ const layerDesktopBackend = DesktopBackendPool.layer.pipe(
   Layer.provideMerge(DesktopBackendConfiguration.layer),
   Layer.provideMerge(DesktopWslEnvironment.layer),
   Layer.provideMerge(DesktopWslServerTree.layer),
+  Layer.provideMerge(DesktopBackendChannels.layer),
   Layer.provideMerge(DesktopHostPublisher.layer),
   Layer.provideMerge(DesktopShellEnvironment.layer),
   Layer.provideMerge(layerDesktopWindow),
 );
 
 const layerDesktopWslBackend = DesktopWslBackend.layer.pipe(
+  Layer.provide(
+    Layer.mergeAll(DesktopBackendPool.layerRegistry, DesktopBackendConfiguration.layerWslLaunch),
+  ),
   Layer.provideMerge(layerDesktopBackend),
 );
 

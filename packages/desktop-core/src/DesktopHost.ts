@@ -3,6 +3,7 @@ import * as NodeEvents from "node:events";
 
 import {
   DesktopServerExposureModeSchema,
+  PickFolderOptionsSchema,
   DesktopSshBearerBootstrapInputSchema,
   DesktopSshBearerRequestInputSchema,
   DesktopSshEnvironmentEnsureInputSchema,
@@ -31,13 +32,16 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
-import type * as FileSystem from "effect/FileSystem";
+import * as FileSystem from "effect/FileSystem";
 import type * as HttpClient from "effect/http/HttpClient";
 import type * as Path from "effect/Path";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as DesktopAppSettings from "./DesktopAppSettings.ts";
+import * as DesktopBackendManager from "./DesktopBackendManager.ts";
+import * as DesktopBackendRegistry from "./DesktopBackendRegistry.ts";
 import * as DesktopCliCommand from "./DesktopCliCommand.ts";
+import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import {
   encodeOutbound,
   parseInboundLine,
@@ -46,8 +50,11 @@ import {
 import * as DesktopServerExposure from "./DesktopServerExposure.ts";
 import * as DesktopSshEnvironment from "./DesktopSshEnvironment.ts";
 import * as DesktopSshPasswordPrompts from "./DesktopSshPasswordPrompts.ts";
+import * as DesktopLocalBackends from "./DesktopLocalBackends.ts";
 import * as DesktopSshRequests from "./DesktopSshRequests.ts";
+import * as DesktopWslBackend from "./DesktopWslBackend.ts";
 import * as DesktopWslEnvironment from "./DesktopWslEnvironment.ts";
+import * as DesktopWslLaunch from "./DesktopWslLaunch.ts";
 import * as DesktopWslState from "./DesktopWslState.ts";
 import * as SshOnboardingClaims from "./SshOnboardingClaims.ts";
 
@@ -62,6 +69,8 @@ export type ShellMethod =
 /** Events the shell passes on to the app's page. */
 export const SSH_PASSWORD_PROMPT_EVENT = "ssh.passwordPrompt";
 export const SSH_PASSWORD_PROMPT_SETTLED_EVENT = "ssh.passwordPromptSettled";
+/** The local environments besides the shell's own primary, whenever one starts, stops or is ready. */
+export const LOCAL_ENVIRONMENTS_EVENT = "localEnvironments.changed";
 
 export class DesktopShellCallError extends Schema.TaggedError<DesktopShellCallError>()(
   "DesktopShellCallError",
@@ -85,10 +94,11 @@ export class DesktopShell extends Context.Service<
 >()("@devbench/desktop-core/DesktopHost/DesktopShell") {}
 
 /**
- * This shell does not run a WSL backend; WSL settings another shell saved stay as they are, and
- * the page says why nothing runs.
+ * The shell owns the primary server, so it cannot hand it to WSL; the WSL backend runs next to it.
+ * A WSL-only setting another shell saved keeps the WSL backend off until it is turned off here.
  */
-const WSL_BACKEND_NOT_RUN = "This desktop app does not run a WSL backend yet.";
+const WSL_ONLY_NOT_RUN =
+  "This desktop app runs the WSL backend next to the Windows one. Turn off WSL only to start it.";
 
 const invalidRequest = () => new DesktopHostRequestError({ message: "Invalid request." });
 
@@ -104,15 +114,25 @@ const TailscaleServeInput = Schema.Struct({
 });
 const CatalogWithClaim = Schema.Struct({ catalog: Schema.String, claim: Schema.String });
 const StartInput = Schema.Struct({ port: Schema.Number });
+const BackendPathInput = Schema.Struct({ backendId: Schema.String, path: Schema.String });
+const WslPathInput = Schema.Struct({ targetEnvironmentId: Schema.String, path: Schema.String });
+const WslPickFolderInput = Schema.Struct({
+  targetEnvironmentId: Schema.String,
+  options: Schema.optionalKey(PickFolderOptionsSchema),
+});
 
 export type DesktopHostServices =
   | DesktopAppSettings.DesktopAppSettings
+  | DesktopBackendRegistry.DesktopBackendRegistry
   | DesktopCliCommand.DesktopCliCommand
+  | DesktopEnvironment.DesktopEnvironment
   | DesktopServerExposure.DesktopServerExposure
   | DesktopShell
   | DesktopSshEnvironment.DesktopSshEnvironment
   | DesktopSshPasswordPrompts.DesktopSshPasswordPrompts
-  | DesktopWslEnvironment.DesktopWslEnvironment;
+  | DesktopWslBackend.DesktopWslBackend
+  | DesktopWslEnvironment.DesktopWslEnvironment
+  | DesktopWslLaunch.DesktopWslLaunch;
 
 type Method = (params: unknown) => Effect.Effect<unknown, Error>;
 
@@ -131,6 +151,10 @@ export const makeHostMethods = Effect.gen(function* () {
   const shell = yield* DesktopShell;
   const ssh = yield* DesktopSshEnvironment.DesktopSshEnvironment;
   const prompts = yield* DesktopSshPasswordPrompts.DesktopSshPasswordPrompts;
+  const wslBackend = yield* DesktopWslBackend.DesktopWslBackend;
+  const backends = yield* DesktopBackendRegistry.DesktopBackendRegistry;
+  const wslLaunch = yield* DesktopWslLaunch.DesktopWslLaunch;
+  const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const context = yield* Effect.context<
     | DesktopHostServices
     | HttpClient.HttpClient
@@ -141,16 +165,32 @@ export const makeHostMethods = Effect.gen(function* () {
   const runPromise = Effect.runPromiseWith(context);
   const page = makePage();
 
-  const wslState = Effect.gen(function* () {
-    const settings = yield* appSettings.get;
-    return yield* DesktopWslState.readWslState(
-      Effect.succeed(
-        settings.wslBackendEnabled && !settings.wslOnly
-          ? Option.some(WSL_BACKEND_NOT_RUN)
-          : Option.none(),
+  const wslState = DesktopWslState.readWslState(wslBackend.lastPreflightError).pipe(
+    Effect.provide(context),
+  );
+  const reconcileWsl = wslBackend.reconcile.pipe(Effect.andThen(wslState));
+  // `wsl:default` follows the distro chosen in Settings, as the server does.
+  const distroOfEnvironment = (environmentId: string) =>
+    appSettings.get.pipe(
+      Effect.map(
+        (settings) =>
+          DesktopLocalBackends.wslDistroOfEnvironmentId(environmentId) ?? settings.wslDistro,
       ),
     );
-  }).pipe(Effect.provide(context));
+
+  const localEnvironments = Effect.gen(function* () {
+    return yield* DesktopLocalBackends.describeBootstraps(
+      yield* backends.list,
+      wslLaunch.currentBootstrapToken,
+    );
+  });
+  // The page reads its local environments synchronously, so the shell keeps a copy current there.
+  yield* wslBackend.changes.pipe(
+    Stream.runForEach(() =>
+      localEnvironments.pipe(Effect.flatMap((list) => shell.emit(LOCAL_ENVIRONMENTS_EVENT, list))),
+    ),
+    Effect.forkScoped,
+  );
 
   const restartServerIfNeeded = Effect.fn("desktop.host.restartServerIfNeeded")(function* (
     change: DesktopServerExposure.DesktopServerExposureChange,
@@ -173,6 +213,8 @@ export const makeHostMethods = Effect.gen(function* () {
       const settings = yield* appSettings.get;
       // A fresh install puts the command on PATH once; removing it in Settings sticks.
       yield* cliCommand.installOnFirstLaunch.pipe(Effect.forkDetach);
+      // The WSL backend takes the next free port after the primary's.
+      yield* wslBackend.reconcile.pipe(Effect.forkDetach);
       return {
         bindHost: config.bindHost,
         tailscaleServeEnabled: config.tailscaleServeEnabled,
@@ -258,20 +300,54 @@ export const makeHostMethods = Effect.gen(function* () {
       params: unknown,
     ) {
       const enabled = yield* decode(Schema.Boolean)(params);
-      if (enabled) return yield* new DesktopHostRequestError({ message: WSL_BACKEND_NOT_RUN });
-      yield* appSettings.applyWslWindowsFallback;
-      return yield* wslState;
+      yield* enabled ? appSettings.setWslBackendEnabled(true) : appSettings.applyWslWindowsFallback;
+      return yield* reconcileWsl;
     }),
     "wsl.setDistro": (params) =>
       decode(Schema.NullOr(Schema.String))(params).pipe(
         Effect.flatMap((distro) => appSettings.setWslDistro(distro)),
-        Effect.andThen(wslState),
+        Effect.andThen(reconcileWsl),
       ),
-    "wsl.setOnly": (params) =>
-      decode(Schema.Boolean)(params).pipe(
-        Effect.flatMap((enabled) => appSettings.setWslOnly(enabled)),
-        Effect.andThen(wslState),
-      ),
+    "wsl.setOnly": Effect.fn("desktop.host.wsl.setOnly")(function* (params: unknown) {
+      const enabled = yield* decode(Schema.Boolean)(params);
+      if (enabled) return yield* new DesktopHostRequestError({ message: WSL_ONLY_NOT_RUN });
+      yield* appSettings.setWslOnly(false);
+      return yield* reconcileWsl;
+    }),
+    "wsl.pickFolderDefaultPath": Effect.fn("desktop.host.wsl.pickFolderDefaultPath")(function* (
+      params: unknown,
+    ) {
+      const { targetEnvironmentId, options } = yield* decode(WslPickFolderInput)(params);
+      const distro = yield* distroOfEnvironment(targetEnvironmentId);
+      return yield* DesktopLocalBackends.wslPickFolderDefaultPath(distro, options);
+    }, Effect.provide(context)),
+    "wsl.toLinuxPath": Effect.fn("desktop.host.wsl.toLinuxPath")(function* (params: unknown) {
+      const { targetEnvironmentId, path } = yield* decode(WslPathInput)(params);
+      const distro = yield* distroOfEnvironment(targetEnvironmentId);
+      return Option.getOrNull(yield* DesktopLocalBackends.windowsPathToWsl(distro, path));
+    }, Effect.provide(context)),
+
+    "localEnvironments.list": () => localEnvironments,
+    "localEnvironments.toBackendPath": Effect.fn("desktop.host.localEnvironments.toBackendPath")(
+      function* (params: unknown) {
+        const { backendId, path } = yield* decode(BackendPathInput)(params);
+        return yield* DesktopLocalBackends.toBackendPath(
+          yield* backends.get(DesktopBackendManager.BackendInstanceId(backendId)),
+          path,
+        );
+      },
+      Effect.provide(context),
+    ),
+    "localEnvironments.hostEnvironmentId": Effect.fn(
+      "desktop.host.localEnvironments.hostEnvironmentId",
+    )(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      // A background service sharing this app's DevBench home records its environment id there.
+      const contents = yield* fileSystem
+        .readFileString(environment.path.join(environment.stateDir, "environment-id"))
+        .pipe(Effect.orElseSucceed(() => ""));
+      return contents.trim() || null;
+    }, Effect.provide(context)),
 
     "exposure.getState": () => exposure.getState,
     "exposure.setMode": (params) =>

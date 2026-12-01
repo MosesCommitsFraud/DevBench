@@ -15,7 +15,7 @@ import * as ElectronTheme from "../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import { m } from "../i18n/messages.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
-import type { BackendStartupFailure } from "../backend/DesktopBackendManager.ts";
+import type { BackendStartupFailure } from "@devbench/desktop-core/DesktopBackendManager";
 import * as DesktopEnvironment from "@devbench/desktop-core/DesktopEnvironment";
 import * as DesktopObservability from "@devbench/desktop-core/DesktopObservability";
 import * as DesktopState from "./DesktopState.ts";

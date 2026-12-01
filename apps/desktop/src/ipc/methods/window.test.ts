@@ -23,7 +23,7 @@ vi.mock("electron", () => ({
 }));
 
 import * as DesktopBackendConfiguration from "../../backend/DesktopBackendConfiguration.ts";
-import * as DesktopBackendManager from "../../backend/DesktopBackendManager.ts";
+import * as DesktopBackendManager from "@devbench/desktop-core/DesktopBackendManager";
 import * as DesktopBackendPool from "../../backend/DesktopBackendPool.ts";
 import * as DesktopAppSettings from "@devbench/desktop-core/DesktopAppSettings";
 import * as DesktopWslEnvironment from "@devbench/desktop-core/DesktopWslEnvironment";

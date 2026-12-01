@@ -1,6 +1,7 @@
 import { DesktopWslStateSchema } from "@devbench/contracts";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
@@ -15,7 +16,7 @@ import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import * as DesktopAppSettings from "@devbench/desktop-core/DesktopAppSettings";
 import * as DesktopClientSettings from "../../settings/DesktopClientSettings.ts";
 import * as DesktopWindow from "../../window/DesktopWindow.ts";
-import * as DesktopWslBackend from "../../wsl/DesktopWslBackend.ts";
+import * as DesktopWslBackend from "@devbench/desktop-core/DesktopWslBackend";
 import * as DesktopWslEnvironment from "@devbench/desktop-core/DesktopWslEnvironment";
 import { setWslBackendEnabled, setWslDistro, setWslOnly } from "./wsl.ts";
 
@@ -34,6 +35,7 @@ function layerWslBackend(input: { readonly onReconcile?: Effect.Effect<void> } =
     DesktopWslBackend.DesktopWslBackend.of({
       reconcile: input.onReconcile ?? Effect.void,
       lastPreflightError: Effect.succeedNone,
+      changes: Stream.empty,
     }),
   );
 }

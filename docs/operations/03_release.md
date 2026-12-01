@@ -74,7 +74,12 @@ that already updated keep that version. Check which release GitHub marks latest 
 - **Resolve version** reads the version from the tag or the input, decides whether it is a
   prerelease (see below), refuses a tag on another commit and a version that is not above every
   stable tag.
-- **Desktop Windows x64** runs on `windows-latest`. It stops at once without the signing key
+- **WSL runtime Linux x64** runs on `ubuntu-24.04` and builds the Linux x64 CLI archive
+  (`scripts/build-cli-archive.ts --platform linux --without-client`, with libatomic and patchelf
+  from apt) that
+  the app installs into WSL distros. Only a Linux host can build it.
+- **Desktop Windows x64** runs on `windows-latest` and hands that archive to the build as
+  `DEVBENCH_DESKTOP_WSL_RUNTIME`. It stops at once without the signing key
   (unless it is a dry run), writes the version into the `package.json` files, prepares code
   signing if configured (see below), and runs `pnpm build:tauri`, which builds the server runtime
   and the NSIS installer and signs it for the updater.
@@ -153,7 +158,9 @@ has not run in CI yet; check the first signed release's installer properties.
 
 The prerequisites are in
 [00_development.md](./00_development.md#windows-installer-prerequisites). Build the way the
-workflow does, with the real key:
+workflow does, with the real key. `pnpm build:tauri` also needs the WSL runtime: a Linux x64 CLI
+archive in `DEVBENCH_DESKTOP_WSL_RUNTIME` (for example the `wsl-runtime-linux-x64` artifact of a
+dry run), or `DEVBENCH_TAURI_WITHOUT_WSL=1` for an installer whose WSL backend cannot start:
 
 ```sh
 node scripts/update-release-package-versions.ts 0.5.0

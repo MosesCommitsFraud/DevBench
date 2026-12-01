@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 
 import * as DesktopLifecycle from "../../app/DesktopLifecycle.ts";
 import * as DesktopAppSettings from "@devbench/desktop-core/DesktopAppSettings";
-import * as DesktopWslBackend from "../../wsl/DesktopWslBackend.ts";
+import * as DesktopWslBackend from "@devbench/desktop-core/DesktopWslBackend";
 import * as DesktopWslEnvironment from "@devbench/desktop-core/DesktopWslEnvironment";
 import { readWslState as readSharedWslState } from "@devbench/desktop-core/DesktopWslState";
 import * as IpcChannels from "../channels.ts";

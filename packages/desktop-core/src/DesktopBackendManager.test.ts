@@ -31,10 +31,8 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import * as DesktopBackendManager from "./DesktopBackendManager.ts";
-import * as DesktopObservability from "@devbench/desktop-core/DesktopObservability";
-import * as DesktopHostPublisher from "../hostChannel/DesktopHostPublisher.ts";
-import * as DesktopBrowserHost from "../preview/DesktopBrowserHost.ts";
-import * as DesktopWslEnvironment from "@devbench/desktop-core/DesktopWslEnvironment";
+import * as DesktopObservability from "./DesktopObservability.ts";
+import * as DesktopWslEnvironment from "./DesktopWslEnvironment.ts";
 
 const decodeDesktopBackendBootstrap = Schema.decodeEffect(
   Schema.fromJsonString(DesktopBackendBootstrap),
@@ -156,7 +154,7 @@ interface MakeInstanceInput {
     PlatformError.PlatformError
   >;
   readonly desktopHostStream?: Stream.Stream<Uint8Array>;
-  readonly desktopHostPublisher?: Partial<DesktopHostPublisher.DesktopHostPublisher["Service"]>;
+  readonly channels?: Partial<DesktopBackendManager.DesktopBackendChannels["Service"]>;
   readonly pruneRuntimes?: (distro: string | null, runtimeId: string) => Effect.Effect<void>;
 }
 
@@ -178,19 +176,12 @@ function makeTestInstance(input: MakeInstanceInput) {
     Layer.succeed(DesktopObservability.DesktopBackendOutputLogFactory, {
       forInstance: () => Effect.succeed(stubLog),
     } satisfies DesktopObservability.DesktopBackendOutputLogFactory["Service"]),
-    Layer.succeed(DesktopHostPublisher.DesktopHostPublisher, {
-      latest: Effect.succeedNone,
-      changes: Stream.empty,
-      encoded: input.desktopHostStream ?? Stream.empty,
-      handleControlForSource: () => Effect.void,
+    Layer.succeed(DesktopBackendManager.DesktopBackendChannels, {
+      hostStream: input.desktopHostStream ?? Stream.empty,
+      handleControl: () => Effect.void,
       removeControlSource: () => Effect.void,
-      publishUpdateReport: () => Effect.void,
-      updateRequests: Stream.empty,
-      updateCommits: Stream.empty,
-      updateCancellations: Stream.empty,
-      ...input.desktopHostPublisher,
+      ...input.channels,
     }),
-    DesktopBrowserHost.layer,
     DesktopWslEnvironment.layerTest(
       input.pruneRuntimes === undefined ? {} : { pruneRuntimes: input.pruneRuntimes },
     ),
@@ -597,8 +588,8 @@ describe("DesktopBackendManager", () => {
       );
       const instance = yield* makeTestInstance({
         spawnerLayer: layerSpawner,
-        desktopHostPublisher: {
-          handleControlForSource: (_sourceId, message) =>
+        channels: {
+          handleControl: (_sourceId, message) =>
             message.type === "setDiagnosticsDemand"
               ? Deferred.succeed(handled, message.enabled).pipe(Effect.asVoid)
               : Effect.void,
@@ -676,7 +667,7 @@ describe("DesktopBackendManager", () => {
             discardedSessionCount += 1;
           }),
         },
-        desktopHostPublisher: {
+        channels: {
           removeControlSource: () =>
             Effect.sync(() => {
               removedMonitorSources += 1;

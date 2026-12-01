@@ -65,11 +65,18 @@ under [Windows installer prerequisites](#windows-installer-prerequisites).
 - **State:** like the Electron dev shell, it keeps state in `~/.devbench/dev`, or in
   `$DEVBENCH_HOME/userdata` when `DEVBENCH_HOME` is set. Point `DEVBENCH_HOME` at a folder in your
   worktree (for example `.devbench/tauri-home`, which git ignores) to keep worktrees apart.
+- **WSL backend:** it installs the Linux runtime from `apps/desktop-tauri/resources/wsl-runtime.tar.gz`
+  when a `pnpm build:tauri` left one there, else it runs the mounted `apps/server/dist` with the
+  distro's Node. Set `DEVBENCH_WSL_HOME` to a temporary Linux path to keep its state out of the
+  distro's `~/.devbench`.
 - **Inspecting the page:** WebView2 takes Chromium flags from the environment:
   `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333` lets DevTools or
   Playwright's `connectOverCDP` attach.
 - **Installer:** `vp run build:tauri` (Windows x64) builds the server's single-executable runtime
-  and the NSIS installer under `apps/desktop-tauri/src-tauri/target/release/bundle/nsis`.
+  and the NSIS installer under `apps/desktop-tauri/src-tauri/target/release/bundle/nsis`. It
+  bundles the WSL backend's Linux runtime from `DEVBENCH_DESKTOP_WSL_RUNTIME`, a Linux x64 CLI
+  archive built on Linux (`scripts/build-cli-archive.ts --platform linux --without-client`, as in the release
+  workflow); `DEVBENCH_TAURI_WITHOUT_WSL=1` builds without it.
   `DEVBENCH_TAURI_BUILD_VERSION` sets the version, and `DEVBENCH_TAURI_BUILD_CONFIG` names one
   more Tauri config file to merge (the [release runbook](./03_release.md) uses it for code
   signing and a local update feed). How it fits together:

@@ -11,7 +11,7 @@ import { msg } from "gt-i18n";
 
 import * as DesktopEnvironment from "@devbench/desktop-core/DesktopEnvironment";
 import { m } from "../i18n/messages.ts";
-import { BACKEND_QUIT_STOP_TIMEOUT } from "./DesktopBackendManager.ts";
+import { BACKEND_QUIT_STOP_TIMEOUT } from "@devbench/desktop-core/DesktopBackendManager";
 
 // The fields of the server's `server-runtime.json` that identify the owner of a DevBench home.
 const HomeOwnerRuntimeState = Schema.Struct({

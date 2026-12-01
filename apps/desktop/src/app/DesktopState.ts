@@ -5,7 +5,7 @@ import * as Ref from "effect/Ref";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { DatabaseMigrationProgress } from "@devbench/contracts";
 
-import type { BackendStartupFailure } from "../backend/DesktopBackendManager.ts";
+import type { BackendStartupFailure } from "@devbench/desktop-core/DesktopBackendManager";
 
 /** Startup health of the primary local backend, read by the startup recovery window. */
 export type PrimaryBackendStartup =
