@@ -13,13 +13,12 @@ describe("resolveT3McpToolPresentation", () => {
       const presentation = resolveT3McpToolPresentation(tool);
       for (const prefix of [
         "mcp__devbench__",
-        "mcp__devbench_code__",
-        "mcp__devbench__",
-        "DevBench-code.",
+        "mcp__devbench-direct__",
+        "mcp__devbench_direct__",
+        "DevBench.",
         "devbench.",
         "devbench-direct.",
-        "mcp__devbench_code_direct__",
-        "devbench_code/",
+        "devbench_direct/",
         "devbench:",
         "mcp_devbench_",
         "DevBench ",
@@ -46,9 +45,9 @@ describe("resolveT3McpToolDefinition", () => {
     expect(
       resolveT3McpToolDefinition("mcp__devbench__preview_act", { action: "type" })?.labels,
     ).toEqual(resolveT3McpToolDefinition("preview_type")?.labels);
-    expect(resolveT3McpToolDefinition("devbench_thread_transfer", { action: "fork" })?.displayName).toBe(
-      resolveT3McpToolDefinition("devbench_thread_fork")?.displayName,
-    );
+    expect(
+      resolveT3McpToolDefinition("devbench_thread_transfer", { action: "fork" })?.displayName,
+    ).toBe(resolveT3McpToolDefinition("devbench_thread_fork")?.displayName);
     expect(resolveT3McpToolDefinition("preview_act", { action: "unknown" })?.labels[2]).toBe(
       "Used",
     );

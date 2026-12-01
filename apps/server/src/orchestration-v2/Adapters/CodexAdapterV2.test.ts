@@ -170,12 +170,16 @@ describe("CodexAdapterV2 runtime policy", () => {
         });
 
       const sharing = yield* build(true);
-      const sharingInstructions = sharing.additionalContext?.["devbench_code_orchestration_01"]?.value;
+      const sharingInstructions =
+        sharing.additionalContext?.["devbench_code_orchestration_01"]?.value;
       assert.include(sharingInstructions, "Use `delegate_task` for subagents");
       assert.notInclude(sharingInstructions, "spawn_agent");
 
       const local = yield* build(false);
-      assert.include(local.additionalContext?.["devbench_code_orchestration_01"]?.value, "spawn_agent");
+      assert.include(
+        local.additionalContext?.["devbench_code_orchestration_01"]?.value,
+        "spawn_agent",
+      );
     }),
   );
 
@@ -285,7 +289,9 @@ describe("CodexAdapterV2 runtime policy", () => {
       assert.deepEqual((yield* build("approval-required")).sandboxPolicy, { type: "readOnly" });
       assert.deepEqual((yield* build("full-access")).sandboxPolicy, { type: "dangerFullAccess" });
       // The folder list reaches the model without DevBench's MCP tools.
-      assert.deepEqual(Object.keys(autoAcceptEdits.additionalContext ?? {}), ["devbench_code_workspace"]);
+      assert.deepEqual(Object.keys(autoAcceptEdits.additionalContext ?? {}), [
+        "devbench_code_workspace",
+      ]);
       assert.include(
         autoAcceptEdits.additionalContext?.["devbench_code_workspace"]?.value,
         "- api (Git repository): /work/api",
@@ -388,7 +394,9 @@ describe("CodexAdapterV2 native protocol logging", () => {
             payload: {
               id: requestId,
               method: "thread/start",
-              params: { config: { "shell_environment_policy.set.DEVBENCH_THREAD_ID": appThreadId } },
+              params: {
+                config: { "shell_environment_policy.set.DEVBENCH_THREAD_ID": appThreadId },
+              },
             },
           });
           yield* protocolLogger({
@@ -635,7 +643,8 @@ const CODEX_TEST_RUNTIME_POLICY = ProviderAdapter.ProviderAdapterV2RuntimePolicy
 });
 const DEVBENCH_THREAD_ENV_KEY = "shell_environment_policy.set.DEVBENCH_THREAD_ID";
 const threadEnvOf = (params: unknown) =>
-  Predicate.hasProperty(params, "config") && Predicate.hasProperty(params.config, DEVBENCH_THREAD_ENV_KEY)
+  Predicate.hasProperty(params, "config") &&
+  Predicate.hasProperty(params.config, DEVBENCH_THREAD_ENV_KEY)
     ? params.config[DEVBENCH_THREAD_ENV_KEY]
     : undefined;
 
@@ -3147,13 +3156,13 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             "features.concurrent_reasoning_summaries": true,
             "shell_environment_policy.set.DEVBENCH_THREAD_ID": `thread-${scenario}`,
             "mcp_servers.envprobe.env.DEVBENCH_THREAD_ID": `thread-${scenario}`,
-            "mcp_servers.devbench-code": {
+            "mcp_servers.devbench": {
               url: "http://127.0.0.1:43123/mcp",
               tool_timeout_sec: 3_900,
               http_headers: { Authorization: "Bearer secret-codex-token" },
               disabled_tools: ["devbench_thread_wait", "delegate_task"],
             },
-            "mcp_servers.devbench-code-direct": {
+            "mcp_servers.devbench-direct": {
               url: "http://127.0.0.1:43123/mcp",
               tool_timeout_sec: 3_900,
               http_headers: { Authorization: "Bearer secret-codex-token" },
@@ -3505,15 +3514,15 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       };
       const currentConfig = {
         "tools.update_plan.enabled": true,
-        "mcp_servers.devbench-code": {
+        "mcp_servers.devbench": {
           url: "http://127.0.0.1:42000/mcp",
           http_headers: { Authorization: "Bearer current-token" },
         },
         "mcp_servers.extra.command": "cat",
       };
       for (const recordedMcp of [
-        { mcp_servers: { "devbench": recordedServer } },
-        { "mcp_servers.devbench-code": recordedServer, "mcp_servers.extra.command": "echo" },
+        { mcp_servers: { devbench: recordedServer } },
+        { "mcp_servers.devbench": recordedServer, "mcp_servers.extra.command": "echo" },
       ]) {
         const entries = codexReplayPreamble({
           nativeThreadId: "replayed-mcp-thread",
@@ -9233,7 +9242,9 @@ describe("CodexAdapterV2 post-settle continuation", () => {
   it.effect("records a command's late result after its run stopped listening", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-bg-late-result-workspace-" });
+      const cwd = yield* fs.makeTempDirectoryScoped({
+        prefix: "devbench-bg-late-result-workspace-",
+      });
       const transcript = makeCodexReplayTranscript({
         scenario: "codex-bg-late-result",
         entries: [

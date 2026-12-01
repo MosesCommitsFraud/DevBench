@@ -103,13 +103,7 @@ function tool(
 }
 
 // Codex registers "devbench-direct" for DevBench tools kept out of Code Mode.
-const DEVBENCH_MCP_SERVER_ALIASES = new Set([
-  "devbench",
-  "devbench_code",
-  "devbench",
-  "devbench-direct",
-  "devbench_code_direct",
-]);
+const DEVBENCH_MCP_SERVER_ALIASES = new Set(["devbench", "devbench-direct", "devbench_direct"]);
 
 const PULL_REQUEST_SEARCH = tool(
   ["Search", "Searching", "Searched", "pull requests"],
@@ -219,7 +213,10 @@ const DEVBENCH_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   ),
   request_secret: tool(["Ask for", "Asking for", "Asked for", "a secret"], "secret-request"),
   create_threads: tool(["Create", "Creating", "Created", "DevBench threads"], "thread-create"),
-  devbench_thread_start: tool(["Start", "Starting", "Started", "a DevBench thread"], "thread-create"),
+  devbench_thread_start: tool(
+    ["Start", "Starting", "Started", "a DevBench thread"],
+    "thread-create",
+  ),
   devbench_thread_list: tool(["List", "Listing", "Listed", "DevBench threads"], "thread-list"),
   devbench_thread_read: tool(["Read", "Reading", "Read", "a DevBench thread"], "thread-read"),
   devbench_thread_send: tool(["Send", "Sending", "Sent", "to a DevBench thread"], "thread-send"),
@@ -240,7 +237,10 @@ const DEVBENCH_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     ["Hand off", "Handing off", "Handed off", "thread to a git worktree"],
     "worktree-handoff",
   ),
-  devbench_worktree_status: tool(["Get", "Getting", "Got", "thread worktree status"], "worktree-status"),
+  devbench_worktree_status: tool(
+    ["Get", "Getting", "Got", "thread worktree status"],
+    "worktree-status",
+  ),
   preview_status: tool(["Get", "Getting", "Got", "preview browser status"], "browser", "browser"),
   preview_open: tool(
     ["Open", "Opening", "Opened", "a page in the preview browser"],
@@ -356,7 +356,10 @@ const DEVBENCH_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     ["Cancel", "Canceling", "Requested cancellation of", "a queued run"],
     "queue-cancel",
   ),
-  devbench_queue_reorder: tool(["Reorder", "Reordering", "Reordered", "a queued run"], "queue-reorder"),
+  devbench_queue_reorder: tool(
+    ["Reorder", "Reordering", "Reordered", "a queued run"],
+    "queue-reorder",
+  ),
   devbench_queue_promote_to_steer: tool(
     ["Steer with", "Steering with", "Requested steering with", "a queued message"],
     "queue-steer",
@@ -365,7 +368,10 @@ const DEVBENCH_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     ["List", "Listing", "Listed", "pending questions"],
     "question-list",
   ),
-  devbench_pending_request_read: tool(["Read", "Reading", "Read", "pending questions"], "question-read"),
+  devbench_pending_request_read: tool(
+    ["Read", "Reading", "Read", "pending questions"],
+    "question-read",
+  ),
   devbench_pending_request_respond: tool(
     ["Answer", "Answering", "Answered", "pending questions"],
     "question-respond",
@@ -374,20 +380,45 @@ const DEVBENCH_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     ["Read", "Reading", "Read", "thread configuration"],
     "thread-configuration",
   ),
-  devbench_thread_configure: tool(["Use", "Using", "Used", "thread model settings"], "thread-configure"),
+  devbench_thread_configure: tool(
+    ["Use", "Using", "Used", "thread model settings"],
+    "thread-configure",
+  ),
   devbench_thread_transfer: tool(["Use", "Using", "Used", "thread transfers"], "thread-fork"),
-  devbench_thread_fork: tool(["Fork", "Forking", "Requested a fork of", "this thread"], "thread-fork"),
+  devbench_thread_fork: tool(
+    ["Fork", "Forking", "Requested a fork of", "this thread"],
+    "thread-fork",
+  ),
   devbench_thread_merge_back: tool(
     ["Merge", "Merging", "Requested a merge of", "thread context"],
     "thread-merge",
   ),
-  devbench_thread_search: tool(["Search", "Searching", "Searched", "thread content"], "thread-search"),
-  devbench_thread_transfers: tool(["Read", "Reading", "Read", "thread transfers"], "thread-transfers"),
-  devbench_thread_organize: tool(["Organize", "Organizing", "Organized", "a thread"], "thread-organize"),
-  devbench_thread_update: tool(["Update", "Updating", "Updated", "DevBench thread metadata"], "thread-update"),
-  devbench_worktree_list: tool(["List", "Listing", "Listed", "workspace branches"], "worktree-list"),
+  devbench_thread_search: tool(
+    ["Search", "Searching", "Searched", "thread content"],
+    "thread-search",
+  ),
+  devbench_thread_transfers: tool(
+    ["Read", "Reading", "Read", "thread transfers"],
+    "thread-transfers",
+  ),
+  devbench_thread_organize: tool(
+    ["Organize", "Organizing", "Organized", "a thread"],
+    "thread-organize",
+  ),
+  devbench_thread_update: tool(
+    ["Update", "Updating", "Updated", "DevBench thread metadata"],
+    "thread-update",
+  ),
+  devbench_worktree_list: tool(
+    ["List", "Listing", "Listed", "workspace branches"],
+    "worktree-list",
+  ),
   devbench_preview_list: tool(["List", "Listing", "Listed", "preview tabs"], "browser", "browser"),
-  devbench_preview_close: tool(["Close", "Closing", "Closed", "a preview tab"], "browser", "browser"),
+  devbench_preview_close: tool(
+    ["Close", "Closing", "Closed", "a preview tab"],
+    "browser",
+    "browser",
+  ),
   devbench_environment_read: tool(
     ["Read", "Reading", "Read", "environment preferences"],
     "environment-read",
@@ -414,14 +445,20 @@ const DEVBENCH_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   ),
   devbench_theme_read: tool(["Read", "Reading", "Read", "themes"], "theme-read"),
   devbench_theme_set: tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
-  devbench_thread_launch: tool(["Launch", "Launching", "Launched", "a project thread"], "thread-create"),
+  devbench_thread_launch: tool(
+    ["Launch", "Launching", "Launched", "a project thread"],
+    "thread-create",
+  ),
   devbench_thread_import: tool(
     ["Import", "Importing", "Imported", "a thread from another environment"],
     "thread-create",
   ),
   devbench_project_list: tool(["List", "Listing", "Listed", "projects"], "project-list"),
   devbench_project_read: tool(["Read", "Reading", "Read", "a project"], "project-read"),
-  devbench_project_create: tool(["Register", "Registering", "Registered", "a project"], "project-create"),
+  devbench_project_create: tool(
+    ["Register", "Registering", "Registered", "a project"],
+    "project-create",
+  ),
   devbench_project_update: tool(["Update", "Updating", "Updated", "a project"], "project-update"),
   devbench_project_delete: tool(["Delete", "Deleting", "Deleted", "a project"], "project-delete"),
   devbench_project_clone: tool(["Clone", "Cloning", "Cloned", "a repository"], "project-clone"),
@@ -433,13 +470,18 @@ const DEVBENCH_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     ["Discard", "Discarding", "Discarded", "a pending attachment"],
     "attachment-discard",
   ),
-  devbench_thread_send_attachments: tool(["Send", "Sending", "Sent", "attachments"], "attachment-send"),
+  devbench_thread_send_attachments: tool(
+    ["Send", "Sending", "Sent", "attachments"],
+    "attachment-send",
+  ),
   html_preview: tool(["Preview", "Previewing", "Previewed", "an HTML page"], "html-preview"),
   html_render: tool(["Render", "Rendering", "Rendered", "an HTML page"], "html-render"),
   send_to_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
 };
 
-export const DEVBENCH_MCP_TOOL_NAMES: ReadonlySet<string> = new Set(Object.keys(DEVBENCH_MCP_TOOLS));
+export const DEVBENCH_MCP_TOOL_NAMES: ReadonlySet<string> = new Set(
+  Object.keys(DEVBENCH_MCP_TOOLS),
+);
 
 function normalizeT3McpToolLabel(value: string): string {
   return value.replace(/\s+(?:complete|completed)\s*$/i, "").trim();
@@ -475,16 +517,16 @@ function parseT3McpToolName(value: string): string | null {
   }
 
   const namespaceMatch =
-    /^(?<server>devbench[-_]code[-_]direct|devbench|devbench_code|devbench)(?:[.:/]|\s*·\s*)(?<tool>.+)$/i.exec(
-      label,
-    );
+    /^(?<server>devbench[-_]direct|devbench)(?:[.:/]|\s*·\s*)(?<tool>.+)$/i.exec(label);
   if (namespaceMatch?.groups) {
     return namespaceMatch.groups.tool ?? null;
   }
 
-  const prefixed = /^(?:mcp[-_]{1,2})?devbench[-_ ]?code(?:__|[-_.:/ ])(?<tool>.+)$/i.exec(label);
-  const candidate = prefixed?.groups?.tool ?? label;
-  if (Object.hasOwn(DEVBENCH_MCP_TOOLS, candidate)) return candidate;
+  const prefixed = /^(?:mcp[-_]{1,2})?devbench(?:__|[-_.:/ ])(?<tool>.+)$/i.exec(label);
+  // Tool names can start with the server name ("devbench_queue"), so the whole label is a candidate too.
+  for (const candidate of [prefixed?.groups?.tool, label]) {
+    if (candidate !== undefined && Object.hasOwn(DEVBENCH_MCP_TOOLS, candidate)) return candidate;
+  }
   // OpenCode 2 thread prefixes can contain underscores; choose the longest known tool-name suffix.
   if (!/^devbench-/i.test(label)) return null;
   let longest: string | null = null;
@@ -510,9 +552,11 @@ const ACTION_TOOLS: Readonly<Record<string, (action: string) => string | undefin
   devbench_queue: (action) => `devbench_queue_${action}`,
   devbench_pending_request: (action) => `devbench_pending_request_${action}`,
   devbench_thread_transfer: (action) =>
-    ({ fork: "devbench_thread_fork", merge_back: "devbench_thread_merge_back", status: "devbench_thread_transfers" })[
-      action
-    ],
+    ({
+      fork: "devbench_thread_fork",
+      merge_back: "devbench_thread_merge_back",
+      status: "devbench_thread_transfers",
+    })[action],
 };
 
 /** Pass the call's input so an action tool resolves to the labels and summary of its action. */

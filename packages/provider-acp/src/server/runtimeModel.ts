@@ -1131,10 +1131,10 @@ function acpMcpFallbackInput(value: string | undefined): Record<string, unknown>
 
 // Known DevBench inventory gates matches, so server-name separators can stay loose. Kiro titles "@devbench/<tool>".
 const DEVBENCH_MCP_TITLE_CALL =
-  /^(?:@|mcp[-_]{1,2})?devbench[-_ ]?code[-_.:/ ]{1,3}(?<tool>[A-Za-z0-9][A-Za-z0-9_.-]*)(?::.*)?$/i;
+  /^(?:@|mcp[-_]{1,2})?devbench[-_.:/ ]{1,3}(?<tool>[A-Za-z0-9][A-Za-z0-9_.-]*)(?::.*)?$/i;
 
 const DEVBENCH_MCP_TITLE_SUFFIX_CALL =
-  /^(?<tool>[A-Za-z0-9][A-Za-z0-9_.-]*?)(?: \(devbench[-_ ]?code MCP Server\)(?::|$)|[-_.]devbench[-_ ]?code$)/i;
+  /^(?<tool>[A-Za-z0-9][A-Za-z0-9_.-]*?)(?: \(devbench MCP Server\)(?::|$)|[-_.]devbench$)/i;
 
 /**
  * glm and Kimi use bare names. Kimi appends streamed JSON arguments. Require a
@@ -1152,7 +1152,7 @@ function unwrapT3ToolCallProxy(
   identity: AcpMcpToolCallIdentity,
   rawInput: Record<string, unknown> | undefined,
 ): AcpMcpToolCallIdentity {
-  if (!/^devbench[-_ ]?code$/i.test(identity.server) || identity.tool !== DEVBENCH_MCP_TOOL_CALL_PROXY) {
+  if (!/^devbench$/i.test(identity.server) || identity.tool !== DEVBENCH_MCP_TOOL_CALL_PROXY) {
     return identity;
   }
   // Native MCP wrappers pass `{ name, arguments }` directly; `is_mcp_tool_call` nests them under `arguments`.
@@ -1223,13 +1223,16 @@ export function extractMcpToolCallIdentity(
     : undefined;
   const metaServerId = typeof meta?.serverId === "string" ? meta.serverId.trim() : "";
   const metaToolName = typeof meta?.toolName === "string" ? meta.toolName.trim() : "";
-  if (/^devbench[-_ ]?code$/i.test(metaServerId) && metaToolName.length > 0) {
+  if (/^devbench$/i.test(metaServerId) && metaToolName.length > 0) {
     if (
       metaToolName === DEVBENCH_MCP_TOOL_CALL_PROXY ||
       metaToolName.endsWith(`_${DEVBENCH_MCP_TOOL_CALL_PROXY}`) ||
       metaToolName.endsWith(`.${DEVBENCH_MCP_TOOL_CALL_PROXY}`)
     ) {
-      return unwrapT3ToolCallProxy({ server: "devbench", tool: DEVBENCH_MCP_TOOL_CALL_PROXY }, rawInput);
+      return unwrapT3ToolCallProxy(
+        { server: "devbench", tool: DEVBENCH_MCP_TOOL_CALL_PROXY },
+        rawInput,
+      );
     }
     for (const knownTool of DEVBENCH_MCP_TOOL_NAMES) {
       const boundary = metaToolName.length - knownTool.length - 1;
@@ -1246,8 +1249,8 @@ export function extractMcpToolCallIdentity(
   const gooseExtension =
     typeof gooseToolCall?.extensionName === "string" ? gooseToolCall.extensionName.trim() : "";
   const assertsForeignOrigin =
-    (metaServerId.length > 0 && !/^devbench[-_ ]?code$/i.test(metaServerId)) ||
-    (gooseExtension.length > 0 && !/^devbench[-_ ]?code$/i.test(gooseExtension));
+    (metaServerId.length > 0 && !/^devbench$/i.test(metaServerId)) ||
+    (gooseExtension.length > 0 && !/^devbench$/i.test(gooseExtension));
   // goose metadata also tags built-ins; retain their command/file projections instead of classifying as MCP.
   if (assertsForeignOrigin) {
     if (metaServerId.length === 0 || metaToolName.length === 0) return undefined;
@@ -1280,17 +1283,21 @@ export function extractMcpToolCallIdentity(
     if (
       qualified?.[1] &&
       qualified[2] &&
-      /^editor_devbench_?code_[0-9a-f]{8}$/.test(qualified[1]) &&
+      /^editor_devbench_[0-9a-f]{8}$/.test(qualified[1]) &&
       DEVBENCH_MCP_TOOL_NAMES.has(qualified[2])
     ) {
       return { server: "devbench", tool: qualified[2] };
     }
-    if (qualified?.[1] && qualified[2] && !/^devbench[-_ ]?code$/i.test(qualified[1]))
+    if (qualified?.[1] && qualified[2] && !/^devbench$/i.test(qualified[1]))
       return { server: qualified[1], tool: qualified[2] };
     const name = ANTIGRAVITY_TOOL_TITLE.exec(trimmed)?.groups?.name ?? trimmed;
-    const qualifiedMatch = DEVBENCH_MCP_TITLE_CALL.exec(name) ?? DEVBENCH_MCP_TITLE_SUFFIX_CALL.exec(name);
+    const qualifiedMatch =
+      DEVBENCH_MCP_TITLE_CALL.exec(name) ?? DEVBENCH_MCP_TITLE_SUFFIX_CALL.exec(name);
     if (qualifiedMatch?.groups?.tool === DEVBENCH_MCP_TOOL_CALL_PROXY) {
-      return unwrapT3ToolCallProxy({ server: "devbench", tool: DEVBENCH_MCP_TOOL_CALL_PROXY }, rawInput);
+      return unwrapT3ToolCallProxy(
+        { server: "devbench", tool: DEVBENCH_MCP_TOOL_CALL_PROXY },
+        rawInput,
+      );
     }
     const match = qualifiedMatch ?? DEVBENCH_MCP_BARE_TITLE_CALL.exec(name);
     const candidateTool = match?.groups?.tool;

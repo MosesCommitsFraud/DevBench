@@ -765,7 +765,10 @@ describe("AcpRuntimeModel", () => {
       { locations: [...inside, {}] },
       { locations: inside, rawInput: { path: 7 } },
       { locations: inside, content: [{ type: "diff", changes: [{ operation: "_swap" }] }] },
-      { locations: inside, content: [{ type: "_devbench_unknown", originalType: "_patch", raw: {} }] },
+      {
+        locations: inside,
+        content: [{ type: "_devbench_unknown", originalType: "_patch", raw: {} }],
+      },
     ]) {
       const tracked = trackedToolCall(update);
       // The card still lists the paths it can show.
@@ -1626,7 +1629,7 @@ describe("extractMcpToolCallIdentity", () => {
       sessionUpdate: "tool_call",
       toolCallId: "exec-f4591587-0754-4bb4-990b-f2767894ba93",
       kind: "execute",
-      title: "mcp.devbench-code.orchestrator_capabilities",
+      title: "mcp.devbench.orchestrator_capabilities",
       status: "in_progress",
       rawInput: { server: "devbench", tool: "orchestrator_capabilities", arguments: {} },
       _meta: { is_mcp_tool_call: true },
@@ -1708,7 +1711,7 @@ describe("extractMcpToolCallIdentity", () => {
       sessionUpdate: "tool_call",
       toolCallId: "chatcmpl-tool-b2a6142ee1a510a5",
       kind: "other",
-      title: "devbench-code_orchestrator_capabilities",
+      title: "devbench_orchestrator_capabilities",
       status: "pending",
       locations: [],
       rawInput: {},
@@ -1730,10 +1733,10 @@ describe("extractMcpToolCallIdentity", () => {
 
   it("recovers DevBench identity across the registry agents' naming conventions", () => {
     for (const title of [
-      "devbench-code___delegate_task",
+      "devbench___delegate_task",
       "devbench-delegate_task",
-      'mcp__devbench_code__delegate_task: {"mode":"async"}',
-      'devbench-code__delegate_task: {"mode":"async"}',
+      'mcp__devbench__delegate_task: {"mode":"async"}',
+      'devbench__delegate_task: {"mode":"async"}',
       "delegate_task_devbench",
       "devbench/delegate_task",
       "delegate_task",
@@ -1829,7 +1832,7 @@ describe("extractMcpToolCallIdentity", () => {
         }),
       );
 
-    expect(identityFor("mcp__editor_devbench_code_f6129534__html_render")).toEqual({
+    expect(identityFor("mcp__editor_devbench_f6129534__html_render")).toEqual({
       server: "devbench",
       tool: "html_render",
     });
@@ -1870,7 +1873,7 @@ describe("extractMcpToolCallIdentity", () => {
       title: "Rendering static SVG",
       kind: "execute",
       status: "pending",
-      rawInput: { path: "xd://mcp__devbench_code_html_render", content: JSON.stringify(args) },
+      rawInput: { path: "xd://mcp__devbench_html_render", content: JSON.stringify(args) },
     });
     const completed = mergeToolCallState(
       created,
@@ -1882,7 +1885,7 @@ describe("extractMcpToolCallIdentity", () => {
           content: [{ type: "text", text }],
           details: {
             xdev: {
-              tool: "mcp__devbench_code_html_render",
+              tool: "mcp__devbench_html_render",
               mode: "execute",
               args,
               tier: "write",
@@ -1906,7 +1909,7 @@ describe("extractMcpToolCallIdentity", () => {
       title: "Reading html_render schema",
       kind: "read",
       status: "pending",
-      rawInput: { path: "xd://mcp__devbench_code_html_render" },
+      rawInput: { path: "xd://mcp__devbench_html_render" },
     });
 
     const expected = { server: "devbench", tool: "html_render", input: args };
@@ -1935,7 +1938,7 @@ describe("extractMcpToolCallIdentity", () => {
       status: "in_progress",
       _meta: {
         goose: {
-          toolCall: { toolName: "devbench-code__task_status", extensionName: "devbench" },
+          toolCall: { toolName: "devbench__task_status", extensionName: "devbench" },
           messageId: "message-1",
         },
       },
@@ -1955,7 +1958,11 @@ describe("extractMcpToolCallIdentity", () => {
       kind: "other",
       title: "unrelated display title",
       status: "pending",
-      _meta: { toolName: "mcp::devbench::devbench_thread_send", serverId: "devbench", provenance: "mcp" },
+      _meta: {
+        toolName: "mcp::devbench::devbench_thread_send",
+        serverId: "devbench",
+        provenance: "mcp",
+      },
     });
 
     expect(extractMcpToolCallIdentity(toolCall)).toEqual({
@@ -2006,7 +2013,7 @@ describe("extractMcpToolCallIdentity", () => {
       sessionUpdate: "tool_call",
       toolCallId: "foreign-1",
       kind: "other",
-      title: "devbench-code_delegate_task",
+      title: "devbench_delegate_task",
       status: "pending",
       _meta: { toolName: "delegate_task", serverId: "other-orchestrator" },
     });
@@ -2020,7 +2027,7 @@ describe("extractMcpToolCallIdentity", () => {
   it("does not brand path-like or unknown-tool titles", () => {
     for (const title of [
       "devbench/README.md",
-      "devbench-code_not_a_real_tool",
+      "devbench_not_a_real_tool",
       "Run mcp_devbench_not_a_real_tool",
       "Run manage_task",
     ]) {
