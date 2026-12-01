@@ -1,0 +1,267 @@
+# Publishes a GitHub release that installed desktop apps update from.
+#
+# - Pushing a tag vX.Y.Z (or vX.Y.Z-<pre>) builds that commit. "Run workflow" with a version
+#   builds the selected commit and creates the tag with the release.
+# - Each desktop job builds one installer with scripts/build-desktop-artifact.ts. electron-builder
+#   writes the update manifest electron-updater reads (latest.yml, or nightly.yml for nightly
+#   versions) and the blockmap for differential downloads.
+# - The release is created as a draft, gets every asset, and only then is published, so the
+#   update feed never points at a release whose manifest or installer is missing.
+#
+# See docs/operations/03_release.md.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, for example 0.5.0. Creates tag v<version> on the selected commit."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.version && format('v{0}', inputs.version) || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  meta:
+    name: Resolve version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      channel: ${{ steps.meta.outputs.channel }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+    steps:
+      - id: meta
+        name: Resolve version and channel
+        env:
+          RAW_VERSION: ${{ inputs.version || github.ref_name }}
+        run: |
+          version="${RAW_VERSION#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$RAW_VERSION' is not a release version like 1.2.3 or 1.2.3-beta.1."
+            exit 1
+          fi
+          # Preview builds carry no update feed (isDesktopPreviewVersion in build-desktop-artifact.ts).
+          if [[ "$version" =~ -(pr|preview)\. ]]; then
+            echo "::error::Preview versions get no update feed and are not released. Build them locally."
+            exit 1
+          fi
+          # The update channels the app knows (resolveDesktopUpdateChannel, desktopUpdateChannelOf).
+          if [[ "$version" =~ -nightly\.[0-9]{8}\.[0-9]+$ ]]; then
+            channel=nightly
+          else
+            channel=latest
+          fi
+          # Stable installs only follow the release GitHub marks as latest, so anything with a
+          # hyphen is a prerelease they never see.
+          prerelease=false
+          if [[ "$version" == *-* ]]; then prerelease=true; fi
+          {
+            echo "version=$version"
+            echo "tag=v$version"
+            echo "channel=$channel"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
+          echo "Releasing v$version on the $channel update channel (prerelease: $prerelease)."
+
+      - name: Refuse a tag that names another commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          existing="$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha 2> /dev/null || true)"
+          if [[ -n "$existing" && "$existing" != "$GITHUB_SHA" ]]; then
+            echo "::error::$TAG already exists on $existing, not on the selected commit $GITHUB_SHA."
+            exit 1
+          fi
+
+  # One job per installer. A new platform or architecture is a matrix entry. Two Windows
+  # architectures would both write <channel>.yml, so they would need their manifests renamed per
+  # arch and merged (scripts/merge-release-update-manifests.ts) before publishing.
+  desktop:
+    name: Desktop ${{ matrix.label }}
+    needs: meta
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - label: Windows x64
+            runner: windows-latest
+            platform: win
+            target: nsis
+            arch: x64
+            rust_target: x86_64-pc-windows-msvc
+            # Appended to the channel in the manifest name: latest.yml here, latest-mac.yml on macOS.
+            feed_suffix: ""
+            # Where the packaged app keeps the feed it updates from, inside the build's stage.
+            app_update_yml: win-unpacked/resources/app-update.yml
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+
+      - name: Cache Electron and electron-builder downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+            ~/.cache/electron
+            ~/.cache/electron-builder
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: electron-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: electron-${{ runner.os }}-${{ matrix.arch }}-
+
+      - name: Cache resource monitor build
+        uses: actions/cache@v4
+        with:
+          path: native/resource-monitor/target
+          key: resource-monitor-${{ matrix.rust_target }}-${{ hashFiles('native/resource-monitor/Cargo.lock', 'native/resource-monitor/Cargo.toml', 'native/resource-monitor/build.rs', 'native/resource-monitor/src/**') }}
+
+      - name: Add the Rust target
+        run: rustup target add ${{ matrix.rust_target }}
+
+      # Server, web client and desktop all report the version from these manifests.
+      - name: Set the release version
+        run: node scripts/update-release-package-versions.ts "${{ needs.meta.outputs.version }}"
+
+      - name: Build installer
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ secrets.AZURE_TRUSTED_SIGNING_ENDPOINT }}
+          AZURE_TRUSTED_SIGNING_ACCOUNT_NAME: ${{ secrets.AZURE_TRUSTED_SIGNING_ACCOUNT_NAME }}
+          AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME: ${{ secrets.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME }}
+          AZURE_TRUSTED_SIGNING_PUBLISHER_NAME: ${{ secrets.AZURE_TRUSTED_SIGNING_PUBLISHER_NAME }}
+          # The feed baked into app-update.yml. Defaults to this repository.
+          DEVBENCH_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
+        run: |
+          args=(
+            --platform "${{ matrix.platform }}"
+            --target "${{ matrix.target }}"
+            --arch "${{ matrix.arch }}"
+            --build-version "${{ needs.meta.outputs.version }}"
+            --output-dir release
+            --keep-stage
+            --verbose
+          )
+          signing_vars=(
+            AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET AZURE_TRUSTED_SIGNING_ENDPOINT
+            AZURE_TRUSTED_SIGNING_ACCOUNT_NAME AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME
+            AZURE_TRUSTED_SIGNING_PUBLISHER_NAME
+          )
+          signed=true
+          for name in "${signing_vars[@]}"; do
+            if [[ -z "${!name}" ]]; then signed=false; fi
+          done
+          if [[ "${{ matrix.platform }}" == "win" && "$signed" == "true" ]]; then
+            echo "Signing with Azure Trusted Signing."
+            args+=(--signed)
+          else
+            echo "::warning::Building an unsigned installer (no signing secrets for ${{ matrix.platform }})."
+          fi
+          pnpm exec node scripts/build-desktop-artifact.ts "${args[@]}"
+
+      - name: Check the update manifest
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          FEED: ${{ needs.meta.outputs.channel }}${{ matrix.feed_suffix }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          manifest="release/$FEED.yml"
+          test -f "$manifest" || { echo "::error::$manifest is missing."; ls release; exit 1; }
+          cat "$manifest"
+          grep -qx "version: $VERSION" "$manifest" || { echo "::error::$manifest is not for $VERSION."; exit 1; }
+          installer="$(sed -n 's/^path: //p' "$manifest")"
+          test -f "release/$installer" || { echo "::error::release/$installer is missing."; exit 1; }
+          test -f "release/$installer.blockmap" || { echo "::error::release/$installer.blockmap is missing."; exit 1; }
+          # --keep-stage left the packaged app in the system temp folder.
+          stage_root="$(node -p 'require("node:os").tmpdir()')"
+          if command -v cygpath > /dev/null; then stage_root="$(cygpath -u "$stage_root")"; fi
+          app_update="$(ls -d "$stage_root"/devbench-desktop-${{ matrix.platform }}-stage-*/app/dist/${{ matrix.app_update_yml }} 2> /dev/null | head -n 1 || true)"
+          test -f "$app_update" || { echo "::error::The packaged app has no app-update.yml."; exit 1; }
+          cat "$app_update"
+          grep -qx "owner: ${REPOSITORY%/*}" "$app_update" && grep -qx "repo: ${REPOSITORY#*/}" "$app_update" ||
+            { echo "::error::The build's update feed is not $REPOSITORY."; exit 1; }
+
+      - name: Collect release assets
+        env:
+          FEED: ${{ needs.meta.outputs.channel }}${{ matrix.feed_suffix }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-publish
+          installer="$(sed -n 's/^path: //p' "release/$FEED.yml")"
+          cp "release/$installer" "release/$installer.blockmap" "release/$FEED.yml" release-publish/
+          ls -l release-publish
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.platform }}-${{ matrix.arch }}
+          path: release-publish/*
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    name: Publish GitHub release
+    needs: [meta, desktop]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.meta.outputs.tag }}
+          PRERELEASE: ${{ needs.meta.outputs.prerelease }}
+          TRIGGER: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          ls -l release-assets
+          latest=true
+          if [[ "$PRERELEASE" == "true" ]]; then latest=false; fi
+
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            if [[ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != "true" ]]; then
+              echo "::error::$TAG is already published. Release a new version instead."
+              exit 1
+            fi
+            # A rerun after a failed upload finishes the draft it left.
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            create=(--draft --title "DevBench $TAG" --generate-notes --prerelease="$PRERELEASE")
+            if [[ "$TRIGGER" == "push" ]]; then
+              create+=(--verify-tag)
+            else
+              create+=(--target "$GITHUB_SHA")
+            fi
+            gh release create "$TAG" "${create[@]}" release-assets/*
+          fi
+
+          gh release edit "$TAG" --draft=false --prerelease="$PRERELEASE" --latest="$latest"
+          gh release view "$TAG" --json url,assets --jq '.url, (.assets[].name)'

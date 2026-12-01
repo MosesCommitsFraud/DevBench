@@ -99,4 +99,4 @@ Install Rust, Python 3, and Visual Studio Build Tools (**Desktop development wit
 rustup target add x86_64-pc-windows-msvc   # or aarch64-pc-windows-msvc
 ```
 
-WSL support also requires passing the Linux CLI archive via `--wsl-runtime`; see [release runbook](./03_release.md#windows-payload-topology-and-update-validation). For signing, see [release](./03_release.md).
+WSL support also requires passing the Linux CLI archive (`devbench-<version>-linux-x64.tar.gz`) via `--wsl-runtime`. For releasing and signing, see [release](./03_release.md).
