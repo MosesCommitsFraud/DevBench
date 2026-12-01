@@ -97,9 +97,18 @@ try {
     overrides,
     JSON.stringify({ version, ...(signed ? {} : { bundle: { createUpdaterArtifacts: false } }) }),
   );
+  // Merged last: code signing in the release workflow, a test update feed for local builds.
+  const extraConfig = process.env.DEVBENCH_TAURI_BUILD_CONFIG?.trim();
   run(
     "tauri",
-    ["build", "--config", "src-tauri/tauri.release.conf.json", "--config", `"${overrides}"`],
+    [
+      "build",
+      "--config",
+      "src-tauri/tauri.release.conf.json",
+      "--config",
+      `"${overrides}"`,
+      ...(extraConfig ? ["--config", `"${NodePath.resolve(extraConfig)}"`] : []),
+    ],
     appDir,
   );
 } finally {
