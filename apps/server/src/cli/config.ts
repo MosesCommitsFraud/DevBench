@@ -106,7 +106,9 @@ export const traceMaxFilesConfig = Config.Int("DEVBENCH_TRACE_MAX_FILES").pipe(
 const EnvServerConfig = Config.all({
   logLevel: Config.LogLevel("DEVBENCH_LOG_LEVEL").pipe(Config.withDefault("Info")),
   traceMinLevel: Config.LogLevel("DEVBENCH_TRACE_MIN_LEVEL").pipe(Config.withDefault("Info")),
-  traceTimingEnabled: Config.Boolean("DEVBENCH_TRACE_TIMING_ENABLED").pipe(Config.withDefault(true)),
+  traceTimingEnabled: Config.Boolean("DEVBENCH_TRACE_TIMING_ENABLED").pipe(
+    Config.withDefault(true),
+  ),
   traceFile: traceFileConfig,
   traceMaxBytes: Config.Int("DEVBENCH_TRACE_MAX_BYTES").pipe(Config.withDefault(10 * 1024 * 1024)),
   traceMaxFiles: traceMaxFilesConfig,
@@ -139,7 +141,10 @@ const EnvServerConfig = Config.all({
   ),
   port: Config.Port("DEVBENCH_PORT").pipe(Config.option, Config.map(Option.getOrUndefined)),
   host: Config.String("DEVBENCH_HOST").pipe(Config.option, Config.map(Option.getOrUndefined)),
-  t3Home: Config.String("DEVBENCH_HOME").pipe(Config.option, Config.map(Option.getOrUndefined)),
+  devbenchHome: Config.String("DEVBENCH_HOME").pipe(
+    Config.option,
+    Config.map(Option.getOrUndefined),
+  ),
   devUrl: Config.URL("VITE_DEV_SERVER_URL").pipe(Config.option, Config.map(Option.getOrUndefined)),
   devAllowedOrigins: Config.String("DEVBENCH_DEV_ALLOWED_ORIGINS").pipe(
     Config.withDefault(""),
@@ -331,11 +336,11 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     mode === "web" && devUrl !== undefined ? yield* DevAuthTokenConfig : undefined;
   const explicitBaseDir = resolveOptionPrecedence(
     normalizedFlags.baseDir,
-    Option.fromUndefinedOr(env.t3Home),
+    Option.fromUndefinedOr(env.devbenchHome),
   ).pipe(Option.filter((value) => value.trim().length > 0));
   const baseDir = yield* resolveBaseDir(
     Option.getOrUndefined(
-      resolveOptionPrecedence(explicitBaseDir, Option.fromUndefinedOr(bootstrap?.t3Home)),
+      resolveOptionPrecedence(explicitBaseDir, Option.fromUndefinedOr(bootstrap?.devbenchHome)),
     ),
   );
   const rawCwd = Option.isSome(normalizedFlags.cwd)

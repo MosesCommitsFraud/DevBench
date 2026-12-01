@@ -41,7 +41,8 @@ const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 const HOME_PLACEHOLDER = "/home/fx-replay";
 const FX_INSTANCE_ID = ProviderInstanceId.make("fx");
-const DEVBENCH_INSTRUCTIONS_BODY = /<devbench_code_instructions>\n[\s\S]*?\n<\/devbench_code_instructions>/u;
+const DEVBENCH_INSTRUCTIONS_BODY =
+  /<devbench_code_instructions>\n[\s\S]*?\n<\/devbench_code_instructions>/u;
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/giu;
 const TOKEN = /\b(?:sk-|gho_|ghp_|xai-|vercel_)[A-Za-z0-9_-]{8,}\b/gu;
 
@@ -132,7 +133,7 @@ function wireToEntries(wire: ReadonlyArray<WireMessage>): {
   readonly droppedFrames: number;
 } {
   const entries: Array<ProviderReplayEntry> = [];
-  const t3Requests = new Map<string, string>();
+  const devbenchRequests = new Map<string, string>();
   const agentRequests = new Map<string, string>();
   let droppedFrames = 0;
   for (const { direction, message } of wire) {
@@ -140,7 +141,7 @@ function wireToEntries(wire: ReadonlyArray<WireMessage>): {
     if (typeof message.method === "string") {
       const isRequest = message.id !== undefined && message.id !== null;
       if (isRequest) {
-        (direction === "outgoing" ? t3Requests : agentRequests).set(
+        (direction === "outgoing" ? devbenchRequests : agentRequests).set(
           String(message.id),
           message.method,
         );
@@ -157,7 +158,7 @@ function wireToEntries(wire: ReadonlyArray<WireMessage>): {
       });
       continue;
     }
-    const pending = direction === "outgoing" ? agentRequests : t3Requests;
+    const pending = direction === "outgoing" ? agentRequests : devbenchRequests;
     const method = pending.get(String(message.id));
     if (method === undefined) {
       droppedFrames += 1;
@@ -326,7 +327,10 @@ function normalizeEntries(input: {
 const DEFAULT_FX_SETTINGS = Schema.decodeSync(FxSettings)({});
 
 const RecorderEnv = Config.all({
-  DEVBENCH_FX_BIN: Config.String("DEVBENCH_FX_BIN").pipe(Config.option, Config.map(Option.getOrUndefined)),
+  DEVBENCH_FX_BIN: Config.String("DEVBENCH_FX_BIN").pipe(
+    Config.option,
+    Config.map(Option.getOrUndefined),
+  ),
   HOME: Config.String("HOME").pipe(Config.option, Config.map(Option.getOrUndefined)),
   USER: Config.String("USER").pipe(Config.option, Config.map(Option.getOrUndefined)),
   AI_GATEWAY_API_KEY: Config.String("AI_GATEWAY_API_KEY").pipe(

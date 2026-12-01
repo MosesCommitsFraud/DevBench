@@ -64,7 +64,7 @@ import {
 } from "@devbench/contracts";
 import type { ThreadRunSummary } from "@devbench/client-runtime/state/shell";
 import type { ToolCallVisibility } from "@devbench/contracts/settings";
-import { resolveT3McpToolDefinition } from "@devbench/shared/t3McpToolPresentation";
+import { resolveDevBenchMcpToolDefinition } from "@devbench/shared/devbenchMcpToolPresentation";
 import { compactDynamicToolOutput } from "@devbench/shared/toolOutput";
 import { htmlRenderReferencesEqual, type HtmlRenderReference } from "@devbench/shared/htmlRender";
 import { mcpAppReferencesEqual, type McpAppReference } from "@devbench/shared/mcpApp";
@@ -1414,7 +1414,7 @@ function withoutSubagentDelegationRows(entries: ReadonlyArray<TimelineEntry>) {
       item?.type !== "dynamic_tool" ||
       item.runId === null ||
       (item.status !== "running" && item.status !== "completed") ||
-      resolveT3McpToolDefinition(item.toolName)?.summaryAction !== "delegate"
+      resolveDevBenchMcpToolDefinition(item.toolName)?.summaryAction !== "delegate"
     )
       return true;
     const output = compactDynamicToolOutput(item.output);

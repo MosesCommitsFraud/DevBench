@@ -39,7 +39,7 @@ import {
   resolveProjectSettings,
 } from "@devbench/shared/projectSettings";
 import { resolveProjectScripts } from "@devbench/shared/projectScripts";
-import { parseT3ProjectFile } from "@devbench/shared/t3ProjectFile";
+import { parseDevBenchProjectFile } from "@devbench/shared/devbenchProjectFile";
 import {
   providerOptionDescriptors,
   refuseAgentModePick,
@@ -131,7 +131,7 @@ const projectFileThreadEnvMode = Effect.fn("mcp.projectFileThreadEnvMode")(funct
   return resolveProjectFileBackedSetting(
     "defaultThreadEnvMode",
     null,
-    contents === null ? null : parseT3ProjectFile(contents),
+    contents === null ? null : parseDevBenchProjectFile(contents),
   ).value;
 });
 

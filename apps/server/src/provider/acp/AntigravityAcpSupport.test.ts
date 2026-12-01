@@ -147,7 +147,7 @@ describe("Antigravity Auto", () => {
         toolCall: { toolCallId: "call-1", title, kind: "execute", rawInput },
         options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
       });
-      for (const t3Call of [
+      for (const devbenchCall of [
         request("Run mcp_devbench_devbench_thread_list?"),
         request("Run mcp_devbench_tool_search?"),
         request("Run mcp_devbench_tool_call?", { name: "preview_status", arguments: {} }),
@@ -158,14 +158,17 @@ describe("Antigravity Auto", () => {
           Arguments: { name: "preview_status", arguments: {} },
         }),
       ]) {
-        expect(antigravityPermissionDisposition(policy, t3Call)).toBe("allow");
+        expect(antigravityPermissionDisposition(policy, devbenchCall)).toBe("allow");
         expect(
-          antigravityPermissionDisposition({ ...policy, approvalPolicy: "on-request" }, t3Call),
+          antigravityPermissionDisposition(
+            { ...policy, approvalPolicy: "on-request" },
+            devbenchCall,
+          ),
         ).toBe("ask");
         expect(
           antigravityPermissionDisposition(
             { ...policy, sandboxPolicy: { type: "readOnly" } },
-            t3Call,
+            devbenchCall,
           ),
         ).toBe("deny");
       }

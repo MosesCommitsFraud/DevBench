@@ -15,7 +15,7 @@ import * as NodeFS from "effect/FileSystem";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   buildPiRpcLaunch,
-  materializePiT3McpExtension,
+  materializePiDevBenchMcpExtension,
   resolvePiLaunchArgs,
 } from "./mcpInjection.ts";
 import { PI_DEVBENCH_MCP_EXTENSION_SOURCE } from "./mcpExtensionSource.ts";
@@ -69,7 +69,10 @@ describe("pi DevBench MCP injection", () => {
     assert.equal(launch.env[DEVBENCH_MCP_URL_ENV], "http://127.0.0.1:43123/mcp");
     assert.equal(launch.env[DEVBENCH_MCP_BEARER_ENV], "secret-pi-token");
     assert.equal(launch.env[DEVBENCH_PI_RUNTIME_MODE_ENV], "approval-required");
-    assert.equal(launch.env[DEVBENCH_PI_MCP_EXTENSION_PATH_ENV], "/tmp/cache/pi-devbench-mcp-extension.ts");
+    assert.equal(
+      launch.env[DEVBENCH_PI_MCP_EXTENSION_PATH_ENV],
+      "/tmp/cache/pi-devbench-mcp-extension.ts",
+    );
 
     const permissionOnly = buildPiRpcLaunch({
       launchArgs: [],
@@ -157,7 +160,7 @@ describe("pi DevBench MCP injection", () => {
   });
 });
 
-describe("materializePiT3McpExtension", () => {
+describe("materializePiDevBenchMcpExtension", () => {
   // A pi launch concurrent with the materialize reads the extension file from
   // disk; a truncate-then-write exposes an empty or partial file mid-write and
   // the launch loads a broken extension.
@@ -175,7 +178,10 @@ describe("materializePiT3McpExtension", () => {
               .remove(path.join(directory, "pi-devbench-mcp-extension.ts"), { force: true })
               .pipe(Effect.ignore);
             yield* Effect.all(
-              [materializePiT3McpExtension(directory), materializePiT3McpExtension(directory)],
+              [
+                materializePiDevBenchMcpExtension(directory),
+                materializePiDevBenchMcpExtension(directory),
+              ],
               { concurrency: "unbounded" },
             );
           }

@@ -21,7 +21,7 @@ import {
   toolGroupAction,
   workEntryViewedImagePath,
 } from "@devbench/client-runtime/work-log/presentation";
-import { t3ToolResultIndicatesFailure } from "@devbench/client-runtime/t3ToolSummary";
+import { devbenchToolResultIndicatesFailure } from "@devbench/client-runtime/devbenchToolSummary";
 import {
   threadReadTarget,
   turnItemNeedsDetailFetch,
@@ -144,7 +144,7 @@ function threadReadStatus(
 ): ThreadReadStatus | null {
   const payload = entry.structuredPayload;
   if (payload?.type !== "dynamic_tool") return null;
-  if (t3ToolResultIndicatesFailure(payload.output)) return "failed";
+  if (devbenchToolResultIndicatesFailure(payload.output)) return "failed";
   for (const resolver of [resolve, undefined]) {
     for (const status of THREAD_READ_STATUSES) {
       const presentation = resolveWorkEntryToolPresentation(

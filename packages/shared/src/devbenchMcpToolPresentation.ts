@@ -1,11 +1,11 @@
-export type T3McpToolLogo = "devbench";
+export type DevBenchMcpToolLogo = "devbench";
 
-export interface T3McpToolPresentation {
+export interface DevBenchMcpToolPresentation {
   readonly displayName: string;
-  readonly logo: T3McpToolLogo;
+  readonly logo: DevBenchMcpToolLogo;
 }
 
-export type T3McpToolSummaryAction =
+export type DevBenchMcpToolSummaryAction =
   | "capabilities"
   | "delegate"
   | "task-status"
@@ -86,19 +86,19 @@ export type T3McpToolSummaryAction =
   | "html-render"
   | "send-to-user";
 
-export interface T3McpToolDefinition {
+export interface DevBenchMcpToolDefinition {
   readonly displayName: string;
   readonly labels: readonly [action: string, running: string, completed: string, detail: string];
   readonly icon: "devbench" | "browser" | "device" | "pull-request";
-  readonly summaryAction: T3McpToolSummaryAction;
+  readonly summaryAction: DevBenchMcpToolSummaryAction;
 }
 
 function tool(
-  labels: T3McpToolDefinition["labels"],
-  summaryAction: T3McpToolSummaryAction,
-  icon: T3McpToolDefinition["icon"] = "devbench",
+  labels: DevBenchMcpToolDefinition["labels"],
+  summaryAction: DevBenchMcpToolSummaryAction,
+  icon: DevBenchMcpToolDefinition["icon"] = "devbench",
   displayName = `${labels[0]} ${labels[3]}`,
-): T3McpToolDefinition {
+): DevBenchMcpToolDefinition {
   return { displayName, labels, icon, summaryAction };
 }
 
@@ -111,7 +111,7 @@ const PULL_REQUEST_SEARCH = tool(
   "pull-request",
 );
 
-const DEVBENCH_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
+const DEVBENCH_MCP_TOOLS: Readonly<Record<string, DevBenchMcpToolDefinition>> = {
   link_pull_request: tool(
     ["Link", "Linking", "Linked", "a pull request"],
     "link-pr",
@@ -483,7 +483,7 @@ export const DEVBENCH_MCP_TOOL_NAMES: ReadonlySet<string> = new Set(
   Object.keys(DEVBENCH_MCP_TOOLS),
 );
 
-function normalizeT3McpToolLabel(value: string): string {
+function normalizeDevBenchMcpToolLabel(value: string): string {
   return value.replace(/\s+(?:complete|completed)\s*$/i, "").trim();
 }
 
@@ -493,19 +493,19 @@ const toolNameCache = new Map<string, string | null>();
 const TOOL_NAME_CACHE_LIMIT = 10_000;
 const TOOL_NAME_CACHE_MAX_KEY_LENGTH = 256;
 
-function resolveT3McpToolName(value: string): string | null {
-  if (value.length > TOOL_NAME_CACHE_MAX_KEY_LENGTH) return parseT3McpToolName(value);
+function resolveDevBenchMcpToolName(value: string): string | null {
+  if (value.length > TOOL_NAME_CACHE_MAX_KEY_LENGTH) return parseDevBenchMcpToolName(value);
   const cached = toolNameCache.get(value);
   if (cached !== undefined) return cached;
-  const name = parseT3McpToolName(value);
+  const name = parseDevBenchMcpToolName(value);
   if (toolNameCache.size >= TOOL_NAME_CACHE_LIMIT) toolNameCache.clear();
   toolNameCache.set(value, name);
   return name;
 }
 
 // ACP tool prefixes vary; match loosely but require a known display-name entry.
-function parseT3McpToolName(value: string): string | null {
-  const label = normalizeT3McpToolLabel(value);
+function parseDevBenchMcpToolName(value: string): string | null {
+  const label = normalizeDevBenchMcpToolLabel(value);
   const mcpMatch = /^mcp__(?<server>.+?)__(?<tool>.+)$/i.exec(label);
   if (mcpMatch?.groups) {
     const { server, tool } = mcpMatch.groups;
@@ -536,8 +536,8 @@ function parseT3McpToolName(value: string): string | null {
   return longest;
 }
 
-export function resolveT3McpToolId(toolName: string | null | undefined): string | null {
-  const name = toolName == null ? null : resolveT3McpToolName(toolName);
+export function resolveDevBenchMcpToolId(toolName: string | null | undefined): string | null {
+  const name = toolName == null ? null : resolveDevBenchMcpToolName(toolName);
   return name !== null && Object.hasOwn(DEVBENCH_MCP_TOOLS, name) ? name : null;
 }
 
@@ -560,11 +560,11 @@ const ACTION_TOOLS: Readonly<Record<string, (action: string) => string | undefin
 };
 
 /** Pass the call's input so an action tool resolves to the labels and summary of its action. */
-export function resolveT3McpToolDefinition(
+export function resolveDevBenchMcpToolDefinition(
   toolName: string | null | undefined,
   input?: unknown,
-): T3McpToolDefinition | null {
-  const name = toolName == null ? null : resolveT3McpToolName(toolName);
+): DevBenchMcpToolDefinition | null {
+  const name = toolName == null ? null : resolveDevBenchMcpToolName(toolName);
   if (name === null || !Object.hasOwn(DEVBENCH_MCP_TOOLS, name)) return null;
   const fields = asSummaryInput(input);
   if (name === "pull_request_list") {
@@ -580,27 +580,27 @@ export function resolveT3McpToolDefinition(
 
 /** Tools whose summary depends on which fields a call sets. */
 const ACTION_SUMMARIES: Readonly<
-  Record<string, (input: SummaryInput) => T3McpToolSummaryAction | undefined>
+  Record<string, (input: SummaryInput) => DevBenchMcpToolSummaryAction | undefined>
 > = {
   devbench_thread_configure: ({ modelSelection }) =>
     modelSelection === undefined ? "thread-configuration" : "thread-configure",
 };
 
-export function resolveT3McpSummaryAction(
+export function resolveDevBenchMcpSummaryAction(
   toolName: string | null | undefined,
   input: unknown,
-): T3McpToolSummaryAction | null {
-  const definition = resolveT3McpToolDefinition(toolName, input);
+): DevBenchMcpToolSummaryAction | null {
+  const definition = resolveDevBenchMcpToolDefinition(toolName, input);
   if (definition === null) return null;
-  const summarize = ACTION_SUMMARIES[resolveT3McpToolName(toolName!) ?? ""];
+  const summarize = ACTION_SUMMARIES[resolveDevBenchMcpToolName(toolName!) ?? ""];
   const fields = asSummaryInput(input);
   return (fields && summarize?.(fields)) ?? definition.summaryAction;
 }
 
-export function resolveT3McpToolPresentation(
+export function resolveDevBenchMcpToolPresentation(
   toolName: string | null | undefined,
   input?: unknown,
-): T3McpToolPresentation | null {
-  const definition = resolveT3McpToolDefinition(toolName, input);
+): DevBenchMcpToolPresentation | null {
+  const definition = resolveDevBenchMcpToolDefinition(toolName, input);
   return definition === null ? null : { displayName: definition.displayName, logo: "devbench" };
 }

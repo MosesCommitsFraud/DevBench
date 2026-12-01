@@ -36,7 +36,7 @@ import { Socket } from "effect/socket";
 import { APP_DIR, DEVBENCH_HOME } from "../e2e.config.ts";
 import { run, ScenarioError } from "./shell.ts";
 
-export interface T3State {
+export interface DevBenchState {
   /** Creates a git repository holding `files` and adds it as a project. Returns its path. */
   readonly project: (
     title: string,
@@ -52,21 +52,21 @@ export interface T3State {
     readonly title: string;
     readonly messages: ReadonlyArray<string>;
     readonly model?: string;
-  }) => Promise<T3Thread>;
+  }) => Promise<DevBenchThread>;
 }
 
-export interface T3Thread {
+export interface DevBenchThread {
   readonly threadId: string;
 }
 
-export interface DevBench extends T3State {
+export interface DevBench extends DevBenchState {
   /** Registers a project created through the UI for deletion during fixture teardown. */
   readonly trackProject: (id: string) => void;
   /**
    * Opens the app, signed in, at a path or on a thread `bench.thread` returned. Opening the thread
    * by its link is the reliable way to reach it: a sidebar row covers its own title text.
    */
-  readonly open: (target?: string | T3Thread) => Promise<void>;
+  readonly open: (target?: string | DevBenchThread) => Promise<void>;
 }
 
 /** e2e's fixtures are promise functions; this is the one place an Effect becomes a promise. */
@@ -211,7 +211,7 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
     const started = yield* turn(["start", input.project, first, "--title", input.title, ...replay]);
     const { threadId } = yield* decodeLaunched(started.stdout);
     for (const message of rest) yield* turn(["send", threadId, message]);
-    return { threadId } satisfies T3Thread;
+    return { threadId } satisfies DevBenchThread;
   });
 
   return {
@@ -222,7 +222,7 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
     state: {
       project: (title, files = {}) => runPromise(project(title, files)),
       thread: (input) => runPromise(thread(input)),
-    } satisfies T3State,
+    } satisfies DevBenchState,
     // The server outlives the test, so the next one must not see this one's projects.
     cleanup: Effect.forEach(
       projects,

@@ -3,7 +3,7 @@ import { type ToolActivityIcon } from "@devbench/contracts";
 import { toolActivityFaviconUrl } from "@devbench/shared/favicon";
 import { getProjectFaviconCacheKey } from "@devbench/shared/projectFavicon";
 import { use, useState } from "react";
-import { T3Wordmark } from "../T3Wordmark";
+import { DevBenchMark } from "../DevBenchMark";
 import {
   BotIcon,
   BrainIcon,
@@ -245,7 +245,7 @@ function WorkEntryIcon({ name, className }: { name: WorkEntryIconName; className
     case "device":
       return <SmartphoneIcon className={className} aria-hidden />;
     case "devbench":
-      return <T3Wordmark className={className} aria-hidden />;
+      return <DevBenchMark className={className} aria-hidden />;
     case "check":
       return <CheckIcon className={className} aria-hidden />;
     case "list-todo":

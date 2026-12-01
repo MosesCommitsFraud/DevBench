@@ -5,7 +5,7 @@ import {
   ORCHESTRATION_PROTOCOL_VERSION,
   PortSchema,
 } from "@devbench/contracts";
-import { resolveWorktreeT3Home } from "@devbench/shared/devHome";
+import { resolveWorktreeDevBenchHome } from "@devbench/shared/devHome";
 import * as HostProcess from "@devbench/shared/HostProcess";
 import { formatHostForUrl, isWildcardHost } from "@devbench/shared/hostClassification";
 import { DEFAULT_SIGNAL_EXPORT } from "@devbench/shared/observability";
@@ -282,7 +282,7 @@ const discoverPairTarget = Effect.fn("pair.discoverPairTarget")(function* (
     // `.devbench` counts. Minting opens the target database with this checkout's
     // migrations, so falling back to the shared home could migrate the live
     // install with unreleased schema.
-    const worktreeHome = yield* resolveWorktreeT3Home(yield* HostProcess.WorkingDirectory);
+    const worktreeHome = yield* resolveWorktreeDevBenchHome(yield* HostProcess.WorkingDirectory);
     if (worktreeHome !== undefined) {
       bases.push(worktreeHome);
       inLinkedWorktree = true;

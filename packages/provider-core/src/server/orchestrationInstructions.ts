@@ -2,7 +2,9 @@ import type { ProviderInteractionMode } from "@devbench/contracts";
 import type { McpToolExposureMode } from "./mcpSession.ts";
 
 // Codex truncates entries over 4,000 bytes; keep each section self-contained and below that limit.
-export const t3CodeOrchestrationSections = (nativeSubagents = true): ReadonlyArray<string> => [
+export const devbenchCodeOrchestrationSections = (
+  nativeSubagents = true,
+): ReadonlyArray<string> => [
   `## DevBench orchestration
 
 Ordinary coding tasks need no DevBench tools.
@@ -32,7 +34,7 @@ Ordinary coding tasks need no DevBench tools.
 
 export const DEVBENCH_ORCHESTRATION_INSTRUCTIONS = `
 
-${t3CodeOrchestrationSections().join("\n\n")}
+${devbenchCodeOrchestrationSections().join("\n\n")}
 `;
 
 export const DEVBENCH_BROWSER_TOOL_INSTRUCTIONS = `
@@ -76,24 +78,24 @@ const DEVBENCH_ACP_PLAN_MODE_INSTRUCTIONS = `## DevBench interaction mode: Plan
 
 Investigate with read-only actions and do not edit files or otherwise execute the implementation. Resolve discoverable facts before asking questions. When the requirements are decision complete, return a concrete implementation plan and do not start implementing it. Treat this mode as active until DevBench supplies a different interaction-mode instruction.`;
 
-export interface T3AcpInstructionState {
+export interface DevBenchAcpInstructionState {
   readonly interactionMode: ProviderInteractionMode;
-  readonly hasT3Mcp: boolean;
+  readonly hasDevBenchMcp: boolean;
   readonly hasDeviceTools: boolean;
   readonly toolExposure?: McpToolExposureMode | undefined;
 }
 
 /** ACP lacks system/developer fields; inject context on first prompt and tool/mode changes. */
-export function t3AcpPromptWithInstructions(input: {
+export function devbenchAcpPromptWithInstructions(input: {
   readonly prompt: string;
-  readonly state: T3AcpInstructionState;
-  readonly previousState?: T3AcpInstructionState;
+  readonly state: DevBenchAcpInstructionState;
+  readonly previousState?: DevBenchAcpInstructionState;
 }): string {
   // Native slash commands must remain at the start of the prompt.
   if (input.prompt.trimStart().startsWith("/")) return input.prompt;
   if (
     input.previousState?.interactionMode === input.state.interactionMode &&
-    input.previousState.hasT3Mcp === input.state.hasT3Mcp &&
+    input.previousState.hasDevBenchMcp === input.state.hasDevBenchMcp &&
     input.previousState.hasDeviceTools === input.state.hasDeviceTools &&
     input.previousState.toolExposure === input.state.toolExposure
   ) {
@@ -103,7 +105,7 @@ export function t3AcpPromptWithInstructions(input: {
     input.state.interactionMode === "plan"
       ? DEVBENCH_ACP_PLAN_MODE_INSTRUCTIONS
       : DEVBENCH_ACP_DEFAULT_MODE_INSTRUCTIONS,
-    ...(input.state.hasT3Mcp
+    ...(input.state.hasDevBenchMcp
       ? [
           DEVBENCH_BROWSER_TOOL_INSTRUCTIONS.trim(),
           ...(input.state.hasDeviceTools ? [DEVBENCH_DEVICE_TOOL_INSTRUCTIONS] : []),
@@ -123,14 +125,14 @@ const orchestrationInstructions = (hasDeviceTools: boolean) =>
     ? `${DEVBENCH_ORCHESTRATION_INSTRUCTIONS}\n${DEVBENCH_DEVICE_TOOL_INSTRUCTIONS}\n`
     : DEVBENCH_ORCHESTRATION_INSTRUCTIONS;
 
-function prependT3OrchestrationInstructions(prompt: string, instructions: string): string {
+function prependDevBenchOrchestrationInstructions(prompt: string, instructions: string): string {
   return `<devbench_code_orchestration_instructions>${instructions.trim()}</devbench_code_orchestration_instructions>\n\n<user_request>\n${prompt}\n</user_request>`;
 }
 
 /** For providers whose instructions ride on the prompt, so a compacted conversation loses them. */
-export function t3OrchestrationPrompt(input: {
+export function devbenchOrchestrationPrompt(input: {
   readonly prompt: string;
-  readonly hasT3Mcp: boolean;
+  readonly hasDevBenchMcp: boolean;
   readonly hasDeviceTools: boolean;
   readonly orchestrationDelivered: boolean;
   readonly deviceInstructionsDelivered: boolean;
@@ -138,7 +140,7 @@ export function t3OrchestrationPrompt(input: {
   readonly providerInstructions?: string;
   readonly providerInstructionsDelivered?: boolean;
 }): string {
-  if (!input.hasT3Mcp) return input.prompt;
+  if (!input.hasDevBenchMcp) return input.prompt;
   const instructions = [
     !input.orchestrationDelivered
       ? orchestrationInstructions(input.hasDeviceTools)
@@ -149,12 +151,12 @@ export function t3OrchestrationPrompt(input: {
   ].flatMap((part) => (part === undefined ? [] : [part.trim()]));
   return instructions.length === 0
     ? input.prompt
-    : prependT3OrchestrationInstructions(input.prompt, instructions.join("\n\n"));
+    : prependDevBenchOrchestrationInstructions(input.prompt, instructions.join("\n\n"));
 }
 
-export function t3OrchestrationSystemPrompt(
-  hasT3Mcp: boolean,
+export function devbenchOrchestrationSystemPrompt(
+  hasDevBenchMcp: boolean,
   hasDeviceTools: boolean,
 ): string | undefined {
-  return hasT3Mcp ? orchestrationInstructions(hasDeviceTools) : undefined;
+  return hasDevBenchMcp ? orchestrationInstructions(hasDeviceTools) : undefined;
 }

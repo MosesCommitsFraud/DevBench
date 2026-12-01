@@ -100,7 +100,7 @@ export async function loadMcpBridge(
       "async function",
     ),
   );
-  await NodeVM.runInNewContext(`${source}\nt3McpExtension(pi)`, {
+  await NodeVM.runInNewContext(`${source}\ndevbenchMcpExtension(pi)`, {
     process: {
       env: {
         DEVBENCH_MCP_URL: "http://fixture.invalid/mcp",

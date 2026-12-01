@@ -4,7 +4,7 @@ import type {
   UserInputQuestion,
 } from "@devbench/contracts";
 import { isWorkspaceImagePreviewPath } from "@devbench/shared/filePreview";
-import { resolveT3McpToolId } from "@devbench/shared/t3McpToolPresentation";
+import { resolveDevBenchMcpToolId } from "@devbench/shared/devbenchMcpToolPresentation";
 import {
   MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH,
   MAX_TOOL_OUTPUT_IMAGES,
@@ -521,7 +521,7 @@ function stripAntigravityToolSummary(value: unknown): unknown {
  * arguments it received, so the summary is dropped before the shared adapter matches them.
  * Untitled updates cannot be identified and are stripped too; titled non-DevBench calls keep it.
  */
-function withoutT3McpToolSummary(
+function withoutDevBenchMcpToolSummary(
   update: Extract<
     EffectAcpSchema.SessionNotification["update"],
     { readonly sessionUpdate: "tool_call" | "tool_call_update" }
@@ -541,7 +541,7 @@ function withoutT3McpToolSummary(
     });
     if (
       identity === undefined ||
-      resolveT3McpToolId(`${identity.server}.${identity.tool}`) === null
+      resolveDevBenchMcpToolId(`${identity.server}.${identity.tool}`) === null
     ) {
       return rawInput;
     }
@@ -550,7 +550,11 @@ function withoutT3McpToolSummary(
 }
 
 /** Stands in for a content entry the size limits removed or cut, so its paths read as unknown. */
-const UNREAD_TOOL_CONTENT = { type: "_devbench_unknown", originalType: "unread", raw: null } as const;
+const UNREAD_TOOL_CONTENT = {
+  type: "_devbench_unknown",
+  originalType: "unread",
+  raw: null,
+} as const;
 
 function namesSamePaths(
   sent: { readonly content: ReadonlyArray<unknown> },
@@ -605,7 +609,7 @@ export function normalizeAntigravitySessionUpdate(
         ? {
             rawInput: withSentRawInputPaths(
               update.rawInput,
-              sanitizeAntigravityToolPayload(withoutT3McpToolSummary(update)),
+              sanitizeAntigravityToolPayload(withoutDevBenchMcpToolSummary(update)),
             ),
           }
         : {}),

@@ -27,7 +27,7 @@ const state = vi.hoisted(() => ({
 }));
 
 // The read of devbench.json is a cache: a re-read is the only way to see what is on disk now.
-const t3File = vi.hoisted(() => ({
+const devbenchFile = vi.hoisted(() => ({
   disk: "",
   cached: "",
   listeners: new Set<() => void>(),
@@ -41,14 +41,14 @@ vi.mock(import("~/components/files/projectFilesQueryState"), async (importOrigin
     useProjectFileQuery: ((_environmentId: unknown, _cwd: string, relativePath: string | null) => {
       const contents = useSyncExternalStore(
         (listener) => {
-          t3File.listeners.add(listener);
-          return () => t3File.listeners.delete(listener);
+          devbenchFile.listeners.add(listener);
+          return () => devbenchFile.listeners.delete(listener);
         },
-        () => t3File.cached,
+        () => devbenchFile.cached,
       );
       const refresh = () => {
-        t3File.cached = t3File.disk;
-        for (const listener of t3File.listeners) listener();
+        devbenchFile.cached = devbenchFile.disk;
+        for (const listener of devbenchFile.listeners) listener();
       };
       const data =
         relativePath === "devbench.json" && contents !== ""
@@ -400,10 +400,10 @@ it("offers no Initialize Git before the server config says where No project live
 
 it("lists the devbench.json actions on disk when the actions menu opens again after the file changed", async () => {
   using fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
-  const t3Json = (name: string) =>
+  const devbenchJson = (name: string) =>
     JSON.stringify({ scripts: [{ name, command: `npm run dev -- --port ${name.slice(-4)}` }] });
-  t3File.disk = t3Json("Dev 4100");
-  t3File.cached = t3File.disk;
+  devbenchFile.disk = devbenchJson("Dev 4100");
+  devbenchFile.cached = devbenchFile.disk;
   await using _screen = await render(<Panel fixture={fixture} withScripts />);
 
   const chooser = page.getByRole("button", { name: "Choose project action" });
@@ -413,7 +413,7 @@ it("lists the devbench.json actions on disk when the actions menu opens again af
   await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
 
   // A setup hook rewrites this checkout's devbench.json outside DevBench.
-  t3File.disk = t3Json("Dev 4200");
+  devbenchFile.disk = devbenchJson("Dev 4200");
 
   await chooser.click();
   await expect.element(page.getByRole("menuitem", { name: /Dev 4200/ })).toBeVisible();
