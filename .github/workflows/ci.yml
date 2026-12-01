@@ -1,0 +1,96 @@
+# Checks every pull request and every push to the main branches.
+#
+# - Check: typecheck, lint and the rendered icons.
+# - Test: unit and browser tests, the server split into shards.
+# - Attribution: commits and the pull request name no AI agent as an author.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master, redesign]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Typecheck and lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm icons:check
+
+  test:
+    name: Test ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: server 1/4
+            run: pnpm --filter devbench exec vp test run --shard 1/4
+            browser: true
+          - name: server 2/4
+            run: pnpm --filter devbench exec vp test run --shard 2/4
+            browser: true
+          - name: server 3/4
+            run: pnpm --filter devbench exec vp test run --shard 3/4
+            browser: true
+          - name: server 4/4
+            run: pnpm --filter devbench exec vp test run --shard 4/4
+            browser: true
+          - name: web
+            run: pnpm --filter @devbench/web test
+            browser: true
+          - name: packages
+            run: pnpm -r --no-bail --filter '!devbench' --filter '!@devbench/web' --filter '!@devbench/monorepo' test
+            electron: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      # Code under test commits as the user's own git identity, which a fresh runner lacks.
+      - name: Set a git identity
+        run: |
+          git config --global user.name "DevBench CI"
+          git config --global user.email "ci@devbench.invalid"
+      - name: Install libsecret
+        if: matrix.electron
+        run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config
+      - name: Install Electron runtime
+        if: matrix.electron
+        run: pnpm --filter @devbench/desktop ensure:electron
+      - name: Install Chromium
+        if: matrix.browser
+        run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+      - run: ${{ matrix.run }}
+
+  attribution:
+    name: Attribution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check commits and pull request text
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            BASE="$(git rev-list --max-parents=0 HEAD | tail -n1)"
+          fi
+          BASE="$BASE" HEAD="$HEAD" node .github/scripts/check-attribution.mjs
