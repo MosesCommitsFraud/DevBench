@@ -50,7 +50,10 @@ it.live.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const workspace = yield* fileSystem.realPath(yield* fileSystem.makeTempDirectoryScoped());
-      yield* fileSystem.writeFileString(`${workspace}/claude`, '#!/bin/bash\nt3_launch "$@"\n');
+      yield* fileSystem.writeFileString(
+        `${workspace}/claude`,
+        '#!/bin/bash\ndevbench_launch "$@"\n',
+      );
       yield* fileSystem.chmod(`${workspace}/claude`, 0o755);
       const launch = LaunchedChild.makeLaunch(yield* ChildProcessSpawner.ChildProcessSpawner);
       const child = spawnClaudeProbeThroughLauncher(launch)({

@@ -57,7 +57,7 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
       expect(normalizeResolvedPath(resolvedIdentityRoot)).toBe(normalizeResolvedPath(resolvedCwd));
       expect(identity?.displayName).toBe("example/devbench");
       expect(identity?.provider).toBe("github");
-      expect(identity?.owner).toBe("T3Tools");
+      expect(identity?.owner).toBe("example");
       expect(identity?.name).toBe("devbench");
       expect(yield* resolver.resolve(path.join(cwd, ".git"))).toBeNull();
     }).pipe(Effect.provide(RepositoryIdentityResolver.layer)),
@@ -599,7 +599,7 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
       expect(identity).not.toBeNull();
       expect(identity?.canonicalKey).toBe("gitlab.com/t3tools/platform/devbench");
       expect(identity?.displayName).toBe("T3Tools/platform/devbench");
-      expect(identity?.owner).toBe("T3Tools");
+      expect(identity?.owner).toBe("example");
       expect(identity?.name).toBe("devbench");
     }).pipe(Effect.provide(RepositoryIdentityResolver.layer)),
   );
