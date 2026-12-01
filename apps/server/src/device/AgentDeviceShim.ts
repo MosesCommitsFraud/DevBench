@@ -220,7 +220,7 @@ if (local) {
     process.exit(1);
   }
 }
-const env = { ...process.env, ELECTRON_RUN_AS_NODE: "1" };
+const env = { ...process.env };
 delete env.AGENT_DEVICE_DAEMON_BASE_URL;
 delete env.AGENT_DEVICE_DAEMON_AUTH_TOKEN;
 delete env.AGENT_DEVICE_CONFIG;
@@ -243,12 +243,12 @@ const writeLauncher = Effect.fn("AgentDeviceShim.writeLauncher")(function* (inpu
   const launcherPath = path.join(input.dir, "agent-device-launcher.mjs");
   yield* fs.writeFileString(launcherPath, launcherSource(node, input.entryPath, input.boundArgs));
   if (platform === "win32") {
-    const script = `@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\nif not exist "${node}" (echo ${STALE_RUNTIME} 1>&2 & exit /b 1)\r\nset "ELECTRON_RUN_AS_NODE=1"\r\n"${node}" "${launcherPath}" %*\r\n`;
+    const script = `@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\nif not exist "${node}" (echo ${STALE_RUNTIME} 1>&2 & exit /b 1)\r\n"${node}" "${launcherPath}" %*\r\n`;
     const scriptPath = path.join(input.dir, "agent-device.cmd");
     yield* fs.writeFileString(scriptPath, script);
     return scriptPath;
   }
-  const script = `#!/bin/sh\n[ -x ${quoteShell(node)} ] || { echo ${quoteShell(STALE_RUNTIME)} >&2; exit 1; }\nexport ELECTRON_RUN_AS_NODE=1\nexec ${quoteShell(node)} ${quoteShell(launcherPath)} "$@"\n`;
+  const script = `#!/bin/sh\n[ -x ${quoteShell(node)} ] || { echo ${quoteShell(STALE_RUNTIME)} >&2; exit 1; }\nexec ${quoteShell(node)} ${quoteShell(launcherPath)} "$@"\n`;
   const scriptPath = path.join(input.dir, "agent-device");
   yield* fs.writeFileString(scriptPath, script);
   yield* fs.chmod(scriptPath, 0o755);

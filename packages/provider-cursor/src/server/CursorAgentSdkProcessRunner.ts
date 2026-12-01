@@ -172,7 +172,6 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
         const env: NodeJS.ProcessEnv = {
           ...hostEnvironment,
           ...launch.env,
-          ELECTRON_RUN_AS_NODE: "1",
         };
         const wrapped = yield* agentScope.wrap({
           command: launch.command,

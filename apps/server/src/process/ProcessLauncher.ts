@@ -34,7 +34,6 @@ export const make = Effect.fn("ProcessLauncher.make")(function* (responseTimeout
     args: (yield* HostProcess.IsExecutable) ? ["__process-launcher"] : undefined,
     env: {
       ...(yield* HostProcess.Environment),
-      ELECTRON_RUN_AS_NODE: "1",
       NODE_OPTIONS: undefined,
       // `node --watch` children would report their imports over the helper's IPC channel.
       WATCH_REPORT_DEPENDENCIES: undefined,

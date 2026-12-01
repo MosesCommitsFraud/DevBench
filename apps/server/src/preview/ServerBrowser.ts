@@ -3088,7 +3088,7 @@ const make = Effect.gen(function* () {
         // because a page can keep another size than the one asked for.
         let undrawn = false;
         if (changed) {
-          // Electron resizes no hidden guest it does not paint; a pending capture makes the desktop paint it.
+          // A hidden page is not resized until it paints; a pending capture makes it paint.
           let waiting = true;
           void (async () => {
             while (waiting && !tab.closing) {

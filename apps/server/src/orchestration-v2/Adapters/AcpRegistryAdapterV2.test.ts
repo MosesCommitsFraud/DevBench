@@ -1592,7 +1592,6 @@ describe("AcpRegistryAdapterV2", () => {
           command: selfInvocation.command,
           args: [...selfInvocationArgs(selfInvocation, ["acp-mcp-bridge"])],
           env: [
-            { name: "ELECTRON_RUN_AS_NODE", value: "1" },
             { name: "DEVBENCH_ACP_MCP_ENDPOINT", value: endpoint },
             { name: "DEVBENCH_ACP_MCP_AUTHORIZATION", value: authorization },
           ],

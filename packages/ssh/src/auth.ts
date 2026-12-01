@@ -260,7 +260,6 @@ export const buildSshChildEnvironment = Effect.fn("ssh/auth.buildSshChildEnviron
       ...baseEnv,
       SSH_ASKPASS: `"${execPath}" "${helperPath}"`,
       SSH_ASKPASS_REQUIRE: "force",
-      ELECTRON_RUN_AS_NODE: "1",
       ...preload,
       ...authSecretEnv,
     };
