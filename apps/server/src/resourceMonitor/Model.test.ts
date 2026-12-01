@@ -1,5 +1,5 @@
 import {
-  type DesktopElectronProcessMetric,
+  type DesktopShellProcessMetric,
   type DesktopHostSnapshot,
   type ResourceMonitorProcessSample,
   type ResourceMonitorSnapshotEvent,
@@ -51,10 +51,10 @@ function nativeSnapshot(
   };
 }
 
-function electronMetric(
-  input: Partial<DesktopElectronProcessMetric> &
-    Pick<DesktopElectronProcessMetric, "pid" | "creationTimeMs" | "type">,
-): DesktopElectronProcessMetric {
+function shellMetric(
+  input: Partial<DesktopShellProcessMetric> &
+    Pick<DesktopShellProcessMetric, "pid" | "creationTimeMs" | "type">,
+): DesktopShellProcessMetric {
   return {
     cpuPercent: 0,
     idleWakeupsPerSecond: 0,
@@ -66,7 +66,7 @@ function electronMetric(
 
 function desktopSnapshot(
   sampledAtUnixMs: number,
-  electronProcesses: ReadonlyArray<DesktopElectronProcessMetric>,
+  shellProcesses: ReadonlyArray<DesktopShellProcessMetric>,
 ): DesktopHostSnapshot {
   const sampledAt = DateTime.makeUnsafe(sampledAtUnixMs);
   return {
@@ -74,9 +74,9 @@ function desktopSnapshot(
     type: "desktopHost",
     sequence: 1,
     sampledAtUnixMs,
-    electronPid: electronProcesses[0]?.pid ?? 10_000,
+    shellPid: shellProcesses[0]?.pid ?? 10_000,
     power: {
-      source: "electron-main",
+      source: "desktop-shell",
       idle: "false",
       idleSeconds: 0,
       locked: "false",
@@ -88,7 +88,7 @@ function desktopSnapshot(
       updatedAt: sampledAt,
     },
     speedLimitPercent: Option.none(),
-    electronProcesses: [...electronProcesses],
+    shellProcesses: [...shellProcesses],
   };
 }
 
@@ -139,24 +139,24 @@ describe("resource monitor process model", () => {
     expect(result.groups.allT3.processStarts).toBe(5);
   });
 
-  it("deduplicates Electron metrics and classifies Electron descendants", () => {
-    const electronStart = 10_000;
+  it("deduplicates desktop shell metrics and classifies its descendants", () => {
+    const shellStart = 10_000;
     const result = merge({
       native: nativeSnapshot(BASE_TIME_MS, [
         processSample({ pid: SERVER_PID, ppid: 1, startTimeMs: 1_000 }),
-        processSample({ pid: 300, ppid: 1, startTimeMs: electronStart }),
-        processSample({ pid: 301, ppid: 300, startTimeMs: electronStart + 1 }),
+        processSample({ pid: 300, ppid: 1, startTimeMs: shellStart }),
+        processSample({ pid: 301, ppid: 300, startTimeMs: shellStart + 1 }),
       ]),
       desktop: desktopSnapshot(BASE_TIME_MS, [
-        electronMetric({
+        shellMetric({
           pid: 300,
-          creationTimeMs: electronStart + 500,
+          creationTimeMs: shellStart + 500,
           type: "Browser",
-          name: "electron",
+          name: "devbench",
         }),
-        electronMetric({
+        shellMetric({
           pid: 301,
-          creationTimeMs: electronStart + 500,
+          creationTimeMs: shellStart + 500,
           type: "Utility",
           name: "network-service",
         }),
@@ -165,16 +165,16 @@ describe("resource monitor process model", () => {
 
     expect(result.processes.filter((process) => process.identity.pid === 300)).toHaveLength(1);
     expect(result.processes.find((process) => process.identity.pid === 300)?.category).toBe(
-      "electron-main",
+      "shell-main",
     );
     expect(result.processes.find((process) => process.identity.pid === 301)?.category).toBe(
-      "electron-utility",
+      "shell-utility",
     );
     expect(result.processes.find((process) => process.identity.pid === 301)?.depth).toBe(1);
-    expect(result.groups.electron.processCount).toBe(2);
+    expect(result.groups.shell.processCount).toBe(2);
   });
 
-  it("keeps backend descendants out of desktop totals when Electron launches the server", () => {
+  it("keeps backend descendants out of desktop totals when the desktop shell launches the server", () => {
     const samples = [
       processSample({ pid: 300, ppid: 1, startTimeMs: 1_000, cpuPercent: 2 }),
       processSample({ pid: SERVER_PID, ppid: 300, startTimeMs: 2_000, cpuPercent: 5 }),
@@ -184,7 +184,7 @@ describe("resource monitor process model", () => {
       processSample({ pid: 900, ppid: SERVER_PID, startTimeMs: 3_000, cpuPercent: 1 }),
     ];
     const desktop = desktopSnapshot(BASE_TIME_MS, [
-      electronMetric({ pid: 300, creationTimeMs: 1_000, type: "Browser" }),
+      shellMetric({ pid: 300, creationTimeMs: 1_000, type: "Browser" }),
     ]);
     const first = merge({
       sidecarPid: 900,
@@ -222,7 +222,7 @@ describe("resource monitor process model", () => {
       ioWriteBytes: 101_000,
       processStarts: 3,
     });
-    expect(result.groups.electron).toMatchObject({
+    expect(result.groups.shell).toMatchObject({
       processCount: 2,
       currentCpuPercent: 5,
       cpuTimeMs: 50,
@@ -236,14 +236,14 @@ describe("resource monitor process model", () => {
     expect(result.groups.allT3.currentRssBytes).toBe(6_144);
   });
 
-  it("ignores stale Electron metrics after PID reuse", () => {
+  it("ignores stale desktop shell metrics after PID reuse", () => {
     const result = merge({
       native: nativeSnapshot(BASE_TIME_MS, [
         processSample({ pid: SERVER_PID, ppid: 1, startTimeMs: 1_000 }),
         processSample({ pid: 300, ppid: SERVER_PID, startTimeMs: 50_000 }),
       ]),
       desktop: desktopSnapshot(BASE_TIME_MS, [
-        electronMetric({
+        shellMetric({
           pid: 300,
           creationTimeMs: 10_000,
           type: "Browser",
@@ -254,16 +254,16 @@ describe("resource monitor process model", () => {
     expect(result.processes.find((process) => process.identity.pid === 300)?.category).toBe(
       "server-child",
     );
-    expect(result.groups.electron.processCount).toBe(0);
+    expect(result.groups.shell.processCount).toBe(0);
   });
 
-  it("derives cumulative CPU time for synthetic Electron-only processes", () => {
+  it("derives cumulative CPU time for synthetic shell-only processes", () => {
     const first = merge({
       native: nativeSnapshot(BASE_TIME_MS, [
         processSample({ pid: SERVER_PID, ppid: 1, startTimeMs: 1_000 }),
       ]),
       desktop: desktopSnapshot(BASE_TIME_MS, [
-        electronMetric({
+        shellMetric({
           pid: 300,
           creationTimeMs: 10_000,
           type: "Browser",
@@ -279,7 +279,7 @@ describe("resource monitor process model", () => {
         2,
       ),
       desktop: desktopSnapshot(BASE_TIME_MS + 1_000, [
-        electronMetric({
+        shellMetric({
           pid: 300,
           creationTimeMs: 10_000,
           type: "Browser",
@@ -289,7 +289,7 @@ describe("resource monitor process model", () => {
     });
 
     expect(second.processes.find((process) => process.identity.pid === 300)?.cpuTimeMs).toBe(500);
-    expect(second.groups.electron.cpuTimeMs).toBe(500);
+    expect(second.groups.shell.cpuTimeMs).toBe(500);
   });
 
   it("uses the native timestamp for native cumulative-counter deltas", () => {
@@ -326,7 +326,7 @@ describe("resource monitor process model", () => {
   });
 
   it("does not advance synthetic CPU time when reusing the same desktop sample", () => {
-    const metric = electronMetric({
+    const metric = shellMetric({
       pid: 300,
       creationTimeMs: 10_000,
       type: "Browser",
@@ -349,14 +349,14 @@ describe("resource monitor process model", () => {
     });
 
     expect(second.processes.find((process) => process.identity.pid === 300)?.cpuTimeMs).toBe(0);
-    expect(second.groups.electron.cpuTimeMs).toBe(0);
+    expect(second.groups.shell.cpuTimeMs).toBe(0);
   });
 
-  it("does not apply an explicit Electron root to a reused PID", () => {
+  it("does not apply an explicit desktop shell root to a reused PID", () => {
     const first = mergeProcesses({
       serverPid: SERVER_PID,
       sidecarPid: Option.none(),
-      electronRootPids: new Set([300]),
+      shellRootPids: new Set([300]),
       fallbackSampledAtMs: BASE_TIME_MS,
       nativeSnapshot: Option.some(
         nativeSnapshot(BASE_TIME_MS, [
@@ -366,7 +366,7 @@ describe("resource monitor process model", () => {
       ),
       desktopSnapshot: Option.some(
         desktopSnapshot(BASE_TIME_MS, [
-          electronMetric({
+          shellMetric({
             pid: 300,
             creationTimeMs: 10_000,
             type: "Browser",
@@ -380,7 +380,7 @@ describe("resource monitor process model", () => {
     const reused = mergeProcesses({
       serverPid: SERVER_PID,
       sidecarPid: Option.none(),
-      electronRootPids: new Set([300]),
+      shellRootPids: new Set([300]),
       fallbackSampledAtMs: BASE_TIME_MS + 1_000,
       nativeSnapshot: Option.some(
         nativeSnapshot(
@@ -401,7 +401,7 @@ describe("resource monitor process model", () => {
     expect(reused.processes.find((process) => process.identity.pid === 300)?.category).toBe(
       "server-child",
     );
-    expect(reused.groups.electron.processCount).toBe(0);
+    expect(reused.groups.shell.processCount).toBe(0);
   });
 
   it("derives rates from cumulative counters and preserves I/O semantics", () => {

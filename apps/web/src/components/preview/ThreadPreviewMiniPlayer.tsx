@@ -19,16 +19,7 @@ import { scopedThreadKey } from "@devbench/client-runtime/environment";
 
 import { useChatCanvas } from "../chat/ChatCanvasContext";
 import type { ChatCanvasPreview } from "../chat/chatCanvasLayout";
-import { BrowserSurfaceSlot } from "~/browser/BrowserSurfaceSlot";
-import {
-  findActiveBrowserRecordingRuntimeTabId,
-  useActiveBrowserRecordingTabIds,
-} from "~/browser/browserRecording";
-import { useBrowserSurfaceStore } from "~/browser/browserSurfaceStore";
 import type { BrowserViewportResizeDirection } from "~/browser/browserViewportLayout";
-import { previewRuntimeTabId } from "~/browser/previewRuntimeTabId";
-import { rendersServerTabNatively } from "~/browser/previewRuntime";
-import { primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
 import { type ServerBrowserHandle, ServerBrowserSurface } from "~/browser/ServerBrowserSurface";
 import {
   closeServerPictureInPicture,
@@ -58,8 +49,6 @@ import type { DeviceScreenSize } from "@devbench/client-runtime/device/stream";
 import { Atom } from "effect/reactivity";
 import { deviceScreenKey, deviceStreamScreenAtom } from "../device/deviceStreamSession";
 import type { PreviewStreamViewport } from "@devbench/client-runtime/preview/server-browser-stream";
-import { previewBridge } from "./previewBridge";
-import { PreviewUnreachable } from "./PreviewUnreachable";
 import { showPreviewPopup } from "./showPreviewPopup";
 import {
   type PreviewMiniPlayerGesture,
@@ -132,20 +121,8 @@ const miniPlayerDeviceViewId = (
 function useBrowserMiniPlayerSource(threadRef: ScopedThreadRef | null, tabId: string | null) {
   const previewState = useThreadPreviewState(threadRef);
   const snapshot = tabId === null ? null : (previewState.sessions[tabId] ?? null);
-  const runtimeTabId =
-    threadRef && tabId !== null
-      ? previewRuntimeTabId(threadRef, previewState.serverEpoch, tabId)
-      : null;
-  const desktopOverlay = tabId === null ? null : (previewState.desktopByTabId[tabId] ?? null);
-  const layoutZoomFactor = useBrowserLayoutZoomFactor(desktopOverlay?.zoomFactor ?? 1);
-  const fittedSourceContent = useBrowserSurfaceStore((state) =>
-    runtimeTabId === null ? null : (state.byTabId[runtimeTabId]?.fittedSourceContent ?? null),
-  );
-  const primaryEnvironmentId = useAtomValue(primaryEnvironmentIdAtom);
-  const serverTab =
-    threadRef !== null &&
-    snapshot?.runtime === "server" &&
-    !rendersServerTabNatively(threadRef.environmentId, primaryEnvironmentId, snapshot);
+  const layoutZoomFactor = useBrowserLayoutZoomFactor(1);
+  const serverTab = snapshot?.runtime === "server";
   const streamViewport = useStreamedSourceSize((state) =>
     threadRef &&
     tabId !== null &&
@@ -159,10 +136,9 @@ function useBrowserMiniPlayerSource(threadRef: ScopedThreadRef | null, tabId: st
       ? streamViewport
       : resolvePreviewMiniPlayerSourceSize(
           snapshot?.viewport ?? FILL_PREVIEW_VIEWPORT,
-          fittedSourceContent,
           layoutZoomFactor,
         );
-  return { serverEpoch: previewState.serverEpoch, snapshot, desktopOverlay, serverTab, sourceSize };
+  return { snapshot, serverTab, sourceSize };
 }
 
 /** The mini player as the chat canvas lays it out; null when no player renders. */
@@ -223,13 +199,7 @@ export function ThreadPreviewMiniPlayer({ threadRef, miniPlayer }: Props) {
 function BrowserMiniPlayer({ threadRef, tabId, miniPlayer }: Props & { readonly tabId: string }) {
   const gt = useGT();
   const httpBaseUrl = useEnvironmentHttpBaseUrl(threadRef.environmentId);
-  const { serverEpoch, snapshot, desktopOverlay, serverTab, sourceSize } =
-    useBrowserMiniPlayerSource(threadRef, tabId);
-  const runtimeTabId = previewRuntimeTabId(threadRef, serverEpoch, tabId);
-  const recordingTabIds = useActiveBrowserRecordingTabIds();
-  const recording =
-    recordingTabIds.has(runtimeTabId) ||
-    findActiveBrowserRecordingRuntimeTabId(threadRef, tabId) !== null;
+  const { snapshot, serverTab, sourceSize } = useBrowserMiniPlayerSource(threadRef, tabId);
   const serverSurfaceRef = useRef<ServerBrowserHandle | null>(null);
   const serverPictureInPicture =
     useServerPictureInPictureKey() === serverPictureInPictureKey(threadRef.threadId, tabId);
@@ -243,43 +213,32 @@ function BrowserMiniPlayer({ threadRef, tabId, miniPlayer }: Props & { readonly 
     useRightPanelStore.getState().openBrowser(threadRef, tabId);
   };
 
-  const toggleNativePictureInPicture = async () => {
+  const togglePictureInPicture = async () => {
     try {
-      if (serverTab) {
-        if (serverPictureInPicture) closeServerPictureInPicture();
-        else
-          await openServerPictureInPicture({
-            ...threadRef,
-            tabId,
-            seed: serverSurfaceRef.current?.canvas() ?? null,
-          });
-      } else if (previewBridge) {
-        const operation = desktopOverlay?.pictureInPicture
-          ? previewBridge.pictureInPicture.close
-          : previewBridge.pictureInPicture.open;
-        await operation(runtimeTabId);
-      }
+      if (serverPictureInPicture) closeServerPictureInPicture();
+      else
+        await openServerPictureInPicture({
+          ...threadRef,
+          tabId,
+          seed: serverSurfaceRef.current?.canvas() ?? null,
+        });
     } catch (error) {
       toastManager.add({
         type: "error",
-        title: serverTab
-          ? gt("Unable to pop out preview")
-          : gt("Unable to update popped-out preview"),
+        title: gt("Unable to pop out preview"),
         description: thrownErrorMessage(error, m) ?? gt("An error occurred."),
       });
     }
   };
 
-  if (!snapshot) return null;
+  // Only server tabs stream; a tab of another runtime has nothing to float.
+  if (!snapshot || !serverTab) return null;
   const pdfUrl =
     snapshot.navStatus._tag === "Success"
       ? previewPdfAssetUrl(snapshot.navStatus.url, httpBaseUrl)
       : null;
-  const loadFailed = snapshot.navStatus._tag === "LoadFailed" ? snapshot.navStatus : null;
-  const poppedOut = serverTab ? serverPictureInPicture : Boolean(desktopOverlay?.pictureInPicture);
-  const canPopOut = serverTab
-    ? poppedOut || (pdfUrl === null && supportsServerPictureInPicture())
-    : true;
+  const poppedOut = serverPictureInPicture;
+  const canPopOut = poppedOut || (pdfUrl === null && supportsServerPictureInPicture());
 
   return (
     <MiniPlayerShell
@@ -287,7 +246,6 @@ function BrowserMiniPlayer({ threadRef, tabId, miniPlayer }: Props & { readonly 
       miniPlayer={miniPlayer}
       sourceSize={sourceSize}
       label={gt("Floating browser preview")}
-      recording={recording}
       onOpenInPanel={openInPanel}
       pillActions={
         canPopOut ? (
@@ -301,9 +259,8 @@ function BrowserMiniPlayer({ threadRef, tabId, miniPlayer }: Props & { readonly 
                     ? gt("Close popped-out preview")
                     : gt("Pop preview into separate window")
                 }
-                disabled={!serverTab && !desktopOverlay?.hasWebContents}
                 onPointerDown={(event) => event.stopPropagation()}
-                onClick={toggleNativePictureInPicture}
+                onClick={togglePictureInPicture}
               />
             }
             label={poppedOut ? gt("Close separate window") : gt("Pop into separate window")}
@@ -313,64 +270,36 @@ function BrowserMiniPlayer({ threadRef, tabId, miniPlayer }: Props & { readonly 
         ) : null
       }
     >
-      {(frame) =>
-        serverTab ? (
-          <div
-            className="pointer-events-auto absolute inset-0 overflow-hidden rounded-[inherit]"
-            style={{ zIndex: PREVIEW_MINI_PLAYER_WEBVIEW_Z_INDEX }}
-          >
-            <ServerBrowserSurface
-              ref={serverSurfaceRef}
-              environmentId={threadRef.environmentId}
-              threadId={threadRef.threadId}
-              tabId={tabId}
-              pdfUrl={pdfUrl}
-              visible
-              followSize={false}
-              controlPosition="bottom"
-              onViewport={(viewport) =>
-                useStreamedSourceSize.setState(
-                  (state) =>
-                    state?.key === viewportKey &&
-                    state.viewport.width === viewport.width &&
-                    state.viewport.height === viewport.height
-                      ? state
-                      : { key: viewportKey, viewport },
-                  true,
-                )
-              }
-              onPopup={(popupTabId) => showPreviewPopup(threadRef, popupTabId, "floating")}
-              className="size-full"
-            />
-          </div>
-        ) : (
-          <>
-            <BrowserSurfaceSlot
-              tabId={runtimeTabId}
-              visible={Boolean(desktopOverlay?.hasWebContents) && !loadFailed}
-              cornerRadius={PREVIEW_MINI_PLAYER_CORNER_RADIUS}
-              zIndex={PREVIEW_MINI_PLAYER_WEBVIEW_Z_INDEX}
-              fitSourceContent
-              layoutVersion={`${frame.x}:${frame.y}`}
-              className="absolute inset-0"
-            />
-            {loadFailed ? (
-              <div className="pointer-events-auto absolute inset-0 z-[48] overflow-hidden rounded-[inherit]">
-                <PreviewUnreachable
-                  url={loadFailed.url}
-                  code={loadFailed.code}
-                  description={loadFailed.description}
-                  onReload={() => void previewBridge?.refresh(runtimeTabId)}
-                />
-              </div>
-            ) : !desktopOverlay?.hasWebContents ? (
-              <div className="pointer-events-none absolute inset-0 z-[49] flex items-center justify-center rounded-[inherit] bg-muted text-xs text-muted-foreground">
-                <T>Reconnecting preview…</T>
-              </div>
-            ) : null}
-          </>
-        )
-      }
+      {() => (
+        <div
+          className="pointer-events-auto absolute inset-0 overflow-hidden rounded-[inherit]"
+          style={{ zIndex: PREVIEW_MINI_PLAYER_WEBVIEW_Z_INDEX }}
+        >
+          <ServerBrowserSurface
+            ref={serverSurfaceRef}
+            environmentId={threadRef.environmentId}
+            threadId={threadRef.threadId}
+            tabId={tabId}
+            pdfUrl={pdfUrl}
+            visible
+            followSize={false}
+            controlPosition="bottom"
+            onViewport={(viewport) =>
+              useStreamedSourceSize.setState(
+                (state) =>
+                  state?.key === viewportKey &&
+                  state.viewport.width === viewport.width &&
+                  state.viewport.height === viewport.height
+                    ? state
+                    : { key: viewportKey, viewport },
+                true,
+              )
+            }
+            onPopup={(popupTabId) => showPreviewPopup(threadRef, popupTabId, "floating")}
+            className="size-full"
+          />
+        </div>
+      )}
     </MiniPlayerShell>
   );
 }
@@ -442,7 +371,6 @@ function MiniPlayerShell({
   label,
   onOpenInPanel,
   pillActions,
-  recording = false,
   cornerRadius = frameCornerRadius,
   children,
 }: {
@@ -452,7 +380,6 @@ function MiniPlayerShell({
   readonly label: string;
   readonly onOpenInPanel: () => void;
   readonly pillActions?: ReactNode;
-  readonly recording?: boolean;
   readonly cornerRadius?: (frame: PreviewMiniPlayerSize) => number;
   readonly children: (frame: PreviewMiniPlayerFrame) => ReactNode;
 }) {
@@ -623,26 +550,12 @@ function MiniPlayerShell({
             }}
           >
             <div
-              role={recording ? "status" : undefined}
-              aria-label={recording ? gt("Recording preview") : undefined}
-              aria-hidden={!recording}
+              aria-hidden
               className="absolute right-0 top-0 size-2 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-data-pill-open:opacity-0 pointer-coarse:right-2.5 pointer-coarse:top-2.5"
             >
-              <span
-                className={cn(
-                  "block size-2 rounded-full shadow-sm ring-1 ring-background/70",
-                  recording
-                    ? "bg-destructive motion-safe:animate-status-pulse"
-                    : "bg-foreground/25",
-                )}
-              />
+              <span className="block size-2 rounded-full bg-foreground/25 shadow-sm ring-1 ring-background/70" />
             </div>
             <div className="pointer-events-none absolute right-0 top-0 flex h-8 cursor-grab items-center gap-0.5 rounded-lg border border-border/80 bg-popover/92 p-0.5 opacity-0 shadow-lg/20 backdrop-blur-xl transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-data-pill-open:pointer-events-auto group-data-pill-open:opacity-100 active:cursor-grabbing pointer-coarse:right-2.5 pointer-coarse:top-2.5">
-              {recording ? (
-                <span aria-hidden className="flex size-6 shrink-0 items-center justify-center">
-                  <span className="size-2 rounded-full bg-destructive motion-safe:animate-status-pulse" />
-                </span>
-              ) : null}
               <SharedTooltipTrigger
                 render={
                   <Button

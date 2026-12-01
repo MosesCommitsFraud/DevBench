@@ -4,18 +4,6 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 const shell = vi.hoisted(() => ({ openExternal: vi.fn(async (_url: string) => undefined) }));
 
-vi.mock("~/env", () => ({ isElectron: true, hasDesktopPreview: true }));
-vi.mock(import("../../state/portForwards"), async (importOriginal) => ({
-  ...(await importOriginal()),
-  canForwardPorts: () => true,
-  useForwardLocality: () => "remote" as const,
-  usePortForwards: () => [],
-  forwardPort: (async (environmentId: string, remotePort: number) => ({
-    environmentId,
-    remotePort,
-    localPort: 45000,
-  })) as never,
-}));
 vi.mock(import("../../state/session"), async (importOriginal) => ({
   ...(await importOriginal()),
   useEnvironmentScope: () => true,
@@ -81,13 +69,11 @@ it("pages servers four at a time, collapses back, and resets on thread switch", 
   await expectRows(4);
 });
 
-it("opens a remote server in the system browser through the forward a modified click starts", async () => {
+it("opens a server in the system browser on a modified click", async () => {
   shell.openExternal.mockClear();
   await using _screen = await render(panel("a"));
   await page.getByText("localhost:3000", { exact: true }).click({ modifiers: ["ControlOrMeta"] });
-  await vi.waitFor(() =>
-    expect(shell.openExternal).toHaveBeenCalledWith("http://localhost:45000/"),
-  );
+  await vi.waitFor(() => expect(shell.openExternal).toHaveBeenCalledWith("http://localhost:3000"));
 });
 
 it("shares the hover delay between adjacent server rows", async () => {

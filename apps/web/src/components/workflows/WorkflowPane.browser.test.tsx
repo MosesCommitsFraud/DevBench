@@ -60,13 +60,13 @@ vi.mock("./WorkflowThreadPane", () => ({
   useOpenThreadPage: () => state.openThreadPage,
 }));
 
-const pane = (env: string | undefined, electron = false) => (
+const pane = (env: string | undefined, desktop = false) => (
   <WorkflowPane
     environmentId={environmentId}
     runId={null}
     state={{ pane: [{ thread: "thread-2", ...(env === undefined ? {} : { env }) }] }}
     onChange={vi.fn()}
-    electron={electron}
+    desktop={desktop}
   />
 );
 
@@ -122,7 +122,7 @@ describe("WorkflowPane", () => {
       .not.toBeInTheDocument();
   });
 
-  it("keeps its header buttons clear of Windows window controls in Electron", async () => {
+  it("keeps its header buttons clear of Windows window controls in the desktop app", async () => {
     state.linked = [];
     state.openThreadPage = vi.fn();
     document.documentElement.classList.add("wco");

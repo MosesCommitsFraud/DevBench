@@ -9,7 +9,6 @@ import { openTerminalLinkInPreview } from "./openTerminalLinkInPreview";
 
 vi.mock("~/previewStateStore", () => ({
   applyPreviewServerSnapshot: vi.fn(),
-  isPreviewSupportedInRuntime: () => true,
 }));
 
 vi.mock("~/rightPanelStore", () => ({
@@ -51,6 +50,7 @@ beforeEach(() => {
   browserDefaultsMocks.resolve.mockReset();
   browserDefaultsMocks.resolve.mockResolvedValue(hydratedDefaults);
   linkTargetMocks.preference.mockReturnValue("app");
+  vi.spyOn(previewRuntime, "isPreviewAvailableFor").mockReturnValue(true);
 });
 
 afterEach(() => {

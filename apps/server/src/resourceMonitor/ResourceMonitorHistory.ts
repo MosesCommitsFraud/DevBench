@@ -208,15 +208,15 @@ export function buildResourceMonitorHistory(
         onNone: () => [],
         onSome: (desktopSnapshot) => [
           {
-            pid: desktopSnapshot.electronPid,
-            startTimeMs: desktopSnapshot.electronProcesses.find(
-              (metric) => metric.pid === desktopSnapshot.electronPid,
+            pid: desktopSnapshot.shellPid,
+            startTimeMs: desktopSnapshot.shellProcesses.find(
+              (metric) => metric.pid === desktopSnapshot.shellPid,
             )?.creationTimeMs,
           },
         ],
       });
-    const electronRootPids = new Set(recordedExternalProcesses.map((process) => process.pid));
-    const electronRootStartTimes = new Map(
+    const shellRootPids = new Set(recordedExternalProcesses.map((process) => process.pid));
+    const shellRootStartTimes = new Map(
       recordedExternalProcesses.flatMap((process) =>
         process.startTimeMs === undefined ? [] : [[process.pid, process.startTimeMs] as const],
       ),
@@ -227,8 +227,8 @@ export function buildResourceMonitorHistory(
       fallbackSampledAtMs: snapshot.sampledAtUnixMs,
       nativeSnapshot: Option.some(snapshot),
       desktopSnapshot: Option.none(),
-      electronRootPids,
-      electronRootStartTimes,
+      shellRootPids,
+      shellRootStartTimes,
       previous,
       counters,
       updatePrevious: true,

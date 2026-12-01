@@ -20,7 +20,6 @@ import {
   usePreviewMiniPlayerStore,
 } from "../../previewMiniPlayerStore";
 import {
-  previewNavStatus,
   previewStateAtom,
   previewThreadRefsAtom,
   type ThreadPreviewState,
@@ -225,8 +224,8 @@ export function floatBrowserSurface(
   tabId: string,
   state: ThreadPreviewState,
 ): void {
-  const snapshot = state.sessions[tabId] ?? null;
-  if (previewNavStatus(snapshot, state.desktopByTabId[tabId] ?? null)._tag === "Idle") return;
+  const snapshot = state.sessions[tabId];
+  if (!snapshot || snapshot.navStatus._tag === "Idle") return;
   usePreviewMiniPlayerStore.getState().open(threadRef, browserMiniPlayerSource(tabId));
 }
 

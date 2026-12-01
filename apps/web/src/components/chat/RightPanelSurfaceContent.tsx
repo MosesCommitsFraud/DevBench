@@ -3,7 +3,6 @@ import type {
   EditorId,
   EnvironmentId,
   IssueTrackerKind,
-  PreviewAnnotationPayload,
   ProjectId,
   ResolvedKeybindingsConfig,
   ScopedThreadRef,
@@ -14,7 +13,7 @@ import { scopedThreadKey } from "@devbench/client-runtime/environment";
 import { lazy, Suspense } from "react";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
-import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
+import type { DraftId } from "../../composerDraftStore";
 import type { ShortcutMatchContext } from "../../keybindings";
 import type { SideChatParentPanel } from "../../lib/sideChatPane";
 import { type RightPanelSurface, useRightPanelStore } from "../../rightPanelStore";
@@ -81,10 +80,6 @@ export function RightPanelSurfaceContent(props: {
   /** What the diff is read under, as the Changes totals are; see `useWorkspaceRevision`. */
   readonly workspaceRevision: string | null;
   readonly getShortcutContext: () => ShortcutMatchContext;
-  readonly onSendAnnotation: (
-    annotation: PreviewAnnotationPayload,
-    image: ComposerImageAttachment | null,
-  ) => void;
   readonly onCloseSurface: (surface: RightPanelSurface) => void;
   readonly terminal: RightPanelTerminalProps;
   readonly pullRequest: RightPanelPullRequestProps;
@@ -105,7 +100,6 @@ export function RightPanelSurfaceContent(props: {
             tabId={surface.resourceId}
             configuredUrls={props.configuredPreviewUrls}
             visible={visible}
-            onSendAnnotation={props.onSendAnnotation}
           />
         </Suspense>
       );

@@ -50,7 +50,7 @@ import {
 } from "../../components/desktopUpdate.logic";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { TraitsPicker } from "../chat/TraitsPicker";
-import { isElectron } from "../../env";
+import { isDesktopApp } from "../../env";
 import {
   readAppearanceModePreference,
   readThemeHalves,
@@ -1058,7 +1058,7 @@ export function GeneralSettingsPanel() {
             />
           }
         />
-        {isElectron ? (
+        {isDesktopApp ? (
           <SettingsRow
             {...setting("quit-confirmation")}
             description={<T>Hold mode also quits on two quick presses.</T>}
@@ -2522,7 +2522,7 @@ export function AboutSettingsPanel() {
             }
           />
         ) : null}
-        {isElectron || HOSTED_APP_CHANNEL ? (
+        {isDesktopApp || HOSTED_APP_CHANNEL ? (
           <AboutVersionSection />
         ) : (
           <>

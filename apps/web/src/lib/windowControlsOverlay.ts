@@ -1,12 +1,12 @@
 import { useSyncExternalStore } from "react";
 
-import { isElectron } from "~/env";
+import { isDesktopApp } from "~/env";
 
 import { isMacPlatform, isWindowsPlatform } from "./utils";
 
 const WCO_CLASS_NAME = "wco";
-const ELECTRON_CLASS_NAME = "electron";
-const ELECTRON_WINDOWS_CLASS_NAME = "electron-windows";
+const DESKTOP_CLASS_NAME = "desktop";
+const DESKTOP_WINDOWS_CLASS_NAME = "desktop-windows";
 // macOS has no overlay API; traffic lights stay inside this topbar at every zoom level.
 const MACOS_TITLEBAR_HEIGHT = 52;
 
@@ -68,7 +68,7 @@ function subscribeTitlebarArea(listener: () => void): () => void {
 }
 
 function getNativeTitlebarHeight(): number {
-  if (isElectron && isMacPlatform(navigator.platform)) return MACOS_TITLEBAR_HEIGHT;
+  if (isDesktopApp && isMacPlatform(navigator.platform)) return MACOS_TITLEBAR_HEIGHT;
   const overlay = getWindowControlsOverlay();
   return overlay?.visible ? overlay.getTitlebarAreaRect().bottom : 0;
 }
@@ -77,22 +77,22 @@ export function useNativeTitlebarHeight(): number {
   return useSyncExternalStore(subscribeTitlebarArea, getNativeTitlebarHeight, () => 0);
 }
 
-function getElectronPlatformClassNames(
+function getDesktopPlatformClassNames(
   platform: string,
 ):
-  | readonly [typeof ELECTRON_CLASS_NAME]
-  | readonly [typeof ELECTRON_CLASS_NAME, typeof ELECTRON_WINDOWS_CLASS_NAME] {
+  | readonly [typeof DESKTOP_CLASS_NAME]
+  | readonly [typeof DESKTOP_CLASS_NAME, typeof DESKTOP_WINDOWS_CLASS_NAME] {
   return isWindowsPlatform(platform)
-    ? [ELECTRON_CLASS_NAME, ELECTRON_WINDOWS_CLASS_NAME]
-    : [ELECTRON_CLASS_NAME];
+    ? [DESKTOP_CLASS_NAME, DESKTOP_WINDOWS_CLASS_NAME]
+    : [DESKTOP_CLASS_NAME];
 }
 
-export function syncDocumentElectronPlatformClasses(platform: string): () => void {
+export function syncDocumentDesktopPlatformClasses(platform: string): () => void {
   if (typeof document === "undefined") {
     return () => {};
   }
 
-  const classNames = getElectronPlatformClassNames(platform);
+  const classNames = getDesktopPlatformClassNames(platform);
   document.documentElement.classList.add(...classNames);
   return () => {
     document.documentElement.classList.remove(...classNames);

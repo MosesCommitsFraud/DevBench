@@ -139,7 +139,7 @@ function SelectPopup({
         sideOffset={sideOffset}
       >
         <SelectPrimitive.Popup
-          // Electron drag hit-testing ignores z-index; items over a drag region would swallow clicks.
+          // Drag regions can be hit-tested regardless of z-index; items over one would swallow clicks.
           className="origin-(--transform-origin) rounded-lg text-foreground outline-none [-webkit-app-region:no-drag]"
           data-slot="select-popup"
           {...props}

@@ -117,10 +117,10 @@ export const ResourceMonitorProcessCategory = Schema.Literals([
   "server-child",
   "provider-root",
   "terminal-root",
-  "electron-main",
-  "electron-renderer",
-  "electron-gpu",
-  "electron-utility",
+  "shell-main",
+  "shell-renderer",
+  "shell-gpu",
+  "shell-utility",
   "resource-monitor",
   "unknown-devbench",
 ]);
@@ -338,7 +338,7 @@ export const ResourceMonitorEvent = Schema.Union([
 ]);
 export type ResourceMonitorEvent = typeof ResourceMonitorEvent.Type;
 
-export const DesktopElectronProcessType = Schema.Literals([
+export const DesktopShellProcessType = Schema.Literals([
   "Browser",
   "Tab",
   "Utility",
@@ -349,12 +349,12 @@ export const DesktopElectronProcessType = Schema.Literals([
   "Pepper Plugin Broker",
   "Unknown",
 ]);
-export type DesktopElectronProcessType = typeof DesktopElectronProcessType.Type;
+export type DesktopShellProcessType = typeof DesktopShellProcessType.Type;
 
-export const DesktopElectronProcessMetric = Schema.Struct({
+export const DesktopShellProcessMetric = Schema.Struct({
   pid: PositiveInt,
   creationTimeMs: NonNegativeInt,
-  type: DesktopElectronProcessType,
+  type: DesktopShellProcessType,
   name: Schema.optionalKey(Schema.String),
   serviceName: Schema.optionalKey(Schema.String),
   cpuPercent: Schema.Number,
@@ -363,7 +363,7 @@ export const DesktopElectronProcessMetric = Schema.Struct({
   workingSetBytes: NonNegativeInt,
   peakWorkingSetBytes: NonNegativeInt,
 });
-export type DesktopElectronProcessMetric = typeof DesktopElectronProcessMetric.Type;
+export type DesktopShellProcessMetric = typeof DesktopShellProcessMetric.Type;
 
 const DesktopHostPowerSnapshot = Schema.Struct({
   ...HostPowerSnapshot.fields,
@@ -375,17 +375,17 @@ export const DesktopHostSnapshot = Schema.Struct({
   type: Schema.Literal("desktopHost"),
   sequence: NonNegativeInt,
   sampledAtUnixMs: NonNegativeInt,
-  electronPid: PositiveInt,
+  shellPid: PositiveInt,
   power: DesktopHostPowerSnapshot,
   speedLimitPercent: Schema.OptionFromNullOr(Schema.Number),
-  electronProcesses: Schema.Array(DesktopElectronProcessMetric),
+  shellProcesses: Schema.Array(DesktopShellProcessMetric),
 });
 export type DesktopHostSnapshot = typeof DesktopHostSnapshot.Type;
 
 export const DesktopHostHello = Schema.Struct({
   version: Schema.Literal(1),
   type: Schema.Literal("desktopHostHello"),
-  electronPid: PositiveInt,
+  shellPid: PositiveInt,
 });
 export type DesktopHostHello = typeof DesktopHostHello.Type;
 
@@ -527,8 +527,8 @@ export const ResourceMonitorProcess = Schema.Struct({
   command: Schema.String,
   status: Schema.String,
   category: ResourceMonitorProcessCategory,
-  electronType: Schema.optionalKey(DesktopElectronProcessType),
-  electronServiceName: Schema.optionalKey(Schema.String),
+  shellType: Schema.optionalKey(DesktopShellProcessType),
+  shellServiceName: Schema.optionalKey(Schema.String),
   cpuPercent: Schema.Number,
   cpuTimeMs: NonNegativeInt,
   residentBytes: NonNegativeInt,
@@ -563,7 +563,7 @@ export type ResourceMonitorAggregate = typeof ResourceMonitorAggregate.Type;
 
 export const ResourceMonitorGroups = Schema.Struct({
   backend: ResourceMonitorAggregate,
-  electron: ResourceMonitorAggregate,
+  shell: ResourceMonitorAggregate,
   monitor: ResourceMonitorAggregate,
   allT3: ResourceMonitorAggregate,
 });

@@ -1,8 +1,8 @@
 //! The desktop host channel to the server (`DesktopHostReceiver` in the server): the app reports
 //! the machine's power state, and the server asks the app to update itself, so a server the app
-//! started is never updated apart from it. The Electron shell hands the server two extra
-//! descriptors; a Windows program that is not Node cannot, so this shell creates two named pipes
-//! per launch, names them in the bootstrap, and serves only the server process it started.
+//! started is never updated apart from it. The server reads the channel from two descriptors,
+//! which a Windows program that is not Node cannot pass to a child, so the shell creates two named
+//! pipes per launch, names them in the bootstrap, and serves only the server process it started.
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -124,10 +124,10 @@ impl HostChannel {
             "type": "desktopHost",
             "sequence": sequence,
             "sampledAtUnixMs": unix_millis(),
-            "electronPid": std::process::id(),
+            "shellPid": std::process::id(),
             "power": {
                 // The contract's name for the desktop app's main process.
-                "source": "electron-main",
+                "source": "desktop-shell",
                 "idle": idle,
                 "idleSeconds": sample.idle_seconds,
                 "locked": state(locked),
@@ -140,7 +140,7 @@ impl HostChannel {
                 "updatedAt": crate::updates::now_iso(),
             },
             "speedLimitPercent": sample.speed_limit_percent,
-            "electronProcesses": [],
+            "shellProcesses": [],
         })
     }
 
@@ -158,7 +158,7 @@ impl HostChannel {
 
     async fn write_messages<W: AsyncWrite + Unpin>(self: Arc<Self>, mut pipe: W) {
         let hello =
-            json!({ "version": 1, "type": "desktopHostHello", "electronPid": std::process::id() });
+            json!({ "version": 1, "type": "desktopHostHello", "shellPid": std::process::id() });
         if write_line(&mut pipe, &hello).await.is_err() {
             return;
         }
@@ -269,8 +269,8 @@ impl HostChannel {
         self.cancelled.lock().unwrap().contains(request_id)
     }
 
-    /// Checks and downloads for the server, as the Electron shell's remote update flow does;
-    /// installing waits for the server's commit.
+    /// Checks and downloads for the server's remote update flow; installing waits for the
+    /// server's commit.
     async fn prepare_update(
         self: Arc<Self>,
         request_id: String,

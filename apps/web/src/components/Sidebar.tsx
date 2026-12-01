@@ -98,7 +98,7 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@devbench/client-runtime/state/runtime";
-import { isElectron } from "../env";
+import { isDesktopApp } from "../env";
 import {
   resolveShortcutCommand,
   shortcutLabelForCommand,
@@ -3132,7 +3132,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
   return (
     <SidebarFolderDrop>
-      <SidebarChromeHeader isElectron={isElectron} />
+      <SidebarChromeHeader isDesktopApp={isDesktopApp} />
       <SidebarContent
         ref={sidebarContentRef}
         className="min-h-full"

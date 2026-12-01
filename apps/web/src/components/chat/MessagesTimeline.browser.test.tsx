@@ -292,7 +292,6 @@ function setup() {
   environmentQuery.data = null;
 }
 
-
 describe("MessagesTimeline work rows", () => {
   it.each([
     { targetEnvironment: ENVIRONMENT_ID, href: `/${ENVIRONMENT_ID}/older-thread`, refresh: true },
@@ -933,7 +932,7 @@ describe("MessagesTimeline work rows", () => {
       (anchor) => anchor.textContent === "Example Domain",
     );
     expect(link).toBeDefined();
-    // A _blank click the app leaves to the browser goes to Electron's popup handler, which
+    // A _blank click the app leaves to the browser goes to the shell's popup handler, which
     // sends it to the system browser.
     let followedNatively = true;
     await act(async () => {

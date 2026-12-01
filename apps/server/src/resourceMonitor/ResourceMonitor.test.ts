@@ -24,7 +24,7 @@ import * as ResourceMonitor from "./ResourceMonitor.ts";
 const SERVER_PID = process.pid;
 const CODEX_PID = SERVER_PID + 1;
 const SHORT_LIVED_CHILD_PID = SERVER_PID + 2;
-const ELECTRON_PID = SERVER_PID + 3;
+const SHELL_PID = SERVER_PID + 3;
 const MONITOR_PID = SERVER_PID + 4;
 
 function processSample(
@@ -71,11 +71,11 @@ function nativeSnapshot(input: {
       ioWriteBytes: input.childWriteBytes,
     }),
     processSample({
-      pid: ELECTRON_PID,
+      pid: SHELL_PID,
       ppid: 1,
       startTimeMs: 300,
-      name: "electron",
-      command: "electron",
+      name: "devbench",
+      command: "devbench",
       cpuTimeMs: input.sequence * 20,
     }),
     processSample({
@@ -117,9 +117,9 @@ function desktopSnapshot(sampledAtUnixMs: number): DesktopHostSnapshot {
     type: "desktopHost",
     sequence: 1,
     sampledAtUnixMs,
-    electronPid: ELECTRON_PID,
+    shellPid: SHELL_PID,
     power: {
-      source: "electron-main",
+      source: "desktop-shell",
       idle: "false",
       idleSeconds: 2,
       locked: "false",
@@ -131,12 +131,12 @@ function desktopSnapshot(sampledAtUnixMs: number): DesktopHostSnapshot {
       updatedAt: sampledAt,
     },
     speedLimitPercent: Option.some(90),
-    electronProcesses: [
+    shellProcesses: [
       {
-        pid: ELECTRON_PID,
+        pid: SHELL_PID,
         creationTimeMs: 300,
         type: "Browser",
-        name: "electron",
+        name: "devbench",
         cpuPercent: 2,
         cumulativeCpuSeconds: 0.02,
         idleWakeupsPerSecond: 3,
@@ -225,7 +225,7 @@ describe("ResourceMonitor", () => {
   );
 
   it.effect(
-    "attributes an initial Electron root from the identity recorded by the native snapshot",
+    "attributes an initial desktop shell root from the identity recorded by the native snapshot",
     () =>
       Effect.gen(function* () {
         const sampledAtUnixMs = DateTime.toEpochMillis(yield* DateTime.now);
@@ -234,11 +234,11 @@ describe("ResourceMonitor", () => {
           sampledAtUnixMs,
           childCpuTimeMs: 100,
           childWriteBytes: 1_000,
-          externalProcesses: [{ pid: ELECTRON_PID, startTimeMs: 300 }],
+          externalProcesses: [{ pid: SHELL_PID, startTimeMs: 300 }],
         });
         const desktop = {
           ...desktopSnapshot(sampledAtUnixMs),
-          electronProcesses: [],
+          shellProcesses: [],
         };
         const layerNative = NativeMonitorClient.layerTest({
           sampleNow: Effect.succeed(nativeGeneration(sample, 0)),
@@ -263,10 +263,10 @@ describe("ResourceMonitor", () => {
           return yield* monitor.refresh;
         }).pipe(Effect.provide(layerMonitor));
 
-        expect(
-          snapshot.processes.find((entry) => entry.identity.pid === ELECTRON_PID)?.category,
-        ).toBe("electron-main");
-        expect(snapshot.groups.electron.processStarts).toBe(1);
+        expect(snapshot.processes.find((entry) => entry.identity.pid === SHELL_PID)?.category).toBe(
+          "shell-main",
+        );
+        expect(snapshot.groups.shell.processStarts).toBe(1);
         expect(snapshot.groups.backend.processStarts).toBe(3);
       }),
   );

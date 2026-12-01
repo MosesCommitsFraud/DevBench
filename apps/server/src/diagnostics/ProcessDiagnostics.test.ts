@@ -156,7 +156,7 @@ describe("ProcessDiagnostics", () => {
     }),
   );
 
-  it.effect("rejects Electron processes as signal targets", () =>
+  it.effect("rejects desktop shell processes as signal targets", () =>
     Effect.gen(function* () {
       const sampledAtUnixMs = DateTime.toEpochMillis(
         DateTime.makeUnsafe("2026-05-05T10:00:00.000Z"),
@@ -167,8 +167,8 @@ describe("ProcessDiagnostics", () => {
           ppid: 1,
           startTimeMs: 2_000,
           runTimeMs: 4_000,
-          name: "electron",
-          command: "electron",
+          name: "devbench",
+          command: "devbench",
           status: "Running",
           cpuPercent: 1.5,
           cpuTimeMs: 60,
@@ -185,9 +185,9 @@ describe("ProcessDiagnostics", () => {
         type: "desktopHost",
         sequence: 1,
         sampledAtUnixMs,
-        electronPid: CHILD_PID,
+        shellPid: CHILD_PID,
         power: {
-          source: "electron-main",
+          source: "desktop-shell",
           idle: "false",
           idleSeconds: 0,
           locked: "false",
@@ -199,12 +199,12 @@ describe("ProcessDiagnostics", () => {
           updatedAt: sampledAt,
         },
         speedLimitPercent: Option.none(),
-        electronProcesses: [
+        shellProcesses: [
           {
             pid: CHILD_PID,
             creationTimeMs: 2_000,
             type: "Browser",
-            name: "electron",
+            name: "devbench",
             cpuPercent: 1.5,
             idleWakeupsPerSecond: 0,
             workingSetBytes: 2_048,

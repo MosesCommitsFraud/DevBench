@@ -11,7 +11,7 @@ export interface BrowserIdentity {
   readonly maxTouchPoints: number;
 }
 
-function clientOsFromElectronPlatform(platform: string | undefined): ClientOs {
+function clientOsFromDesktopPlatform(platform: string | undefined): ClientOs {
   switch (platform) {
     case "darwin":
       return "macOS";
@@ -80,7 +80,7 @@ export function clientPresentationMetadata(input: {
       // oxlint-disable-next-line devbench/no-untranslated-copy -- client label stored on the server
       label: "DevBench Desktop",
       deviceType: "desktop",
-      os: clientOsFromElectronPlatform(input.desktopBridge.getClientPlatform()),
+      os: clientOsFromDesktopPlatform(input.desktopBridge.getClientPlatform()),
       surface: "desktop",
       ...(input.appVersion === "0.0.0" ? {} : { appVersion: input.appVersion }),
     };

@@ -1,12 +1,5 @@
 import { RefreshIcon } from "~/components/ui/refresh-icon";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Camera,
-  ExternalLink,
-  MousePointerClick,
-  PictureInPicture2,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, ExternalLink, PictureInPicture2 } from "lucide-react";
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -37,16 +30,9 @@ interface Props {
   onStopLoading: () => void;
   onSubmit: (url: string) => void;
   onOpenInBrowser?: (() => void) | undefined;
-  onCapture?: ((record: boolean) => void) | undefined;
-  captureDisabled?: boolean | undefined;
-  recording?: boolean | undefined;
   onPictureInPicture?: (() => void) | undefined;
   pictureInPicture?: boolean | undefined;
   pictureInPictureDisabled?: boolean | undefined;
-  onPickElement?: (() => void) | undefined;
-  pickActive?: boolean | undefined;
-  pickDisabled?: boolean | undefined;
-  pickDisabledReason?: string | undefined;
   trailingActions?: ReactNode;
   leadingActions?: ReactNode;
 }
@@ -67,16 +53,9 @@ export function PreviewChromeRow({
   onStopLoading,
   onSubmit,
   onOpenInBrowser,
-  onCapture,
-  captureDisabled,
-  recording,
   onPictureInPicture,
   pictureInPicture,
   pictureInPictureDisabled,
-  onPickElement,
-  pickActive,
-  pickDisabled,
-  pickDisabledReason,
   trailingActions,
   leadingActions,
 }: Props) {
@@ -226,51 +205,6 @@ export function PreviewChromeRow({
           ) : null}
         </InputGroup>
 
-        {onPickElement ? (
-          <SharedTooltipTrigger
-            render={
-              <Button
-                variant={pickActive ? "secondary" : "ghost"}
-                size="icon-xs"
-                onClick={onPickElement}
-                disabled={pickDisabled}
-                aria-label={pickActive ? gt("Cancel annotation") : gt("Annotate preview")}
-                aria-pressed={pickActive ? "true" : "false"}
-                type="button"
-              />
-            }
-            label={
-              pickDisabled && pickDisabledReason
-                ? pickDisabledReason
-                : pickActive
-                  ? gt("Cancel annotation (Esc)")
-                  : gt("Annotate elements, regions, and drawings")
-            }
-          >
-            <MousePointerClick className={cn(pickActive && "text-primary")} />
-          </SharedTooltipTrigger>
-        ) : null}
-        {onCapture ? (
-          <SharedTooltipTrigger
-            render={
-              <Button
-                variant={recording ? "secondary" : "ghost"}
-                size="icon-xs"
-                onClick={(event) => onCapture(event.shiftKey)}
-                aria-label={recording ? gt("Stop recording") : gt("Capture screenshot")}
-                type="button"
-                className="relative"
-                disabled={captureDisabled}
-              />
-            }
-            label={recording ? gt("Stop recording") : gt("Screenshot · Shift-click to record")}
-          >
-            <Camera className={cn(recording && "text-destructive")} />
-            {recording ? (
-              <span className="absolute right-0.5 top-0.5 size-1.5 motion-safe:animate-status-pulse rounded-full bg-destructive" />
-            ) : null}
-          </SharedTooltipTrigger>
-        ) : null}
         {onPictureInPicture ? (
           <SharedTooltipTrigger
             render={

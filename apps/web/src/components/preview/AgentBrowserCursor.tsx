@@ -1,59 +1,9 @@
-import type { DesktopPreviewPointerEvent } from "@devbench/contracts";
 import { MousePointer2 } from "lucide-react";
 import { useEffect, useState } from "react";
-
-import { useBrowserPointerStore } from "~/browser/browserPointerStore";
-import { useBrowserSurfaceStore } from "~/browser/browserSurfaceStore";
 
 import { agentBrowserCursorOpacity, type BrowserController } from "./agentBrowserCursorLogic";
 
 const CURSOR_ACTIVE_MS = 700;
-
-export function AgentBrowserCursor(props: {
-  readonly tabId: string;
-  readonly zoomFactor: number;
-  readonly controller: BrowserController;
-}) {
-  const { tabId, zoomFactor, controller } = props;
-  const event = useBrowserPointerStore((state) => state.byTabId[tabId] ?? null);
-  const content = useBrowserSurfaceStore((state) => state.byTabId[tabId]?.content ?? null);
-
-  if (!event) return null;
-
-  return (
-    <AgentBrowserCursorEvent
-      event={event}
-      content={content}
-      zoomFactor={zoomFactor}
-      controller={controller}
-    />
-  );
-}
-
-function AgentBrowserCursorEvent(props: {
-  readonly event: DesktopPreviewPointerEvent;
-  readonly content: {
-    readonly x: number;
-    readonly y: number;
-    readonly scale: number;
-    readonly scrollLeft: number;
-    readonly scrollTop: number;
-  } | null;
-  readonly zoomFactor: number;
-  readonly controller: BrowserController;
-}) {
-  const { event, content, zoomFactor, controller } = props;
-  const scale = zoomFactor * (content?.scale ?? 1);
-  return (
-    <AgentCursorMark
-      phase={event.phase}
-      sequence={event.sequence}
-      left={event.x * scale + (content?.x ?? 0) - (content?.scrollLeft ?? 0)}
-      top={event.y * scale + (content?.y ?? 0) - (content?.scrollTop ?? 0)}
-      controller={controller}
-    />
-  );
-}
 
 export function AgentCursorMark(props: {
   readonly phase: "move" | "click";

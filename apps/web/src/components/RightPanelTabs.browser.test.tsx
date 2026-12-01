@@ -15,7 +15,7 @@ import { subscribePreviewAction } from "./preview/previewActionBus";
 const navigateHistory = vi.hoisted(() => vi.fn());
 vi.mock("../navigationHistory", () => ({ canNavigateHistory: () => true, navigateHistory }));
 
-// Chromium starts a gesture scroll, and Electron reports its begin, only for a
+// Chromium starts a gesture scroll, and the shell reports its begin, only for a
 // wheel event the page did not preventDefault; it then scrolls the latched scroller.
 function trackpad() {
   const begin = new Set<() => void>();
@@ -96,7 +96,6 @@ describe("RightPanelTabs", () => {
           activeSurfaceId={null}
           pendingSurfaceIds={new Set()}
           previewSessions={{}}
-          desktopByTabId={{}}
           terminalLabelsById={new Map(surfaces.map((surface) => [surface.id, "Terminal"]))}
           onActivate={noop}
           onCloseSurface={noop}
@@ -170,7 +169,6 @@ function panel(activeSurface: RightPanelSurface) {
     activeSurfaceId: activeSurface.id,
     pendingSurfaceIds: new Set(),
     previewSessions: {},
-    desktopByTabId: {},
     terminalLabelsById: new Map(),
     onActivate: noop,
     onCloseSurface: noop,

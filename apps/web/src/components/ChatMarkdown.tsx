@@ -148,7 +148,7 @@ import {
   markdownFileEditorTarget,
   resolveMarkdownFileHostPath,
 } from "../markdownFileHostPath";
-import { isElectron } from "../env";
+import { isDesktopApp } from "../env";
 import { readLocalApi } from "../localApi";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { hostEnvironmentIdAtom } from "../state/primaryEnvironment";
@@ -189,7 +189,7 @@ import { sourceControlClients } from "@devbench/client-runtime/source-control-cl
 import { useOpenChangeRequestLink } from "~/lib/openPullRequestLink";
 import { textDirection } from "~/textDirection";
 import { useOpenLink } from "../browser/useOpenLink";
-import { loopbackWebPort, useOpenInSystemBrowser } from "../browser/useOpenInSystemBrowser";
+import { loopbackWebPort, systemBrowserOpener } from "../browser/systemBrowserOpener";
 import { writeTextToClipboard } from "../hooks/useCopyToClipboard";
 import { isPreviewAvailableFor } from "../browser/previewRuntime";
 import {
@@ -799,7 +799,7 @@ function useChatMarkdownState(
   const openChangeRequestLink = useOpenChangeRequestLink(threadRef, pullRequestPanelRef);
   const openIssueLink = useOpenIssueLink(threadRef, pullRequestPanelRef);
   const openDeferredMarkdownLink = useOpenLink(threadRef);
-  const openInSystemBrowser = useOpenInSystemBrowser(environmentId);
+  const openInSystemBrowser = systemBrowserOpener(environmentId);
   const openExternalLink = (href: string) =>
     openInSystemBrowser(href).catch((cause: unknown) => {
       reportMarkdownActionFailure({ operation: "open-link-external", target: href }, cause);
@@ -1469,7 +1469,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
               // Editor links also go over IPC: the desktop popup handler only passes web links.
               // Localhost links too, on every client: the environment's loopback may be another machine's.
               if (
-                (isElectron && (event.altKey || isLocalEditorFileHref(href))) ||
+                (isDesktopApp && (event.altKey || isLocalEditorFileHref(href))) ||
                 loopbackWebPort(href) !== null
               ) {
                 event.preventDefault();
@@ -1495,7 +1495,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
             if (
               event.button !== 1 ||
               !href ||
-              !((isElectron && isLocalEditorFileHref(href)) || loopbackWebPort(href) !== null)
+              !((isDesktopApp && isLocalEditorFileHref(href)) || loopbackWebPort(href) !== null)
             )
               return;
             event.preventDefault();

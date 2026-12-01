@@ -16,7 +16,7 @@ import {
 } from "./NativeMonitorClient.ts";
 
 const basePower: HostPowerSnapshot = {
-  source: "electron-main",
+  source: "desktop-shell",
   idle: "false",
   idleSeconds: 0,
   locked: "false",

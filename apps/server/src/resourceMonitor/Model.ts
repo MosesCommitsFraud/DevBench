@@ -1,5 +1,5 @@
 import type {
-  DesktopElectronProcessMetric,
+  DesktopShellProcessMetric,
   DesktopHostSnapshot,
   ResourceMonitorProcessSample,
   ResourceMonitorSnapshotEvent,
@@ -11,7 +11,7 @@ import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 
 const MAX_DELTA_INTERVAL_MS = 30_000;
-const ELECTRON_IDENTITY_TOLERANCE_MS = 2_000;
+const SHELL_IDENTITY_TOLERANCE_MS = 2_000;
 
 export interface ProcessState {
   readonly process: ResourceMonitorProcess;
@@ -28,7 +28,7 @@ export interface GroupCounters {
 
 export interface SampleCounters {
   readonly backend: GroupCounters;
-  readonly electron: GroupCounters;
+  readonly shell: GroupCounters;
   readonly monitor: GroupCounters;
   readonly allT3: GroupCounters;
 }
@@ -47,8 +47,8 @@ export interface MergeProcessesInput {
   readonly fallbackSampledAtMs: number;
   readonly nativeSnapshot: Option.Option<ResourceMonitorSnapshotEvent>;
   readonly desktopSnapshot: Option.Option<DesktopHostSnapshot>;
-  readonly electronRootPids?: ReadonlySet<number>;
-  readonly electronRootStartTimes?: ReadonlyMap<number, number>;
+  readonly shellRootPids?: ReadonlySet<number>;
+  readonly shellRootStartTimes?: ReadonlyMap<number, number>;
   readonly previous: ReadonlyMap<string, ProcessState>;
   readonly counters: SampleCounters;
   readonly updatePrevious: boolean;
@@ -62,7 +62,7 @@ export interface MergeProcessesResult {
   readonly counters: SampleCounters;
   readonly groups: {
     readonly backend: ResourceMonitorAggregate;
-    readonly electron: ResourceMonitorAggregate;
+    readonly shell: ResourceMonitorAggregate;
     readonly monitor: ResourceMonitorAggregate;
     readonly allT3: ResourceMonitorAggregate;
   };
@@ -79,7 +79,7 @@ const emptyGroupCounters = (): GroupCounters => ({
 
 export const emptySampleCounters = (): SampleCounters => ({
   backend: emptyGroupCounters(),
-  electron: emptyGroupCounters(),
+  shell: emptyGroupCounters(),
   monitor: emptyGroupCounters(),
   allT3: emptyGroupCounters(),
 });
@@ -92,49 +92,47 @@ function finiteNonNegative(value: number): number {
   return Number.isFinite(value) ? Math.max(0, value) : 0;
 }
 
-function categoryGroup(
-  category: ResourceMonitorProcessCategory,
-): "backend" | "electron" | "monitor" {
+function categoryGroup(category: ResourceMonitorProcessCategory): "backend" | "shell" | "monitor" {
   if (category === "resource-monitor") return "monitor";
-  if (category.startsWith("electron-")) return "electron";
+  if (category.startsWith("shell-")) return "shell";
   return "backend";
 }
 
-function electronCategory(metric: DesktopElectronProcessMetric): ResourceMonitorProcessCategory {
+function shellCategory(metric: DesktopShellProcessMetric): ResourceMonitorProcessCategory {
   switch (metric.type) {
     case "Browser":
-      return "electron-main";
+      return "shell-main";
     case "Tab":
-      return "electron-renderer";
+      return "shell-renderer";
     case "GPU":
-      return "electron-gpu";
+      return "shell-gpu";
     default:
-      return "electron-utility";
+      return "shell-utility";
   }
 }
 
-function inferredElectronCategory(
+function inferredShellCategory(
   process: ResourceMonitorProcessSample,
 ): ResourceMonitorProcessCategory {
   const command = process.command.toLowerCase();
-  if (command.includes("--type=renderer")) return "electron-renderer";
-  if (command.includes("--type=gpu-process")) return "electron-gpu";
-  return "electron-utility";
+  if (command.includes("--type=renderer")) return "shell-renderer";
+  if (command.includes("--type=gpu-process")) return "shell-gpu";
+  return "shell-utility";
 }
 
-function matchElectronMetric(
+function matchShellMetric(
   process: ResourceMonitorProcessSample,
-  metricsByPid: ReadonlyMap<number, DesktopElectronProcessMetric>,
-): DesktopElectronProcessMetric | undefined {
+  metricsByPid: ReadonlyMap<number, DesktopShellProcessMetric>,
+): DesktopShellProcessMetric | undefined {
   const metric = metricsByPid.get(process.pid);
   if (!metric) return undefined;
-  return Math.abs(metric.creationTimeMs - process.startTimeMs) <= ELECTRON_IDENTITY_TOLERANCE_MS
+  return Math.abs(metric.creationTimeMs - process.startTimeMs) <= SHELL_IDENTITY_TOLERANCE_MS
     ? metric
     : undefined;
 }
 
 function syntheticNativeSample(
-  metric: DesktopElectronProcessMetric,
+  metric: DesktopShellProcessMetric,
   sampledAtMs: number,
   previous: ProcessState | undefined,
 ): ResourceMonitorProcessSample {
@@ -187,19 +185,19 @@ function processDepths(
   return depths;
 }
 
-function isElectronDescendant(
+function isShellDescendant(
   pid: number,
   processesByPid: ReadonlyMap<number, ResourceMonitorProcessSample>,
-  electronPids: ReadonlySet<number>,
+  shellPids: ReadonlySet<number>,
   serverPid: number,
 ): boolean {
   const visited = new Set<number>();
   let currentPid = pid;
   while (!visited.has(currentPid)) {
     visited.add(currentPid);
-    // The backend's children belong to the backend even when Electron launched it.
+    // The backend's children belong to the backend even when the desktop shell launched it.
     if (currentPid === serverPid) return false;
-    if (electronPids.has(currentPid)) return true;
+    if (shellPids.has(currentPid)) return true;
     const current = processesByPid.get(currentPid);
     if (!current || current.ppid <= 0 || current.ppid === currentPid) return false;
     currentPid = current.ppid;
@@ -207,16 +205,16 @@ function isElectronDescendant(
   return false;
 }
 
-function hasElectronAncestor(
+function hasShellAncestor(
   process: ResourceMonitorProcessSample,
   processesByPid: ReadonlyMap<number, ResourceMonitorProcessSample>,
-  electronPids: ReadonlySet<number>,
+  shellPids: ReadonlySet<number>,
 ): boolean {
   const visited = new Set<number>();
   let currentPid = process.ppid;
   while (currentPid > 0 && !visited.has(currentPid)) {
     visited.add(currentPid);
-    if (electronPids.has(currentPid)) return true;
+    if (shellPids.has(currentPid)) return true;
     const current = processesByPid.get(currentPid);
     if (!current || current.ppid === currentPid) return false;
     currentPid = current.ppid;
@@ -294,7 +292,7 @@ function applyLifecycleCounters(input: {
   readonly previous: ReadonlyMap<string, ProcessState>;
 }): SampleCounters {
   let backend = input.counters.backend;
-  let electron = input.counters.electron;
+  let shell = input.counters.shell;
   let monitor = input.counters.monitor;
   let allT3 = input.counters.allT3;
   for (const processDelta of input.deltas) {
@@ -303,8 +301,8 @@ function applyLifecycleCounters(input: {
       case "backend":
         backend = incrementCounters(backend, processDelta);
         break;
-      case "electron":
-        electron = incrementCounters(electron, processDelta);
+      case "shell":
+        shell = incrementCounters(shell, processDelta);
         break;
       case "monitor":
         monitor = incrementCounters(monitor, processDelta);
@@ -320,8 +318,8 @@ function applyLifecycleCounters(input: {
       case "backend":
         backend = incrementCounters(backend, { processStarts: 1 });
         break;
-      case "electron":
-        electron = incrementCounters(electron, { processStarts: 1 });
+      case "shell":
+        shell = incrementCounters(shell, { processStarts: 1 });
         break;
       case "monitor":
         monitor = incrementCounters(monitor, { processStarts: 1 });
@@ -337,8 +335,8 @@ function applyLifecycleCounters(input: {
       case "backend":
         backend = incrementCounters(backend, { processExits: 1 });
         break;
-      case "electron":
-        electron = incrementCounters(electron, { processExits: 1 });
+      case "shell":
+        shell = incrementCounters(shell, { processExits: 1 });
         break;
       case "monitor":
         monitor = incrementCounters(monitor, { processExits: 1 });
@@ -347,7 +345,7 @@ function applyLifecycleCounters(input: {
     allT3 = incrementCounters(allT3, { processExits: 1 });
   }
 
-  return { backend, electron, monitor, allT3 };
+  return { backend, shell, monitor, allT3 };
 }
 
 function aggregate(
@@ -380,9 +378,9 @@ export function mergeProcesses(input: MergeProcessesInput): MergeProcessesResult
     onNone: () => [] as ReadonlyArray<ResourceMonitorProcessSample>,
     onSome: (snapshot) => snapshot.processes,
   });
-  const electronMetrics = Option.match(input.desktopSnapshot, {
-    onNone: () => [] as ReadonlyArray<DesktopElectronProcessMetric>,
-    onSome: (snapshot) => snapshot.electronProcesses,
+  const shellMetrics = Option.match(input.desktopSnapshot, {
+    onNone: () => [] as ReadonlyArray<DesktopShellProcessMetric>,
+    onSome: (snapshot) => snapshot.shellProcesses,
   });
   const sampledAtMs = Option.match(input.nativeSnapshot, {
     onNone: () =>
@@ -406,8 +404,8 @@ export function mergeProcesses(input: MergeProcessesInput): MergeProcessesResult
   );
   const nativeProcessPids = new Set(nativeProcesses.map((process) => process.pid));
   const nativeByPid = new Map(nativeProcesses.map((process) => [process.pid, process]));
-  const metricsByPid = new Map<number, DesktopElectronProcessMetric>();
-  for (const metric of electronMetrics) {
+  const metricsByPid = new Map<number, DesktopShellProcessMetric>();
+  for (const metric of shellMetrics) {
     const nativeProcess = nativeByPid.get(metric.pid);
     if (!nativeProcess) {
       nativeByPid.set(
@@ -422,45 +420,43 @@ export function mergeProcesses(input: MergeProcessesInput): MergeProcessesResult
       continue;
     }
     if (
-      Math.abs(metric.creationTimeMs - nativeProcess.startTimeMs) <= ELECTRON_IDENTITY_TOLERANCE_MS
+      Math.abs(metric.creationTimeMs - nativeProcess.startTimeMs) <= SHELL_IDENTITY_TOLERANCE_MS
     ) {
       metricsByPid.set(metric.pid, metric);
     }
   }
   const processes = [...nativeByPid.values()];
   const processesByPid = new Map(processes.map((process) => [process.pid, process]));
-  const requestedElectronRootPids = input.electronRootPids ?? new Set<number>();
-  const explicitElectronRootPids = new Set(
-    [...requestedElectronRootPids].filter((pid) => {
+  const requestedShellRootPids = input.shellRootPids ?? new Set<number>();
+  const explicitShellRootPids = new Set(
+    [...requestedShellRootPids].filter((pid) => {
       const process = processesByPid.get(pid);
       if (!process) return false;
-      const expectedStartTime = input.electronRootStartTimes?.get(pid);
+      const expectedStartTime = input.shellRootStartTimes?.get(pid);
       if (expectedStartTime !== undefined) {
-        return Math.abs(process.startTimeMs - expectedStartTime) <= ELECTRON_IDENTITY_TOLERANCE_MS;
+        return Math.abs(process.startTimeMs - expectedStartTime) <= SHELL_IDENTITY_TOLERANCE_MS;
       }
       if (metricsByPid.has(pid)) return true;
       return [...input.previous.values()].some(
         (previous) =>
-          previous.process.category === "electron-main" &&
+          previous.process.category === "shell-main" &&
           previous.process.identity.pid === pid &&
           previous.process.identity.startTimeMs === process.startTimeMs,
       );
     }),
   );
-  const electronPids = new Set([...metricsByPid.keys(), ...explicitElectronRootPids]);
-  const electronRootPids = [
-    ...explicitElectronRootPids,
-    ...[...electronPids]
+  const shellPids = new Set([...metricsByPid.keys(), ...explicitShellRootPids]);
+  const shellRootPids = [
+    ...explicitShellRootPids,
+    ...[...shellPids]
       .filter((pid) => {
-        if (explicitElectronRootPids.has(pid)) return false;
+        if (explicitShellRootPids.has(pid)) return false;
         const process = processesByPid.get(pid);
-        return process === undefined
-          ? true
-          : !hasElectronAncestor(process, processesByPid, electronPids);
+        return process === undefined ? true : !hasShellAncestor(process, processesByPid, shellPids);
       })
       .toSorted((left, right) => left - right),
   ].filter((pid, index, values) => values.indexOf(pid) === index);
-  const rootPids = [input.serverPid, ...electronRootPids];
+  const rootPids = [input.serverPid, ...shellRootPids];
   const roots = new Set(rootPids);
   const depths = processDepths(processes, roots);
   const childrenByParent = new Map<number, number[]>();
@@ -500,18 +496,18 @@ export function mergeProcesses(input: MergeProcessesInput): MergeProcessesResult
           elapsedMs,
         })
       : 0;
-    const electronMetric = matchElectronMetric(process, metricsByPid);
+    const shellMetric = matchShellMetric(process, metricsByPid);
     const category: ResourceMonitorProcessCategory =
       process.pid === input.serverPid
         ? "server"
         : Option.contains(input.sidecarPid, process.pid)
           ? "resource-monitor"
-          : explicitElectronRootPids.has(process.pid)
-            ? "electron-main"
-            : electronMetric
-              ? electronCategory(electronMetric)
-              : isElectronDescendant(process.pid, processesByPid, electronPids, input.serverPid)
-                ? inferredElectronCategory(process)
+          : explicitShellRootPids.has(process.pid)
+            ? "shell-main"
+            : shellMetric
+              ? shellCategory(shellMetric)
+              : isShellDescendant(process.pid, processesByPid, shellPids, input.serverPid)
+                ? inferredShellCategory(process)
                 : "server-child";
     const firstSeenAt = previous?.process.firstSeenAt ?? DateTime.makeUnsafe(sampledAtMs);
     const preservePreviousRates = !input.updatePrevious && previous !== undefined;
@@ -534,14 +530,14 @@ export function mergeProcesses(input: MergeProcessesInput): MergeProcessesResult
       command: process.command,
       status: process.status,
       category,
-      ...(electronMetric ? { electronType: electronMetric.type } : {}),
-      ...(electronMetric?.serviceName ? { electronServiceName: electronMetric.serviceName } : {}),
+      ...(shellMetric ? { shellType: shellMetric.type } : {}),
+      ...(shellMetric?.serviceName ? { shellServiceName: shellMetric.serviceName } : {}),
       cpuPercent: finiteNonNegative(cpuPercent),
       cpuTimeMs: process.cpuTimeMs,
       residentBytes: process.residentBytes,
       peakResidentBytes: Math.max(
         process.residentBytes,
-        electronMetric?.peakWorkingSetBytes ?? 0,
+        shellMetric?.peakWorkingSetBytes ?? 0,
         previous?.process.peakResidentBytes ?? 0,
       ),
       virtualBytes: process.virtualBytes,
@@ -558,7 +554,7 @@ export function mergeProcesses(input: MergeProcessesInput): MergeProcessesResult
           ? finiteNonNegative((ioWriteDelta * 1_000) / elapsedMs)
           : 0,
       ioSemantics: process.ioSemantics,
-      ...(electronMetric ? { idleWakeupsPerSecond: electronMetric.idleWakeupsPerSecond } : {}),
+      ...(shellMetric ? { idleWakeupsPerSecond: shellMetric.idleWakeupsPerSecond } : {}),
       runTimeMs: process.runTimeMs,
       firstSeenAt,
       lastSeenAt: DateTime.makeUnsafe(sampledAtMs),
@@ -590,9 +586,7 @@ export function mergeProcesses(input: MergeProcessesInput): MergeProcessesResult
   const backendProcesses = ordered.filter(
     (process) => categoryGroup(process.category) === "backend",
   );
-  const electronProcesses = ordered.filter(
-    (process) => categoryGroup(process.category) === "electron",
-  );
+  const shellProcesses = ordered.filter((process) => categoryGroup(process.category) === "shell");
   const monitorProcesses = ordered.filter(
     (process) => categoryGroup(process.category) === "monitor",
   );
@@ -604,7 +598,7 @@ export function mergeProcesses(input: MergeProcessesInput): MergeProcessesResult
     counters,
     groups: {
       backend: aggregate(backendProcesses, counters.backend),
-      electron: aggregate(electronProcesses, counters.electron),
+      shell: aggregate(shellProcesses, counters.shell),
       monitor: aggregate(monitorProcesses, counters.monitor),
       allT3: aggregate(ordered, counters.allT3),
     },

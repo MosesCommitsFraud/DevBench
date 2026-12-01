@@ -14,7 +14,6 @@ import {
   applyPreviewServerSnapshot,
   beginPreviewSessionClose,
   cancelPreviewSessionClose,
-  type DesktopPreviewOverlay,
   reconcilePreviewServerSessions,
   resetPreviewStateForTests,
   type ThreadPreviewState,
@@ -209,15 +208,9 @@ describe("floatBrowserSurface", () => {
     canGoForward: false,
     updatedAt: "2026-01-01T00:00:00.000Z",
   });
-  const state = (
-    snapshot: PreviewSessionSnapshot,
-    desktopNavStatus?: PreviewSessionSnapshot["navStatus"],
-  ) => ({
+  const state = (snapshot: PreviewSessionSnapshot) => ({
     ...previewStateTesting.EMPTY_THREAD_PREVIEW_STATE,
     sessions: { tab_a: snapshot },
-    desktopByTabId: desktopNavStatus
-      ? { tab_a: { navStatus: desktopNavStatus } as DesktopPreviewOverlay }
-      : {},
   });
   const loading = { _tag: "Loading", url: "http://localhost:5173/", title: "" } as const;
 
@@ -227,12 +220,6 @@ describe("floatBrowserSurface", () => {
     expect(miniPlayerSource()).toBeUndefined();
 
     floatBrowserSurface(ref, "tab_a", state(tab(loading)));
-    expect(miniPlayerSource()).toEqual(browserMiniPlayerSource("tab_a"));
-  });
-
-  it("follows the desktop page when the server snapshot has not caught up", () => {
-    setup();
-    floatBrowserSurface(ref, "tab_a", state(tab({ _tag: "Idle" }), loading));
     expect(miniPlayerSource()).toEqual(browserMiniPlayerSource("tab_a"));
   });
 });

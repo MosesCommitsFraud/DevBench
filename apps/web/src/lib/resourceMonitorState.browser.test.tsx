@@ -100,7 +100,7 @@ function setup({ retryFails = false, holdRetry = false } = {}) {
     readAt,
     sampleIntervalMs: 1000,
     processes: [],
-    groups: { backend: aggregate, electron: aggregate, monitor: aggregate, allT3: aggregate },
+    groups: { backend: aggregate, shell: aggregate, monitor: aggregate, allT3: aggregate },
     power: {
       source: "unknown",
       idle: "unknown",
@@ -350,7 +350,7 @@ it("shows process counts, I/O totals and the process scan in German", async () =
       groups: {
         ...groups,
         backend: { ...groups.backend, processCount: 3 },
-        electron: { ...groups.electron, processCount: 1 },
+        shell: { ...groups.shell, processCount: 1 },
         allT3: { ...groups.allT3, ioReadBytes: 512, ioWriteBytes: 300 },
       },
       health: { ...health, scannedProcessCount: 40, retainedProcessCount: 12 },

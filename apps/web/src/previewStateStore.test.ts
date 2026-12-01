@@ -1,4 +1,4 @@
-import { scopedThreadKey, scopeThreadRef } from "@devbench/client-runtime/environment";
+import { scopeThreadRef } from "@devbench/client-runtime/environment";
 import {
   type EnvironmentId,
   type PreviewEvent,
@@ -9,18 +9,15 @@ import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import {
   __testing,
-  applyPreviewDesktopState,
   applyPreviewServerEvent as applyPreviewServerEventImpl,
   applyPreviewServerSnapshot,
   beginPreviewSessionClose,
   cancelPreviewSessionClose,
-  previewStateAtom,
   readThreadPreviewState,
   reconcilePreviewServerSessions,
   resetPreviewStateForTests,
   setActivePreviewTab,
 } from "./previewStateStore";
-import { appAtomRegistry } from "./rpc/atomRegistry";
 
 const environmentId = "env-1" as EnvironmentId;
 const ref = scopeThreadRef(environmentId, ThreadId.make("thread-1"));
@@ -167,77 +164,16 @@ describe("previewStateStore (single-tab)", () => {
     expect(state.snapshot).toEqual(snapshot);
   });
 
-  it("does not publish duplicate desktop browser state", () => {
-    const snapshot = makeSnapshot();
-    applyPreviewServerSnapshot(ref, snapshot);
-    const overlay = {
-      hasWebContents: true,
-      navStatus: { _tag: "Idle" as const },
-      canGoBack: true,
-      canGoForward: false,
-      loading: false,
-      zoomFactor: 1,
-      pictureInPicture: false,
-      colorScheme: "system" as const,
-      audioMuted: false,
-      audible: false,
-      controller: "none" as const,
-      favicon: {
-        dataUrl: "data:image/png;base64,AA==",
-        pageUrl: "https://example.com",
-        capturedAt: 1,
-      },
-    };
-    let updateCount = 0;
-    const unsubscribe = appAtomRegistry.subscribe(previewStateAtom(scopedThreadKey(ref)), () => {
-      updateCount += 1;
-    });
-
-    applyPreviewDesktopState(ref, snapshot.tabId, overlay);
-    applyPreviewDesktopState(ref, snapshot.tabId, { ...overlay, favicon: { ...overlay.favicon } });
-    const loaded = {
-      ...overlay,
-      navStatus: { _tag: "Success" as const, url: "https://example.com/", title: "Example" },
-    };
-    applyPreviewDesktopState(ref, snapshot.tabId, loaded);
-    applyPreviewDesktopState(ref, snapshot.tabId, {
-      ...loaded,
-      navStatus: { ...loaded.navStatus },
-    });
-    applyPreviewDesktopState(ref, snapshot.tabId, {
-      ...loaded,
-      navStatus: { ...loaded.navStatus, url: "https://example.com/next" },
-    });
-    unsubscribe();
-
-    expect(updateCount).toBe(3);
-  });
-
-  it("retains multiple tabs and switches active desktop state", () => {
+  it("retains multiple tabs and switches the active tab", () => {
     const first = makeSnapshot();
     const second = { ...makeSnapshot(), tabId: "tab_2", updatedAt: "2026-01-02T00:00:00.000Z" };
     applyPreviewServerSnapshot(ref, first);
     applyPreviewServerSnapshot(ref, second);
-    applyPreviewDesktopState(ref, first.tabId, {
-      hasWebContents: true,
-      navStatus: { _tag: "Idle" as const },
-      canGoBack: true,
-      canGoForward: false,
-      loading: false,
-      zoomFactor: 1,
-      pictureInPicture: false,
-      colorScheme: "system",
-      audioMuted: false,
-      audible: false,
-      controller: "none",
-      favicon: null,
-    });
     setActivePreviewTab(ref, first.tabId);
 
     const state = readThreadPreviewState(ref);
     expect(Object.keys(state.sessions)).toEqual([first.tabId, second.tabId]);
     expect(state.snapshot?.tabId).toBe(first.tabId);
-    expect(state.desktopOverlay?.canGoBack).toBe(true);
   });
 
   it("reconciles an authoritative session list without focusing a background tab", () => {
@@ -248,20 +184,6 @@ describe("previewStateStore (single-tab)", () => {
     });
     applyPreviewServerSnapshot(ref, stale);
     applyPreviewServerSnapshot(ref, active);
-    applyPreviewDesktopState(ref, stale.tabId, {
-      hasWebContents: true,
-      navStatus: { _tag: "Idle" as const },
-      canGoBack: false,
-      canGoForward: false,
-      loading: false,
-      zoomFactor: 1,
-      pictureInPicture: false,
-      colorScheme: "system",
-      audioMuted: false,
-      audible: false,
-      controller: "none",
-      favicon: null,
-    });
 
     reconcilePreviewServerSessions(ref, { sessions: [active], serverEpoch, revision: 1 });
 
@@ -269,7 +191,6 @@ describe("previewStateStore (single-tab)", () => {
     expect(Object.keys(state.sessions)).toEqual([active.tabId]);
     expect(state.activeTabId).toBe(active.tabId);
     expect(state.snapshot).toEqual(active);
-    expect(state.desktopByTabId[stale.tabId]).toBeUndefined();
   });
 
   it("keeps the state object when a refetched list changes nothing", () => {
@@ -380,20 +301,6 @@ describe("previewStateStore (single-tab)", () => {
       snapshot: previous,
     });
     beginPreviewSessionClose(ref, previous.tabId);
-    applyPreviewDesktopState(ref, previous.tabId, {
-      hasWebContents: true,
-      navStatus: { _tag: "Idle" as const },
-      canGoBack: false,
-      canGoForward: false,
-      loading: false,
-      zoomFactor: 1,
-      pictureInPicture: false,
-      colorScheme: "system",
-      audioMuted: false,
-      audible: false,
-      controller: "none",
-      favicon: null,
-    });
     const restarted = makeSnapshot({
       navStatus: { _tag: "Success", url: "https://new.example", title: "New" },
       updatedAt: "2026-01-01T00:00:01.000Z",
@@ -407,8 +314,6 @@ describe("previewStateStore (single-tab)", () => {
     const state = readThreadPreviewState(ref);
     expect(state.sessions[restarted.tabId]).toEqual(restarted);
     expect(state.suppressedTabIds).toEqual(new Set());
-    expect(state.desktopByTabId).toEqual({});
-    expect(state.desktopOverlay).toBeNull();
   });
 
   it("does not replace a streamed snapshot with older SWR data", () => {

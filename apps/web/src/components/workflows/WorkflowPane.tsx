@@ -35,13 +35,13 @@ export default function WorkflowPane({
   runId,
   state,
   onChange,
-  electron = false,
+  desktop = false,
 }: {
   readonly environmentId: EnvironmentId;
   readonly runId: string | null;
   readonly state: WorkflowPaneState;
   readonly onChange: (next: WorkflowPaneState) => void;
-  readonly electron?: boolean;
+  readonly desktop?: boolean;
 }) {
   const gt = useGT();
   const detail = useEnvironmentQuery(
@@ -88,7 +88,7 @@ export default function WorkflowPane({
       <div
         className={cn(
           "flex h-(--workspace-topbar-height) shrink-0 items-center gap-1 border-b ps-2 pe-2",
-          electron && "drag-region wco:pr-(--workspace-native-controls-inset)",
+          desktop && "drag-region wco:pr-(--workspace-native-controls-inset)",
         )}
       >
         <div
@@ -96,7 +96,7 @@ export default function WorkflowPane({
           aria-label={gt("Open beside the run")}
           className={cn(
             "me-auto flex min-w-0 gap-0.5 overflow-x-auto",
-            electron && "[-webkit-app-region:no-drag]",
+            desktop && "[-webkit-app-region:no-drag]",
           )}
         >
           {tabs.map((tab, index) => (

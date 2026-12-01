@@ -151,14 +151,14 @@ export const make = Effect.fn("resourceMonitor.resourceMonitor.make")(function* 
   const desktopSubscription = yield* desktopReceiver.subscribe;
   const initialDesktop = desktopSubscription.latest;
   if (Option.isSome(initialDesktop)) {
-    const electronRoot = initialDesktop.value.electronProcesses.find(
-      (process) => process.pid === initialDesktop.value.electronPid,
+    const shellRoot = initialDesktop.value.shellProcesses.find(
+      (process) => process.pid === initialDesktop.value.shellPid,
     );
     yield* nativeClient
       .setExternalProcesses([
         {
-          pid: initialDesktop.value.electronPid,
-          ...(electronRoot === undefined ? {} : { startTimeMs: electronRoot.creationTimeMs }),
+          pid: initialDesktop.value.shellPid,
+          ...(shellRoot === undefined ? {} : { startTimeMs: shellRoot.creationTimeMs }),
         },
       ])
       .pipe(Effect.ignore);
@@ -263,17 +263,17 @@ export const make = Effect.fn("resourceMonitor.resourceMonitor.make")(function* 
           desktopReceiver.health,
           attribution.snapshot,
         ]);
-        const recordedElectronRoots = Option.match(nativeSnapshot, {
+        const recordedShellRoots = Option.match(nativeSnapshot, {
           onNone: () => [],
           onSome: (snapshot) => snapshot.externalProcesses ?? [],
         });
-        const electronRootPids = new Set(recordedElectronRoots.map((process) => process.pid));
+        const shellRootPids = new Set(recordedShellRoots.map((process) => process.pid));
         Option.match(desktopSnapshot, {
           onNone: () => undefined,
-          onSome: (desktop) => electronRootPids.add(desktop.electronPid),
+          onSome: (desktop) => shellRootPids.add(desktop.shellPid),
         });
-        const electronRootStartTimes = new Map(
-          recordedElectronRoots.flatMap((process) =>
+        const shellRootStartTimes = new Map(
+          recordedShellRoots.flatMap((process) =>
             process.startTimeMs === undefined ? [] : [[process.pid, process.startTimeMs] as const],
           ),
         );
@@ -283,8 +283,8 @@ export const make = Effect.fn("resourceMonitor.resourceMonitor.make")(function* 
           fallbackSampledAtMs: DateTime.toEpochMillis(current.latest.readAt),
           nativeSnapshot,
           desktopSnapshot,
-          electronRootPids,
-          electronRootStartTimes,
+          shellRootPids,
+          shellRootStartTimes,
           previous: current.previous,
           counters: current.counters,
           updatePrevious: input.updatePrevious,
@@ -332,14 +332,14 @@ export const make = Effect.fn("resourceMonitor.resourceMonitor.make")(function* 
   const ingestDesktop =
     /* Desktop samples arrive continuously; avoid a span per sample. */
     Effect.fnUntraced(function* (snapshot: DesktopHostSnapshot) {
-      const electronRoot = snapshot.electronProcesses.find(
-        (process) => process.pid === snapshot.electronPid,
+      const shellRoot = snapshot.shellProcesses.find(
+        (process) => process.pid === snapshot.shellPid,
       );
       yield* nativeClient
         .setExternalProcesses([
           {
-            pid: snapshot.electronPid,
-            ...(electronRoot === undefined ? {} : { startTimeMs: electronRoot.creationTimeMs }),
+            pid: snapshot.shellPid,
+            ...(shellRoot === undefined ? {} : { startTimeMs: shellRoot.creationTimeMs }),
           },
         ])
         .pipe(Effect.ignore);

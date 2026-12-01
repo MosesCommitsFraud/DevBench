@@ -27,7 +27,7 @@ export const HostPowerSource = Schema.Literals([
   "node-macos-native",
   "node-linux",
   "node-windows",
-  "electron-main",
+  "desktop-shell",
 ]);
 export type HostPowerSource = typeof HostPowerSource.Type;
 

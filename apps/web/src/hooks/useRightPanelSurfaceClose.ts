@@ -6,14 +6,12 @@ import {
 } from "@devbench/contracts";
 import { scopedThreadKey, scopeThreadRef } from "@devbench/client-runtime/environment";
 import { getTerminalLabel } from "@devbench/shared/terminalLabelsCopy";
-import { agentControlledBrowserCloseConfirmation } from "../components/ChatView.logic";
 import { useClosedViewStore } from "../closedViewStore";
 import { closePreviewSession } from "../components/preview/closePreviewSession";
 import { useThreadTerminalActions } from "../components/terminal/useThreadTerminalActions";
 import { m } from "../i18n/messages";
 import { confirmTerminalClose } from "../lib/terminalCloseConfirm";
 import { focusPanelTerminalAfterClose } from "../lib/terminalFocus";
-import { readLocalApi } from "../localApi";
 import { setActivePreviewTab, useThreadPreviewState } from "../previewStateStore";
 import {
   selectActiveRightPanelSurface,
@@ -31,7 +29,7 @@ import { useStableCallback } from "./useStableCallback";
 
 /**
  * Closing releases preview and terminal sessions, and deletes a side chat that never ran.
- * Agent-driven browsers and terminal tabs require confirmation.
+ * Terminal tabs require confirmation.
  */
 export function useRightPanelSurfaceClose(input: {
   readonly threadRef: ScopedThreadRef | null;
@@ -99,24 +97,6 @@ export function useRightPanelSurfaceClose(input: {
       });
     }
   };
-  const closeAfterAgentBrowserConfirmation = (
-    toClose: readonly RightPanelSurface[],
-    closeSurfaces: () => void,
-  ) => {
-    const message = agentControlledBrowserCloseConfirmation(toClose, previewState.desktopByTabId);
-    if (!message) {
-      closeSurfaces();
-      return;
-    }
-    const localApi = readLocalApi();
-    if (!localApi) return;
-    void localApi.dialogs.confirm(message, { variant: "destructive" }).then(
-      (confirmed) => {
-        if (confirmed) closeSurfaces();
-      },
-      () => undefined,
-    );
-  };
   const finishClose = (toClose: readonly RightPanelSurface[]) => {
     if (!threadRef) return;
     const store = useRightPanelStore.getState();
@@ -149,20 +129,18 @@ export function useRightPanelSurfaceClose(input: {
     terminalLabelsById.get(terminalId) ?? getTerminalLabel(terminalId, m);
   const closeSurfaces = (toClose: readonly RightPanelSurface[]) => {
     if (!threadRef) return;
-    closeAfterAgentBrowserConfirmation(toClose, () => {
-      const labels = readEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope)
-        ? toClose.flatMap((surface) =>
-            surface.kind === "terminal" ? surface.terminalIds.map(labelFor) : [],
-          )
-        : [];
-      const [first, ...rest] = labels;
-      if (first === undefined) {
-        finishClose(toClose);
-        return;
-      }
-      void confirmTerminalClose([first, ...rest]).then((confirmed) => {
-        if (confirmed) finishClose(toClose);
-      });
+    const labels = readEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope)
+      ? toClose.flatMap((surface) =>
+          surface.kind === "terminal" ? surface.terminalIds.map(labelFor) : [],
+        )
+      : [];
+    const [first, ...rest] = labels;
+    if (first === undefined) {
+      finishClose(toClose);
+      return;
+    }
+    void confirmTerminalClose([first, ...rest]).then((confirmed) => {
+      if (confirmed) finishClose(toClose);
     });
   };
 

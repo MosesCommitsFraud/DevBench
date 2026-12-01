@@ -102,7 +102,6 @@ import { type ComposerSubmissionIntent } from "../composer-logic";
 import type { ReviewCommentContext } from "../reviewCommentContext";
 import { derivePhase, type TimelineEntry } from "../session-logic";
 import type { PreviewMiniPlayerSource } from "../previewMiniPlayerStore";
-import type { DesktopPreviewOverlay } from "../previewStateStore";
 import type { RightPanelSurface } from "../rightPanelStore";
 import {
   NO_PROVIDER_MODEL_SELECTION,
@@ -117,43 +116,6 @@ export const LAST_INVOKED_SCRIPT_BY_PROJECT_KEY = "devbench:last-invoked-script-
 export const MAX_HIDDEN_MOUNTED_TERMINAL_THREADS = 10;
 
 export const ENVIRONMENT_RECONNECT_WARNING_GRACE_MS = 2_000;
-
-export function agentControlledBrowserCloseConfirmation(
-  surfaces: readonly RightPanelSurface[],
-  desktopByTabId: Readonly<Record<string, Pick<DesktopPreviewOverlay, "controller"> | undefined>>,
-  resolve: MessageResolver = m,
-): string | null {
-  const activeBrowserCount = surfaces.filter(
-    (surface) =>
-      surface.kind === "preview" &&
-      surface.resourceId !== null &&
-      desktopByTabId[surface.resourceId]?.controller === "agent",
-  ).length;
-  if (activeBrowserCount === 0) return null;
-  if (activeBrowserCount === 1) {
-    return [
-      resolve(msg("Close browser while the agent is using it?")),
-      resolve(
-        msg(
-          "The agent is actively controlling this browser. Closing it may interrupt the current browser action.",
-        ),
-      ),
-    ].join("\n");
-  }
-  return [
-    resolve(
-      msg(
-        "{count, plural, one {Close {count} browsers while the agent is using them?} other {Close {count} browsers while the agent is using them?}}",
-        { count: activeBrowserCount },
-      ),
-    ),
-    resolve(
-      msg(
-        "The agent is actively controlling these browsers. Closing them may interrupt the current browser actions.",
-      ),
-    ),
-  ].join("\n");
-}
 
 export function shouldRenderPreviewMiniPlayer(
   source: PreviewMiniPlayerSource | null,
