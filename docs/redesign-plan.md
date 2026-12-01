@@ -1,8 +1,8 @@
 # DevBench: Plan für den Neuaufbau
 
 Stand 2026-12-01. DevBench läuft ab jetzt auf einer React/Vite-Oberfläche mit einem Node-Server
-(`apps/web`, `apps/server`). Dieser Branch (`redesign`) ersetzt den bisherigen Rust/GPUI-Stand auf
-`master` schrittweise.
+(`apps/web`, `apps/server`) und ersetzt den bisherigen Rust/GPUI-Stand; seit v0.5.0 ist das
+`master`.
 
 ## Schritte
 
