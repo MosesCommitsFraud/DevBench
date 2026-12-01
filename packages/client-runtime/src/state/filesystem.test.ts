@@ -115,7 +115,9 @@ describe("filesystem browse model", () => {
     });
     expect(getFilesystemBrowseTabCompletion([], "x")).toBeNull();
     // The list also shows substring and fuzzy matches; Tab completes only the typed name.
-    expect(getFilesystemBrowseTabCompletion([entry("devbench"), entry("my-devbench")], "devbench")).toEqual({
+    expect(
+      getFilesystemBrowseTabCompletion([entry("devbench"), entry("my-devbench")], "devbench"),
+    ).toEqual({
       name: "devbench",
       isComplete: true,
     });
@@ -193,10 +195,12 @@ describe("browse navigation", () => {
 });
 
 describe("browse entry filtering", () => {
-  const entries = ["my-devbench", "devbench", "cotton", "DevBench-old", ".devbench", "docs"].map((name) => ({
-    name,
-    fullPath: `~/code/${name}`,
-  }));
+  const entries = ["my-devbench", "devbench", "cotton", "DevBench-old", ".devbench", "docs"].map(
+    (name) => ({
+      name,
+      fullPath: `~/code/${name}`,
+    }),
+  );
   const names = (query: string) =>
     filterFilesystemBrowseEntries(entries, query).visibleEntries.map((entry) => entry.name);
 
@@ -205,9 +209,9 @@ describe("browse entry filtering", () => {
   });
 
   it("matches substrings and subsequences, best match first", () => {
-    expect(names("code")).toEqual(["devbench", "DevBench-old", "my-devbench"]);
-    expect(names("t3c")).toEqual(["devbench", "DevBench-old", "my-devbench"]);
-    expect(names("tcd")).toEqual(["devbench", "DevBench-old", "my-devbench"]);
+    expect(names("bench")).toEqual(["devbench", "DevBench-old", "my-devbench"]);
+    expect(names("dvb")).toEqual(["devbench", "DevBench-old", "my-devbench"]);
+    expect(names("dbn")).toEqual(["devbench", "DevBench-old", "my-devbench"]);
     expect(names("xyz")).toEqual([]);
   });
 
