@@ -472,6 +472,9 @@ importers:
       '@devbench/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@devbench/desktop-core':
+        specifier: workspace:*
+        version: link:../../packages/desktop-core
       '@devbench/shared':
         specifier: workspace:*
         version: link:../../packages/shared

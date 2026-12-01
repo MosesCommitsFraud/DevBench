@@ -60,7 +60,7 @@ export function SidebarFolderDrop(props: { children: ReactNode }) {
     }
     // One at a time, so the last folder is the one left open.
     for (const folder of folders) {
-      const workspaceRoot = resolveDroppedFolderPath(folder, bridge.getPathForFile);
+      const workspaceRoot = await resolveDroppedFolderPath(folder, bridge.getPathForFile);
       const response =
         workspaceRoot === null
           ? null

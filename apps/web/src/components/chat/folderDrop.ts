@@ -42,10 +42,10 @@ function isSavedLoopbackConnection({
   }
 }
 
-export function resolveDroppedFolderPath(
+export async function resolveDroppedFolderPath(
   folder: File,
-  getPathForFile: ((file: File) => string) | undefined,
-): string | null {
-  const path = getPathForFile?.(folder);
+  getPathForFile: ((file: File) => Promise<string>) | undefined,
+): Promise<string | null> {
+  const path = await getPathForFile?.(folder).catch(() => "");
   return typeof path === "string" && path.length > 0 ? path : null;
 }

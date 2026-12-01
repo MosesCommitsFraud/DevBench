@@ -785,11 +785,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     projectId: activeProjectId ?? undefined,
     expandImage: (imageId: string) => {
       const preview =
-        buildExpandedImagePreview(
-          composerImages,
-          imageId,
-          saveComposerImageEditStable,
-        ) ??
+        buildExpandedImagePreview(composerImages, imageId, saveComposerImageEditStable) ??
         buildExpandedImagePreview(
           (activeEditingQueuedAttachments ?? []).flatMap(({ attachment, url }) =>
             isQueuedImageAttachment(attachment) && url ? [{ ...attachment, previewUrl: url }] : [],
@@ -3018,18 +3014,21 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const insertComposerTextAtEndStable = useStableCallback(insertComposerTextAtEnd);
 
   const insertComposerFolders = async (
-    folders: readonly { readonly name: string; readonly path: string | null }[],
+    folders: readonly {
+      readonly name: string;
+      readonly path: string | null | Promise<string | null>;
+    }[],
     target: FolderDropTarget,
     draftKey: string,
   ) => {
     const bridge = window.desktopBridge;
     for (const folder of folders) {
+      const localPath = await folder.path;
       const path =
-        folder.path === null || typeof target === "string"
-          ? folder.path
-          : ((await bridge
-              ?.toLocalBackendPath(target.wslBackendId, folder.path)
-              .catch(() => null)) ?? null);
+        localPath === null || typeof target === "string"
+          ? localPath
+          : ((await bridge?.toLocalBackendPath(target.wslBackendId, localPath).catch(() => null)) ??
+            null);
       // ChatView is reused across threads, so a slow conversion must not land in the next draft.
       if (!composerMountedRef.current || attachmentTargetKeyRef.current !== draftKey) return;
       if (path === null) {
@@ -3073,7 +3072,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     });
 
   const addFolderPaths = (
-    folders: readonly { readonly name: string; readonly path: string | null }[],
+    folders: readonly {
+      readonly name: string;
+      readonly path: string | null | Promise<string | null>;
+    }[],
     target: FolderDropTarget,
     draftKey: string,
   ) => {

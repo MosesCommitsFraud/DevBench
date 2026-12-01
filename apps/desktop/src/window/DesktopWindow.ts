@@ -42,7 +42,7 @@ import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import { m } from "../i18n/messages.ts";
 import * as DesktopRendererHistory from "../hostChannel/DesktopRendererHistory.ts";
-import { makeQuitShortcutHandler } from "./QuitHold.ts";
+import { makeQuitShortcutHandler } from "@devbench/desktop-core/QuitHold";
 import { copyContextMenuImage } from "./ContextMenuImage.ts";
 import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeaders.ts";
 import { resolveSpellCheckerLanguages } from "./SpellCheckerLanguages.ts";

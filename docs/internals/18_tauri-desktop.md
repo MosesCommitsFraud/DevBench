@@ -116,6 +116,36 @@ do yet.
   it from `DEVBENCH_DESKTOP_WSL_RUNTIME`, as the Electron build did, and the release workflow
   builds it in a Linux job. Development uses the one in `apps/desktop-tauri/resources` if a build
   left it there, else the mounted server tree with the distro's own Node.
+- **Dropped files get their paths from WebView2.** Chromium does not tell a page where a dropped
+  `File` lives, but WebView2 tells the host when the page posts the `File` with
+  `chrome.webview.postMessageWithAdditionalObjects` (`ICoreWebView2File`). The bridge does that for
+  `getPathForFile`, which is asynchronous for that reason, and the shell answers through an event,
+  only for the app's own top-level page. Tauri's own drop handler stays off: it would take drops
+  away from the page, and with them the image attachments the composer reads from the `File`s.
+- **Zoom is the shell's, in the Electron shell's steps.** WebView2's own zoom keys change a
+  temporary zoom that a reload throws away, so they are off. The bridge takes Ctrl+=, Ctrl+-,
+  Ctrl+0 (with the keypad) and Ctrl+wheel when the page leaves them alone, the shell steps half a
+  Chromium zoom level as the Electron menu does, sets it as the webview's zoom and keeps it in
+  `<state dir>/desktop-window-zoom`.
+- **Notifications are the shell's own toasts.** The notification plugin cannot remove or replace
+  a toast and waits for each click on a thread of its own, so the shell sends WinRT toasts itself,
+  tagged with a random id from the bridge: `close()` removes one, a tag replaces it, and a click
+  reveals the window and fires the page's `click`, which opens the thread. A click is reported
+  only while the toast is on screen (in-process activation, as in the Electron shell), so a toast
+  that asks for interaction is a reminder with the system's Dismiss button, which stays on screen.
+  Installed builds send toasts under the bundle identifier, which the installer puts on the Start
+  menu shortcut as its AppUserModelID; development builds have no shortcut and use PowerShell's.
+- **The Electron menu's shortcuts come from the bridge.** Windows has no menu bar here, so the
+  bridge gives the shortcuts the Electron menu had and the web app does not bind: Ctrl+, (settings),
+  F11, Ctrl+M and zoom, each only when the page left the key alone, as a menu accelerator does.
+  The quit shortcut is the Electron shell's handler (`QuitHold` in `packages/desktop-core`), fed by
+  keyboard events the bridge catches before the page; a held quit makes the window transparent
+  while it keeps the focus, so the key's repeats reach no other program. WebView2 handles reload
+  and the edit commands, and DevTools in development builds.
+- **Files leave the app as the shell's data object.** `startFileDrag` checks what the Electron shell
+  checks (the environment is the one the local server reports as this computer's, and the path is
+  absolute and readable) and hands Explorer's own data object for the file to an OLE drag on the
+  UI thread, copy and link only, so a drop never moves a file out of a project.
 - **The app's own origin reads the clipboard without asking.** WebView2 prompts before
   `navigator.clipboard.readText`, which the terminal's paste and the edit menu use. The shell
   allows that one permission while the window shows an app origin; Chromium already refuses
@@ -169,8 +199,9 @@ handles in browsers: empty lists, a disabled state, or a rejected promise for ac
 | Persistence                           | `getClientSettings`, `setClientSettings`, `getConnectionCatalog`, `setConnectionCatalog` (with an SSH tunnel claim through the host)                                                                                                               | Implemented                                   |
 | Platform and branding                 | `getClientPlatform`, `getAppBranding`, `getSystemLocale`, `getPreferredSystemLanguages`                                                                                                                                                            | Implemented                                   |
 | Dialogs and links                     | `pickFolder`, `pickProjectFavicon`, `pickThemeFiles`, `openExternal` (http, https, mailto only)                                                                                                                                                    | Implemented                                   |
-| Window                                | `setTheme`, `revealWindow`, `getWindowFullscreenState`, `onWindowFullscreenStateChange`, `getWindowZoomFactor` (always 1)                                                                                                                          | Implemented                                   |
-| Notifications                         | `setNotificationBadge` (taskbar overlay), `onNotificationBadgeClear`; web `Notification` goes to the OS without click handling                                                                                                                     | Implemented                                   |
+| Window                                | `setTheme`, `revealWindow`, `getWindowFullscreenState`, `onWindowFullscreenStateChange`, `getWindowZoomFactor` (kept across launches)                                                                                                              | Implemented                                   |
+| Keyboard                              | `onQuitShortcut` (Ctrl+Q with the quit confirmation setting), `onMenuAction` (Ctrl+, opens settings); F11, Ctrl+M and zoom from the bridge                                                                                                         | Implemented                                   |
+| Notifications                         | `setNotificationBadge` (taskbar overlay), `onNotificationBadgeClear`; web `Notification` as Windows toasts, a click opens the thread                                                                                                               | Implemented                                   |
 | Updates                               | `getUpdateState`, `checkForUpdate`, `downloadUpdate`, `installUpdate`, `onUpdateState`, `setUpdateChannel` (`latest` only)                                                                                                                         | Implemented; off in development builds        |
 | App links                             | `webLinks.setReady`, `webLinks.onOpen` (`devbench://` and web links from the OS)                                                                                                                                                                   | Implemented                                   |
 | Context menus, paste                  | `showContextMenu` (resolves `null`; the web app draws its own menus), `pasteAsText`                                                                                                                                                                | Implemented                                   |
@@ -180,9 +211,9 @@ handles in browsers: empty lists, a disabled state, or a rejected promise for ac
 | Embedded browser                      | `preview` is absent; tabs stream from the server's browser as on the web, see [Browser tabs](#browser-tabs)                                                                                                                                        | Not planned for now                           |
 | Turning off the local environment     | `setLocalEnvironmentEnabled` (relaunches)                                                                                                                                                                                                          | Implemented (host)                            |
 | Provider sign-in through the app      | `receiveProviderAuthCallback`, `cancelProviderAuthCallback` (loopback callback as in Electron)                                                                                                                                                     | Implemented (host)                            |
-| CLI command, drag-out, media, editors | `cliCommand.*` and `probeRemoteEditors` (host), `readMedia` (shell, without the page's cookies); `startFileDrag` (false), `getPathForFile` (empty string)                                                                                          | Implemented; drag-out and file paths pending  |
+| CLI command, drag-out, media, editors | `cliCommand.*` and `probeRemoteEditors` (host), `readMedia` (shell, without the page's cookies); `startFileDrag` (OLE drag), `getPathForFile` (WebView2's file paths)                                                                              | Implemented                                   |
 | macOS only                            | `openSystemSettings`, `checkSystemPermission` (false), `appleSpeech` (absent)                                                                                                                                                                      | Not planned on Windows                        |
-| No equivalent needed                  | `onTrackpadScrollBegin/End`, `onMenuAction`, `onQuitShortcut`, `appActivation.*` (no-ops)                                                                                                                                                          | Pending where the Electron shell has a use    |
+| No equivalent needed                  | `onTrackpadScrollBegin/End` (macOS trackpads), `appActivation.*` (no-ops)                                                                                                                                                                          | Pending where the Electron shell has a use    |
 
 ## Traps
 
@@ -197,6 +228,12 @@ handles in browsers: empty lists, a disabled state, or a rejected promise for ac
 
 - Initialization scripts run before the document has an `<html>` element; anything that touches
   the DOM waits for it.
+- A message the page posts with `chrome.webview` must be a string. Tauri's handler, registered
+  first, fails on any other message, and WebView2 then calls no later handler. Tauri also reads
+  the string as a command and logs a "missing field `cmd`" error in the page's console for each
+  file path request; that error is expected.
+- Toasts do not pop up while Windows' Do not disturb is on; they go straight to the notification
+  center, where a click is not reported back to the running app.
 - `reqwest` is built without a TLS provider (the updater picks one), so the shell installs the
   `ring` provider before it creates any HTTP client.
 - `tauri dev` watches `src-tauri` only. After changing `src/`, rebuild the bridge (`vp pack`) and
