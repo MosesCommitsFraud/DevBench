@@ -26,6 +26,7 @@ const RIGHT_PANEL_KINDS = [
   "file",
   "preview",
   "device",
+  "machine",
   "terminal",
   "pull-request",
   "pull-requests",
@@ -48,6 +49,8 @@ export type RightPanelSurface =
   | { id: `browser:${string}`; kind: "preview"; resourceId: string }
   | { id: "browser:new"; kind: "preview"; resourceId: null }
   | { id: "device" | `device:${string}`; kind: "device"; target?: DeviceTabTarget; title?: string }
+  /** A VM's screen, from the machines of `environmentId`. */
+  | MachineSurface
   | {
       id: `terminal:${string}`;
       kind: "terminal";
@@ -112,6 +115,38 @@ export type RightPanelSurface =
   | LinkedThreadSurface;
 
 export type ThreadSurface = { id: `thread:${string}`; kind: "thread"; threadId: ThreadId };
+
+export interface MachineDisplayTarget {
+  environmentId: string;
+  machineId: string;
+  vmId: string;
+  /** The VM's name when the tab opened. */
+  title: string;
+}
+
+export type MachineSurface = MachineDisplayTarget & { id: `machine:${string}`; kind: "machine" };
+
+function machineSurface(target: MachineDisplayTarget): MachineSurface {
+  return {
+    id: `machine:${encodeURIComponent(target.environmentId)}:${encodeURIComponent(target.machineId)}:${encodeURIComponent(target.vmId)}`,
+    kind: "machine",
+    environmentId: target.environmentId,
+    machineId: target.machineId,
+    vmId: target.vmId,
+    title: target.title,
+  };
+}
+
+/** A saved machine surface with its id rebuilt, or null when a field is missing. */
+export function decodeMachineSurface(surface: object): MachineSurface | null {
+  const { environmentId, machineId, vmId, title } = surface as Record<string, unknown>;
+  return typeof environmentId === "string" &&
+    typeof machineId === "string" &&
+    typeof vmId === "string" &&
+    typeof title === "string"
+    ? machineSurface({ environmentId, machineId, vmId, title })
+    : null;
+}
 
 const threadSurface = (threadId: ThreadId): ThreadSurface => ({
   id: `thread:${threadId}`,
@@ -187,7 +222,7 @@ interface RightPanelStoreState {
     ref: ScopedThreadRef,
     kind: Exclude<
       RightPanelKind,
-      "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread"
+      "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread" | "machine"
     >,
   ) => void;
   /** Opens a side chat or subagent of `ref`'s environment as a tab; `ref` itself has no tab. */
@@ -197,6 +232,7 @@ interface RightPanelStoreState {
   setLinkedThreadTitle: (ref: ScopedThreadRef, surfaceId: string, title: string) => void;
   openDevice: (ref: ScopedThreadRef, target: DeviceTabTarget, automatic?: boolean) => void;
   renameDevice: (ref: ScopedThreadRef, surfaceId: string, title: string) => void;
+  openMachineDisplay: (ref: ScopedThreadRef, target: MachineDisplayTarget) => void;
   openBrowser: (ref: ScopedThreadRef, tabId: string | null) => void;
   openFile: (ref: ScopedThreadRef, relativePath: string, line?: number) => void;
   /** Moves in place; "" opens the root explorer. folderTrail keeps the return path; keepSource opens beside the source. */
@@ -263,7 +299,7 @@ interface RightPanelStoreState {
     ref: ScopedThreadRef,
     kind: Exclude<
       RightPanelKind,
-      "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread"
+      "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread" | "machine"
     >,
   ) => void;
   setThreadPanelOpen: (
@@ -289,7 +325,14 @@ const DEFAULT_THREAD_PANEL_VISIBILITY: ThreadPanelVisibility = {
 const singletonSurface = (
   kind: Exclude<
     RightPanelKind,
-    "file" | "preview" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread"
+    | "file"
+    | "preview"
+    | "terminal"
+    | "pull-request"
+    | "issue"
+    | "thread"
+    | "linked-thread"
+    | "machine"
   >,
 ): RightPanelSurface => {
   switch (kind) {
@@ -622,6 +665,10 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
                       const decoded = decodeLinkedThreadSurface(surface);
                       return decoded === null ? [] : [decoded];
                     }
+                    if (surface.kind === "machine") {
+                      const decoded = decodeMachineSurface(surface);
+                      return decoded === null ? [] : [decoded];
+                    }
                     if (
                       (surface.kind === "file" || surface.kind === "files") &&
                       "folderTrail" in surface &&
@@ -876,6 +923,12 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               existing ?? surface,
             );
           }),
+        ),
+      openMachineDisplay: (ref, target) =>
+        set((state) =>
+          userAction(state, scopedThreadKey(ref), (current) =>
+            upsertSurface(current, machineSurface(target)),
+          ),
         ),
       openThread: (ref, threadId) =>
         set((state) =>

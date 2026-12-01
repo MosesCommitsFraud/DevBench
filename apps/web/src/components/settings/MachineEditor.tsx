@@ -1,8 +1,10 @@
-import type {
-  EnvironmentId,
-  MachineConfig,
-  MachineGuestOs,
-  MachineStatus,
+import {
+  type EnvironmentId,
+  isSecretReference,
+  type MachineConfig,
+  type MachineGuestOs,
+  type MachineStatus,
+  type MachineVmDisplayMode,
 } from "@devbench/contracts";
 import { T, useGT } from "gt-react";
 import { PlusIcon, XIcon } from "lucide-react";
@@ -27,6 +29,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
 import { randomUUID } from "../../lib/utils";
+import { type SecretSource, SecretSourceInput, useSecretSources } from "./SecretSourceInput";
 import {
   type MachineDraft,
   type MachineDraftTextKey,
@@ -85,6 +88,7 @@ function MachineEditorForm(props: {
   readonly onClose: () => void;
 }) {
   const gt = useGT();
+  const secretSources = useSecretSources(props.environmentId);
   const [draft, setDraft] = useState(props.draft);
   const [check, setCheck] = useState<Check | null>(null);
   const test = useAtomCommand(machineEnvironment.testConnection, { reportFailure: false });
@@ -189,6 +193,8 @@ function MachineEditorForm(props: {
             <VmFields
               key={vm.key}
               vm={vm}
+              environmentId={props.environmentId}
+              secretSources={secretSources}
               busy={props.busy}
               onChange={(patch) => setVm(index, patch)}
               onRemove={() =>
@@ -242,6 +248,18 @@ function MachineEditorForm(props: {
               <T>Wake it and start its VMs. You approve each VM shutdown, reboot and force off.</T>
             }
             onChange={(power) => set("agentAccess", { ...draft.agentAccess, power })}
+          />
+          <AccessSwitch
+            checked={draft.agentAccess.control}
+            disabled={props.busy}
+            title={<T>Use mouse and keyboard</T>}
+            description={
+              <T>
+                Click, type and press keys on the screens of VMs with a VNC display. You can take
+                control in the viewer at any time. Screenshots after acting also need See it.
+              </T>
+            }
+            onChange={(control) => set("agentAccess", { ...draft.agentAccess, control })}
           />
         </fieldset>
 
@@ -331,6 +349,8 @@ function AccessSwitch(props: {
 
 function VmFields(props: {
   readonly vm: MachineVmDraft;
+  readonly environmentId: EnvironmentId;
+  readonly secretSources: ReadonlyArray<SecretSource>;
   readonly busy: boolean;
   readonly onChange: (patch: Partial<MachineVmDraft>) => void;
   readonly onRemove: () => void;
@@ -404,6 +424,140 @@ function VmFields(props: {
           </p>
         </>
       )}
+      <DisplayFields
+        vm={vm}
+        environmentId={props.environmentId}
+        secretSources={props.secretSources}
+        busy={props.busy}
+        onChange={props.onChange}
+      />
     </div>
+  );
+}
+
+function DisplayFields(props: {
+  readonly vm: MachineVmDraft;
+  readonly environmentId: EnvironmentId;
+  readonly secretSources: ReadonlyArray<SecretSource>;
+  readonly busy: boolean;
+  readonly onChange: (patch: Partial<MachineVmDraft>) => void;
+}) {
+  const gt = useGT();
+  const { vm } = props;
+  const modeLabels: Readonly<Record<MachineVmDisplayMode | "", string>> = {
+    "": gt("No screen access"),
+    libvirt: gt("QEMU display (libvirt)"),
+    guest: gt("VNC server in the guest"),
+  };
+  const saved = vm.savedDisplayPassword;
+  return (
+    <>
+      <Select
+        value={vm.displayMode}
+        disabled={props.busy}
+        onValueChange={(value) =>
+          props.onChange({ displayMode: value as MachineVmDisplayMode | "" })
+        }
+      >
+        <SelectTrigger size="sm" className="w-full sm:w-56" aria-label={gt("Screen access")}>
+          <SelectValue>{modeLabels[vm.displayMode]}</SelectValue>
+        </SelectTrigger>
+        <SelectPopup alignItemWithTrigger={false}>
+          {(["", "libvirt", "guest"] as const).map((mode) => (
+            <SelectItem key={mode} value={mode}>
+              {modeLabels[mode]}
+            </SelectItem>
+          ))}
+        </SelectPopup>
+      </Select>
+      {vm.displayMode === "" ? null : (
+        <>
+          <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-3">
+            <Field label={<T>VNC host</T>}>
+              <Input
+                value={vm.displayHost}
+                disabled={props.busy}
+                placeholder={
+                  vm.displayMode === "libvirt" ? gt("As libvirt reports") : gt("Guest address")
+                }
+                onChange={(event) => props.onChange({ displayHost: event.target.value })}
+              />
+            </Field>
+            <Field label={<T>Port</T>}>
+              <Input
+                value={vm.displayPort}
+                disabled={props.busy}
+                placeholder={vm.displayMode === "libvirt" ? gt("Auto") : "5900"}
+                onChange={(event) => props.onChange({ displayPort: event.target.value })}
+              />
+            </Field>
+          </div>
+          <div className="space-y-1.5 text-sm">
+            <span className="block">
+              <T>VNC password</T>
+            </span>
+            <div className="flex items-center gap-2">
+              <SecretSourceInput
+                aria-label={gt("VNC password")}
+                className="min-w-0 flex-1"
+                configured={vm.displayPassword.kind === "saved" && typeof saved === "string"}
+                value={
+                  vm.displayPassword.kind === "new"
+                    ? vm.displayPassword.value
+                    : vm.displayPassword.kind === "saved" && isSecretReference(saved)
+                      ? saved
+                      : ""
+                }
+                sources={props.secretSources}
+                environmentId={props.environmentId}
+                disabled={props.busy}
+                placeholder={gt("None")}
+                onSecretChange={(secret) =>
+                  props.onChange({
+                    displayPassword: secret ? { kind: "new", value: secret } : { kind: "none" },
+                  })
+                }
+                onChange={(event) => {
+                  const value = event.target.value;
+                  // Emptying the field keeps the saved password; Clear removes it.
+                  props.onChange({
+                    displayPassword: value
+                      ? { kind: "new", value }
+                      : saved
+                        ? { kind: "saved" }
+                        : { kind: "none" },
+                  });
+                }}
+              />
+              {vm.displayPassword.kind !== "none" ? (
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="ghost-destructive"
+                  aria-label={gt("Clear VNC password")}
+                  disabled={props.busy}
+                  onClick={() => props.onChange({ displayPassword: { kind: "none" } })}
+                >
+                  <XIcon />
+                </Button>
+              ) : null}
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {vm.displayMode === "libvirt" ? (
+              <T>
+                The VM's own screen, which libvirt shows over VNC on the server. DevBench reaches it
+                through SSH, so it can listen on the server's loopback only.
+              </T>
+            ) : (
+              <T>
+                A VNC server running inside the guest, reached through the server. Use a password,
+                and let it accept connections from the server only.
+              </T>
+            )}
+          </p>
+        </>
+      )}
+    </>
   );
 }

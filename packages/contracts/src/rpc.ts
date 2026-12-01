@@ -377,6 +377,11 @@ import {
 } from "./device.ts";
 import {
   MachineConfig,
+  MachineDisplayControlInput,
+  MachineDisplayControlResult,
+  MachineDisplayFrame,
+  MachineDisplayFrameInput,
+  MachineDisplayInputInput,
   MachineError,
   MachineIdInput,
   MachineListResult,
@@ -589,6 +594,9 @@ export const WS_METHODS = {
   machinesWake: "machines.wake",
   machinesVmAction: "machines.vmAction",
   machinesTestConnection: "machines.testConnection",
+  machinesDisplayFrame: "machines.displayFrame",
+  machinesDisplayInput: "machines.displayInput",
+  machinesDisplayControl: "machines.displayControl",
 
   serverProbe: "server.probe",
   serverGetConfig: "server.getConfig",
@@ -2193,6 +2201,23 @@ const WsMachinesTestConnectionRpc = Rpc.make(WS_METHODS.machinesTestConnection, 
   error: Schema.Union([MachineError, EnvironmentAuthorizationError]),
 });
 
+const WsMachinesDisplayFrameRpc = Rpc.make(WS_METHODS.machinesDisplayFrame, {
+  payload: MachineDisplayFrameInput,
+  success: MachineDisplayFrame,
+  error: Schema.Union([MachineError, EnvironmentAuthorizationError]),
+});
+
+const WsMachinesDisplayInputRpc = Rpc.make(WS_METHODS.machinesDisplayInput, {
+  payload: MachineDisplayInputInput,
+  error: Schema.Union([MachineError, EnvironmentAuthorizationError]),
+});
+
+const WsMachinesDisplayControlRpc = Rpc.make(WS_METHODS.machinesDisplayControl, {
+  payload: MachineDisplayControlInput,
+  success: MachineDisplayControlResult,
+  error: Schema.Union([MachineError, EnvironmentAuthorizationError]),
+});
+
 const WsSubscribeDeviceStateRpc = Rpc.make(WS_METHODS.subscribeDeviceState, {
   payload: Schema.Struct({}),
   success: DeviceServiceState,
@@ -2733,6 +2758,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsMachinesWakeRpc,
   WsMachinesVmActionRpc,
   WsMachinesTestConnectionRpc,
+  WsMachinesDisplayFrameRpc,
+  WsMachinesDisplayInputRpc,
+  WsMachinesDisplayControlRpc,
   WsSubscribeServerConfigRpc,
   WsSubscribeServerLifecycleRpc,
   WsSubscribeAuthAccessRpc,

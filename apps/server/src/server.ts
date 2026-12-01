@@ -104,6 +104,7 @@ import * as PreviewAutomationBroker from "./mcp/PreviewAutomationBroker.ts";
 import * as DeviceService from "./device/DeviceService.ts";
 import * as MachineService from "./machine/MachineService.ts";
 import * as MachineTransport from "./machine/MachineTransport.ts";
+import * as VncDisplay from "./machine/vnc/VncDisplay.ts";
 import * as DeviceHubProxy from "./device/DeviceHubProxy.ts";
 import * as PreviewManager from "./preview/Manager.ts";
 import * as PortScanner from "./preview/PortScanner.ts";
@@ -503,6 +504,8 @@ const layerDevice = DeviceService.layer.pipe(
 );
 
 const layerMachines = MachineService.layer.pipe(
+  Layer.provide(VncDisplay.layer),
+  Layer.provide(SecretResolver.layer),
   Layer.provide(layerServerSettings),
   Layer.provide(MachineTransport.layer),
 );

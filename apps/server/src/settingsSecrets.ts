@@ -4,6 +4,8 @@ import {
   CloudSpeechCredentials,
   CodexSettings,
   EasDeviceHostConfig,
+  type MachineConfig,
+  MachineVmDisplayConfig,
   type ProviderInstanceConfig,
   type ProviderInstanceId,
   type ServerSettings,
@@ -45,6 +47,7 @@ const textGeneratorSecretFields = secretSettingsFields(TextGeneratorConfig);
 const voiceSecretFields = secretSettingsFields(CloudSpeechCredentials);
 const easDeviceHostSecretFields = secretSettingsFields(EasDeviceHostConfig);
 const simlockDeviceHostSecretFields = secretSettingsFields(SimlockDeviceHostConfig);
+const machineDisplaySecretFields = secretSettingsFields(MachineVmDisplayConfig);
 const encode = (value: string) => Buffer.from(value, "utf8").toString("base64url");
 
 export interface SettingsSecret {
@@ -241,8 +244,27 @@ function mapSecretFieldGroups(
       ) as SimlockDeviceHostConfig,
   );
 
+  const machines = settings.machines.map((machine) => ({
+    ...machine,
+    vms: machine.vms.map((vm) =>
+      vm.display === undefined
+        ? vm
+        : {
+            ...vm,
+            display: mapFields(
+              vm.display,
+              machineDisplaySecretFields,
+              (field, serverHost) =>
+                `machine-display-${encode(machine.id)}-${encode(vm.id)}-${encode(field)}` +
+                (serverHost === null ? "" : `-${encode(serverHost)}`),
+            ) as MachineVmDisplayConfig,
+          },
+    ),
+  }));
+
   return {
     ...settings,
+    machines,
     cloudSpeechCredentials: mapFields(
       settings.cloudSpeechCredentials,
       voiceSecretFields,
@@ -329,6 +351,19 @@ export function withoutRedirectedSecrets(
       : entry;
   };
   const simlockHosts = new Map(current.simlockDeviceHosts.map((host) => [host.id, host]));
+  const savedMachines = new Map(current.machines.map((machine) => [machine.id, machine]));
+  // A VNC password goes through the machine to one display; moving either drops a kept one.
+  const displayDestination = (machine: MachineConfig, vm: MachineConfig["vms"][number]) =>
+    JSON.stringify([
+      machine.ssh.target,
+      machine.ssh.port ?? null,
+      machine.ssh.jumpHost ?? null,
+      vm.display?.mode ?? null,
+      vm.display?.host ?? null,
+      vm.display?.port ?? null,
+      vm.display?.mode === "guest" ? (vm.guest?.address ?? null) : null,
+      vm.display?.mode === "libvirt" ? vm.domain : null,
+    ]);
   return {
     ...next,
     providerInstances: Object.fromEntries(
@@ -366,5 +401,21 @@ export function withoutRedirectedSecrets(
     simlockDeviceHosts: next.simlockDeviceHosts.map((host) =>
       rebound(host, simlockHosts.get(host.id), "agentToken", "gatewayUrl"),
     ),
+    machines: next.machines.map((machine) => {
+      const saved = savedMachines.get(machine.id);
+      return {
+        ...machine,
+        vms: machine.vms.map((vm) => {
+          const previous = saved?.vms.find((entry) => entry.id === vm.id);
+          if (vm.display === undefined || saved === undefined || previous?.display === undefined) {
+            return vm;
+          }
+          return displayDestination(machine, vm) !== displayDestination(saved, previous) &&
+            kept(vm.display.password, previous.display.password)
+            ? { ...vm, display: { ...vm.display, password: "" } }
+            : vm;
+        }),
+      };
+    }),
   };
 }

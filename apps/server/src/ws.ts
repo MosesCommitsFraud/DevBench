@@ -3462,6 +3462,10 @@ export const layerWsRpc = (
             action: input.action,
           }),
         [WS_METHODS.machinesTestConnection]: (input) => machines.testConnection(input),
+        [WS_METHODS.machinesDisplayFrame]: (input) => machines.displayFrame(input),
+        [WS_METHODS.machinesDisplayInput]: (input) => machines.displayInput(input),
+        [WS_METHODS.machinesDisplayControl]: (input) =>
+          machines.displayControl(input).pipe(Effect.map((controller) => ({ controller }))),
         [WS_METHODS.previewStopLocalServer]: (input) => portDiscovery.stopServer(input),
         [WS_METHODS.subscribeDiscoveredLocalServers]: (input) =>
           Stream.callback<DiscoveredLocalServerList>((queue) =>

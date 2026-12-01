@@ -5,7 +5,12 @@ import * as MachineService from "../../../machine/MachineService.ts";
 import * as McpClientInput from "../../McpClientInput.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
-import { MachineScreenshotToolkit, MachineStandardToolkit, type MachineToolkit } from "./tools.ts";
+import {
+  MachineActToolkit,
+  MachineScreenshotToolkit,
+  MachineStandardToolkit,
+  type MachineToolkit,
+} from "./tools.ts";
 
 const DEFAULT_WAKE_WAIT_SECS = 180;
 const DEFAULT_EXEC_TIMEOUT_SECS = 60;
@@ -43,6 +48,13 @@ const confirmWithUser: MachineService.MachineConfirm = ({ state, question }) =>
         : Effect.fail(new MachineError({ kind: "declined", reason: APPROVAL_REFUSALS[answer] })),
     ),
   );
+
+const imageOf = (shot: MachineService.MachineScreenshot) => ({
+  mimeType: "image/png" as const,
+  data: Buffer.from(shot.png).toString("base64"),
+  width: shot.width,
+  height: shot.height,
+});
 
 const handlers = {
   machine_list: McpToolAccess.readsAsCaller((input) =>
@@ -103,23 +115,33 @@ const handlers = {
     Effect.gen(function* () {
       const actor = yield* agent;
       const machines = yield* MachineService.MachineService;
-      const shot = yield* machines.vmScreenshot(input.machineId, input.vmId, actor);
+      const shot = yield* machines.vmCapture(input.machineId, input.vmId, actor);
+      return { machineId: shot.machineId, vmId: shot.vmId, screenshot: imageOf(shot) };
+    }),
+  ),
+  vm_act: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const actor = yield* agent;
+      const machines = yield* MachineService.MachineService;
+      const result = yield* machines.vmInput(input.machineId, input.vmId, {
+        actor,
+        actions: input.actions,
+        capture: input.screenshot ?? true,
+      });
       return {
-        machineId: shot.machineId,
-        vmId: shot.vmId,
-        screenshot: {
-          mimeType: "image/png" as const,
-          data: Buffer.from(shot.png).toString("base64"),
-          width: shot.width,
-          height: shot.height,
-        },
+        machineId: result.machineId,
+        vmId: result.vmId,
+        actions: result.actions,
+        ...(result.screenshot === undefined ? {} : { screenshot: imageOf(result.screenshot) }),
       };
     }),
   ),
 } satisfies McpToolAccess.Handlers<typeof MachineToolkit.tools>;
 
-const { vm_screenshot, ...standardHandlers } = handlers;
+const { vm_screenshot, vm_act, ...standardHandlers } = handlers;
 
 export const layerStandard = McpToolAccess.toLayer(MachineStandardToolkit, standardHandlers);
 
 export const layerScreenshot = McpToolAccess.toLayer(MachineScreenshotToolkit, { vm_screenshot });
+
+export const layerAct = McpToolAccess.toLayer(MachineActToolkit, { vm_act });

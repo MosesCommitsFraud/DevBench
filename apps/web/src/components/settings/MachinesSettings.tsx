@@ -6,6 +6,7 @@ import { useState } from "react";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { MachineDisplayDialog, type MachineDisplayTarget } from "../machines/MachineDisplayDialog";
 import { MachineStatusText } from "../machines/MachineStatusText";
 import { commandFailureMessage, useMachines } from "../machines/useMachines";
 import { Button } from "../ui/button";
@@ -46,6 +47,7 @@ function MachinesSettings() {
   const live = useMachines(environmentId);
   const [editing, setEditing] = useState<{ draft: MachineDraft; isNew: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [viewing, setViewing] = useState<MachineDisplayTarget | null>(null);
   const disabled = environmentId === null || projectScope || !canWrite || busy;
 
   const write = async (next: ReadonlyArray<MachineConfig>, failedTitle: string) => {
@@ -96,6 +98,7 @@ function MachinesSettings() {
           machine.agentAccess.see ? gt("see") : null,
           machine.agentAccess.exec ? gt("run commands") : null,
           machine.agentAccess.power ? gt("power") : null,
+          machine.agentAccess.control ? gt("mouse and keyboard") : null,
         ].filter((entry) => entry !== null);
         return (
           <div
@@ -159,6 +162,24 @@ function MachinesSettings() {
                     <T>Wake</T>
                   </MenuItem>
                 ) : null}
+                {machine.vms
+                  .filter((vm) => vm.display !== undefined)
+                  .map((vm) => (
+                    <MenuItem
+                      key={vm.id}
+                      onClick={() => {
+                        if (environmentId === null) return;
+                        setViewing({
+                          environmentId,
+                          machineId: machine.id,
+                          vmId: vm.id,
+                          label: vm.label,
+                        });
+                      }}
+                    >
+                      {gt("Show the screen of {vm}", { vm: vm.label })}
+                    </MenuItem>
+                  ))}
                 <MenuItem
                   variant="destructive"
                   disabled={disabled}
@@ -191,6 +212,7 @@ function MachinesSettings() {
           }
         />
       ) : null}
+      <MachineDisplayDialog target={viewing} onClose={() => setViewing(null)} />
     </SettingsSection>
   );
 }

@@ -30,7 +30,7 @@ describe("machine drafts", () => {
           },
           { ...newVmDraft("b"), label: "Windows 11", domain: "win11-copy" },
         ],
-        agentAccess: { see: true, exec: false, power: false },
+        agentAccess: { see: true, exec: false, power: false, control: false },
       },
       ["home-server"],
     );
@@ -50,9 +50,66 @@ describe("machine drafts", () => {
           },
           { id: "windows-11-2", label: "Windows 11", domain: "win11-copy" },
         ],
-        agentAccess: { see: true, exec: false, power: false },
+        agentAccess: { see: true, exec: false, power: false, control: false },
       },
     });
+  });
+
+  it("keeps a saved VNC password unless a new one is typed or it is cleared", () => {
+    const saved = machineFromDraft(
+      {
+        ...newMachineDraft(),
+        label: "Lab",
+        target: "lab",
+        vms: [
+          {
+            ...newVmDraft("a"),
+            domain: "win11",
+            displayMode: "guest",
+            displayHost: " 192.0.2.20 ",
+            displayPort: "5901",
+            displayPassword: { kind: "new", value: "secret" },
+          },
+        ],
+      },
+      [],
+    );
+    if (!saved.ok) throw new Error(saved.message);
+    expect(saved.machine.vms[0]?.display).toEqual({
+      mode: "guest",
+      host: "192.0.2.20",
+      port: 5901,
+      password: "secret",
+    });
+    // The server sends a saved password redacted; Save sends that marker back to keep it.
+    const redacted = {
+      ...saved.machine,
+      vms: [
+        { ...saved.machine.vms[0]!, display: { mode: "libvirt" as const, password: "••••••" } },
+      ],
+    };
+    const draft = machineDraft(redacted);
+    expect(draft.vms[0]?.displayPassword).toEqual({ kind: "saved" });
+    const kept = machineFromDraft(draft, []);
+    expect(kept.ok && kept.machine.vms[0]?.display).toEqual({
+      mode: "libvirt",
+      password: "••••••",
+    });
+    const cleared = machineFromDraft(
+      { ...draft, vms: [{ ...draft.vms[0]!, displayPassword: { kind: "none" } }] },
+      [],
+    );
+    expect(cleared.ok && cleared.machine.vms[0]?.display?.password).toBe("");
+    const removed = machineFromDraft(
+      { ...draft, vms: [{ ...draft.vms[0]!, displayMode: "" }] },
+      [],
+    );
+    expect(removed.ok && removed.machine.vms[0]?.display).toBeUndefined();
+    const badHost = machineFromDraft(
+      { ...draft, vms: [{ ...draft.vms[0]!, displayHost: "-oProxyCommand=x" }] },
+      [],
+    );
+    expect(badHost.ok).toBe(false);
   });
 
   it("round-trips a saved machine and keeps its ids when renamed", () => {

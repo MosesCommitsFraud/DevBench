@@ -6779,7 +6779,7 @@ it.effect("ProviderSessionManagerV2 offers machine tools only while a machine al
       label: "Server",
       ssh: { target: "server" },
       vms: [],
-      agentAccess: { see: false, exec: false, power: false },
+      agentAccess: { see: false, exec: false, power: false, control: false },
     };
     const closed = yield* runBrowserAccessScenario({
       enableAgentBrowserAccess: false,

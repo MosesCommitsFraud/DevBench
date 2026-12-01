@@ -3,6 +3,8 @@ import {
   MachineConfig,
   type MachineGuestOs,
   type MachineStatus,
+  type MachineVmDisplayMode,
+  type SettingsSecretValue,
 } from "@devbench/contracts";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
@@ -21,13 +23,28 @@ export interface MachineVmDraft {
   readonly sshUser: string;
   readonly sshPort: string;
   readonly identityFile: string;
+  readonly displayMode: MachineVmDisplayMode | "";
+  readonly displayHost: string;
+  readonly displayPort: string;
+  /** What Save sends: the saved password as the server sent it (redacted), a new one, or none. */
+  readonly displayPassword: DisplayPasswordDraft;
+  /** The saved password, so emptying the field brings it back instead of clearing it. */
+  readonly savedDisplayPassword: SettingsSecretValue;
 }
+
+export type DisplayPasswordDraft =
+  | { readonly kind: "saved" }
+  | { readonly kind: "new"; readonly value: SettingsSecretValue }
+  | { readonly kind: "none" };
 
 export type MachineDraftTextKey = {
   [K in keyof MachineDraft]: MachineDraft[K] extends string ? K : never;
 }[keyof MachineDraft];
 
-export type MachineVmDraftTextKey = Exclude<keyof MachineVmDraft, "key" | "guestOs">;
+export type MachineVmDraftTextKey = Exclude<
+  keyof MachineVmDraft,
+  "key" | "guestOs" | "displayMode" | "displayPassword" | "savedDisplayPassword"
+>;
 
 export interface MachineDraft {
   readonly id: string;
@@ -54,6 +71,11 @@ export const newVmDraft = (key: string): MachineVmDraft => ({
   sshUser: "",
   sshPort: "",
   identityFile: "",
+  displayMode: "",
+  displayHost: "",
+  displayPort: "",
+  displayPassword: { kind: "none" },
+  savedDisplayPassword: "",
 });
 
 export const newMachineDraft = (): MachineDraft => ({
@@ -68,7 +90,7 @@ export const newMachineDraft = (): MachineDraft => ({
   wakePort: "",
   libvirtUri: "",
   vms: [],
-  agentAccess: { see: false, exec: false, power: false },
+  agentAccess: { see: false, exec: false, power: false, control: false },
 });
 
 const text = (value: string | number | undefined) => (value === undefined ? "" : String(value));
@@ -95,6 +117,11 @@ export function machineDraft(machine: MachineConfig): MachineDraft {
       sshUser: text(vm.guest?.sshUser),
       sshPort: text(vm.guest?.sshPort),
       identityFile: text(vm.guest?.identityFile),
+      displayMode: vm.display?.mode ?? "",
+      displayHost: text(vm.display?.host),
+      displayPort: text(vm.display?.port),
+      displayPassword: vm.display?.password ? { kind: "saved" } : { kind: "none" },
+      savedDisplayPassword: vm.display?.password ?? "",
     })),
     agentAccess: machine.agentAccess,
   };
@@ -144,6 +171,21 @@ function vmInput(draft: MachineVmDraft, taken: ReadonlyArray<string>) {
             ...optional("sshUser", trimmed(draft.sshUser)),
             ...optional("sshPort", port(draft.sshPort)),
             ...optional("identityFile", trimmed(draft.identityFile)),
+          },
+        }),
+    ...(draft.displayMode === ""
+      ? {}
+      : {
+          display: {
+            mode: draft.displayMode,
+            ...optional("host", trimmed(draft.displayHost)),
+            ...optional("port", port(draft.displayPort)),
+            password:
+              draft.displayPassword.kind === "saved"
+                ? draft.savedDisplayPassword
+                : draft.displayPassword.kind === "new"
+                  ? draft.displayPassword.value
+                  : "",
           },
         }),
   };

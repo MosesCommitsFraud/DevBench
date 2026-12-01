@@ -57,6 +57,7 @@ describe("screenshot conversion", () => {
     const samples = [255, 0, 0, 0, 255, 0, 0, 0, 255, 10, 20, 30, 200, 100, 50, 0, 0, 0];
     const png = screenshotToPng(ppm("P6\n# written by QEMU\n3 2\n255\n", samples));
     expect({ width: png.width, height: png.height }).toEqual({ width: 3, height: 2 });
+    expect(png.screen).toEqual({ width: 3, height: 2 });
     expect(readPng(png.png)).toEqual({ width: 3, height: 2, pixels: Uint8Array.from(samples) });
   });
 
@@ -86,6 +87,11 @@ describe("screenshot conversion", () => {
     expect(new Set(small.pixels)).toEqual(new Set([128]));
 
     const png = encodePng(small);
-    expect(screenshotToPng(png)).toEqual({ png, width: MAX_SCREENSHOT_EDGE, height: 1 });
+    expect(screenshotToPng(png)).toEqual({
+      png,
+      width: MAX_SCREENSHOT_EDGE,
+      height: 1,
+      screen: { width: MAX_SCREENSHOT_EDGE, height: 1 },
+    });
   });
 });
