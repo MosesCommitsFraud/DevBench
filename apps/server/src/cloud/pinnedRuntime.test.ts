@@ -60,7 +60,9 @@ const extractingRunner = (fs: FileSystem.FileSystem, path: Path.Path, commands: 
         if (input.command !== "tar" || stagingDir === undefined) {
           return yield* Effect.die(`unexpected command ${input.command}`);
         }
-        yield* fs.writeFileString(path.join(stagingDir, "devbench"), "#!/bin/sh\n").pipe(Effect.orDie);
+        yield* fs
+          .writeFileString(path.join(stagingDir, "devbench"), "#!/bin/sh\n")
+          .pipe(Effect.orDie);
         return {
           stdout: "",
           stderr: "",
@@ -114,7 +116,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-pinned-progress-failed-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "devbench-pinned-progress-failed-",
+      });
       const checksums = yield* validChecksums;
       const progress: PinnedRuntimeProgress[] = [];
       let cancelled = false;
@@ -169,7 +173,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-pinned-archive-missing-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "devbench-pinned-archive-missing-",
+      });
       const checksums = yield* validChecksums;
       const failsWith = (status: number) =>
         ensurePinnedRuntimeInstalled({
@@ -444,7 +450,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-pinned-runtime-test-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "devbench-pinned-runtime-test-",
+      });
       const finalPaths = pinnedRuntimePaths(path, baseDir, version, "linux");
       let validatedDirectory = "";
 
@@ -476,7 +484,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-pinned-runtime-test-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "devbench-pinned-runtime-test-",
+      });
       const finalPaths = pinnedRuntimePaths(path, baseDir, version, "linux");
 
       yield* ensurePinnedRuntimeInstalled({
@@ -506,7 +516,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-pinned-runtime-repair-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "devbench-pinned-runtime-repair-",
+      });
       const finalPaths = pinnedRuntimePaths(path, baseDir, version, "linux");
       yield* fs.makeDirectory(finalPaths.versionDir, { recursive: true });
       yield* fs.writeFileString(path.join(finalPaths.versionDir, "partial"), "incomplete\n");
@@ -532,7 +544,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-pinned-runtime-mirror-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "devbench-pinned-runtime-mirror-",
+      });
       const cached = pinnedRuntimePaths(path, baseDir, version, "linux");
       yield* fs.makeDirectory(path.dirname(cached.entryPath), { recursive: true });
       yield* fs.writeFileString(cached.entryPath, "#!/bin/sh\n");
@@ -568,7 +582,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-pinned-runtime-repair-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "devbench-pinned-runtime-repair-",
+      });
       const finalPaths = pinnedRuntimePaths(path, baseDir, version, "linux");
       yield* fs.makeDirectory(path.dirname(finalPaths.entryPath), { recursive: true });
       yield* fs.writeFileString(finalPaths.entryPath, "broken\n");
@@ -622,7 +638,7 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
         });
         if (
           request.url ===
-          "https://api.github.com/repos/example/devbench/releases?per_page=100&page=1"
+          "https://api.github.com/repos/MosesCommitsFraud/DevBench/releases?per_page=100&page=1"
         ) {
           return Effect.succeed(
             HttpClientResponse.fromWeb(
@@ -634,11 +650,11 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
                   assets: [
                     {
                       name: "SHA256SUMS",
-                      url: "https://api.github.com/repos/example/devbench/releases/assets/101",
+                      url: "https://api.github.com/repos/MosesCommitsFraud/DevBench/releases/assets/101",
                     },
                     {
                       name: previewArchive,
-                      url: "https://api.github.com/repos/example/devbench/releases/assets/102",
+                      url: "https://api.github.com/repos/MosesCommitsFraud/DevBench/releases/assets/102",
                     },
                   ],
                 },
@@ -646,10 +662,16 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
             ),
           );
         }
-        if (request.url === "https://api.github.com/repos/example/devbench/releases/assets/101") {
+        if (
+          request.url ===
+          "https://api.github.com/repos/MosesCommitsFraud/DevBench/releases/assets/101"
+        ) {
           return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(checksums)));
         }
-        if (request.url === "https://api.github.com/repos/example/devbench/releases/assets/102") {
+        if (
+          request.url ===
+          "https://api.github.com/repos/MosesCommitsFraud/DevBench/releases/assets/102"
+        ) {
           return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(archiveBytes)));
         }
         return Effect.die(`unexpected url ${request.url}`);
@@ -671,17 +693,17 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
       assert.equal(paths.entryPath, path.join(paths.versionDir, "devbench"));
       assert.deepEqual(requests, [
         {
-          url: "https://api.github.com/repos/example/devbench/releases?per_page=100&page=1",
+          url: "https://api.github.com/repos/MosesCommitsFraud/DevBench/releases?per_page=100&page=1",
           accept: "application/vnd.github+json",
           authorization: "Bearer gh-secret",
         },
         {
-          url: "https://api.github.com/repos/example/devbench/releases/assets/101",
+          url: "https://api.github.com/repos/MosesCommitsFraud/DevBench/releases/assets/101",
           accept: "application/octet-stream",
           authorization: "Bearer gh-secret",
         },
         {
-          url: "https://api.github.com/repos/example/devbench/releases/assets/102",
+          url: "https://api.github.com/repos/MosesCommitsFraud/DevBench/releases/assets/102",
           accept: "application/octet-stream",
           authorization: "Bearer gh-secret",
         },
@@ -693,7 +715,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-pinned-preview-missing-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "devbench-pinned-preview-missing-",
+      });
       const previewVersion = "1.2.4-preview.20261112.9999";
       const httpClient = HttpClient.make((request) =>
         Effect.succeed(HttpClientResponse.fromWeb(request, Response.json([]))),
@@ -719,7 +743,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
 
 it("isVersionExecutable accepts only <version>/t3, never another drive or program", () => {
   const win32 = NodePath.win32 as unknown as Path.Path;
-  assert.isTrue(isVersionExecutable(win32, "C:\\t3\\versions", "C:\\t3\\versions\\1.0.0\\devbench.exe"));
+  assert.isTrue(
+    isVersionExecutable(win32, "C:\\t3\\versions", "C:\\t3\\versions\\1.0.0\\devbench.exe"),
+  );
   assert.isFalse(isVersionExecutable(win32, "C:\\t3\\versions", "D:\\devbench.exe"));
   assert.isFalse(
     isVersionExecutable(win32, "C:\\t3\\versions", "C:\\t3\\versions\\1.0.0\\node.exe"),
@@ -794,9 +820,15 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
       yield* fs.makeDirectory(binDir);
       yield* fs.makeDirectory(customBinDir);
       // Chained: the launcher reaches its runtime through a second link.
-      yield* fs.symlink(path.join(versionsDir, "1.2.0", "devbench"), path.join(baseDir, "alias-devbench"));
+      yield* fs.symlink(
+        path.join(versionsDir, "1.2.0", "devbench"),
+        path.join(baseDir, "alias-devbench"),
+      );
       yield* fs.symlink(path.join(baseDir, "alias-devbench"), path.join(binDir, "devbench"));
-      yield* fs.symlink(path.join(versionsDir, "1.2.5", "devbench"), path.join(customBinDir, "devbench"));
+      yield* fs.symlink(
+        path.join(versionsDir, "1.2.5", "devbench"),
+        path.join(customBinDir, "devbench"),
+      );
       yield* fs.writeFileString(
         path.join(baseDir, "runtime", "launchers"),
         `${path.join(customBinDir, "devbench")}\n`,
@@ -957,7 +989,10 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
         // The installer accepts any bin directory, including one under the versions directory.
         const binDir = path.join(versionsDir, "bin");
         yield* fs.makeDirectory(binDir);
-        yield* fs.symlink(path.join(versionsDir, "1.0.0", "devbench"), path.join(binDir, "devbench"));
+        yield* fs.symlink(
+          path.join(versionsDir, "1.0.0", "devbench"),
+          path.join(binDir, "devbench"),
+        );
         yield* fs.writeFileString(
           path.join(baseDir, "runtime", "launchers"),
           `${path.join(binDir, "devbench")}\n`,

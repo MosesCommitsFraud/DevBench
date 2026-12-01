@@ -58,7 +58,7 @@ it.effect("authenticates each release page until the requested channel is found"
     const httpClient = HttpClient.make((request) => {
       const url = new URL(request.url);
       assert.equal(url.origin, "https://api.github.com");
-      assert.equal(url.pathname, "/repos/example/devbench/releases");
+      assert.equal(url.pathname, "/repos/MosesCommitsFraud/DevBench/releases");
       assert.equal(request.headers.accept, "application/vnd.github+json");
       assert.equal(request.headers.authorization, "Bearer gh-token");
       const page = url.searchParams.get("page") ?? "";
@@ -798,7 +798,8 @@ it.layer(NodeServices.layer)("devbench update checks the database before switchi
     stdoutInvalidUtf8: false,
     stderrInvalidUtf8: false,
   });
-  const blockedReason = "This database has migrations that devbench@0.1.8 does not know: 79_example.";
+  const blockedReason =
+    "This database has migrations that devbench@0.1.8 does not know: 79_example.";
 
   it.effect.each([
     {

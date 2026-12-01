@@ -144,7 +144,8 @@ export const resolveNewestVersion = Effect.fn("cli.update.resolve_newest")(funct
       }),
       Effect.timeoutOrElse({
         duration: RELEASE_INDEX_TIMEOUT,
-        orElse: () => Effect.fail(new CliUpdateError({ reason: "Timed out listing devbench releases." })),
+        orElse: () =>
+          Effect.fail(new CliUpdateError({ reason: "Timed out listing devbench releases." })),
       }),
     );
     const releases = yield* decodeReleaseIndex(body).pipe(
@@ -230,7 +231,8 @@ export const repointLauncher = Effect.fn("cli.update.repoint_launcher")(function
   const remember = (launcher: string) =>
     recordPinnedRuntimeLauncher({ baseDir: input.baseDir, launcher }).pipe(
       Effect.mapError(
-        () => new CliUpdateError({ reason: `Could not record the devbench launcher at ${launcher}.` }),
+        () =>
+          new CliUpdateError({ reason: `Could not record the devbench launcher at ${launcher}.` }),
       ),
     );
 
@@ -245,7 +247,10 @@ export const repointLauncher = Effect.fn("cli.update.repoint_launcher")(function
       .writeFileString(shimPath, `@echo off\r\n"${input.targetEntryPath}" %*`)
       .pipe(
         Effect.mapError(
-          () => new CliUpdateError({ reason: `Could not rewrite the devbench launcher at ${shimPath}.` }),
+          () =>
+            new CliUpdateError({
+              reason: `Could not rewrite the devbench launcher at ${shimPath}.`,
+            }),
         ),
       );
     return Option.some(shimPath);
@@ -261,7 +266,10 @@ export const repointLauncher = Effect.fn("cli.update.repoint_launcher")(function
   }).pipe(
     Effect.mapError(
       (cause) =>
-        new CliUpdateError({ reason: `Could not repoint the devbench launcher at ${launcher}.`, cause }),
+        new CliUpdateError({
+          reason: `Could not repoint the devbench launcher at ${launcher}.`,
+          cause,
+        }),
     ),
   );
   return Option.some(launcher);
@@ -652,7 +660,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
       }
       return Effect.fail(
         new CliUpdateError({
-          reason: `No release archive was found for devbench@${targetVersion}. Make sure the release exists and your GitHub token has access to example/devbench.`,
+          reason: `No release archive was found for devbench@${targetVersion}. Make sure the release exists and your GitHub token has access to MosesCommitsFraud/DevBench.`,
         }),
       );
     }),

@@ -422,7 +422,8 @@ const installFromArchive = Effect.fn("cloud.pinned_runtime.install_archive")(fun
     .writeFile(archivePath, archive)
     .pipe(
       Effect.mapError(
-        (cause) => new PinnedRuntimeInstallError({ step: "writing the devbench release archive", cause }),
+        (cause) =>
+          new PinnedRuntimeInstallError({ step: "writing the devbench release archive", cause }),
       ),
     );
   input.onProgress?.({ stage: "extract" });
@@ -717,7 +718,7 @@ export const recordPinnedRuntimeLauncher = Effect.fn("cloud.pinned_runtime.recor
   },
 );
 
-/** Whether `candidate` is a version's own executable, `<versionsDir>/<version>/t3[.exe]`. */
+/** Whether `candidate` is a version's own executable, `<versionsDir>/<version>/devbench[.exe]`. */
 export function isVersionExecutable(
   path: Path.Path,
   versionsDir: string,
