@@ -49,4 +49,17 @@ export const machineEnvironment = {
     label: "environment-data:machines:test-connection",
     tag: WS_METHODS.machinesTestConnection,
   }),
+  /** A VM screen's next frame; the server holds the request briefly until the screen changes. */
+  displayFrame: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:machines:display-frame",
+    tag: WS_METHODS.machinesDisplayFrame,
+  }),
+  displayInput: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:machines:display-input",
+    tag: WS_METHODS.machinesDisplayInput,
+  }),
+  displayControl: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:machines:display-control",
+    tag: WS_METHODS.machinesDisplayControl,
+  }),
 };

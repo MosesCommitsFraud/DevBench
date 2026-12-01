@@ -1,10 +1,13 @@
 import type { MachineConfig } from "@devbench/contracts";
-import { Link } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
-import { HardDriveIcon, RefreshCwIcon } from "lucide-react";
-import { memo } from "react";
+import { HardDriveIcon, MonitorIcon, RefreshCwIcon } from "lucide-react";
+import { memo, useState } from "react";
 
+import { useRightPanelStore } from "../../rightPanelStore";
 import { usePrimaryEnvironment } from "../../state/environments";
+import { resolveThreadRouteTarget } from "../../threadRoutes";
+import { MachineDisplayDialog, type MachineDisplayTarget } from "../machines/MachineDisplayDialog";
 import { MachineStatusText, useVmStateLabel } from "../machines/MachineStatusText";
 import { useMachines } from "../machines/useMachines";
 import { machineState } from "../settings/machinesSettings.logic";
@@ -24,11 +27,29 @@ export const SidebarMachines = memo(function SidebarMachines() {
   const gt = useGT();
   const environment = usePrimaryEnvironment();
   const machines = environment?.serverConfig?.settings.machines ?? EMPTY;
+  const route = resolveThreadRouteTarget(useParams({ strict: false }));
+  const [open, setOpen] = useState(false);
+  const [viewing, setViewing] = useState<MachineDisplayTarget | null>(null);
   if (environment === null || machines.length === 0) return null;
   const label = gt("Machines");
+  // Beside the open thread when there is one; over the page otherwise.
+  const view = (target: MachineDisplayTarget) => {
+    setOpen(false);
+    if (route?.kind !== "server") {
+      setViewing(target);
+      return;
+    }
+    useRightPanelStore.getState().openMachineDisplay(route.threadRef, {
+      environmentId: target.environmentId,
+      machineId: target.machineId,
+      vmId: target.vmId,
+      title: target.label,
+    });
+  };
   return (
     <SidebarMenuItem className="shrink-0">
-      <Popover>
+      <MachineDisplayDialog target={viewing} onClose={() => setViewing(null)} />
+      <Popover open={open} onOpenChange={setOpen}>
         <SharedTooltipTrigger
           render={<PopoverTrigger render={<SidebarMenuButton aria-label={label} size="icon" />} />}
           label={label}
@@ -36,7 +57,11 @@ export const SidebarMachines = memo(function SidebarMachines() {
           <HardDriveIcon />
         </SharedTooltipTrigger>
         <PopoverPopup side="top" align="start" width="md" padding="compact">
-          <MachinesPopover environmentId={environment.environmentId} machines={machines} />
+          <MachinesPopover
+            environmentId={environment.environmentId}
+            machines={machines}
+            onView={view}
+          />
         </PopoverPopup>
       </Popover>
     </SidebarMenuItem>
@@ -44,8 +69,9 @@ export const SidebarMachines = memo(function SidebarMachines() {
 });
 
 function MachinesPopover(props: {
-  readonly environmentId: Parameters<typeof useMachines>[0];
+  readonly environmentId: NonNullable<Parameters<typeof useMachines>[0]>;
   readonly machines: ReadonlyArray<MachineConfig>;
+  readonly onView: (target: MachineDisplayTarget) => void;
 }) {
   const gt = useGT();
   const vmState = useVmStateLabel();
@@ -103,6 +129,23 @@ function MachinesPopover(props: {
                         <span className="shrink-0 text-muted-foreground">
                           {vmState(vmStatus?.state ?? "unknown")}
                         </span>
+                        {running && vm.display !== undefined ? (
+                          <Button
+                            size="icon-xs"
+                            variant="ghost-muted"
+                            aria-label={gt("Show the screen of {vm}", { vm: vm.label })}
+                            onClick={() =>
+                              props.onView({
+                                environmentId: props.environmentId,
+                                machineId: machine.id,
+                                vmId: vm.id,
+                                label: vm.label,
+                              })
+                            }
+                          >
+                            <MonitorIcon />
+                          </Button>
+                        ) : null}
                         <Button
                           size="xs"
                           variant="ghost"

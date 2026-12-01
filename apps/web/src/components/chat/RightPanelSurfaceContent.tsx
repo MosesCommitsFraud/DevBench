@@ -37,6 +37,11 @@ const DevicePanel = lazy(() =>
   import("../device/DevicePanel").then((module) => ({ default: module.DevicePanel })),
 );
 const FilePreviewPanel = lazy(() => import("../files/FilePreviewPanel"));
+const MachineDisplayView = lazy(() =>
+  import("../machines/MachineDisplayView").then((module) => ({
+    default: module.MachineDisplayView,
+  })),
+);
 
 type RightPanelTerminalProps = Omit<
   PersistentThreadTerminalPanelProps,
@@ -265,6 +270,19 @@ export function RightPanelSurfaceContent(props: {
               props.onCloseSurface(surface);
               useRightPanelStore.getState().show(threadRef);
             }}
+          />
+        </Suspense>
+      );
+    case "machine":
+      return (
+        <Suspense fallback={null}>
+          <MachineDisplayView
+            key={surface.id}
+            environmentId={surface.environmentId as EnvironmentId}
+            machineId={surface.machineId}
+            vmId={surface.vmId}
+            label={surface.title}
+            active={visible && props.activeSurfaceId === surface.id}
           />
         </Suspense>
       );
