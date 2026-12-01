@@ -43,7 +43,7 @@ A turn's diff shows only that turn's own edits, commits, and conflict fixes—ex
 - **Checks**: Click a check (in the PR's **Checks** tab, its checks list, or the checks popover on a row) to read its log in the app: the failing step's errors show first, with the run's annotations above and the whole log a click away. **Fix** hands the failure, with that excerpt, to an agent on the PR's checkout; **Re-run** restarts the job (GitHub Actions); **Open on GitHub** shows the run on the host.
 - **Mark files viewed**: Check off files in the **Code** tab to collapse them (reopens as **Changed** on new pushes). Syncs natively with GitHub; stored on your DevBench server for other hosts.
 - **Quick actions & options**:
-  - Enable **Remove agent credits when merging** in **Settings → Source control & issues** to strip recognized agent co-author/generated-by trailers on GitHub merge/squash commits (keeps human co-authors).
+  - You stay the author of your work. Claude Code sessions in DevBench add no co-author trailer, pull request footer or session link, and **Remove agent credits when merging** (on by default, in **Settings → Source control & issues**) strips recognized agent co-author/generated-by trailers that other agents added when DevBench merges or squash-merges on GitHub. Human co-authors are kept.
   - Hold `Shift` in the GitHub PR list (web/desktop) to drag-close multiple PRs (`Esc` cancels).
   - GitHub, GitLab, and Azure DevOps support auto-merge; GitHub also supports approving fork workflows and opening revert PRs.
   - Azure DevOps comments must be edited on the host site; Bitbucket cannot reopen declined PRs.
