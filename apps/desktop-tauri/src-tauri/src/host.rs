@@ -171,8 +171,13 @@ impl Host {
             // A restarted host starts without the server's port; the first one gets it from setup.
             if !first {
                 let host = self.clone();
+                // In WSL-only mode the host also runs the primary, which went with it.
+                let wsl_primary = app
+                    .try_state::<crate::startup::WslPrimaryMode>()
+                    .is_some_and(|mode| mode.0.load(Ordering::SeqCst));
                 tauri::async_runtime::spawn(async move {
-                    let _ = host.call("shell.start", json!({ "port": host.port })).await;
+                    let start = json!({ "port": host.port, "wslPrimary": wsl_primary });
+                    let _ = host.call("shell.start", start).await;
                 });
             }
             first = false;
