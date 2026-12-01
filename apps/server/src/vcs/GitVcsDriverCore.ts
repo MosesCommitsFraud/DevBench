@@ -49,7 +49,6 @@ import { decodeJsonResult } from "@devbench/shared/schemaJson";
 import { resolveSpawnCommand, runsGitWithoutConsole } from "@devbench/shared/shell";
 import { parseDevBenchProjectFile } from "@devbench/shared/devbenchProjectFile";
 import { resolveProjectFileBackedSetting } from "@devbench/shared/projectSettings";
-import { gitCommandDuration, gitCommandsTotal, withMetrics } from "../observability/Metrics.ts";
 import { branchNameFromHeadRef } from "./gitRefs.ts";
 import * as GitVcsDriver from "./GitVcsDriver.ts";
 import { removeEmptyDirectory, type RemoveEmptyDirectoryError } from "./removeEmptyDirectory.ts";
@@ -1559,13 +1558,6 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
 
   const execute: GitVcsDriver.GitVcsDriver["Service"]["execute"] = (input) =>
     executeRaw(input).pipe(
-      withMetrics({
-        counter: gitCommandsTotal,
-        timer: gitCommandDuration,
-        attributes: {
-          operation: input.operation,
-        },
-      }),
       (execution) =>
         input.timeoutMs === null || (input.timeoutMs ?? DEFAULT_TIMEOUT_MS) > DEFAULT_TIMEOUT_MS
           ? execution

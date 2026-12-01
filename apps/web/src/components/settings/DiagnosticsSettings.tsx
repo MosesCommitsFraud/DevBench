@@ -48,12 +48,11 @@ import {
   formatShortProcessName,
 } from "./DiagnosticsSettings.logic";
 import { ExpandableText } from "./ExpandableText";
-import { ResourceTelemetryDiagnostics } from "./ResourceTelemetryDiagnostics";
-import { formatCpuTime } from "./ResourceTelemetryDiagnostics.logic";
+import { ResourceMonitorDiagnostics } from "./ResourceMonitorDiagnostics";
+import { formatCpuTime } from "./ResourceMonitorDiagnostics.logic";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useSettingsScope } from "./SettingsScopeContext";
-import { TelemetryExportSettings } from "./TelemetryExportSettings";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const NUMBER_FORMAT = new Intl.NumberFormat();
@@ -846,18 +845,6 @@ function DiagnosticsSettingsBody() {
   const isInitialLoading = isPending && data === null;
   const isProcessInitialLoading = isProcessPending && processData === null;
   const isResourceInitialLoading = isResourcePending && resourceData === null;
-  // Wait for initial tables to stabilize search targets; later loads must preserve export drafts.
-  const [exportFormEnvironmentId, setExportFormEnvironmentId] =
-    useState<typeof environmentId>(null);
-  if (
-    exportFormEnvironmentId !== environmentId &&
-    canReadDiagnostics &&
-    !isInitialLoading &&
-    !isProcessInitialLoading &&
-    !isResourceInitialLoading
-  ) {
-    setExportFormEnvironmentId(environmentId);
-  }
   const signalProcess = async (pid: number, signal: ServerProcessSignal) => {
     const targetEnvironmentId = environmentId;
     const process = processData?.processes.find((entry) => entry.pid === pid);
@@ -971,7 +958,7 @@ function DiagnosticsSettingsBody() {
 
   return (
     <SettingsPageContainer width="expanded" className="gap-10">
-      <ResourceTelemetryDiagnostics environmentId={environmentId} />
+      <ResourceMonitorDiagnostics environmentId={environmentId} />
 
       <SettingsSection
         title={gt("Live Processes")}
@@ -1409,7 +1396,6 @@ function DiagnosticsSettingsBody() {
           />
         )}
       </SettingsSection>
-      {exportFormEnvironmentId === environmentId && <TelemetryExportSettings />}
     </SettingsPageContainer>
   );
 }

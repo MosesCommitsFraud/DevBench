@@ -8,15 +8,13 @@ import * as PrimaryEnvironmentHttpClient from "../environments/primary/httpClien
 import * as PrimaryEnvironmentHttpLayer from "../environments/primary/httpLayer";
 
 import * as DeviceDpop from "./deviceDpop";
-import * as ClientTracer from "../observability/clientTracer";
 
 const layerHttpClient = layerRemoteHttpClient((input, init) => globalThis.fetch(input, init));
 
 type RuntimeLayerSource =
   | typeof layerHttpClient
   | typeof DeviceDpop.layerSigner
-  | typeof Socket.layerWebSocketConstructorGlobal
-  | typeof ClientTracer.layer;
+  | typeof Socket.layerWebSocketConstructorGlobal;
 
 const primaryHttpRuntime = ManagedRuntime.make(
   PrimaryEnvironmentHttpClient.layer.pipe(Layer.provide(PrimaryEnvironmentHttpLayer.layer)),
@@ -43,7 +41,6 @@ const layerRuntime = Layer.mergeAll(
   layerHttpClient,
   DeviceDpop.layerSigner,
   Socket.layerWebSocketConstructorGlobal,
-  ClientTracer.layer,
 );
 
 const runtime: ManagedRuntime.ManagedRuntime<

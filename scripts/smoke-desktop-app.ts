@@ -85,7 +85,6 @@ try {
         XDG_CONFIG_HOME: NodePath.join(home, ".config"),
         XDG_DATA_HOME: NodePath.join(home, ".local/share"),
         DEVBENCH_HOME: devbenchHome,
-        DEVBENCH_TELEMETRY_ENABLED: "false",
         DEVBENCH_DISABLE_AUTO_UPDATE: "true",
       },
     },

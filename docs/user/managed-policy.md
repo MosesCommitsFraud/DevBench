@@ -60,7 +60,6 @@ Run `devbench policy settings` to list every manageable path from `settings.json
 Key constraints:
 
 - Lock `worktreeCleanup` together with `storageCleanup` worktree rules.
-- `observability` (OTLP endpoints) cannot be managed by policy.
 - Manage `idleCompaction` (not legacy `compactIdleThreads`).
 - Lock `providerInstances.<id>` as a whole, or pin per-driver fields under [`limits.providers.instances`](#providers).
 

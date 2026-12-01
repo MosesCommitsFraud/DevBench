@@ -21,7 +21,6 @@ describe("electron development launcher", () => {
       VITE_DEV_SERVER_URL: "http://127.0.0.1:8526",
       DEVBENCH_PORT: "16566",
       DEVBENCH_HOME: "/tmp/devbench",
-      DEVBENCH_OTLP_PROTOCOL: "http/protobuf",
     });
 
     assert.include(
@@ -30,7 +29,7 @@ describe("electron development launcher", () => {
     );
     assert.include(
       environmentScript,
-      "if [ -z \"${DEVBENCH_OTLP_PROTOCOL:-}\" ]; then export DEVBENCH_OTLP_PROTOCOL='http/protobuf'; fi",
+      "if [ -z \"${DEVBENCH_HOME:-}\" ]; then export DEVBENCH_HOME='/tmp/devbench'; fi",
     );
     assert.notInclude(environmentScript, "\nexport VITE_DEV_SERVER_URL=");
   });

@@ -56,7 +56,7 @@ No. DevBench focuses on frontier coding agents.
 
 No. There are no DevBench servers. Code and prompts go directly from your machine to your chosen provider, and other devices connect straight to your host.
 
-DevBench sends no usage data. Traces and metrics leave your machine only if you configure your own OpenTelemetry receiver ([Export diagnostics](./diagnostics.md#export-diagnostics-to-your-own-opentelemetry-receiver)).
+DevBench sends no usage data, traces, metrics, or diagnostics. Logs and traces stay on the machine that wrote them.
 
 ## Worktrees are eating my disk. How do I clean them up?
 

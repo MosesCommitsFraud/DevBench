@@ -8777,7 +8777,7 @@
   "10bac993f42d409d": "Falló el reintento del monitor de recursos.",
   "6be2b961b1f8ff7d": "Monitor de recursos",
   "6ecaa4d7d101eec3": "Nativo",
-  "0d05597497fc05b4": "Actualizar telemetría de recursos",
+  "0b6fd0996eab02ff": "Actualizar lecturas de recursos",
   "b34d800eb1b43bf9": "Muestreo cada ...",
   "7023577291b75f1e": "CPU actual",
   "11e9831eeca7d82a": "{time} de tiempo de CPU observado",
@@ -8865,13 +8865,13 @@
   "09f953fdaf9ef91f": "Escritura lógica",
   "cd6fd6913adfa373": "Recuento",
   "4d05417a58dd4fc2": "Aún no se ha registrado E/S instrumentada de la aplicación.",
-  "ca04162de1fbce83": "Actualizar instantánea de telemetría",
+  "398cef67f2209b43": "Actualizar instantánea de recursos",
   "fb6eb990dcdcd184": "Huella del sistema de DevBench",
   "68adbf70a881158a": "Contadores nativos en vivo del servidor, los proveedores, las terminales, los procesos de escritorio y el propio monitor.",
   "d8aa38c63052c605": "Reintentar monitor",
   "1486685f8451aff4": "Estado del host",
   "2b6bbe7a4156f7e9": "Señales del host de escritorio no conectadas",
-  "1be5381706b2bf35": "El host de escritorio proporciona el estado de alimentación, inactividad, bloqueo y térmico. La telemetría de procesos sigue totalmente activa en esta sesión del navegador.",
+  "42e16a4a72f94d11": "El host de escritorio proporciona el estado de alimentación, inactividad, bloqueo y térmico. Las lecturas de procesos siguen totalmente activas en esta sesión del navegador.",
   "b9970e402f49bfc4": "Estado de la recopilación",
   "a18608b4e604c90f": "Esperando el estado del recopilador.",
   "ebd63e7a302c5790": [
@@ -9987,57 +9987,7 @@
   "a899361f5deb3476": "Cualquier archivo local",
   "8c92f29a2b29adb5": "Cambios sin commit",
   "deb572d6e83f3818": "Archivos con seguimiento editados",
-  "83729e5228731819": "Endpoint de trazas",
-  "8739ffcda2007458": "Endpoint de métricas",
-  "5c90c5ba936fb908": "Endpoint de registros",
-  "5e29f3c15d14bbce": "Definido por el entorno",
-  "4136ff89bb436dcc": "Definido por el escritorio",
-  "7271a3d01a7593ee": "Desactivado",
-  "dc827550691bafd1": "Conectado · {ms} ms",
-  "11b77b0add59d7b4": "Rechazado · HTTP {status}",
-  "10cf4b8e7ecc020b": "Tiempo de espera agotado",
-  "523b72ed9d712100": "Exportación de OpenTelemetry",
-  "ecaa5a9da2c44a47": "Elige un entorno para configurar sus exportaciones de telemetría.",
-  "5548e6d2e9b8cc64": "Guardado. Reinicia el servidor para aplicarlo.",
-  "23029f9ce3382536": "Esta conexión no tiene permiso para cambiar los ajustes de {environment}.",
-  "a5f1fe10ef6373fd": "Introduce un endpoint HTTP o HTTPS, o déjalo vacío para desactivar la exportación.",
-  "5b928a84a624e831": "En ejecución: {url}",
-  "b07718fe86a16cc6": "En ejecución: desactivado",
-  "6d0831556a517821": "Envía trazas, métricas y registros a un receptor OTLP HTTP. Reinicia el servidor para aplicarlo. Las variables de entorno anulan estos ajustes.",
   "f7c3ae7a79ede728": "Probar",
-  "b93d2ec53e944576": [
-    "En ejecución: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " desde",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": {
-        "i": 3,
-        "k": "_gt_value_3",
-        "v": "v"
-      }
-    }
-  ],
-  "ae9958ee0d8ed8e8": [
-    "En ejecución: desactivado desde",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "k": "_gt_value_2",
-        "v": "v"
-      }
-    }
-  ],
-  "97585565390197f6": "Descartar",
   "c0fce4a3555c5c17": "Conectar",
   "0d1eba54ff075d77": "Usarlo",
   "035dc7d3b0f3e526": "Títulos de hilos y otros textos generados",
@@ -10739,7 +10689,6 @@
   "46dd4dc08c1e552f": "cli terminal shell ruta instalar línea de comandos",
   "6310b97b04ef239f": "Página de bienvenida",
   "df9fa3a9cb004b9b": "bienvenida configuración primer inicio primeros pasos agentes importar proyectos",
-  "82136480255a5106": "OTel OTLP telemetría exportar endpoints registros trazas métricas Grafana",
   "659d081051faf7ff": "registros trazas procesos historial de recursos fallos spans cpu memoria",
   "f537f91e1ee41d47": "atajos de teclado teclas rápidas comandos combinaciones json",
   "f8d32e19131fd5b3": "agentes cli codex claude cursor grok fx kiro opencode antigravity google iniciar sesión cerrar sesión instalar suscripción instancias autenticación clave de api modelos configuración binario ruta directorio de configuración codex_home shadow home endpoint argumentos variables de entorno nombre visible color de acento personalizado favorito oculto compactación automática sesiones nativas importar reanudar",

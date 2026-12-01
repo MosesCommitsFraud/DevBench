@@ -2,7 +2,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it as effectIt } from "@effect/vitest";
 import * as HostProcess from "@devbench/shared/HostProcess";
-import { DesktopHostTelemetryMessage } from "@devbench/contracts";
+import { DesktopHostMessage } from "@devbench/contracts";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -45,7 +45,7 @@ import {
   XcodeGitLocation,
 } from "./shell.ts";
 
-const decodeDesktopHostMessage = Schema.decodeUnknownSync(DesktopHostTelemetryMessage);
+const decodeDesktopHostMessage = Schema.decodeUnknownSync(DesktopHostMessage);
 
 const nativeProbe = vi.hoisted(() => ({
   execFile: vi.fn<typeof import("node:child_process").execFile>(),
@@ -1913,7 +1913,11 @@ describe("pathSetupCommand", () => {
   });
 
   it("writes the startup file fish and zsh read, under XDG_CONFIG_HOME or ZDOTDIR", () => {
-    const setup = { directory: "/opt/devbench/bin", home: "/home/theo", shell: "/usr/bin/fish" } as const;
+    const setup = {
+      directory: "/opt/devbench/bin",
+      home: "/home/theo",
+      shell: "/usr/bin/fish",
+    } as const;
     expect(pathSetup({ ...setup, platform: "linux", configHome: "/home/theo/cfg" })?.file).toBe(
       "/home/theo/cfg/fish/config.fish",
     );

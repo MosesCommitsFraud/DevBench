@@ -8786,7 +8786,7 @@
   "10bac993f42d409d": "The resource monitor retry failed.",
   "6be2b961b1f8ff7d": "Resource monitor",
   "6ecaa4d7d101eec3": "Native",
-  "0d05597497fc05b4": "Refresh resource telemetry",
+  "0b6fd0996eab02ff": "Refresh resource readings",
   "b34d800eb1b43bf9": "Sampling every ...",
   "7023577291b75f1e": "Current CPU",
   "11e9831eeca7d82a": "{time} observed CPU time",
@@ -8876,13 +8876,13 @@
   "09f953fdaf9ef91f": "Logical Write",
   "cd6fd6913adfa373": "Count",
   "4d05417a58dd4fc2": "No instrumented application I/O has been recorded yet.",
-  "ca04162de1fbce83": "Refresh telemetry snapshot",
+  "398cef67f2209b43": "Refresh resource snapshot",
   "fb6eb990dcdcd184": "DevBench system footprint",
   "68adbf70a881158a": "Live native counters for the server, providers, terminals, desktop processes, and the monitor itself.",
   "d8aa38c63052c605": "Retry monitor",
   "1486685f8451aff4": "Host state",
   "2b6bbe7a4156f7e9": "Desktop host signals not connected",
-  "1be5381706b2bf35": "Power, idle, lock, and thermal state are supplied by the desktop host. Process telemetry remains fully active in this browser session.",
+  "42e16a4a72f94d11": "Power, idle, lock, and thermal state are supplied by the desktop host. Process readings remain fully active in this browser session.",
   "b9970e402f49bfc4": "Collection health",
   "a18608b4e604c90f": "Waiting for collector health.",
   "ebd63e7a302c5790": [
@@ -10001,57 +10001,7 @@
   "a899361f5deb3476": "Any local files",
   "8c92f29a2b29adb5": "Uncommitted changes",
   "deb572d6e83f3818": "Edited tracked files",
-  "83729e5228731819": "Traces endpoint",
-  "8739ffcda2007458": "Metrics endpoint",
-  "5c90c5ba936fb908": "Logs endpoint",
-  "5e29f3c15d14bbce": "Set by environment",
-  "4136ff89bb436dcc": "Set by desktop",
-  "7271a3d01a7593ee": "Off",
-  "dc827550691bafd1": "Connected · {ms} ms",
-  "11b77b0add59d7b4": "Rejected · HTTP {status}",
-  "10cf4b8e7ecc020b": "Timed out",
-  "523b72ed9d712100": "OpenTelemetry export",
-  "ecaa5a9da2c44a47": "Choose one environment to configure its telemetry exports.",
-  "5548e6d2e9b8cc64": "Saved. Restart the server to apply.",
-  "23029f9ce3382536": "This connection lacks permission to change settings on {environment}.",
-  "a5f1fe10ef6373fd": "Enter an HTTP or HTTPS endpoint, or leave empty to disable export.",
-  "5b928a84a624e831": "Running: {url}",
-  "b07718fe86a16cc6": "Running: Disabled",
-  "6d0831556a517821": "Send traces, metrics, and logs to an OTLP HTTP receiver. Restart the server to apply. Environment variables override these settings.",
   "f7c3ae7a79ede728": "Test",
-  "b93d2ec53e944576": [
-    "Running: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " from",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": {
-        "i": 3,
-        "k": "_gt_value_3",
-        "v": "v"
-      }
-    }
-  ],
-  "ae9958ee0d8ed8e8": [
-    "Running: Disabled from",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "k": "_gt_value_2",
-        "v": "v"
-      }
-    }
-  ],
-  "97585565390197f6": "Discard",
   "c0fce4a3555c5c17": "Connect",
   "0d1eba54ff075d77": "Use it",
   "035dc7d3b0f3e526": "Thread titles and other generated text",
@@ -10753,7 +10703,6 @@
   "46dd4dc08c1e552f": "cli terminal shell path install command line",
   "6310b97b04ef239f": "Welcome page",
   "df9fa3a9cb004b9b": "onboarding setup first run getting started agents import projects",
-  "82136480255a5106": "OTel OTLP telemetry export endpoints logs traces metrics Grafana",
   "659d081051faf7ff": "logs traces processes resource history failures spans cpu memory",
   "f537f91e1ee41d47": "keyboard shortcuts hotkeys commands bindings json",
   "f8d32e19131fd5b3": "agents cli codex claude cursor grok fx kiro opencode antigravity google sign in sign out install subscription instances authentication api key models configuration binary path config directory codex_home shadow home endpoint arguments environment variables display name accent color custom favorite hidden auto compact native sessions import resume",

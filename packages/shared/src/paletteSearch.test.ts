@@ -525,7 +525,7 @@ describe("scoreThreadSearch with heavy use and loose input", () => {
       thread("Design notes"),
       thread("Link pull request to thread"),
     ];
-    for (const query of ["telemetry", "cron", "stripe", "gpu", "fxsb", "lint", "deno"]) {
+    for (const query of ["tracing", "cron", "stripe", "gpu", "fxsb", "lint", "deno"]) {
       expect(rankTitles(query, threads), query).toEqual([]);
     }
   });

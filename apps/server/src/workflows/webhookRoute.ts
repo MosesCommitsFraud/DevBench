@@ -8,7 +8,6 @@ import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
-import * as Metrics from "../observability/Metrics.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as Workflows from "./Workflows.ts";
 
@@ -61,14 +60,10 @@ export const layer = HttpApiBuilder.group(
         ),
         Effect.option,
       );
-      const tooLarge = (error: string) =>
-        Metrics.increment(Metrics.webhookDeliveriesTotal, {
-          outcome: "body_too_large",
-          source: "direct",
-        }).pipe(Effect.as(json(413, { error }, "body_too_large")));
-      if (Option.isNone(body)) return yield* tooLarge("body_too_large_or_unreadable");
+      const tooLarge = (error: string) => json(413, { error }, "body_too_large");
+      if (Option.isNone(body)) return tooLarge("body_too_large_or_unreadable");
       if (body.value.byteLength > WEBHOOK_MAX_BODY_BYTES) {
-        return yield* tooLarge("body_too_large");
+        return tooLarge("body_too_large");
       }
       if (!params.hookId.startsWith(Workflows.HOOK_PREFIX)) {
         return json(404, { error: "hook_not_found" }, "not_found");
@@ -100,7 +95,11 @@ export const layer = HttpApiBuilder.group(
         .pipe(Effect.result);
       if (Result.isFailure(started)) {
         if (started.failure._tag === "WorkflowInputError") {
-          return json(400, { error: "invalid_request", problem: started.failure.problem }, "invalid");
+          return json(
+            400,
+            { error: "invalid_request", problem: started.failure.problem },
+            "invalid",
+          );
         }
         if (started.failure._tag === "WorkflowHookBusyError") {
           return json(429, { error: "rate_limited" }, "rate_limited", { "retry-after": "60" });

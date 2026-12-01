@@ -127,8 +127,6 @@ const makeServerConfig = (
     observability: {
       logsDirectoryPath: "/workspace/.devbench/logs",
       localTracingEnabled: false,
-      otlpTracesEnabled: false,
-      otlpMetricsEnabled: false,
     },
     settings: {},
     threadSnapshotPagination: true,

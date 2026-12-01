@@ -393,8 +393,6 @@ import {
 import {
   ServerConfigStreamEvent,
   DesktopUpdateCommitInput,
-  OtlpEndpointCheckInput,
-  OtlpEndpointCheckResult,
   ServerConfig,
   ServerProviderUpdateError,
   ServerProviderUpdateInput,
@@ -422,11 +420,11 @@ import {
 } from "./server.ts";
 import {
   HostResourcesSnapshot,
-  ResourceTelemetryHistory,
-  ResourceTelemetryHistoryInput,
-  ResourceTelemetryRetryResult,
-  ResourceTelemetrySnapshot,
-} from "./resourceTelemetry.ts";
+  ResourceMonitorHistory,
+  ResourceMonitorHistoryInput,
+  ResourceMonitorRetryResult,
+  ResourceMonitorSnapshot,
+} from "./resourceMonitor.ts";
 import {
   UsageLimitSourceError,
   ProviderConsumeResetCreditInput,
@@ -647,9 +645,8 @@ export const WS_METHODS = {
   serverGetProcessDiagnostics: "server.getProcessDiagnostics",
   serverGetHostResources: "server.getHostResources",
   serverGetProcessResourceHistory: "server.getProcessResourceHistory",
-  serverGetResourceTelemetryHistory: "server.getResourceTelemetryHistory",
-  serverRetryResourceTelemetry: "server.retryResourceTelemetry",
-  serverCheckOtlpEndpoint: "server.checkOtlpEndpoint",
+  serverGetResourceMonitorHistory: "server.getResourceMonitorHistory",
+  serverRetryResourceMonitor: "server.retryResourceMonitor",
   serverListTextGeneratorModels: "server.listTextGeneratorModels",
   serverSignalProcess: "server.signalProcess",
   serverReportClientActivity: "server.reportClientActivity",
@@ -748,7 +745,7 @@ export const WS_METHODS = {
   subscribeServerConfig: "subscribeServerConfig",
   subscribeServerLifecycle: "subscribeServerLifecycle",
   subscribeAuthAccess: "subscribeAuthAccess",
-  subscribeResourceTelemetry: "subscribeResourceTelemetry",
+  subscribeResourceMonitor: "subscribeResourceMonitor",
 } as const;
 
 const WsServerUpsertKeybindingRpc = Rpc.make(WS_METHODS.serverUpsertKeybinding, {
@@ -1220,24 +1217,15 @@ const WsServerGetProcessResourceHistoryRpc = Rpc.make(WS_METHODS.serverGetProces
   error: EnvironmentAuthorizationError,
 });
 
-const WsServerGetResourceTelemetryHistoryRpc = Rpc.make(
-  WS_METHODS.serverGetResourceTelemetryHistory,
-  {
-    payload: ResourceTelemetryHistoryInput,
-    success: ResourceTelemetryHistory,
-    error: EnvironmentAuthorizationError,
-  },
-);
-
-const WsServerRetryResourceTelemetryRpc = Rpc.make(WS_METHODS.serverRetryResourceTelemetry, {
-  payload: Schema.Struct({}),
-  success: ResourceTelemetryRetryResult,
+const WsServerGetResourceMonitorHistoryRpc = Rpc.make(WS_METHODS.serverGetResourceMonitorHistory, {
+  payload: ResourceMonitorHistoryInput,
+  success: ResourceMonitorHistory,
   error: EnvironmentAuthorizationError,
 });
 
-const WsServerCheckOtlpEndpointRpc = Rpc.make(WS_METHODS.serverCheckOtlpEndpoint, {
-  payload: OtlpEndpointCheckInput,
-  success: OtlpEndpointCheckResult,
+const WsServerRetryResourceMonitorRpc = Rpc.make(WS_METHODS.serverRetryResourceMonitor, {
+  payload: Schema.Struct({}),
+  success: ResourceMonitorRetryResult,
   error: EnvironmentAuthorizationError,
 });
 
@@ -2513,9 +2501,9 @@ const WsSubscribeAuthAccessRpc = Rpc.make(WS_METHODS.subscribeAuthAccess, {
   stream: true,
 });
 
-const WsSubscribeResourceTelemetryRpc = Rpc.make(WS_METHODS.subscribeResourceTelemetry, {
+const WsSubscribeResourceMonitorRpc = Rpc.make(WS_METHODS.subscribeResourceMonitor, {
   payload: Schema.Struct({}),
-  success: ResourceTelemetrySnapshot,
+  success: ResourceMonitorSnapshot,
   error: EnvironmentAuthorizationError,
   stream: true,
 });
@@ -2604,9 +2592,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetProcessDiagnosticsRpc,
   WsServerGetHostResourcesRpc,
   WsServerGetProcessResourceHistoryRpc,
-  WsServerGetResourceTelemetryHistoryRpc,
-  WsServerRetryResourceTelemetryRpc,
-  WsServerCheckOtlpEndpointRpc,
+  WsServerGetResourceMonitorHistoryRpc,
+  WsServerRetryResourceMonitorRpc,
   WsServerListTextGeneratorModelsRpc,
   WsServerGetUsageSummaryRpc,
   WsServerRefreshUsageRatesRpc,
@@ -2764,7 +2751,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeServerConfigRpc,
   WsSubscribeServerLifecycleRpc,
   WsSubscribeAuthAccessRpc,
-  WsSubscribeResourceTelemetryRpc,
+  WsSubscribeResourceMonitorRpc,
   WsOrchestrationV2DispatchCommandRpc,
   WsOrchestrationV2GetWorkflowScriptRpc,
   WsOrchestrationV2GetNativeChildWorkRpc,

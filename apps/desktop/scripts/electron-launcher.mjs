@@ -112,10 +112,6 @@ export function makeDevelopmentEnvironmentScript(environment) {
     ["DEVBENCH_PORT", environment.DEVBENCH_PORT],
     ["DEVBENCH_HOME", environment.DEVBENCH_HOME],
     ["DEVBENCH_COMMIT_HASH", environment.DEVBENCH_COMMIT_HASH],
-    ["DEVBENCH_OTLP_TRACES_URL", environment.DEVBENCH_OTLP_TRACES_URL],
-    ["DEVBENCH_OTLP_EXPORT_INTERVAL_MS", environment.DEVBENCH_OTLP_EXPORT_INTERVAL_MS],
-    ["DEVBENCH_OTLP_HEADERS", environment.DEVBENCH_OTLP_HEADERS],
-    ["DEVBENCH_OTLP_PROTOCOL", environment.DEVBENCH_OTLP_PROTOCOL],
     ["DEVBENCH_DESKTOP_APP_USER_MODEL_ID", APP_BUNDLE_ID],
   ].filter((entry) => typeof entry[1] === "string" && entry[1].trim().length > 0);
   return [

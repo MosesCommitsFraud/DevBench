@@ -29,7 +29,7 @@ Open the pairing URL printed by the dev runner (the bare origin does not authent
 - `vp run dev` (server + web), `vp run dev:desktop` (Electron), `vp run dev:tauri` (Tauri shell, see below), `vp run dev:server`, `vp run dev:web`.
 - Pass flags directly after the task name (e.g. `vp run dev --home-dir /tmp/devbench-dev`, `--browser`).
 - **State and ports:** Linked worktrees default to `<worktree>/.devbench/userdata` (outranking `DEVBENCH_HOME`) and seed on first start from a read-only snapshot of `~/.devbench/userdata/statev2.sqlite` when it is at most 500 MiB (`--no-seed` or `DEVBENCH_DEV_SEED=0` skips; `vp run migrate-dev-db` refreshes manually). Plain clones and the main checkout default to `~/.devbench/dev`. Never point a dev server at `~/.devbench/userdata`. Read actual ports from `[dev-runner]` output (`DEVBENCH_PORT_OFFSET` / `DEVBENCH_DEV_INSTANCE` override).
-- **Resource monitor:** First start builds `native/resource-monitor` via Cargo when missing; without Rust, dev starts without process telemetry.
+- **Resource monitor:** First start builds `native/resource-monitor` via Cargo when missing; without Rust, dev starts without per-process CPU and memory readings.
 - **Sharing:** `vp run dev --share` exposes the web port over Tailscale and prints a pairing URL. Add `--built` to serve `apps/web/dist` via `vp build --watch` (no HMR, faster over slow links). Never set `VITE_HTTP_URL` or `VITE_WS_URL` in dev—Vite proxies `/api` and `/ws` single-origin.
 - **Startup profiling:** `vp run profile:startup` captures the first 20 s of Node processes under `.devbench/startup-profiles/<timestamp>`.
 

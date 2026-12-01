@@ -88,12 +88,6 @@ fn launch_spec(app: &App, state_dir: &Path, dev_url: Option<&Url>) -> LaunchSpec
             // The server then allows the Vite origin and keeps dev state apart.
             env.push(("VITE_DEV_SERVER_URL".to_string(), url.to_string()));
         }
-        if std::env::var_os("DEVBENCH_TELEMETRY_ENABLED").is_none() {
-            env.push((
-                "DEVBENCH_TELEMETRY_ENABLED".to_string(),
-                "false".to_string(),
-            ));
-        }
         return LaunchSpec {
             program: PathBuf::from(node),
             args: vec![

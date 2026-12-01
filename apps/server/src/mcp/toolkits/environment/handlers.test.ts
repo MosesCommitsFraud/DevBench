@@ -19,7 +19,7 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
 import * as Environment from "../../../environment/ServerEnvironment.ts";
-import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
+import * as HostResources from "../../../resourceMonitor/HostResources.ts";
 import * as ThreadCommandExecutor from "../../../orchestration-v2/ThreadCommandExecutor.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as Projects from "../../../project/ProjectService.ts";
@@ -170,63 +170,68 @@ it.effect("devbench_environment_read tells agents how loaded the machine is", ()
   ),
 );
 
-it.effect("devbench_mcp_server_update saves a secretRef as a secret and never shows it back", () => {
-  const ref = SecretRef.make("secret-ref:linear");
-  let saved: ServerSettingsPatch | undefined;
-  return Effect.gen(function* () {
-    const toolkit = yield* EnvironmentToolkit;
-    const result = yield* toolkit
-      .handle("devbench_mcp_server_update", {
-        name: "linear",
-        server: {
-          url: "https://mcp.linear.app/mcp",
-          headers: {
-            Authorization: { secretRef: ref, prefix: "Bearer " },
-            "X-Team": "${LINEAR_TEAM}",
+it.effect(
+  "devbench_mcp_server_update saves a secretRef as a secret and never shows it back",
+  () => {
+    const ref = SecretRef.make("secret-ref:linear");
+    let saved: ServerSettingsPatch | undefined;
+    return Effect.gen(function* () {
+      const toolkit = yield* EnvironmentToolkit;
+      const result = yield* toolkit
+        .handle("devbench_mcp_server_update", {
+          name: "linear",
+          server: {
+            url: "https://mcp.linear.app/mcp",
+            headers: {
+              Authorization: { secretRef: ref, prefix: "Bearer " },
+              "X-Team": "${LINEAR_TEAM}",
+            },
+          },
+        })
+        .pipe(Stream.unwrap, Stream.runCollect);
+
+      expect(saved?.mcpServers?.linear?.transport).toEqual({
+        type: "http",
+        url: "https://mcp.linear.app/mcp",
+        headers: [
+          { name: "Authorization", value: "Bearer lin-secret", sensitive: true },
+          { name: "X-Team", value: "${LINEAR_TEAM}", sensitive: false },
+        ],
+      });
+      expect(result.at(-1)?.result).toEqual({
+        servers: {
+          linear: {
+            enabled: true,
+            url: "https://mcp.linear.app/mcp",
+            headers: { Authorization: { stored: true }, "X-Team": "${LINEAR_TEAM}" },
           },
         },
-      })
-      .pipe(Stream.unwrap, Stream.runCollect);
-
-    expect(saved?.mcpServers?.linear?.transport).toEqual({
-      type: "http",
-      url: "https://mcp.linear.app/mcp",
-      headers: [
-        { name: "Authorization", value: "Bearer lin-secret", sensitive: true },
-        { name: "X-Team", value: "${LINEAR_TEAM}", sensitive: false },
-      ],
-    });
-    expect(result.at(-1)?.result).toEqual({
-      servers: {
-        linear: {
-          enabled: true,
-          url: "https://mcp.linear.app/mcp",
-          headers: { Authorization: { stored: true }, "X-Team": "${LINEAR_TEAM}" },
-        },
-      },
-    });
-  }).pipe(
-    Effect.provide(
-      McpToolAccess.HandlersLayer.layer(EnvironmentHandlers.layer).pipe(
-        Layer.provideMerge(
-          layerEnvironment({
-            getThreadShell: () => Effect.succeed(liveThreadShell(threadId)),
-            consumeSecret: (input) =>
-              input.ref === ref ? Effect.succeed("lin-secret") : Effect.die("unexpected secretRef"),
-            updateSettings: (patch) =>
-              Effect.sync(() => {
-                saved = patch;
-                return {
-                  ...DEFAULT_SERVER_SETTINGS,
-                  mcpServers: { linear: patch.mcpServers!.linear! },
-                };
-              }),
-          }),
+      });
+    }).pipe(
+      Effect.provide(
+        McpToolAccess.HandlersLayer.layer(EnvironmentHandlers.layer).pipe(
+          Layer.provideMerge(
+            layerEnvironment({
+              getThreadShell: () => Effect.succeed(liveThreadShell(threadId)),
+              consumeSecret: (input) =>
+                input.ref === ref
+                  ? Effect.succeed("lin-secret")
+                  : Effect.die("unexpected secretRef"),
+              updateSettings: (patch) =>
+                Effect.sync(() => {
+                  saved = patch;
+                  return {
+                    ...DEFAULT_SERVER_SETTINGS,
+                    mcpServers: { linear: patch.mcpServers!.linear! },
+                  };
+                }),
+            }),
+          ),
         ),
       ),
-    ),
-  );
-});
+    );
+  },
+);
 
 it.effect("devbench_mcp_server_update refuses to keep a secret across a change of transport", () =>
   Effect.gen(function* () {
@@ -267,64 +272,71 @@ it.effect("devbench_mcp_server_update refuses to keep a secret across a change o
   ),
 );
 
-it.effect("devbench_mcp_server_update with projectId switches the environment's server there", () => {
-  const linear = {
-    enabled: true,
-    transport: {
-      type: "http" as const,
-      url: "https://mcp.linear.app/mcp",
-      headers: [{ name: "Authorization", value: "Bearer lin-secret", sensitive: true }],
-    },
-  };
-  let saved: unknown;
-  return Effect.gen(function* () {
-    const toolkit = yield* EnvironmentToolkit;
-    const result = yield* toolkit
-      .handle("devbench_mcp_server_update", { projectId, name: "docs", server: { enabled: false } })
-      .pipe(Stream.unwrap, Stream.runCollect);
-
-    expect(saved).toEqual([projectId, "docs", { enabled: false }]);
-    expect(result.at(-1)?.result).toEqual({
-      servers: {
-        linear: {
-          enabled: true,
-          url: "https://mcp.linear.app/mcp",
-          headers: { Authorization: { stored: true } },
-        },
-        docs: { enabled: false },
+it.effect(
+  "devbench_mcp_server_update with projectId switches the environment's server there",
+  () => {
+    const linear = {
+      enabled: true,
+      transport: {
+        type: "http" as const,
+        url: "https://mcp.linear.app/mcp",
+        headers: [{ name: "Authorization", value: "Bearer lin-secret", sensitive: true }],
       },
-    });
-  }).pipe(
-    Effect.provide(
-      McpToolAccess.HandlersLayer.layer(EnvironmentHandlers.layer).pipe(
-        Layer.provideMerge(
-          layerEnvironment({
-            getThreadShell: () => Effect.succeed(liveThreadShell(threadId)),
-            settings: {
-              ...DEFAULT_SERVER_SETTINGS,
-              mcpServers: {
-                docs: {
-                  enabled: true,
-                  transport: { type: "stdio", command: "docs-mcp", args: [], env: [] },
+    };
+    let saved: unknown;
+    return Effect.gen(function* () {
+      const toolkit = yield* EnvironmentToolkit;
+      const result = yield* toolkit
+        .handle("devbench_mcp_server_update", {
+          projectId,
+          name: "docs",
+          server: { enabled: false },
+        })
+        .pipe(Stream.unwrap, Stream.runCollect);
+
+      expect(saved).toEqual([projectId, "docs", { enabled: false }]);
+      expect(result.at(-1)?.result).toEqual({
+        servers: {
+          linear: {
+            enabled: true,
+            url: "https://mcp.linear.app/mcp",
+            headers: { Authorization: { stored: true } },
+          },
+          docs: { enabled: false },
+        },
+      });
+    }).pipe(
+      Effect.provide(
+        McpToolAccess.HandlersLayer.layer(EnvironmentHandlers.layer).pipe(
+          Layer.provideMerge(
+            layerEnvironment({
+              getThreadShell: () => Effect.succeed(liveThreadShell(threadId)),
+              settings: {
+                ...DEFAULT_SERVER_SETTINGS,
+                mcpServers: {
+                  docs: {
+                    enabled: true,
+                    transport: { type: "stdio", command: "docs-mcp", args: [], env: [] },
+                  },
+                },
+                projectSettingsOverrides: {
+                  [projectId]: { defaultAutoPull: false, mcpServers: { linear } },
                 },
               },
-              projectSettingsOverrides: {
-                [projectId]: { defaultAutoPull: false, mcpServers: { linear } },
-              },
-            },
-            updateProjectMcpServer: (id, name, server) =>
-              Effect.sync(() => {
-                saved = [id, name, server];
-                return {
-                  ...DEFAULT_SERVER_SETTINGS,
-                  projectSettingsOverrides: {
-                    [id]: { mcpServers: { linear, [name]: server! } },
-                  },
-                };
-              }),
-          }),
+              updateProjectMcpServer: (id, name, server) =>
+                Effect.sync(() => {
+                  saved = [id, name, server];
+                  return {
+                    ...DEFAULT_SERVER_SETTINGS,
+                    projectSettingsOverrides: {
+                      [id]: { mcpServers: { linear, [name]: server! } },
+                    },
+                  };
+                }),
+            }),
+          ),
         ),
       ),
-    ),
-  );
-});
+    );
+  },
+);

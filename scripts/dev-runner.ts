@@ -345,10 +345,6 @@ export const createDevRunnerEnv = Effect.fn("dev-runner.createDevRunnerEnv")(fun
   delete output.DEVBENCH_SERVICE_LAUNCHER_CONTEXT;
   delete output.DEVBENCH_BOOT_SERVICE_UNIT;
 
-  // Each worktree has its own state, so a dev server would count as a new
-  // install of the developer's real accounts. Set it explicitly to opt in.
-  output.DEVBENCH_TELEMETRY_ENABLED = baseEnv.DEVBENCH_TELEMETRY_ENABLED ?? "false";
-
   if (!isDesktopMode) {
     output.DEVBENCH_PORT = String(serverPort);
     // An inherited HOST pins Vite's HMR socket via explicitHost in apps/web/vite.config.ts.
@@ -732,7 +728,7 @@ const prepareFirstStart = Effect.fn("dev-runner.prepareFirstStart")(function* (i
       );
       if (exitCode !== 0) {
         yield* Effect.logWarning(
-          "[dev-runner] could not build the resource monitor; starting without process telemetry. Install Rust and run `vp run build:resource-monitor`.",
+          "[dev-runner] could not build the resource monitor; starting without per-process CPU and memory readings. Install Rust and run `vp run build:resource-monitor`.",
         );
       }
     }
