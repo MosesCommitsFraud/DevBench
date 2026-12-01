@@ -36,19 +36,17 @@ If `devbench` reports a server is already running, connect with `devbench pair` 
 
 ### Intel Macs
 
-There is no standalone `devbench` binary for Intel Macs—use the desktop app, or build a server from source with `vp` ([development runbook](../operations/00_development.md#first-checkout)):
+There is no standalone `devbench` binary for Intel Macs—build a server from source with `vp` ([development runbook](../operations/00_development.md#first-checkout)):
 
 ```bash
 git clone https://github.com/MosesCommitsFraud/DevBench
-cd DevBench && vp i && vp run build:desktop
+cd DevBench && vp i && vp run --filter devbench build
 node apps/server/dist/bin.mjs
 ```
 
 ## Desktop app
 
-Download from [GitHub Releases](https://github.com/MosesCommitsFraud/DevBench/releases): `.dmg` (macOS), `.exe` installer (Windows), `.AppImage` and `.deb` (Linux).
-
-- **Linux**: Make the downloaded `.AppImage` executable (`chmod +x`) and run it (x86_64 and ARM64). Install a `.deb` with `sudo apt install ./<file>.deb`; it self-updates with a password prompt.
+Download the Windows installer (`DevBench_<version>_x64-setup.exe`) from [GitHub Releases](https://github.com/MosesCommitsFraud/DevBench/releases). It installs for your user and updates itself from there. On macOS and Linux, use the `devbench` command and the web app for now.
 
 ### The `devbench` command
 

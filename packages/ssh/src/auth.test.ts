@@ -84,7 +84,10 @@ describe("ssh auth", () => {
       assert.equal(env.DEVBENCH_SSH_AUTH_SECRET, "super-secret");
       assert.equal(env.DISPLAY, "devbench");
       assert.equal(yield* fs.exists(askpassPath), true);
-      assert.include(yield* fs.readFileString(askpassPath), 'printf "%s\\n" "$DEVBENCH_SSH_AUTH_SECRET"');
+      assert.include(
+        yield* fs.readFileString(askpassPath),
+        'printf "%s\\n" "$DEVBENCH_SSH_AUTH_SECRET"',
+      );
     }).pipe(
       Effect.provide(Layer.merge(NodeServices.layer, Layer.succeed(HostProcess.Platform, "linux"))),
     ),
@@ -102,7 +105,6 @@ describe("ssh auth", () => {
           isExecutable: false,
           askpass: `"C:\\fake\\node.exe" "${dir}\\ssh-askpass.cjs"`,
           nodeOptions: undefined,
-          runAsNode: "1",
         },
         {
           banner: "OpenSSH_for_Windows_8.1p1, LibreSSL 2.9.2",
@@ -110,21 +112,18 @@ describe("ssh auth", () => {
           isExecutable: false,
           askpass: `"C:\\a.exe b\\node.EXE" "${dir}\\ssh-askpass.cjs"`,
           nodeOptions: undefined,
-          runAsNode: "1",
         },
         {
           banner: "OpenSSH_for_Windows_9.5p2, LibreSSL 3.8.2",
           isExecutable: true,
           askpass: `"C:\\fake\\node.exe" "${dir}\\ssh-askpass.cjs"`,
           nodeOptions: `--require "${dir.replaceAll("\\", "/")}/ssh-askpass.cjs"`,
-          runAsNode: "1",
         },
         {
           banner: "OpenSSH_10.6p1, OpenSSL 3.5.9 29 Sep 2026",
           isExecutable: false,
           askpass: `${dir}\\ssh-askpass.sh`,
           nodeOptions: undefined,
-          runAsNode: undefined,
         },
       ];
       for (const testCase of cases) {
@@ -166,7 +165,6 @@ describe("ssh auth", () => {
         assert.deepEqual(spawned, [["ssh.exe", "-V"]]);
         assert.equal(env.SSH_ASKPASS, testCase.askpass);
         assert.equal(env.NODE_OPTIONS, testCase.nodeOptions);
-        assert.equal(env.ELECTRON_RUN_AS_NODE, testCase.runAsNode);
         assert.equal(env.SSH_ASKPASS_REQUIRE, "force");
         assert.equal(env.DEVBENCH_SSH_AUTH_SECRET, "super-secret");
       }

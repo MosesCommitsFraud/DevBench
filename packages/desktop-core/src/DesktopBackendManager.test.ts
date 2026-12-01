@@ -42,11 +42,11 @@ const encodeDesktopHostControl = Schema.encodeSync(
 );
 
 const baseConfig: DesktopBackendManager.DesktopBackendStartConfig = {
-  executablePath: "/electron",
+  executablePath: "/devbench",
   args: ["/server/bin.mjs", "--bootstrap-fd", "3"],
   entryPath: "/server/bin.mjs",
   cwd: "/server",
-  env: { ELECTRON_RUN_AS_NODE: "1" },
+  env: {},
   bootstrap: {
     mode: "desktop",
     noBrowser: true,
@@ -375,7 +375,7 @@ describe("DesktopBackendManager", () => {
         },
         spawnerLayer: layerSpawner,
         desktopHostStream: Stream.encodeText(
-          Stream.make('{"version":1,"type":"desktopHostHello","electronPid":123}\n'),
+          Stream.make('{"version":1,"type":"desktopHostHello","shellPid":123}\n'),
         ),
         onReady: Effect.sync(() => {
           readyCount += 1;
@@ -394,7 +394,7 @@ describe("DesktopBackendManager", () => {
         throw new Error("Expected backend to spawn a standard command.");
       }
 
-      assert.equal(spawnedCommand.command, "/electron");
+      assert.equal(spawnedCommand.command, "/devbench");
       assert.deepEqual(spawnedCommand.args, ["/server/bin.mjs", "--bootstrap-fd", "3"]);
       assert.equal(spawnedCommand.options.cwd, "/server");
       assert.equal(spawnedCommand.options.extendEnv, true);
@@ -410,7 +410,7 @@ describe("DesktopBackendManager", () => {
       );
 
       assert.deepEqual(yield* decodeBootstrap(bootstrapJson), configWithTailscale);
-      assert.equal(hostChannelJson, '{"version":1,"type":"desktopHostHello","electronPid":123}\n');
+      assert.equal(hostChannelJson, '{"version":1,"type":"desktopHostHello","shellPid":123}\n');
     }),
   );
 

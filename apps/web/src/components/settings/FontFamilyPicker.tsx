@@ -66,7 +66,7 @@ export function discoverInstalledFonts(): void {
 
 let grantedProbeStarted = false;
 
-/** Electron and previously granted browsers need no user gesture to enumerate fonts. */
+/** The desktop app and previously granted browsers need no user gesture to enumerate fonts. */
 function probeAlreadyGrantedPermission(): void {
   if (grantedProbeStarted || enumerationState.status !== "unknown") return;
   grantedProbeStarted = true;

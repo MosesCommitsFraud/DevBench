@@ -1166,7 +1166,6 @@ function mcpToolExposureMode(
 const ACP_MCP_CALL_LAUNCHER = [
   "@echo off",
   "setlocal EnableExtensions DisableDelayedExpansion",
-  'set "ELECTRON_RUN_AS_NODE=1"',
   "if not defined DEVBENCH_ACP_MCP_ENTRYPOINT goto packaged",
   '"%DEVBENCH_ACP_MCP_NODE%" "%DEVBENCH_ACP_MCP_ENTRYPOINT%" acp-mcp-call %*',
   "exit /b %errorlevel%",
@@ -1247,7 +1246,6 @@ function acpMcpContext(
         command: self.command,
         args: [...selfInvocationArgs(self, ["acp-mcp-bridge"])],
         env: [
-          { name: "ELECTRON_RUN_AS_NODE", value: "1" },
           { name: "DEVBENCH_ACP_MCP_ENDPOINT", value: session.endpoint },
           { name: "DEVBENCH_ACP_MCP_AUTHORIZATION", value: session.authorizationHeader },
           ...(bridgeToolExposure === undefined

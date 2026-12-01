@@ -45,21 +45,11 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   [`PeerThreadRelay`](../../apps/server/src/peer/PeerThreadRelay.ts) proxies the same stream format
   read-only so there is no second transcript schema to maintain.
 
-## Desktop previews tunnel loopback
+## Browser tabs stream from the environment
 
-A desktop webview for a remote environment keeps `localhost` URLs and tunnels loopback connections
-through `/api/preview/tunnel` on the environment's own origin:
-
-- **Fixed SOCKS5 proxy, not PAC.** Chromium ignores PAC scripts for loopback hosts. Use a fixed
-  proxy that routes only loopback through the tunnel (excluding link-local addresses) and never
-  falls back directly—a failed or disabled tunnel must error rather than silently load the
-  reviewer's own localhost.
-- **Media tickets and local-owner check.** Desktop main holds no environment credentials, so the
-  renderer supplies a media ticket per connection (also tracking route switches). Because Chromium
-  cannot authenticate to SOCKS5 and a forwarded port is a plain local port, on Linux and macOS both
-  listeners serve only connections the system attributes to the current OS user (`/proc/net/tcp`
-  on Linux, `lsof` on macOS), and a connection whose owner cannot be read is refused. On Windows
-  the listeners do not check the owner.
+Every client, the desktop app included, shows a remote environment's browser tabs as a stream from
+that environment's own browser, so a page's `localhost` is the environment's and no loopback
+traffic crosses to the client. The server's `/api/preview/tunnel` route has no client left.
 
 ## Access and process ownership are separate
 

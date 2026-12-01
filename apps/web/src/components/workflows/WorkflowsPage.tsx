@@ -5,7 +5,7 @@ import { T, useGT } from "gt-react";
 import { FileCode2Icon } from "lucide-react";
 import { lazy, Suspense, useState, type MouseEvent } from "react";
 
-import { isElectron } from "~/env";
+import { isDesktopApp } from "~/env";
 import { type FileContextMenuAction, useFileContextMenu } from "../../fileContextMenu";
 import { cn } from "../../lib/utils";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
@@ -153,7 +153,7 @@ export function WorkflowsPage() {
           )}
         >
           <WorkspacePageHeader
-            electron={isElectron}
+            desktop={isDesktopApp}
             reserveNativeControls={!paneOpen}
             className="border-b"
           >
@@ -332,7 +332,7 @@ export function WorkflowsPage() {
             className="min-h-0 w-full shrink-0 bg-background md:w-1/2 md:max-w-2xl md:border-s"
           >
             <WorkflowPane
-              electron={isElectron}
+              desktop={isDesktopApp}
               environmentId={environmentId}
               runId={search.run ?? null}
               state={pane}

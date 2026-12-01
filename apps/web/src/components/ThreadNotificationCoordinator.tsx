@@ -402,7 +402,7 @@ export function startThreadNotifications(
       });
     }
     if (hasNotificationSound(nextMode)) {
-      // Electron's default autoplay policy needs no gesture, unlike browsers.
+      // The desktop app's webview plays audio without a gesture, unlike browsers.
       if (window.desktopBridge) unlockNotificationAudio();
       document.addEventListener("pointerdown", unlockNotificationAudio);
       document.addEventListener("keydown", unlockNotificationAudio);

@@ -214,14 +214,6 @@ const loaderEntry = `
       if (!packagePath) throw new Error("The native speech package is unavailable.");
       speech = createRequire(packagePath)(join(dirname(packagePath), "dist/index.js"));
     }
-    if (process.versions.electron && !process.env.TRANSCRIBE_LIBRARY) {
-      const directory = speech.artifactDir();
-      const unpacked = directory.replace(/\\.asar([\\\\/])/g, ".asar.unpacked$1");
-      // Koffi opens native libraries outside Electron's ASAR-aware filesystem.
-      if (unpacked !== directory) process.env.TRANSCRIBE_LIBRARY = join(unpacked,
-        process.platform === "win32" ? "transcribe.dll"
-          : process.platform === "darwin" ? "libtranscribe.dylib" : "libtranscribe.so");
-    }
     return speech;
   };
 `;
@@ -247,7 +239,7 @@ export async function runNativeSpeechWorker(mode: "discover" | "model", moduleUr
 
 function speechWorkerArgs(mode: "discover" | "model", moduleUrl?: string) {
   if (NodeSea.isSea()) return ["__speech-worker", mode, ...(moduleUrl ? [moduleUrl] : [])];
-  // Normal Node and Electron hosts can evaluate the same entry without a sibling artifact.
+  // Node evaluates the same entry without a sibling artifact.
   const loader = `const baseUrl = ${JSON.stringify(import.meta.url)};
     const moduleUrl = process.argv[1];${loaderEntry}`;
   return [
@@ -261,7 +253,7 @@ function speechWorkerArgs(mode: "discover" | "model", moduleUrl?: string) {
 export async function listNativeSpeechGpuDevices(moduleUrl?: string) {
   const child = NodeChildProcess.spawn(process.execPath, speechWorkerArgs("discover", moduleUrl), {
     stdio: ["ignore", "ignore", "inherit", "ipc"],
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+    env: process.env,
   });
   return await new Promise<{ id: string; name: string }[]>((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -325,7 +317,6 @@ async function loadNativeSpeechModelOnce(
     serialization: "advanced",
     env: {
       ...process.env,
-      ELECTRON_RUN_AS_NODE: "1",
       // Backend registration can initialize drivers even when model placement is CPU.
       ...(acceleration === "cpu" ? { TRANSCRIBE_BACKENDS: "cpu" } : {}),
     },

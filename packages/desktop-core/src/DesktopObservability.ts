@@ -546,7 +546,7 @@ const layerLocalLogsAndTraces = Layer.unwrap(
           maxFiles: DESKTOP_LOG_FILE_MAX_FILES,
           batchWindowMs: DESKTOP_TRACE_BATCH_WINDOW_MS,
         });
-        // Unscoped: Electron can exit without closing the app scope, e.g. when the display drops.
+        // Unscoped: the process can exit without closing the app scope.
         process.once("exit", sink.flushSync);
         const tracer = yield* makeLocalFileTracer({
           filePath: tracePath,

@@ -18,20 +18,12 @@ const fixture = vi.hoisted(() => ({
 vi.mock("../lib/terminalCloseConfirm", () => ({
   confirmTerminalClose: (labels: readonly string[]) => fixture.confirm(labels),
 }));
-vi.mock("../components/ChatView.logic", () => ({
-  agentControlledBrowserCloseConfirmation: () => null,
-}));
 vi.mock("../previewStateStore", () => ({
-  useThreadPreviewState: () => ({ sessions: fixture.previewSessions, desktopByTabId: {} }),
+  useThreadPreviewState: () => ({ sessions: fixture.previewSessions }),
   setActivePreviewTab: () => {},
   beginPreviewSessionClose: () => {},
   cancelPreviewSessionClose: () => {},
 }));
-vi.mock("../browser/previewRuntime", () => ({ rendersServerTabNatively: () => false }));
-vi.mock("../state/primaryEnvironment", async () => {
-  const { Atom } = await import("effect/reactivity");
-  return { primaryEnvironmentIdAtom: Atom.make(null) };
-});
 vi.mock("../state/session", () => ({
   useEnvironmentScope: (id: string) => fixture.allowed.has(id),
   readEnvironmentScope: (id: string) => fixture.allowed.has(id),

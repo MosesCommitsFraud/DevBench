@@ -12,7 +12,7 @@ import { resolveDesktopSshCliRunner } from "./DesktopSshEnvironment.ts";
 const packagedEnvironment = DesktopEnvironment.DesktopEnvironment.pipe(
   Effect.provide(
     DesktopEnvironment.layer({
-      dirname: "/Applications/DevBench.app/Contents/Resources/app.asar/dist-electron",
+      dirname: "/Applications/DevBench.app/Contents/Resources/app/dist",
       homeDirectory: "/Users/alice",
       platform: "darwin",
       processArch: "arm64",

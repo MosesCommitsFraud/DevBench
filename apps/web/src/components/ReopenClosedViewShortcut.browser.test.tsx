@@ -20,7 +20,6 @@ const state = vi.hoisted(() => ({
   workspaceAvailable: true,
   navigate: vi.fn(),
   openPreview: vi.fn(),
-  setShortcuts: vi.fn(async () => undefined),
   toast: vi.fn(),
 }));
 
@@ -125,7 +124,6 @@ async function renderShortcut() {
   await using stack = new AsyncDisposableStack();
   stack.use(vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64"));
   window.desktopBridge = {
-    preview: { setForwardedShortcuts: state.setShortcuts },
     onMenuAction: (listener: (action: string) => void) => {
       menuAction = listener;
       return () => {
@@ -461,22 +459,5 @@ describe("root reopen shortcut", () => {
       selectedHost: "github.com",
       selectedEnvironmentId: "remote",
     });
-  });
-
-  it("forwards address-bar focus, zoom, and panel new and close from a focused desktop page", async () => {
-    setup();
-    await using _shortcut = await renderShortcut();
-    expect(state.setShortcuts).toHaveBeenLastCalledWith(
-      expect.arrayContaining(
-        [
-          "preview.focusUrl",
-          "preview.zoomIn",
-          "preview.zoomOut",
-          "preview.resetZoom",
-          "rightPanel.new",
-          "rightPanel.close",
-        ].map((command) => expect.objectContaining({ command })),
-      ),
-    );
   });
 });

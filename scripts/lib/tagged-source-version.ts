@@ -4,7 +4,6 @@ import * as NodeChildProcess from "node:child_process";
 export const releasePackageFiles = [
   "apps/server/package.json",
   "apps/desktop/package.json",
-  "apps/desktop-tauri/package.json",
   "apps/web/package.json",
   "packages/contracts/package.json",
 ] as const;
@@ -19,7 +18,7 @@ export function resolveTaggedSourceVersion(repoRoot: string, manifestVersion: st
     NodeChildProcess.execFileSync("git", args, { cwd: repoRoot, encoding: "utf8", stdio: "pipe" });
 
   try {
-    // Release jobs and the desktop packager write the version they build into the manifests.
+    // Release jobs write the version they build into the manifests.
     git("diff", "--quiet", "HEAD", "--", ...releasePackageFiles);
     const stableTags = git("tag", "--points-at", "HEAD")
       .split("\n")

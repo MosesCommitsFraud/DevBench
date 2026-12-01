@@ -25,7 +25,7 @@ describe("devbench/namespace-node-imports", () => {
   rule.valid(
     "does not apply to non-Node packages",
     `
-      import { BrowserWindow } from "electron";
+      import { useState } from "react";
     `,
   );
 

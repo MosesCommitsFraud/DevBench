@@ -8,7 +8,7 @@ import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopConfig from "./DesktopConfig.ts";
 
 const defaultInput = {
-  dirname: "/repo/apps/desktop/dist-electron",
+  dirname: "/repo/apps/desktop/dist",
   homeDirectory: "/Users/alice",
   platform: "darwin",
   processArch: "arm64",

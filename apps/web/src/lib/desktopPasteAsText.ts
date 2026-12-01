@@ -3,7 +3,7 @@ import type { DesktopBridge } from "@devbench/contracts";
 export const DESKTOP_PASTE_AS_TEXT_EVENT = "devbench:paste-as-text";
 
 /**
- * Arm composer paste handling before Electron delivers the native clipboard event. The event
+ * Arm composer paste handling before the shell delivers the native clipboard event. The event
  * bubbles from the focused element, so a composer can listen on its own form or on `target`.
  */
 export function installDesktopPasteAsText(

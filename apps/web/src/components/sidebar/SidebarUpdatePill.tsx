@@ -6,7 +6,7 @@ import { msg, T, useGT, useMessages } from "gt-react";
 import { type ComponentProps, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { settlePromise, squashAtomCommandFailure } from "@devbench/client-runtime/state/runtime";
-import { isElectron } from "../../env";
+import { isDesktopApp } from "../../env";
 import { m } from "../../i18n/messages";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { cn } from "../../lib/utils";
@@ -118,7 +118,7 @@ function resolveSidebarUpdatePresentation({
 }
 
 export function SidebarUpdateArchitectureWarning() {
-  return isElectron ? <SidebarUpdateArchitectureWarningContent /> : null;
+  return isDesktopApp ? <SidebarUpdateArchitectureWarningContent /> : null;
 }
 
 function SidebarUpdateArchitectureWarningContent() {
@@ -410,7 +410,7 @@ function SidebarUpdateControl() {
     );
   };
 
-  if (!isElectron && !runsEverything && !isRunningEverything) return null;
+  if (!isDesktopApp && !runsEverything && !isRunningEverything) return null;
 
   const statusIcon = (
     <DesktopUpdateStatusIcon

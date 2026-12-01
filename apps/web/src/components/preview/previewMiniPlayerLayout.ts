@@ -1,6 +1,5 @@
 import type { DevicePlatform, PreviewViewportSetting } from "@devbench/contracts";
 
-import type { BrowserSurfaceContentPresentation } from "~/browser/browserSurfaceStore";
 import {
   resolveFittedBrowserViewport,
   type BrowserViewportResizeDirection,
@@ -20,11 +19,10 @@ export interface PreviewMiniPlayerFrame extends PreviewMiniPlayerPosition, Previ
 
 export function resolvePreviewMiniPlayerSourceSize(
   viewport: PreviewViewportSetting,
-  fittedSourceContent: BrowserSurfaceContentPresentation | null,
   zoomFactor: number,
 ): PreviewMiniPlayerSize {
   const normalizedZoomFactor = Number.isFinite(zoomFactor) && zoomFactor > 0 ? zoomFactor : 1;
-  const fitted = resolveFittedBrowserViewport(viewport, fittedSourceContent, normalizedZoomFactor);
+  const fitted = resolveFittedBrowserViewport(viewport, null, normalizedZoomFactor);
   return {
     width: fitted.width * normalizedZoomFactor,
     height: fitted.height * normalizedZoomFactor,

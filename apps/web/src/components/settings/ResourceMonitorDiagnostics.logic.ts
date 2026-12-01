@@ -21,7 +21,7 @@ export function visibleResourceMonitorProcesses(
   const hidden = new Set<string>();
   const hideDescendants = (pid: number): void => {
     for (const child of childrenByParent.get(pid) ?? []) {
-      // Depth 0 rows are their own roots, e.g. the server launched by Electron main.
+      // Depth 0 rows are their own roots, e.g. the server launched by the desktop app.
       if (child.depth === 0) continue;
       const key = processIdentityKey(child);
       if (hidden.has(key)) continue;

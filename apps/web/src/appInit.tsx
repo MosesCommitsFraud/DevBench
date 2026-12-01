@@ -10,7 +10,6 @@ import * as Schema from "effect/Schema";
 
 import { applyAppearanceContrast } from "./appearanceContrast";
 import { applyAppearanceFontVariables, TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "./appearanceFonts";
-import { startElectronBrowserHost } from "./browser/ElectronBrowserHost";
 import { startBrowserProfileReporting } from "./browser/BrowserProfileReporter";
 import { startPreviewTitleRecording } from "./browserHistoryStore";
 import { retainThreadOverlaysForThread } from "./components/chat/threadOverlayRetention";
@@ -29,7 +28,7 @@ import { startThreadNotifications } from "./components/ThreadNotificationCoordin
 import { startGuideRunNotifications } from "./components/pullRequest/guide/PullRequestGuideRunCoordinator";
 import { APP_BASE_NAME, APP_DISPLAY_NAME, APP_STAGE_LABEL } from "./branding";
 import { resolveServerBackedAppDisplayName, resolveWindowTitle } from "./branding.logic";
-import { isElectron } from "./env";
+import { isDesktopApp } from "./env";
 import {
   subscribeComposerDraftModelReconciliation,
   subscribeDraftThreadPromotion,
@@ -50,7 +49,7 @@ import { startThreadVisitedMigration } from "./hooks/useThreadVisitedMigration";
 import { installEditContextMenu } from "./editContextMenu";
 import { installDesktopPasteAsText } from "./lib/desktopPasteAsText";
 import {
-  syncDocumentElectronPlatformClasses,
+  syncDocumentDesktopPlatformClasses,
   syncDocumentWindowControlsOverlayClass,
 } from "./lib/windowControlsOverlay";
 import { startProviderAuthDelivery } from "./providerAuthDelivery";
@@ -181,7 +180,7 @@ function startDocumentTitle(router: AppRouter): void {
           threadStatus: windowTitleThreadStatus(thread),
         },
       }),
-      desktop: isElectron,
+      desktop: isDesktopApp,
     });
     // Projects change whenever any project does; most changes leave the title alone.
     if (document.title !== title) document.title = title;
@@ -254,11 +253,12 @@ export function startAppServices(): AppRouter {
   // Ahead of the history: the provider auth code must leave the address before anything reads it.
   startProviderAuthDelivery();
 
-  // Electron loads the app from a file-backed shell, so hash history avoids path resolution issues.
-  const router = getRouter(isElectron ? createHashHistory() : createBrowserHistory());
+  // The desktop app keeps its routes in the hash, as it always has; the shell opens the window
+  // at its origin's root.
+  const router = getRouter(isDesktopApp ? createHashHistory() : createBrowserHistory());
 
-  if (isElectron) {
-    syncDocumentElectronPlatformClasses(navigator.platform);
+  if (isDesktopApp) {
+    syncDocumentDesktopPlatformClasses(navigator.platform);
     syncDocumentWindowControlsOverlayClass();
   }
 
@@ -276,7 +276,6 @@ export function startAppServices(): AppRouter {
   startDefaultThemeAdoption();
   startModelPreferencesMigration();
   startAgentOpenedPreviews();
-  if (isElectron) startElectronBrowserHost();
   startPreviewTitleRecording();
   startBrowserProfileReporting();
   installChatRouteCommands(router);
@@ -309,7 +308,7 @@ export function startAppServices(): AppRouter {
   startPermissionUpdateNotices(router);
   startThreadNotifications(appAtomRegistry, router);
   startGuideRunNotifications(appAtomRegistry, router);
-  if (isElectron) startDesktopUpdateLaunchNotice();
+  if (isDesktopApp) startDesktopUpdateLaunchNotice();
 
   return router;
 }

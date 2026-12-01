@@ -64,11 +64,11 @@ Enable automatic cleanup or run **Delete now** in **Settings → Worktrees → C
 
 ## Is there voice input?
 
-Yes—on-device speech in the macOS 26+ desktop app, or via a paired environment on web and desktop. See [Voice input](./voice-input.md).
+Yes—transcribed on a connected environment or by a cloud provider, on web and desktop. See [Voice input](./voice-input.md).
 
 ## Does it work on Windows, Mac, and Linux?
 
-Yes, all three (desktop app and CLI). Note: there is no standalone `devbench` binary for Intel Macs (use the desktop app there), and Windows users can also run agents inside WSL. See [Install](./install.md).
+The `devbench` command runs on all three; the desktop app is Windows only for now, and on Mac and Linux you use the web app. There is no standalone `devbench` binary for Intel Macs (build it from source there), and Windows users can also run agents inside WSL. See [Install](./install.md).
 
 ## Why is my provider not showing up?
 

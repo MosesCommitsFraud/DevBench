@@ -1,4 +1,4 @@
-// Self-contained because the native worker embeds this factory in Node, Electron and SEA.
+// Self-contained because the native worker embeds this factory in Node and the single executable.
 export function createSpeechAudio(config: {
   frameSamples: number;
   filterSilence: boolean;

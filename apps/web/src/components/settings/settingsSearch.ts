@@ -1,5 +1,5 @@
 import { HOSTED_APP_CHANNEL } from "~/branding";
-import { isElectron } from "~/env";
+import { isDesktopApp } from "~/env";
 import { isMacPlatform, isWindowsPlatform, normalizeSearchText } from "~/lib/utils";
 import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@devbench/contracts";
 import type { EnvironmentId } from "@devbench/contracts";
@@ -1152,18 +1152,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/browser",
   },
   {
-    id: "browser-recording-key-presses",
-    title: msg("Show key presses in recordings"),
-    to: "/settings/browser",
-    searchTerms: [msg("browser preview keyboard shortcuts keystrokes overlay capture")],
-  },
-  {
-    id: "browser-recording-mouse-presses",
-    title: msg("Show mouse presses in recordings"),
-    to: "/settings/browser",
-    searchTerms: [msg("browser preview clicks buttons drag overlay capture")],
-  },
-  {
     id: "browser-link-target",
     title: msg("Open links in"),
     to: "/settings/browser",
@@ -1618,8 +1606,8 @@ export function settingsForThisPlatform(
   const platform = typeof navigator === "undefined" ? "" : navigator.platform;
   return items.filter(
     (item) =>
-      (isElectron || item.desktopOnly !== true) &&
-      (!item.releaseChannelOnly || isElectron || HOSTED_APP_CHANNEL !== null) &&
+      (isDesktopApp || item.desktopOnly !== true) &&
+      (!item.releaseChannelOnly || isDesktopApp || HOSTED_APP_CHANNEL !== null) &&
       (!item.macOnly || isMacPlatform(platform)) &&
       (!item.windowsOnly || isWindowsPlatform(platform)),
   );

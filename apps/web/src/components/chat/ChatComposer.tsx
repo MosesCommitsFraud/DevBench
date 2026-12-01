@@ -1170,7 +1170,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     const target: EventTarget | null = backgroundThread ? composerFormRef.current : window;
     if (target === null) return;
     const armPasteAsTextShortcut = () => {
-      // Electron's menu action can precede paste; browsers deliver keydown first.
+      // A desktop menu action can precede paste; browsers deliver keydown first.
       pasteAsTextShortcutUntilRef.current = Date.now() + 1_000;
     };
     const onKeyDown = (event: Event) => {

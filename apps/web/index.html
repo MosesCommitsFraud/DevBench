@@ -668,7 +668,7 @@
     </style>
     <script>
       // Desktop's preload injects branding before page scripts. Titling before the <title> below
-      // parses keeps Electron from reporting the web build's channel to the window first.
+      // parses keeps the shell from reporting the web build's channel to the window first.
       const desktopDisplayName = window.desktopBridge?.getAppBranding?.()?.displayName;
       if (desktopDisplayName) document.title = desktopDisplayName;
     </script>

@@ -1618,7 +1618,6 @@ const runClaudeWorker = Effect.fn("runClaudeWorker")(function* (input: {
       {
         env: {
           ...input.environment,
-          ELECTRON_RUN_AS_NODE: "1",
         },
       },
     ),

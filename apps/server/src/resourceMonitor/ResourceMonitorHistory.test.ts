@@ -11,7 +11,7 @@ import * as Option from "effect/Option";
 import { buildResourceMonitorHistory } from "./ResourceMonitorHistory.ts";
 
 const SERVER_PID = 100;
-const ELECTRON_PID = 200;
+const SHELL_PID = 200;
 const CHILD_PID = 300;
 const STARTED_AT_MS = DateTime.toEpochMillis(DateTime.makeUnsafe("2026-06-17T12:00:00.000Z"));
 
@@ -44,11 +44,11 @@ function snapshot(
   const processes = [
     processSample({ pid: SERVER_PID, ppid: 1, startTimeMs: 10 }),
     processSample({
-      pid: ELECTRON_PID,
+      pid: SHELL_PID,
       ppid: 1,
       startTimeMs: 20,
-      name: "electron",
-      command: "electron",
+      name: "devbench",
+      command: "devbench",
     }),
     processSample({
       pid: CHILD_PID,
@@ -100,9 +100,9 @@ function desktopSnapshot(): DesktopHostSnapshot {
     type: "desktopHost",
     sequence: 1,
     sampledAtUnixMs: STARTED_AT_MS + 1_000,
-    electronPid: ELECTRON_PID,
+    shellPid: SHELL_PID,
     power: {
-      source: "electron-main",
+      source: "desktop-shell",
       idle: "false",
       idleSeconds: 0,
       locked: "false",
@@ -114,9 +114,9 @@ function desktopSnapshot(): DesktopHostSnapshot {
       updatedAt: sampledAt,
     },
     speedLimitPercent: Option.none(),
-    electronProcesses: [
+    shellProcesses: [
       {
-        pid: ELECTRON_PID,
+        pid: SHELL_PID,
         creationTimeMs: 20,
         type: "Browser",
         cpuPercent: 999,
@@ -129,7 +129,7 @@ function desktopSnapshot(): DesktopHostSnapshot {
 }
 
 describe("buildResourceMonitorHistory", () => {
-  it("replays native snapshots on demand without applying current Electron metrics", () => {
+  it("replays native snapshots on demand without applying current desktop shell metrics", () => {
     const history = buildResourceMonitorHistory({
       readAt: DateTime.makeUnsafe(STARTED_AT_MS + 2_000),
       windowMs: 10_000,
@@ -146,12 +146,12 @@ describe("buildResourceMonitorHistory", () => {
     });
 
     const child = history.topProcesses.find((process) => process.identity.pid === CHILD_PID);
-    const electron = history.topProcesses.find((process) => process.identity.pid === ELECTRON_PID);
+    const shell = history.topProcesses.find((process) => process.identity.pid === SHELL_PID);
     expect(child?.sampleCount).toBe(2);
     expect(child?.cpuTimeMs).toBe(250);
     expect(child?.ioWriteBytes).toBe(4_000);
-    expect(electron?.category).toBe("electron-main");
-    expect(electron?.currentRssBytes).toBe(1_024);
+    expect(shell?.category).toBe("shell-main");
+    expect(shell?.currentRssBytes).toBe(1_024);
     expect(history.buckets.reduce((total, bucket) => total + bucket.ioWriteBytes, 0)).toBe(4_000);
   });
 
@@ -271,9 +271,9 @@ describe("buildResourceMonitorHistory", () => {
     expect(history.buckets.reduce((total, bucket) => total + bucket.ioWriteBytes, 0)).toBe(2_500);
   });
 
-  it("replays the Electron root identity recorded with each native sample", () => {
-    const oldElectron = snapshot(1, STARTED_AT_MS, 100, 1_000);
-    const restartedElectron = snapshot(2, STARTED_AT_MS + 1_000, 200, 2_000);
+  it("replays the desktop shell root identity recorded with each native sample", () => {
+    const oldShell = snapshot(1, STARTED_AT_MS, 100, 1_000);
+    const restartedShell = snapshot(2, STARTED_AT_MS + 1_000, 200, 2_000);
     const history = buildResourceMonitorHistory({
       readAt: DateTime.makeUnsafe(STARTED_AT_MS + 2_000),
       windowMs: 10_000,
@@ -284,16 +284,16 @@ describe("buildResourceMonitorHistory", () => {
       desktopSnapshot: Option.none(),
       snapshots: [
         {
-          ...oldElectron,
-          externalProcesses: [{ pid: ELECTRON_PID, startTimeMs: 20 }],
+          ...oldShell,
+          externalProcesses: [{ pid: SHELL_PID, startTimeMs: 20 }],
         },
         {
-          ...restartedElectron,
+          ...restartedShell,
           externalProcesses: [{ pid: 201, startTimeMs: 40 }],
           processes: [
-            ...restartedElectron.processes.filter((process) => process.pid !== ELECTRON_PID),
+            ...restartedShell.processes.filter((process) => process.pid !== SHELL_PID),
             processSample({
-              pid: ELECTRON_PID,
+              pid: SHELL_PID,
               ppid: SERVER_PID,
               startTimeMs: 999,
               name: "reused",
@@ -303,8 +303,8 @@ describe("buildResourceMonitorHistory", () => {
               pid: 201,
               ppid: 1,
               startTimeMs: 40,
-              name: "electron",
-              command: "electron",
+              name: "devbench",
+              command: "devbench",
             }),
           ],
         },
@@ -314,16 +314,16 @@ describe("buildResourceMonitorHistory", () => {
 
     expect(
       history.topProcesses.find(
-        (process) => process.identity.pid === ELECTRON_PID && process.identity.startTimeMs === 20,
+        (process) => process.identity.pid === SHELL_PID && process.identity.startTimeMs === 20,
       )?.category,
-    ).toBe("electron-main");
+    ).toBe("shell-main");
     expect(
       history.topProcesses.find(
-        (process) => process.identity.pid === ELECTRON_PID && process.identity.startTimeMs === 999,
+        (process) => process.identity.pid === SHELL_PID && process.identity.startTimeMs === 999,
       )?.category,
     ).toBe("server-child");
     expect(history.topProcesses.find((process) => process.identity.pid === 201)?.category).toBe(
-      "electron-main",
+      "shell-main",
     );
   });
 });

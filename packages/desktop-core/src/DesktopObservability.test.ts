@@ -38,7 +38,7 @@ const decodeTraceRecordLine = Schema.decodeUnknownSync(Schema.fromJsonString(Tra
 
 const environmentInput = (baseDir: string) =>
   ({
-    dirname: "/repo/apps/desktop/dist-electron",
+    dirname: "/repo/apps/desktop/dist",
     homeDirectory: baseDir,
     platform: "darwin",
     processArch: "arm64",

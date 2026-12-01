@@ -100,14 +100,14 @@ function categoryLabel(
       return resolve(msg("Provider"));
     case "terminal-root":
       return resolve(msg("Terminal"));
-    case "electron-main":
-      return resolve(msg("Electron main"));
-    case "electron-renderer":
+    case "shell-main":
+      return resolve(msg("App main"));
+    case "shell-renderer":
       return resolve(msg("Renderer"));
-    case "electron-gpu":
+    case "shell-gpu":
       return "GPU";
-    case "electron-utility":
-      return resolve(msg("Electron utility"));
+    case "shell-utility":
+      return resolve(msg("App utility"));
     case "resource-monitor":
       return resolve(msg("Monitor"));
     case "unknown-devbench":
@@ -117,7 +117,7 @@ function categoryLabel(
 
 function categoryDotClass(category: ResourceMonitorProcessCategory): string {
   if (category === "resource-monitor") return "bg-warning";
-  if (category.startsWith("electron-")) return "bg-info";
+  if (category.startsWith("shell-")) return "bg-info";
   if (category === "server") return "bg-violet-500";
   return "bg-success";
 }
@@ -1211,7 +1211,7 @@ function ResourceMonitorDiagnosticsBody({
               <AggregateCard
                 label={gt("Desktop")}
                 accentClass="bg-info/80"
-                aggregate={snapshot.groups.electron}
+                aggregate={snapshot.groups.shell}
               />
               <AggregateCard
                 label={gt("Monitor overhead")}
@@ -1326,10 +1326,7 @@ function ResourceMonitorDiagnosticsBody({
                   label={gt("Native process monitor")}
                   health={snapshot.health.native}
                 />
-                <HealthSource
-                  label={gt("Electron main process")}
-                  health={snapshot.health.desktop}
-                />
+                <HealthSource label={gt("App main process")} health={snapshot.health.desktop} />
                 <DetailRow
                   label={gt("Collection time")}
                   value={formatDurationMicros(snapshot.health.collectionDurationMicros)}

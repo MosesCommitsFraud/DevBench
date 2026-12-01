@@ -1103,7 +1103,7 @@ describe("isTerminalCopyShortcut", () => {
 describe("applyTerminalCopyEvent", () => {
   // regression: #7678 copying a terminal selection produced a blank clipboard
   it("leaves the writeText fallback alive when clipboardData is missing", () => {
-    // Electron menu Copy often omits clipboardData.
+    // A native menu's Copy often omits clipboardData.
     expect(applyTerminalCopyEvent("ls -la", null)).toEqual({
       preventDefault: false,
       claimWriteFallback: false,

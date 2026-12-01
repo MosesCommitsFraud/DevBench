@@ -2,7 +2,7 @@ import { useMessages } from "gt-react";
 import { hasFeatureFlag } from "@devbench/client-runtime/state/server";
 import { AuthEnvironmentMaintainScope } from "@devbench/contracts";
 
-import { isElectron } from "~/env";
+import { isDesktopApp } from "~/env";
 import { isLocalEnvironmentDisabled } from "~/localEnvironment";
 import { desktopWslStateAtom } from "~/state/desktopWslState";
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
@@ -58,7 +58,7 @@ export function useAvailableSettingsSearchItems() {
   const localEnvironmentDisabled = isLocalEnvironmentDisabled() === true;
   const canManageLocalBackend = !localEnvironmentDisabled && canMaintain;
   const desktopWsl = useEnvironmentQuery(
-    isElectron && canManageLocalBackend ? desktopWslStateAtom : null,
+    isDesktopApp && canManageLocalBackend ? desktopWslStateAtom : null,
     useMessages(),
   );
   const wslSettingsRowVisible =

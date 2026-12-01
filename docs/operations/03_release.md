@@ -3,19 +3,13 @@
 Releases are GitHub releases of this repository, built and published by
 `.github/workflows/release.yml`. Installed desktop apps update from them through the Tauri
 updater. Today the workflow builds the Windows x64 installer of the
-[Tauri app](../internals/18_tauri-desktop.md) (`apps/desktop-tauri`) only.
-
-The Electron app in `apps/desktop` is no longer released. It stays in the repository until the
-Tauri app covers what it does, and builds locally as before
-([development runbook](./00_development.md#desktop-artifacts)), but releases carry no
-`latest.yml`, so a locally built Electron install is never offered an update. Install the Tauri
-app instead.
+[desktop app](../internals/18_desktop.md) (`apps/desktop`) only.
 
 ## Before the first release
 
 The workflow signs every update with the updater key of the earlier DevBench app, whose
 releases `v0.2.0` to `v0.4.2` are on GitHub. Installs verify updates against its public key in
-`apps/desktop-tauri/src-tauri/tauri.conf.json` (key ID `ECF0433AAB1543B4`).
+`apps/desktop/src-tauri/tauri.conf.json` (key ID `ECF0433AAB1543B4`).
 
 | Repository secret                    | Needed                                                |
 | ------------------------------------ | ----------------------------------------------------- |
@@ -32,7 +26,7 @@ gh secret set TAURI_SIGNING_PRIVATE_KEY -R MosesCommitsFraud/DevBench < ~/.tauri
 
 The workflow strips a BOM and line breaks that copying the key out of PowerShell adds. Never
 commit the key. If it is lost, installs cannot accept another update: generate a new pair
-(`pnpm --filter @devbench/desktop-tauri tauri signer generate -w ~/.tauri/devbench.key`), put the
+(`pnpm --filter @devbench/desktop tauri signer generate -w ~/.tauri/devbench.key`), put the
 public key into `tauri.conf.json`, and every install has to be reinstalled by hand once.
 
 Without `TAURI_SIGNING_PRIVATE_KEY` a release fails in its first step, before building: a
@@ -61,7 +55,7 @@ release without update signatures would leave installs unable to update.
 
 Nothing is committed back. `scripts/update-release-package-versions.ts` writes the version into
 the releasable `package.json` files inside the build only, and the tag is the source of truth.
-The Tauri app takes its version from `apps/desktop-tauri/package.json` (`"version":
+The desktop app takes its version from `apps/desktop/package.json` (`"version":
 "../package.json"` in `tauri.conf.json`); the crate's own version in `Cargo.toml` stays `0.0.0`
 and is not used.
 
@@ -81,7 +75,7 @@ that already updated keep that version. Check which release GitHub marks latest 
 - **Desktop Windows x64** runs on `windows-latest` and hands that archive to the build as
   `DEVBENCH_DESKTOP_WSL_RUNTIME`. It stops at once without the signing key
   (unless it is a dry run), writes the version into the `package.json` files, prepares code
-  signing if configured (see below), and runs `pnpm build:tauri`, which builds the server runtime
+  signing if configured (see below), and runs `pnpm build:tauri` (the same as `pnpm build:desktop`), which builds the server runtime
   and the NSIS installer and signs it for the updater.
   `.github/scripts/tauri-update-manifest.mjs` then checks that the `.sig` verifies against the
   public key in `tauri.conf.json` (a wrong key in the secret fails here, not on every install)
@@ -153,12 +147,12 @@ has not run in CI yet; check the first signed release's installer properties.
 
 ## How installs update
 
-- **Tauri app installs** check their track's feed on start and from Settings, compare versions
+- **Installs** check their track's feed on start and from Settings, compare versions
   (only a higher one counts, except right after a track switch), download the installer, verify it against the public key, run it
   (`installMode: passive`) and restart. Development builds do not check.
 - **Installs of the earlier app** (`v0.2.0` to `v0.4.2`) have the same identifier
   (`io.github.devbench.desktop`), product name, binary name, updater key and feed, so they find
-  the first Tauri release like any update. NSIS installs take `windows-x86_64-nsis` and the new
+  the first release of this app like any update. NSIS installs take `windows-x86_64-nsis` and the new
   installer replaces the app in the same per-user folder. MSI installs find no `-msi` entry,
   take `windows-x86_64`, and end up with the new app installed per user next to the old
   per-machine one; uninstall the old one under Settings > Apps. macOS and Linux installs find no
@@ -167,7 +161,7 @@ has not run in CI yet; check the first signed release's installer properties.
 ## Building and testing locally
 
 The prerequisites are in
-[00_development.md](./00_development.md#windows-installer-prerequisites). Build the way the
+[00_development.md](./00_development.md#windows-prerequisites). Build the way the
 workflow does, with the real key. `pnpm build:tauri` also needs the WSL runtime: a Linux x64 CLI
 archive in `DEVBENCH_DESKTOP_WSL_RUNTIME` (for example the `wsl-runtime-linux-x64` artifact of a
 dry run), or `DEVBENCH_TAURI_WITHOUT_WSL=1` for an installer whose WSL backend cannot start:
@@ -175,13 +169,13 @@ dry run), or `DEVBENCH_TAURI_WITHOUT_WSL=1` for an installer whose WSL backend c
 ```sh
 node scripts/update-release-package-versions.ts 0.5.0
 TAURI_SIGNING_PRIVATE_KEY="$(cat ~/.tauri/devbench.key)" TAURI_SIGNING_PRIVATE_KEY_PASSWORD= pnpm build:tauri
-node .github/scripts/tauri-update-manifest.mjs --dir apps/desktop-tauri/src-tauri/target/release/bundle/nsis \
+node .github/scripts/tauri-update-manifest.mjs --dir apps/desktop/src-tauri/target/release/bundle/nsis \
   --version 0.5.0 --repository MosesCommitsFraud/DevBench
-git checkout -- apps/server/package.json apps/desktop/package.json apps/desktop-tauri/package.json apps/web/package.json packages/contracts/package.json
+git checkout -- apps/server/package.json apps/desktop/package.json apps/web/package.json packages/contracts/package.json
 ```
 
 The installer, its `.sig` and `latest.json` are then in
-`apps/desktop-tauri/src-tauri/target/release/bundle/nsis`. Without the real key, sign with a
+`apps/desktop/src-tauri/target/release/bundle/nsis`. Without the real key, sign with a
 throwaway pair kept outside the repository and pass its public key to the manifest script with
 `--pubkey "$(cat <dir>/test.key.pub)"`; without `--pubkey` it fails, because the app trusts only
 the real key.
@@ -189,7 +183,7 @@ the real key.
 To try an update without publishing anything:
 
 1. Make a throwaway key pair outside the repository:
-   `pnpm --filter @devbench/desktop-tauri tauri signer generate --ci -w <dir>/test.key`.
+   `pnpm --filter @devbench/desktop tauri signer generate --ci -w <dir>/test.key`.
 2. Write `<dir>/test-feed.json`, which points the app at a local feed and trusts the test key:
 
    ```json

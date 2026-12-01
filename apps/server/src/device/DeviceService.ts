@@ -1386,7 +1386,7 @@ export const make = Effect.gen(function* () {
           runner.run({
             command: node,
             args: [path.join(path.dirname(launcher), "agent-device-launcher.mjs"), "close"],
-            env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+            env: process.env,
             timeout: "15 seconds",
             timeoutBehavior: "timedOutResult",
           }),

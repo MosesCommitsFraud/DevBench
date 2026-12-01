@@ -77,8 +77,8 @@ export const mergeClaudeProcessEnvironment = Effect.fn("mergeClaudeProcessEnviro
     CLAUDE_CODE_ENTRYPOINT: "devbench",
   };
   for (const name of CLAUDE_HOST_SESSION_VARIABLES) delete baseEnvironment[name];
-  // The desktop runs the server as Node through Electron. Commands Claude runs inherit its env, so
-  // an Electron app they start (DevBench itself, VS Code) would run as Node and exit.
+  // An Electron-based editor that started DevBench (VS Code) can leave its run-as-Node flag in the
+  // environment. Commands Claude runs inherit it, so an Electron app they start would run as Node and exit.
   delete baseEnvironment.ELECTRON_RUN_AS_NODE;
   const environment = yield* mergeProviderInstanceEnvironment(instanceEnvironment, baseEnvironment);
   // A turned-off Claude never runs, so its settings stay unread.

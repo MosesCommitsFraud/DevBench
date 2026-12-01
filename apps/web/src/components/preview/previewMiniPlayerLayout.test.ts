@@ -23,14 +23,15 @@ const detailsCard = { left: 680, right: 988, bottom: 260 };
 const withCard: PreviewMiniPlayerObstacles = { composer, detailsCard };
 
 describe("resolvePreviewMiniPlayerSourceSize", () => {
-  it("uses the size the fill viewport had when it was floated", () => {
-    expect(
-      resolvePreviewMiniPlayerSourceSize(
-        FILL_PREVIEW_VIEWPORT,
-        { x: 0, y: 0, width: 640, height: 400, scale: 0.5, scrollLeft: 0, scrollTop: 0 },
-        1,
-      ),
-    ).toEqual({ width: 1_280, height: 800 });
+  it("gives a fill viewport the default size, scaled by the zoom", () => {
+    expect(resolvePreviewMiniPlayerSourceSize(FILL_PREVIEW_VIEWPORT, 1)).toEqual({
+      width: 1_280,
+      height: 800,
+    });
+    expect(resolvePreviewMiniPlayerSourceSize(FILL_PREVIEW_VIEWPORT, 0.5)).toEqual({
+      width: 640,
+      height: 400,
+    });
   });
 });
 

@@ -18,7 +18,7 @@ export interface BrowserViewportLayout {
 }
 
 export const BROWSER_DEVICE_TOOLBAR_HEIGHT = 38;
-export const BROWSER_VIEWPORT_RESIZE_RAIL_SIZE = 10;
+const BROWSER_VIEWPORT_RESIZE_RAIL_SIZE = 10;
 
 export type BrowserViewportResizeDirection =
   | "north"
@@ -29,11 +29,6 @@ export type BrowserViewportResizeDirection =
   | "southwest"
   | "west"
   | "northwest";
-
-export const browserViewportSettingKey = (setting: PreviewViewportSetting): string =>
-  setting._tag === "fill"
-    ? "fill"
-    : `${setting._tag}:${setting.width}:${setting.height}:${setting._tag === "preset" ? setting.presetId : ""}`;
 
 const normalizeZoomFactor = (zoomFactor: number): number =>
   Number.isFinite(zoomFactor) && zoomFactor > 0 ? zoomFactor : 1;
@@ -104,7 +99,7 @@ export function resolveHiddenBrowserViewportFitScale(
   return Math.min(1, windowSize.width / hiddenSize.width, windowSize.height / hiddenSize.height);
 }
 
-export function resolveBrowserDeviceViewportArea(container: {
+function resolveBrowserDeviceViewportArea(container: {
   readonly width: number;
   readonly height: number;
 }): PreviewViewportSize {
@@ -172,25 +167,6 @@ export function resolveBrowserViewportTransform(
   // Positive depth keeps the guest in front of its parent for hit testing.
   const depth = Math.sqrt(1 - scale * scale);
   return `matrix3d(${scale}, 0, ${depth}, 0, 0, ${scale}, ${depth}, 0, 0, 0, 1, 0, 0, 0, 0, 1)`;
-}
-
-export function resolveBrowserDeviceViewportLayout(
-  container: { readonly width: number; readonly height: number },
-  setting: Exclude<PreviewViewportSetting, { readonly _tag: "fill" }>,
-  zoomFactor = 1,
-): BrowserViewportLayout {
-  const layout = resolveBrowserViewportLayout(
-    resolveBrowserDeviceViewportArea(container),
-    setting,
-    zoomFactor,
-  );
-  return {
-    ...layout,
-    canvasWidth: Math.max(1, Math.round(container.width)),
-    canvasHeight: Math.max(1, Math.round(container.height)),
-    viewportX: layout.viewportX + BROWSER_VIEWPORT_RESIZE_RAIL_SIZE,
-    viewportY: layout.viewportY + BROWSER_DEVICE_TOOLBAR_HEIGHT,
-  };
 }
 
 const clampViewportDimension = (value: number): number =>

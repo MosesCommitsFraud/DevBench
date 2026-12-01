@@ -6,7 +6,7 @@ const autoSwitch = (env: NodeJS.ProcessEnv) =>
   resolveLinuxPasswordStoreSwitch({ preference: "auto", env });
 
 describe("linuxSecretStorage", () => {
-  it("leaves canonical KDE sessions to Electron's own wallet selection", () => {
+  it("leaves canonical KDE sessions to Chromium's own wallet selection", () => {
     expect(autoSwitch({ XDG_CURRENT_DESKTOP: "KDE" })).toBeNull();
     expect(autoSwitch({ XDG_CURRENT_DESKTOP: "KDE", KDE_SESSION_VERSION: "6" })).toBeNull();
     expect(autoSwitch({ XDG_CURRENT_DESKTOP: "KDE", KDE_SESSION_VERSION: "5" })).toBeNull();
@@ -24,14 +24,14 @@ describe("linuxSecretStorage", () => {
     expect(autoSwitch({})).toBe("gnome-libsecret");
   });
 
-  it("forces gnome-libsecret for desktops Electron recognizes but leaves on basic text", () => {
+  it("forces gnome-libsecret for desktops Chromium recognizes but leaves on basic text", () => {
     expect(autoSwitch({ XDG_CURRENT_DESKTOP: "LXQt" })).toBe("gnome-libsecret");
     expect(autoSwitch({ XDG_CURRENT_DESKTOP: "LXQt:GNOME" })).toBe("gnome-libsecret");
     expect(autoSwitch({ XDG_CURRENT_DESKTOP: "LXQt:KDE" })).toBe("gnome-libsecret");
     expect(autoSwitch({ XDG_CURRENT_DESKTOP: "LXQt:plasma" })).toBe("gnome-libsecret");
   });
 
-  it("does not treat lowercase desktop names as ones Electron recognizes", () => {
+  it("does not treat lowercase desktop names as ones Chromium recognizes", () => {
     expect(autoSwitch({ XDG_CURRENT_DESKTOP: "gnome" })).toBe("gnome-libsecret");
     expect(autoSwitch({ XDG_CURRENT_DESKTOP: "xfce" })).toBe("gnome-libsecret");
     expect(autoSwitch({ XDG_CURRENT_DESKTOP: "kde", KDE_SESSION_VERSION: "6" })).toBe(

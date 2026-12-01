@@ -1,21 +1,6 @@
 {
   "customNotices": [
     {
-      "bundles": ["desktop"],
-      "license": "MIT",
-      "name": "Apple Speech engine (adapted from @react-native-ai/apple)",
-      "sourceUrl": "https://github.com/callstackincubator/ai",
-      "generatedNotices": [
-        {
-          "licenseId": "MIT",
-          "copyrights": [
-            "Copyright (c) 2024-2025 Szymon Rybczak",
-            "Copyright (c) 2025-present Callstack"
-          ]
-        }
-      ]
-    },
-    {
       "bundles": ["desktop", "web"],
       "license": "MIT",
       "name": "GitHub gemoji alias data",
@@ -329,41 +314,6 @@
         "licenseId": "MIT",
         "copyrights": ["Copyright (c) 2010-2016 Rasmus Andersson <https://rsms.me/>"]
       }
-    },
-    {
-      "name": "@electron-internal/extract-zip",
-      "generatedNotice": {
-        "licenseId": "BSD-2-Clause",
-        "copyrights": ["Copyright (c) 2026 Samuel Attard and Electron contributors"]
-      }
-    },
-    {
-      "repositoryUrl": "https://github.com/xa11y/xa11y",
-      "generatedNotice": {
-        "licenseId": "MIT",
-        "copyrights": ["Copyright (c) 2025 Stephen Crowe"]
-      }
-    },
-    {
-      "license": "MIT",
-      "repositoryUrl": "https://github.com/iamEvanYT/electron-webauthn",
-      "generatedNotice": {
-        "licenseId": "MIT",
-        "copyrights": ["Copyright (c) 2026 iamEvan"]
-      }
-    },
-    {
-      "license": "MIT",
-      "name": "@electron-webauthn/types",
-      "sourceUrl": "https://github.com/iamEvanYT/electron-webauthn",
-      "generatedNotice": {
-        "licenseId": "MIT",
-        "copyrights": ["Copyright (c) 2026 iamEvan"]
-      }
-    },
-    {
-      "license": "MIT",
-      "name": "objc-js"
     },
     {
       "license": "MIT",

@@ -400,7 +400,7 @@ export function upgradeLegacyContextMessage(text: string): UpgradedLegacyContext
     if (placedTerminals.has(record)) continue;
     const label = inlineTerminalLabel(record);
     let at = body.indexOf(label);
-    // Alternation instead of a character class: on Electron 44's V8 (15.2) a class
+    // Alternation instead of a character class: on V8 15.2 a class
     // directly before `$` with the `u` flag never matches a code point outside the
     // BMP, so `𐐀@build:7` would become a chip.
     while (

@@ -298,7 +298,7 @@ export const layerBrowserApiCors = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
     const devOrigin = config.devUrl?.origin;
-    // Credentialed dev requests need explicit Vite/Electron origins; originless desktop/native
+    // Credentialed dev requests need explicit Vite or desktop dev origins; originless desktop/native
     // requests and packaged servers use the non-credentialed wildcard.
     const wildcardCors = HttpMiddleware.cors({
       allowedMethods: browserApiCorsAllowedMethods,
@@ -549,7 +549,7 @@ const openStaticFile = Effect.fn("openStaticFile")(function* (filePath: string) 
         error.reason._tag === "NotFound" ? Effect.succeed(null) : Effect.fail(error),
     }),
   );
-  // Electron asar can stat and read files even when opening a handle returns NotFound.
+  // Some filesystems can stat and read files even when opening a handle returns NotFound.
   // Refresh path metadata because the file may have been replaced since the first stat.
   const info = yield* file === null ? fileSystem.stat(filePath) : file.stat;
   return info.type === "File" ? { file, info } : null;

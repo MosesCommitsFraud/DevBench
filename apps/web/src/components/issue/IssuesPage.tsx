@@ -98,7 +98,7 @@ import {
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "~/components/ui/menu";
 import { SidebarInset } from "~/components/ui/sidebar";
 import { isCommandPaletteOpen } from "~/commandPaletteBus";
-import { isElectron } from "~/env";
+import { isDesktopApp } from "~/env";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
 import { resolveShortcutCommand, shortcutLabelForCommand } from "~/keybindings";
 import { isTerminalFocused } from "~/lib/terminalFocus";
@@ -174,8 +174,8 @@ function getShortcutContext() {
     previewFocus: false,
     previewOpen: false,
     modelPickerOpen: false,
-    isWeb: !isElectron,
-    isDesktop: isElectron,
+    isWeb: !isDesktopApp,
+    isDesktop: isDesktopApp,
   };
 }
 
@@ -725,7 +725,7 @@ export function IssuesPage() {
       <div className="relative flex min-h-0 flex-1">
         <div className="@container/issue-list flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background">
           <WorkspacePageHeader
-            electron={isElectron}
+            desktop={isDesktopApp}
             reserveNativeControls={!rightPanelState.isOpen}
             className="relative bg-background"
           >
@@ -885,7 +885,6 @@ export function IssuesPage() {
             activeSurfaceId={renderedSurface.id}
             pendingSurfaceIds={EMPTY_SET}
             previewSessions={EMPTY_RECORD}
-            desktopByTabId={EMPTY_RECORD}
             terminalLabelsById={EMPTY_MAP}
             onActivate={(surface) => {
               useRightPanelStore.getState().activateSurface(rightPanelRef, surface.id);

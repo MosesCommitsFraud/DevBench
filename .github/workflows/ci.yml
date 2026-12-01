@@ -3,7 +3,7 @@
 # - Check: typecheck, lint and the rendered icons.
 # - Test: unit and browser tests, the server split into shards.
 # - Attribution: commits and the pull request name no AI agent as an author.
-# - Rust desktop shell: fmt, clippy and tests of apps/desktop-tauri/src-tauri, when it changed.
+# - Rust desktop shell: fmt, clippy and tests of apps/desktop/src-tauri, when it changed.
 name: CI
 
 on:
@@ -56,7 +56,6 @@ jobs:
             browser: true
           - name: packages
             run: pnpm -r --no-bail --filter '!devbench' --filter '!@devbench/web' --filter '!@devbench/monorepo' test
-            electron: true
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -65,12 +64,6 @@ jobs:
         run: |
           git config --global user.name "DevBench CI"
           git config --global user.email "ci@devbench.invalid"
-      - name: Install libsecret
-        if: matrix.electron
-        run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config
-      - name: Install Electron runtime
-        if: matrix.electron
-        run: pnpm --filter @devbench/desktop ensure:electron
       - name: Install Chromium
         if: matrix.browser
         run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
@@ -93,7 +86,7 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           # splash/ is compiled into the shell; .cargo/ holds the repository's Rust flags.
-          paths=(apps/desktop-tauri/src-tauri apps/desktop-tauri/splash .cargo .github/workflows/ci.yml)
+          paths=(apps/desktop/src-tauri apps/desktop/splash .cargo .github/workflows/ci.yml)
           if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]] ||
             ! git cat-file -e "$BASE^{commit}" 2> /dev/null || ! git cat-file -e "$HEAD^{commit}" 2> /dev/null; then
             changed=true
@@ -116,7 +109,7 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: apps/desktop-tauri/src-tauri
+        working-directory: apps/desktop/src-tauri
     steps:
       - uses: actions/checkout@v4
       - name: Install the Rust toolchain
@@ -125,7 +118,7 @@ jobs:
           rustup default stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: apps/desktop-tauri/src-tauri -> target
+          workspaces: apps/desktop/src-tauri -> target
       # build.rs falls back to a stub when the bridge script is not built, so no Node is needed.
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings

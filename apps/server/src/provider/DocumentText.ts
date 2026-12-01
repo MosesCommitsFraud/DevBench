@@ -79,7 +79,6 @@ const make = Effect.gen(function* () {
               windowsHide: true,
               env: {
                 ...environment,
-                ELECTRON_RUN_AS_NODE: "1",
                 NODE_OPTIONS: `${environment.NODE_OPTIONS ?? ""} --max-old-space-size=192`,
               },
             },

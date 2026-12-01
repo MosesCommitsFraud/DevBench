@@ -106,7 +106,7 @@ describe("ServerBrowserSurface clipboard commands", () => {
     input.focus();
     mocks.sent.length = 0;
 
-    // Like Electron's webContents.copy(): the browser's Copy command, with no key.
+    // Like a menu's Copy: the browser's Copy command, with no key.
     expect(document.execCommand("copy")).toBe(true);
     expect(keys()).toEqual([
       { type: "key", action: "down", key: "c", code: "KeyC", keyCode: 67, modifiers: 2 },
@@ -136,7 +136,7 @@ describe("ServerBrowserSurface clipboard commands", () => {
     using _listener = { [Symbol.dispose]: () => window.removeEventListener("keydown", onKeyDown) };
 
     // An unprevented copy or cut key also makes the browser fire copy or cut: here Chromium's
-    // Ctrl key binding, on macOS Electron's menu after the Meta keyup.
+    // Ctrl key binding, on macOS a native menu after the Meta keyup.
     for (const [shortcut, cancels] of [
       ["{Control>}x{/Control}", true],
       ["{Control>}c{/Control}", true],
@@ -158,6 +158,32 @@ describe("ServerBrowserSurface clipboard commands", () => {
         { type: "key", action: "up", key: "c", code: "KeyC", keyCode: 67, modifiers: 2 },
       ]);
     }
+  });
+
+  // The app's own shortcuts (focus the address bar, zoom, open or close a panel) must still
+  // work while the page has the keyboard focus, so modifier chords bubble on to the app.
+  it("lets modifier shortcuts reach the app while the page has focus", async () => {
+    setup();
+    const { screen, input, canvas } = await renderSurface("you");
+    await using _screen = screen;
+    await userEvent.click(canvas);
+    input.focus();
+    mocks.sent.length = 0;
+    const reached: string[] = [];
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!event.defaultPrevented) reached.push(event.key);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    using _listener = { [Symbol.dispose]: () => window.removeEventListener("keydown", onKeyDown) };
+
+    await userEvent.keyboard("{Control>}l{/Control}{Control>}={/Control}{Control>}0{/Control}a");
+
+    expect(reached).toEqual(["Control", "l", "Control", "=", "Control", "0"]);
+    expect(
+      keys()
+        .filter((key) => key.action === "down")
+        .map((key) => key.key),
+    ).toEqual(["Control", "l", "Control", "=", "Control", "0", "a"]);
   });
 
   it("sends nothing when another viewer controls the page", async () => {

@@ -33,7 +33,11 @@ describe("Self invocation", () => {
       const invocation = yield* resolveSelfInvocation().pipe(
         Effect.provideService(HostProcess.ExecutablePath, "/packaged/devbench"),
         Effect.provideService(HostProcess.IsExecutable, true),
-        Effect.provideService(HostProcess.Arguments, ["/packaged/devbench", "/packaged/devbench", "serve"]),
+        Effect.provideService(HostProcess.Arguments, [
+          "/packaged/devbench",
+          "/packaged/devbench",
+          "serve",
+        ]),
       );
       expect(invocation).toEqual({ command: "/packaged/devbench", entrypoint: undefined });
       expect(selfInvocationArgs(invocation, ["acp-mcp-bridge"])).toEqual(["acp-mcp-bridge"]);
@@ -42,9 +46,9 @@ describe("Self invocation", () => {
 });
 
 describe("Node runtime selection", () => {
-  it.effect("keeps the current Node or Electron runtime without requiring Node on PATH", () =>
+  it.effect("keeps the current Node runtime without requiring Node on PATH", () =>
     Effect.gen(function* () {
-      for (const executable of ["/runtime/node", "/Applications/DevBench.app/Electron"]) {
+      for (const executable of ["/runtime/node", "/usr/local/bin/node"]) {
         expect(
           yield* resolveNodeExecutable("Local device support", { PATH: "" }).pipe(
             Effect.provideService(HostProcess.ExecutablePath, executable),

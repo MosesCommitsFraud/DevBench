@@ -314,7 +314,6 @@ export const make = Effect.fn("SimlockDeviceHost.make")(function* (
   const agentEnvironment: NodeJS.ProcessEnv = Object.fromEntries(
     Object.entries({
       ...environment,
-      ELECTRON_RUN_AS_NODE: "1",
       AGENT_DEVICE_NO_UPDATE_NOTIFIER: "1",
       NO_COLOR: "1",
       FORCE_COLOR: "0",
