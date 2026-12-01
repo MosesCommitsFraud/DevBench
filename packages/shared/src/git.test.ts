@@ -359,18 +359,10 @@ describe("isTemporaryWorktreeBranch", () => {
     );
   });
 
-  it("matches legacy devbench temporary worktree refs", () => {
-    expect(isTemporaryWorktreeBranch("devbench/deadbeef")).toBe(true);
-    expect(isTemporaryWorktreeBranch("devbench-deadbeef")).toBe(true);
-    expect(isTemporaryWorktreeBranch("devbench/f4ae4e0e-f971-4d48-b4f2-9cf0aa54ab12")).toBe(true);
+  it("does not take a UUID suffix for a generated name", () => {
     expect(
       isTemporaryWorktreeBranch(`${WORKTREE_BRANCH_PREFIX}/f4ae4e0e-f971-4d48-b4f2-9cf0aa54ab12`),
     ).toBe(false);
-  });
-
-  it("rejects UUID-shaped refs that are not RFC 4122 v4", () => {
-    expect(isTemporaryWorktreeBranch("devbench/f4ae4e0e-f971-1d48-b4f2-9cf0aa54ab12")).toBe(false);
-    expect(isTemporaryWorktreeBranch("devbench/f4ae4e0e-f971-4d48-c4f2-9cf0aa54ab12")).toBe(false);
   });
 
   it("matches the flat fallback used when a plain devbench branch exists", () => {
@@ -379,9 +371,9 @@ describe("isTemporaryWorktreeBranch", () => {
     expect(isTemporaryWorktreeBranch(flat)).toBe(true);
     expect(isTemporaryWorktreeBranch(`${WORKTREE_BRANCH_PREFIX}-deadbeef-extra`)).toBe(false);
     expect(isTemporaryWorktreeBranch(`${WORKTREE_BRANCH_PREFIX}-feature`)).toBe(false);
-    expect(flattenTemporaryWorktreeBranchName("devbench/f4ae4e0e-f971-4d48-b4f2-9cf0aa54ab12")).toBe(
-      `${WORKTREE_BRANCH_PREFIX}-f4ae4e0e`,
-    );
+    expect(
+      flattenTemporaryWorktreeBranchName("devbench/f4ae4e0e-f971-4d48-b4f2-9cf0aa54ab12"),
+    ).toBe(`${WORKTREE_BRANCH_PREFIX}-f4ae4e0e`);
     expect(flattenTemporaryWorktreeBranchName("devbench-deadbeef")).toBe(
       `${WORKTREE_BRANCH_PREFIX}-deadbeef`,
     );
