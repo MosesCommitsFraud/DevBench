@@ -44,4 +44,5 @@ Open **Settings → Providers** and click **Update now** on individual providers
 - **Version mismatch**: Update whichever side (app or server) the connection notice names.
 - **Failed update**: Retry once; confirm you updated the host machine (not just the client) and that only one server owns the DevBench home directory.
 - **macOS Alpha → Beta**: Open `/Applications/DevBench (Beta).app` manually and re-pin it to the Dock.
-- **Desktop won't start**: Use the recovery window's **Update** button, install the linked last-working version, or **Copy details** for a bug report.
+- **Desktop won't start**: The startup screen shows the server's last output and keeps retrying in the background. Use **Try again**, its **Update** button, the linked last-working version, **Open logs folder**, or **Copy details** for a bug report.
+- **"This DevBench home is unavailable"**: Another DevBench server (such as the background service or `devbench serve`) uses the app's data folder. Stop it (the screen offers to stop one that is not the background service) and choose **Try again**, open the app without its local environment and pair with the running server, or set a separate `DEVBENCH_HOME`.
