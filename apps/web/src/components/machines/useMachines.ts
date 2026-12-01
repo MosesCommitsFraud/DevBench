@@ -35,18 +35,27 @@ export function useMachines(environmentId: EnvironmentId | null) {
   const wake = useAtomCommand(machineEnvironment.wake, { reportFailure: false });
   const vmAction = useAtomCommand(machineEnvironment.vmAction, { reportFailure: false });
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
-  const track = async <T>(key: string, run: () => Promise<T>) => {
+  // A promise chain instead of try/finally, which the React Compiler cannot compile.
+  const track = <T>(key: string, run: () => Promise<T>): Promise<T> => {
     setBusy((current) => new Set(current).add(key));
-    try {
-      return await run();
-    } finally {
+    const settle = () => {
       setBusy((current) => {
         const next = new Set(current);
         next.delete(key);
         return next;
       });
       query.refresh();
-    }
+    };
+    return run().then(
+      (value) => {
+        settle();
+        return value;
+      },
+      (error: unknown) => {
+        settle();
+        throw error;
+      },
+    );
   };
   const fail = (title: string, outcome: Parameters<typeof squashAtomCommandFailure>[0]) =>
     toastManager.add({
