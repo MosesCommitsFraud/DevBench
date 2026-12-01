@@ -1,6 +1,6 @@
 //! The desktop host: a Node process (the server executable's `__desktop-host` command) that runs
 //! the desktop services shared with the Electron shell, such as SSH environments, network access,
-//! WSL detection and the `devbench` command. The shell talks to it over its stdin and stdout with
+//! the WSL backend and the `devbench` command. The shell talks to it over its stdin and stdout with
 //! newline-delimited JSON (see `DesktopHostProtocol.ts`), so nothing listens on a port and only
 //! this process can reach it.
 
@@ -24,6 +24,7 @@ use crate::storage::Storage;
 
 pub const SSH_PASSWORD_PROMPT_EVENT: &str = "devbench://ssh-password-prompt";
 pub const SSH_PASSWORD_PROMPT_SETTLED_EVENT: &str = "devbench://ssh-password-prompt-settled";
+pub const LOCAL_ENVIRONMENTS_EVENT: &str = "devbench://local-environments";
 
 /// What the app's page may ask the host for; `shell.*` methods stay with the shell.
 pub const PAGE_METHODS: &[&str] = &[
@@ -40,6 +41,11 @@ pub const PAGE_METHODS: &[&str] = &[
     "wsl.setBackendEnabled",
     "wsl.setDistro",
     "wsl.setOnly",
+    "wsl.pickFolderDefaultPath",
+    "wsl.toLinuxPath",
+    "localEnvironments.list",
+    "localEnvironments.toBackendPath",
+    "localEnvironments.hostEnvironmentId",
     "exposure.getState",
     "exposure.setMode",
     "exposure.setTailscaleServeEnabled",
@@ -334,6 +340,7 @@ async fn read_messages(
                 let event = match message.get("event").and_then(Value::as_str) {
                     Some("ssh.passwordPrompt") => SSH_PASSWORD_PROMPT_EVENT,
                     Some("ssh.passwordPromptSettled") => SSH_PASSWORD_PROMPT_SETTLED_EVENT,
+                    Some("localEnvironments.changed") => LOCAL_ENVIRONMENTS_EVENT,
                     _ => continue,
                 };
                 let _ = app.emit_to(crate::MAIN_WINDOW, event, payload);

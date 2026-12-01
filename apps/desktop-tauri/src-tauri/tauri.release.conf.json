@@ -2,7 +2,9 @@
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
     "resources": {
-      "../resources/server/": "server/"
+      "../resources/server/": "server/",
+      "../resources/wsl-runtime.tar.gz": "wsl-runtime.tar.gz",
+      "../resources/wsl-runtime.tar.gz.sha256": "wsl-runtime.tar.gz.sha256"
     }
   }
 }

@@ -3,6 +3,8 @@
 # - Pushing a tag vX.Y.Z (or vX.Y.Z-<pre>) builds that commit. "Run workflow" with a version
 #   builds the selected commit and creates the tag with the release. With "dry run" it only
 #   builds and keeps the files as a workflow artifact.
+# - The wsl-runtime job builds the Linux x64 CLI archive the app installs into WSL distros; only a
+#   Linux host can (it bundles the system's libatomic and sets the executable's RUNPATH).
 # - The desktop job builds the Tauri app's NSIS installer with `pnpm build:tauri`, which signs it
 #   for the updater (.sig) with TAURI_SIGNING_PRIVATE_KEY. .github/scripts/tauri-update-manifest.mjs
 #   checks that signature against the app's updater key and writes latest.json, the feed that
@@ -103,11 +105,52 @@ jobs:
           fi
           echo "$VERSION is above v${highest:-<none>}."
 
+  wsl-runtime:
+    name: WSL runtime Linux x64
+    needs: meta
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+
+      - name: Set the release version
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: node scripts/update-release-package-versions.ts "$VERSION"
+
+      - name: Install the archive's build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libatomic1 patchelf
+
+      - name: Build the Linux CLI archive
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          pnpm exec node apps/server/scripts/cli.ts build-exe
+          cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml
+          monitor="$RUNNER_TEMP/resource-monitor"
+          mkdir -p "$monitor"
+          cp native/resource-monitor/target/release/devbench-resource-monitor "$monitor/"
+          pnpm exec node scripts/build-cli-archive.ts --platform linux --arch x64 \
+            --version "$VERSION" --output-dir wsl-runtime --resource-monitor-dir "$monitor" \
+            --without-client
+          ls -l wsl-runtime
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wsl-runtime-linux-x64
+          path: wsl-runtime/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
   # Another platform or architecture is another build job whose installer the publish job adds
   # to the same latest.json.
   desktop:
     name: Desktop Windows x64
-    needs: meta
+    needs: [meta, wsl-runtime]
     runs-on: windows-latest
     timeout-minutes: 90
     defaults:
@@ -131,6 +174,11 @@ jobs:
 
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: wsl-runtime-linux-x64
+          path: ${{ runner.temp }}/wsl-runtime
 
       # Server, web client and desktop app report the version from these manifests; the Tauri
       # app's tauri.conf.json reads it from apps/desktop-tauri/package.json.
@@ -191,6 +239,10 @@ jobs:
           else
             unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
           fi
+          # The build runs under Windows Node, which needs a Windows path.
+          runtime="$(ls "$(cygpath -u "$RUNNER_TEMP")"/wsl-runtime/devbench-*-linux-x64.tar.gz)"
+          DEVBENCH_DESKTOP_WSL_RUNTIME="$(cygpath -w "$runtime")"
+          export DEVBENCH_DESKTOP_WSL_RUNTIME
           pnpm build:tauri
 
       - name: Check the installer and write latest.json

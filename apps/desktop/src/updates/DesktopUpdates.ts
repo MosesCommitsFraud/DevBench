@@ -27,7 +27,7 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
-import * as DesktopBackendManager from "../backend/DesktopBackendManager.ts";
+import * as DesktopBackendManager from "@devbench/desktop-core/DesktopBackendManager";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopConfig from "@devbench/desktop-core/DesktopConfig";
 import * as DesktopEnvironment from "@devbench/desktop-core/DesktopEnvironment";

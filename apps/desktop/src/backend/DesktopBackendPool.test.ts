@@ -21,15 +21,14 @@ import * as DesktopEnvironment from "@devbench/desktop-core/DesktopEnvironment";
 import * as DesktopObservability from "@devbench/desktop-core/DesktopObservability";
 import * as DesktopState from "../app/DesktopState.ts";
 import * as DesktopAppSettings from "@devbench/desktop-core/DesktopAppSettings";
-import * as DesktopHostPublisher from "../hostChannel/DesktopHostPublisher.ts";
-import * as DesktopBrowserHost from "../preview/DesktopBrowserHost.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as DesktopWindow from "../window/DesktopWindow.ts";
 import * as DesktopWslEnvironment from "@devbench/desktop-core/DesktopWslEnvironment";
 import * as DesktopBackendConfiguration from "./DesktopBackendConfiguration.ts";
 import * as DesktopBackendPool from "./DesktopBackendPool.ts";
-import type { DesktopBackendStartConfig } from "./DesktopBackendManager.ts";
+import * as DesktopBackendManager from "@devbench/desktop-core/DesktopBackendManager";
+import type { DesktopBackendStartConfig } from "@devbench/desktop-core/DesktopBackendManager";
 
 // Models the spawner's release for a backend that ignores SIGTERM, without OS signals.
 const makeFakeBackendProcess = Effect.fn("test.makeFakeBackendProcess")(function* () {
@@ -171,18 +170,7 @@ function layerPool(
               discardSession: Effect.void,
             } satisfies DesktopObservability.DesktopBackendOutputLogShape),
         } satisfies DesktopObservability.DesktopBackendOutputLogFactory["Service"]),
-        Layer.succeed(DesktopHostPublisher.DesktopHostPublisher, {
-          latest: Effect.succeedNone,
-          changes: Stream.empty,
-          encoded: Stream.empty,
-          handleControlForSource: () => Effect.void,
-          removeControlSource: () => Effect.void,
-          publishUpdateReport: () => Effect.void,
-          updateRequests: Stream.empty,
-          updateCommits: Stream.empty,
-          updateCancellations: Stream.empty,
-        }),
-        DesktopBrowserHost.layer,
+        DesktopBackendManager.layerNoChannels,
         Layer.succeed(DesktopBackendConfiguration.DesktopBackendConfiguration, {
           resolvePrimary:
             options.resolvePrimary ??

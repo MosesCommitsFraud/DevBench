@@ -3,38 +3,30 @@ import {
   DESKTOP_UPDATE_IN_PROGRESS_TTL_MS,
 } from "@devbench/contracts";
 import * as Context from "effect/Context";
-import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
-import * as Exit from "effect/Exit";
 import * as FiberHandle from "effect/FiberHandle";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import * as SynchronizedRef from "effect/SynchronizedRef";
 import { msg } from "gt-i18n";
 
 import * as FileSystem from "effect/FileSystem";
-import { HttpClient } from "effect/http";
-import { ChildProcessSpawner } from "effect/process";
 
+import * as DesktopBackendManager from "@devbench/desktop-core/DesktopBackendManager";
+import * as DesktopBackendRegistry from "@devbench/desktop-core/DesktopBackendRegistry";
 import * as DesktopBackendConfiguration from "./DesktopBackendConfiguration.ts";
-import * as DesktopBackendManager from "./DesktopBackendManager.ts";
 import * as DesktopBackendRecoveryProcess from "./DesktopBackendRecoveryProcess.ts";
 import * as DesktopHomeOwner from "./DesktopHomeOwner.ts";
 import * as DesktopEnvironment from "@devbench/desktop-core/DesktopEnvironment";
 import * as DesktopObservability from "@devbench/desktop-core/DesktopObservability";
 import * as DesktopState from "../app/DesktopState.ts";
 import * as DesktopAppSettings from "@devbench/desktop-core/DesktopAppSettings";
-import * as DesktopHostPublisher from "../hostChannel/DesktopHostPublisher.ts";
-import * as DesktopBrowserHost from "../preview/DesktopBrowserHost.ts";
 import * as DesktopWindow from "../window/DesktopWindow.ts";
-import * as DesktopWslEnvironment from "@devbench/desktop-core/DesktopWslEnvironment";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import { m } from "../i18n/messages.ts";
@@ -74,72 +66,20 @@ export const BackendInstanceId = DesktopBackendManager.BackendInstanceId;
 export const PRIMARY_INSTANCE_ID = DesktopBackendManager.PRIMARY_INSTANCE_ID;
 export type DesktopBackendInstance = DesktopBackendManager.DesktopBackendInstance;
 export type BackendInstanceSpec = DesktopBackendManager.BackendInstanceSpec;
-
-export class DesktopBackendPoolInstanceAlreadyRegisteredError extends Schema.TaggedError<DesktopBackendPoolInstanceAlreadyRegisteredError>()(
-  "DesktopBackendPoolInstanceAlreadyRegisteredError",
-  {
-    id: Schema.String,
-  },
-) {
-  override get message() {
-    return `Backend instance "${this.id}" is already registered in the pool.`;
-  }
-}
-
-export class DesktopBackendPoolCannotUnregisterPrimaryError extends Schema.TaggedError<DesktopBackendPoolCannotUnregisterPrimaryError>()(
-  "DesktopBackendPoolCannotUnregisterPrimaryError",
-  {},
-) {
-  override get message() {
-    return "Refusing to unregister the primary backend from the pool.";
-  }
-}
+export const DesktopBackendPoolInstanceAlreadyRegisteredError =
+  DesktopBackendRegistry.DesktopBackendPoolInstanceAlreadyRegisteredError;
+export const DesktopBackendPoolCannotUnregisterPrimaryError =
+  DesktopBackendRegistry.DesktopBackendPoolCannotUnregisterPrimaryError;
 
 export class DesktopBackendPool extends Context.Service<
   DesktopBackendPool,
-  {
-    readonly get: (id: BackendInstanceId) => Effect.Effect<Option.Option<DesktopBackendInstance>>;
-    readonly list: Effect.Effect<readonly DesktopBackendInstance[]>;
+  DesktopBackendRegistry.DesktopBackendRegistry["Service"] & {
     readonly primary: Effect.Effect<DesktopBackendInstance>;
-    readonly register: (
-      spec: BackendInstanceSpec,
-    ) => Effect.Effect<DesktopBackendInstance, DesktopBackendPoolInstanceAlreadyRegisteredError>;
-    readonly unregister: (
-      id: BackendInstanceId,
-    ) => Effect.Effect<void, DesktopBackendPoolCannotUnregisterPrimaryError>;
   }
 >()("@devbench/desktop/backend/DesktopBackendPool") {}
 
 export type BackendInstanceFactoryRequirements =
-  | FileSystem.FileSystem
-  | ChildProcessSpawner.ChildProcessSpawner
-  | HttpClient.HttpClient
-  | DesktopObservability.DesktopBackendOutputLogFactory
-  | DesktopHostPublisher.DesktopHostPublisher
-  | DesktopBrowserHost.DesktopBrowserHost
-  | DesktopWslEnvironment.DesktopWslEnvironment;
-
-interface ActiveRegisteredInstance {
-  readonly _tag: "Active";
-  readonly instance: DesktopBackendInstance;
-  readonly scope: Option.Option<Scope.Closeable>;
-}
-
-interface ClosingRegisteredInstance {
-  readonly _tag: "Closing";
-  readonly done: Deferred.Deferred<void>;
-}
-
-type RegisteredInstance = ActiveRegisteredInstance | ClosingRegisteredInstance;
-
-type RegisterAction =
-  | { readonly _tag: "Registered"; readonly instance: DesktopBackendInstance }
-  | { readonly _tag: "Wait"; readonly done: Deferred.Deferred<void> };
-
-type UnregisterAction =
-  | { readonly _tag: "Absent" }
-  | { readonly _tag: "Wait"; readonly done: Deferred.Deferred<void> }
-  | { readonly _tag: "Close"; readonly entry: ActiveRegisteredInstance };
+  DesktopBackendRegistry.BackendInstanceFactoryRequirements;
 
 export const layer = Layer.effect(
   DesktopBackendPool,
@@ -153,9 +93,6 @@ export const layer = Layer.effect(
     const appSettings = yield* DesktopAppSettings.DesktopAppSettings;
     const { primaryBackendStartup, databaseMigrationProgress } = yield* DesktopState.DesktopState;
     const recovery = yield* makeRecovery;
-    // Parent instance scopes to the pool so shutdown runs stop finalizers before the OS kills backends.
-    const layerScope = yield* Scope.Scope;
-    const factoryContext = yield* Effect.context<BackendInstanceFactoryRequirements>();
     const homeOwnerContext = yield* Effect.context<
       FileSystem.FileSystem | Path.Path | DesktopEnvironment.DesktopEnvironment
     >();
@@ -296,142 +233,20 @@ export const layer = Layer.effect(
         ),
     });
 
-    const instancesRef = yield* SynchronizedRef.make<
-      ReadonlyMap<BackendInstanceId, RegisteredInstance>
-    >(
-      new Map([
-        [
-          DesktopBackendManager.PRIMARY_INSTANCE_ID,
-          { _tag: "Active", instance: primary, scope: Option.none() },
-        ],
-      ]),
-    );
-
-    const register: DesktopBackendPool["Service"]["register"] = (spec) =>
-      Effect.suspend(() =>
-        SynchronizedRef.modifyEffect(
-          instancesRef,
-          (
-            current,
-          ): Effect.Effect<
-            readonly [RegisterAction, ReadonlyMap<BackendInstanceId, RegisteredInstance>],
-            DesktopBackendPoolInstanceAlreadyRegisteredError
-          > => {
-            const existing = current.get(spec.id);
-            if (existing?._tag === "Active") {
-              return Effect.fail(
-                new DesktopBackendPoolInstanceAlreadyRegisteredError({ id: spec.id }),
-              );
-            }
-            if (existing?._tag === "Closing") {
-              return Effect.succeed([
-                { _tag: "Wait", done: existing.done } as const,
-                current,
-              ] as const);
-            }
-            return Effect.gen(function* () {
-              // Provide the child Scope last so the captured pool Scope cannot shadow it and orphan stop/restart finalizers.
-              const instanceScope = yield* Scope.fork(layerScope, "sequential");
-              const instance = yield* DesktopBackendManager.makeBackendInstance(spec).pipe(
-                Scope.provide(instanceScope),
-                Effect.provide(factoryContext),
-              );
-              const next = new Map(current);
-              next.set(spec.id, {
-                _tag: "Active",
-                instance,
-                scope: Option.some(instanceScope),
-              });
-              return [
-                { _tag: "Registered", instance } as const,
-                next as ReadonlyMap<BackendInstanceId, RegisteredInstance>,
-              ] as const;
-            });
-          },
-        ).pipe(
-          Effect.flatMap((result) =>
-            result._tag === "Registered"
-              ? Effect.succeed(result.instance)
-              : Deferred.await(result.done).pipe(Effect.andThen(register(spec))),
-          ),
-        ),
-      );
-
-    const unregister: DesktopBackendPool["Service"]["unregister"] = Effect.fn(
-      "DesktopBackendPool.unregister",
-    )(function* (id) {
-      if (id === DesktopBackendManager.PRIMARY_INSTANCE_ID) {
-        return yield* new DesktopBackendPoolCannotUnregisterPrimaryError();
-      }
-      const done = yield* Deferred.make<void>();
-      const action = yield* SynchronizedRef.modifyEffect(
-        instancesRef,
-        (
-          current,
-        ): Effect.Effect<
-          readonly [UnregisterAction, ReadonlyMap<BackendInstanceId, RegisteredInstance>]
-        > => {
-          const entry = current.get(id);
-          if (entry === undefined) {
-            return Effect.succeed([{ _tag: "Absent" } as const, current] as const);
-          }
-          if (entry._tag === "Closing") {
-            return Effect.succeed([{ _tag: "Wait", done: entry.done } as const, current] as const);
-          }
-          const next = new Map(current);
-          next.set(id, { _tag: "Closing", done });
-          return Effect.succeed([
-            { _tag: "Close", entry } as const,
-            next as ReadonlyMap<BackendInstanceId, RegisteredInstance>,
-          ] as const);
-        },
-      );
-
-      if (action._tag === "Absent") return;
-      if (action._tag === "Wait") {
-        yield* Deferred.await(action.done);
-        return;
-      }
-
-      const finish = SynchronizedRef.modifyEffect(instancesRef, (current) => {
-        const closing = current.get(id);
-        if (closing?._tag !== "Closing" || closing.done !== done) {
-          return Effect.succeed([undefined, current] as const);
-        }
-        const next = new Map(current);
-        next.delete(id);
-        return Effect.succeed([
-          undefined,
-          next as ReadonlyMap<BackendInstanceId, RegisteredInstance>,
-        ] as const);
-      }).pipe(Effect.andThen(Deferred.succeed(done, undefined)), Effect.asVoid);
-      yield* Option.match(action.entry.scope, {
-        onNone: () => Effect.void,
-        onSome: (scope) => Scope.close(scope, Exit.void).pipe(Effect.ignore),
-      }).pipe(Effect.ensuring(finish));
-    });
+    // Instance scopes fork from the pool's, so shutdown runs stop finalizers before the OS kills backends.
+    const registry = yield* DesktopBackendRegistry.make({ pinned: [primary] });
 
     return DesktopBackendPool.of({
-      get: Effect.fn("DesktopBackendPool.get")(function (id) {
-        return SynchronizedRef.get(instancesRef).pipe(
-          Effect.map((instances) => {
-            const entry = instances.get(id);
-            return entry?._tag === "Active" ? Option.some(entry.instance) : Option.none();
-          }),
-        );
-      }),
-      list: SynchronizedRef.get(instancesRef).pipe(
-        Effect.map((instances) =>
-          Array.from(instances.values()).flatMap((entry) =>
-            entry._tag === "Active" ? [entry.instance] : [],
-          ),
-        ),
-      ),
+      ...registry,
       primary: Effect.succeed(primary),
-      register,
-      unregister,
     });
   }),
+);
+
+/** The pool as the shared services see it. */
+export const layerRegistry = Layer.effect(
+  DesktopBackendRegistry.DesktopBackendRegistry,
+  Effect.map(DesktopBackendPool, (pool) => DesktopBackendRegistry.DesktopBackendRegistry.of(pool)),
 );
 
 export const layerTest = (

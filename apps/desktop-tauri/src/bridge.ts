@@ -57,6 +57,11 @@ const UPDATE_STATE_EVENT = "devbench://update-state";
 const RESIZE_EVENT = "tauri://resize";
 const SSH_PASSWORD_PROMPT_EVENT = "devbench://ssh-password-prompt";
 const SSH_PASSWORD_PROMPT_SETTLED_EVENT = "devbench://ssh-password-prompt-settled";
+const LOCAL_ENVIRONMENTS_EVENT = "devbench://local-environments";
+/** Matches `WSL_INSTANCE_ID_PREFIX` in `@devbench/desktop-core/DesktopLocalBackends`. */
+const WSL_ENVIRONMENT_PREFIX = "wsl:";
+/** Their bootstrap tokens rotate, so a copy older than this is read again when the page asks. */
+const LOCAL_ENVIRONMENTS_MAX_AGE_MS = 60_000;
 
 const decodeClientSettings = Schema.decodeUnknownOption(ClientSettingsSchema);
 const encodeClientSettings = Schema.encodeSync(ClientSettingsSchema);
@@ -176,7 +181,40 @@ function installNotifications(): void {
   });
 }
 
+/**
+ * The page reads its local environments synchronously and polls them, so the bridge answers from
+ * a copy: the host sends one whenever the WSL backend starts, stops or becomes ready, and a read
+ * of an old copy fetches a fresh one for the next read.
+ */
+function trackSecondaryEnvironments(): () => readonly DesktopEnvironmentBootstrap[] {
+  let environments: readonly DesktopEnvironmentBootstrap[] = [];
+  let receivedAt = 0;
+  let refreshing = false;
+  const accept = (next: readonly DesktopEnvironmentBootstrap[]) => {
+    environments = next;
+    receivedAt = performance.now();
+  };
+  const refresh = () => {
+    if (refreshing) return;
+    refreshing = true;
+    void hostCall<readonly DesktopEnvironmentBootstrap[]>("localEnvironments.list")
+      .then(accept, () => undefined)
+      .finally(() => {
+        refreshing = false;
+      });
+  };
+  subscribe<readonly DesktopEnvironmentBootstrap[]>(LOCAL_ENVIRONMENTS_EVENT, accept);
+  refresh();
+  return () => {
+    if (performance.now() - receivedAt > LOCAL_ENVIRONMENTS_MAX_AGE_MS) refresh();
+    return environments;
+  };
+}
+
 function createBridge(config: DesktopShellConfig): DesktopBridge {
+  const secondaryEnvironments = config.localEnvironmentEnabled
+    ? trackSecondaryEnvironments()
+    : () => [];
   let fullscreen = false;
   const fullscreenListeners = new Set<(fullscreen: boolean) => void>();
   const readWindowState = () => invoke<{ maximized: boolean; fullscreen: boolean }>("window_state");
@@ -217,7 +255,8 @@ function createBridge(config: DesktopShellConfig): DesktopBridge {
     getSystemLocale: () => config.systemLocale,
     getPreferredSystemLanguages: () => config.preferredLanguages,
     getLocalEnvironmentBootstraps: () =>
-      config.localEnvironmentEnabled ? [config.localEnvironment] : [],
+      config.localEnvironmentEnabled ? [config.localEnvironment, ...secondaryEnvironments()] : [],
+    getHostEnvironmentId: () => hostCall<string | null>("localEnvironments.hostEnvironmentId"),
     getLocalEnvironmentEnabled: () => config.localEnvironmentEnabled,
     // The app relaunches when this changes, as the page's local environment is fixed.
     setLocalEnvironmentEnabled: (enabled) => hostCall("localEnvironment.setEnabled", enabled),
@@ -270,10 +309,31 @@ function createBridge(config: DesktopShellConfig): DesktopBridge {
     setWslBackendEnabled: (enabled) => hostCall<DesktopWslState>("wsl.setBackendEnabled", enabled),
     setWslDistro: (distro) => hostCall<DesktopWslState>("wsl.setDistro", distro),
     setWslOnly: (enabled) => hostCall<DesktopWslState>("wsl.setOnly", enabled),
-    pickFolder: (options) =>
-      invoke<string | null>("pick_folder", { initialPath: options?.initialPath ?? null }),
+    pickFolder: async (options) => {
+      const target = options?.targetEnvironmentId;
+      if (target === undefined || !target.startsWith(WSL_ENVIRONMENT_PREFIX)) {
+        return invoke<string | null>("pick_folder", { initialPath: options?.initialPath ?? null });
+      }
+      // A WSL environment browses the distro's files and gets the path as Linux sees it.
+      const initialPath = await hostCall<string | null>("wsl.pickFolderDefaultPath", {
+        targetEnvironmentId: target,
+        ...(options === undefined ? {} : { options }),
+      });
+      const picked = await invoke<string | null>("pick_folder", { initialPath });
+      if (picked === null) return null;
+      const linuxPath = await hostCall<string | null>("wsl.toLinuxPath", {
+        targetEnvironmentId: target,
+        path: picked,
+      });
+      return linuxPath ?? picked;
+    },
     toLocalBackendPath: (backendId, windowsPath) =>
-      Promise.resolve(backendId === config.localEnvironment.id ? windowsPath : null),
+      backendId === config.localEnvironment.id
+        ? Promise.resolve(windowsPath)
+        : hostCall<string | null>("localEnvironments.toBackendPath", {
+            backendId,
+            path: windowsPath,
+          }),
     pickProjectFavicon: (initialPath) =>
       invoke<string | null>("pick_file", {
         initialPath: initialPath ?? null,

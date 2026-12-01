@@ -47,7 +47,7 @@ import * as DesktopRendererHistory from "../hostChannel/DesktopRendererHistory.t
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
 import * as DesktopApplicationMenu from "../window/DesktopApplicationMenu.ts";
 import * as DesktopWindow from "../window/DesktopWindow.ts";
-import * as DesktopWslBackend from "../wsl/DesktopWslBackend.ts";
+import * as DesktopWslBackend from "@devbench/desktop-core/DesktopWslBackend";
 
 import * as BrowserImport from "../preview/BrowserImport/BrowserImport.ts";
 import * as DesktopBackendConfiguration from "../backend/DesktopBackendConfiguration.ts";

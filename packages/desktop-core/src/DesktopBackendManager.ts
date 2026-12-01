@@ -1,11 +1,13 @@
 import * as Brand from "effect/Brand";
 import * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
@@ -33,10 +35,8 @@ import {
 } from "@devbench/shared/databaseMigrationLog";
 import { waitForHttpReady as waitForHttpReadyShared } from "@devbench/shared/httpReadiness";
 
-import * as DesktopObservability from "@devbench/desktop-core/DesktopObservability";
-import * as DesktopHostPublisher from "../hostChannel/DesktopHostPublisher.ts";
-import * as DesktopBrowserHost from "../preview/DesktopBrowserHost.ts";
-import * as DesktopWslEnvironment from "@devbench/desktop-core/DesktopWslEnvironment";
+import * as DesktopObservability from "./DesktopObservability.ts";
+import * as DesktopWslEnvironment from "./DesktopWslEnvironment.ts";
 
 const INITIAL_RESTART_DELAY = Duration.millis(500);
 const MAX_RESTART_DELAY = Duration.seconds(10);
@@ -60,6 +60,31 @@ const STARTUP_FAILURE_RESTART_ATTEMPTS = 3;
 const STARTUP_FAILURE_OUTPUT_CHARS = 4_000;
 const { logWarning: logBackendProcessWarning } =
   DesktopObservability.makeComponentLogger("desktop-backend-process");
+
+/**
+ * The shell's side of the extra descriptors a backend gets with an fd 3 bootstrap: host events,
+ * its control channel and the embedded browser. A backend bootstrapped over stdin uses none.
+ */
+export class DesktopBackendChannels extends Context.Service<
+  DesktopBackendChannels,
+  {
+    readonly hostStream: Stream.Stream<Uint8Array>;
+    readonly browserStream?: Stream.Stream<Uint8Array>;
+    readonly onBrowserCommand?: (line: string) => Effect.Effect<void>;
+    readonly handleControl: (
+      sourceId: string,
+      message: DesktopHostControlMessageValue,
+    ) => Effect.Effect<void>;
+    readonly removeControlSource: (sourceId: string) => Effect.Effect<void>;
+  }
+>()("@devbench/desktop-core/DesktopBackendManager/DesktopBackendChannels") {}
+
+/** For a shell whose backends get no extra descriptors. */
+export const layerNoChannels = Layer.succeed(DesktopBackendChannels, {
+  hostStream: Stream.empty,
+  handleControl: Effect.fn("DesktopBackendChannels.handleControl")(function* () {}),
+  removeControlSource: Effect.fn("DesktopBackendChannels.removeControlSource")(function* () {}),
+});
 
 type BackendProcessLayerServices = ChildProcessSpawner.ChildProcessSpawner | HttpClient.HttpClient;
 
@@ -725,8 +750,7 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
   | ChildProcessSpawner.ChildProcessSpawner
   | HttpClient.HttpClient
   | DesktopObservability.DesktopBackendOutputLogFactory
-  | DesktopHostPublisher.DesktopHostPublisher
-  | DesktopBrowserHost.DesktopBrowserHost
+  | DesktopBackendChannels
   | DesktopWslEnvironment.DesktopWslEnvironment
   | Scope.Scope
 > {
@@ -734,8 +758,7 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
   const fileSystem = yield* FileSystem.FileSystem;
   const backendOutputLogFactory = yield* DesktopObservability.DesktopBackendOutputLogFactory;
   const backendOutputLog = yield* backendOutputLogFactory.forInstance(spec.id);
-  const desktopHostPublisher = yield* DesktopHostPublisher.DesktopHostPublisher;
-  const desktopBrowserHost = yield* DesktopBrowserHost.DesktopBrowserHost;
+  const channels = yield* DesktopBackendChannels;
   const wslEnvironment = yield* DesktopWslEnvironment.DesktopWslEnvironment;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const httpClient = yield* HttpClient.HttpClient;
@@ -971,7 +994,7 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
               if (isCurrentRun) {
                 yield* Ref.set(migrationProgress, null);
                 yield* spec.onMigrationProgress?.(null) ?? Effect.void;
-                yield* desktopHostPublisher.removeControlSource(spec.id);
+                yield* channels.removeControlSource(spec.id);
                 if (Option.isSome(pid)) {
                   if (exitObserved && !stopRequested) {
                     yield* backendOutputLog.persistFailure({
@@ -1004,11 +1027,14 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
         const program = runBackendProcess({
           ...config.value,
           ...(spec.trackProcess === undefined ? {} : { trackProcess: spec.trackProcess }),
-          desktopHostStream: desktopHostPublisher.encoded,
-          desktopBrowserStream: desktopBrowserHost.events,
-          onDesktopBrowserCommand: desktopBrowserHost.handleCommandLine,
-          onDesktopHostControl: (message) =>
-            desktopHostPublisher.handleControlForSource(spec.id, message),
+          desktopHostStream: channels.hostStream,
+          ...(channels.browserStream === undefined
+            ? {}
+            : { desktopBrowserStream: channels.browserStream }),
+          ...(channels.onBrowserCommand === undefined
+            ? {}
+            : { onDesktopBrowserCommand: channels.onBrowserCommand }),
+          onDesktopHostControl: (message) => channels.handleControl(spec.id, message),
           onStarted: Effect.fn("desktop.backendInstance.onStarted")(function* (pid) {
             yield* updateActiveRun(runId, (run) => ({
               ...run,
@@ -1272,7 +1298,7 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
           ),
         );
         if (cleanup.needsCleanup) {
-          yield* desktopHostPublisher.removeControlSource(spec.id);
+          yield* channels.removeControlSource(spec.id);
           yield* backendOutputLog.discardSession;
         }
         if (cleanup.shouldStart) {

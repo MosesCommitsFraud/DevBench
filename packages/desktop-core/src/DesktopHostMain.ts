@@ -16,19 +16,34 @@ import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 
 import * as DesktopAppSettings from "./DesktopAppSettings.ts";
+import * as DesktopBackendManager from "./DesktopBackendManager.ts";
+import * as DesktopBackendRegistry from "./DesktopBackendRegistry.ts";
 import * as DesktopCliCommand from "./DesktopCliCommand.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopHost from "./DesktopHost.ts";
 import * as DesktopManagedPolicy from "./DesktopManagedPolicy.ts";
 import * as DesktopNetworkInterfaces from "./DesktopNetworkInterfaces.ts";
+import * as DesktopObservability from "./DesktopObservability.ts";
 import * as DesktopServerExposure from "./DesktopServerExposure.ts";
 import * as DesktopSshEnvironment from "./DesktopSshEnvironment.ts";
 import * as DesktopSshPasswordPrompts from "./DesktopSshPasswordPrompts.ts";
+import * as DesktopWslBackend from "./DesktopWslBackend.ts";
 import * as DesktopWslEnvironment from "./DesktopWslEnvironment.ts";
+import * as DesktopWslLaunch from "./DesktopWslLaunch.ts";
+import * as DesktopWslServerTree from "./DesktopWslServerTree.ts";
 
 /** Set by the shell that starts the host. */
 const APP_VERSION_ENV = "DEVBENCH_DESKTOP_HOST_APP_VERSION";
 const PACKAGED_ENV = "DEVBENCH_DESKTOP_HOST_PACKAGED";
+/** The Linux runtime archive the shell ships for the WSL backend, if any. */
+const WSL_RUNTIME_ENV = "DEVBENCH_DESKTOP_HOST_WSL_RUNTIME";
+/** An absolute Linux path for the WSL backend's DEVBENCH_HOME instead of the distro's own. */
+const WSL_HOME_ENV = "DEVBENCH_WSL_HOME";
+
+export interface DesktopHostMainOptions {
+  /** The Node versions the server supports, for a WSL backend run with the distro's Node. */
+  readonly nodeEngineRange: string;
+}
 
 const requireForFfi = NodeModule.createRequire(import.meta.url);
 
@@ -102,22 +117,55 @@ const layerPromptWindow = Layer.effect(
   }),
 );
 
-const layerHostServices = (shell: Layer.Layer<DesktopHost.DesktopShell>) =>
-  Layer.mergeAll(
-    layerSshEnvironment.pipe(
-      Layer.provideMerge(DesktopSshPasswordPrompts.layer().pipe(Layer.provide(layerPromptWindow))),
-    ),
-    DesktopServerExposure.layer.pipe(Layer.provide(DesktopNetworkInterfaces.layer)),
-    DesktopWslEnvironment.layer,
-    DesktopCliCommand.layer,
-  ).pipe(
-    Layer.provideMerge(DesktopAppSettings.layer),
-    Layer.provideMerge(
-      DesktopManagedPolicy.layer(async () => requireForFfi("ffi-rs") as typeof import("ffi-rs")),
-    ),
-    Layer.provideMerge(layerEnvironment),
-    Layer.provide(shell),
+/** The WSL backend runs here, next to the primary server the shell starts. */
+const layerWslBackend = (options: DesktopHostMainOptions) =>
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const env = yield* HostProcess.Environment;
+      const runtimeArchivePath = env[WSL_RUNTIME_ENV]?.trim() || null;
+      const devbenchHome = env[WSL_HOME_ENV]?.trim() || null;
+      return DesktopWslBackend.layer.pipe(
+        Layer.provideMerge(
+          Layer.effect(
+            DesktopBackendRegistry.DesktopBackendRegistry,
+            DesktopBackendRegistry.make(),
+          ),
+        ),
+        Layer.provideMerge(
+          DesktopWslLaunch.layerStandalone({
+            runtimeArchivePath,
+            nodeEngineRange: options.nodeEngineRange,
+            devbenchHome: devbenchHome?.startsWith("/") ? devbenchHome : null,
+          }).pipe(Layer.provide(DesktopWslServerTree.layer)),
+        ),
+        Layer.provide(DesktopBackendManager.layerNoChannels),
+        Layer.provide(DesktopObservability.layerBackendOutputLogFactory),
+      );
+    }),
   );
+
+const layerHostServices =
+  (options: DesktopHostMainOptions) => (shell: Layer.Layer<DesktopHost.DesktopShell>) =>
+    Layer.mergeAll(
+      layerSshEnvironment.pipe(
+        Layer.provideMerge(
+          DesktopSshPasswordPrompts.layer().pipe(Layer.provide(layerPromptWindow)),
+        ),
+      ),
+      layerWslBackend(options),
+      DesktopCliCommand.layer,
+    ).pipe(
+      Layer.provideMerge(
+        DesktopServerExposure.layer.pipe(Layer.provide(DesktopNetworkInterfaces.layer)),
+      ),
+      Layer.provideMerge(DesktopWslEnvironment.layer),
+      Layer.provideMerge(DesktopAppSettings.layer),
+      Layer.provideMerge(
+        DesktopManagedPolicy.layer(async () => requireForFfi("ffi-rs") as typeof import("ffi-rs")),
+      ),
+      Layer.provideMerge(layerEnvironment),
+      Layer.provide(shell),
+    );
 
 const layerPlatform = Layer.mergeAll(
   NodeServices.layer,
@@ -128,11 +176,11 @@ const layerPlatform = Layer.mergeAll(
 );
 
 /** Runs the desktop host for the shell that started this process, until it closes stdin. */
-export function runDesktopHostMain(): void {
+export function runDesktopHostMain(options: DesktopHostMainOptions): void {
   console.log = console.error;
   console.info = console.error;
   console.debug = console.error;
-  DesktopHost.runDesktopHost(layerHostServices).pipe(
+  DesktopHost.runDesktopHost(layerHostServices(options)).pipe(
     Effect.scoped,
     Effect.provide(layerPlatform),
     Effect.provideService(Logger.LogToStderr, true),

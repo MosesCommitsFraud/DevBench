@@ -27,7 +27,7 @@ import * as DesktopServerExposure from "@devbench/desktop-core/DesktopServerExpo
 import * as DesktopState from "../app/DesktopState.ts";
 import * as DesktopAppSettings from "@devbench/desktop-core/DesktopAppSettings";
 import * as DesktopWslEnvironment from "@devbench/desktop-core/DesktopWslEnvironment";
-import * as DesktopWslServerTree from "../wsl/DesktopWslServerTree.ts";
+import * as DesktopWslServerTree from "@devbench/desktop-core/DesktopWslServerTree";
 
 const layerShellEnvironment = (prepared = true) =>
   Layer.succeed(DesktopShellEnvironment.DesktopShellEnvironment, {
@@ -423,9 +423,8 @@ describe("DesktopBackendConfiguration", () => {
           },
         }),
       },
-      ({ archiveHash, archivePath, baseDir }) =>
+      ({ archiveHash, archivePath }) =>
         Effect.gen(function* () {
-          const path = yield* Path.Path;
           const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
           const config = yield* configuration.resolveWsl({ port: 5000, distro: "Ubuntu" });
 
@@ -438,10 +437,8 @@ describe("DesktopBackendConfiguration", () => {
             },
           ]);
           assert.equal(probeCount, 1);
-          assert.equal(
-            config.entryPath,
-            path.join(baseDir, "server.asar/apps/server/dist/bin.mjs"),
-          );
+          // The manager checks the entry exists; the archive is what this launch runs.
+          assert.equal(config.entryPath, archivePath);
           assert.deepEqual(config.args, [
             "-d",
             "Ubuntu",
@@ -820,7 +817,7 @@ describe("DesktopBackendConfiguration", () => {
 
         assert.equal(config.executablePath, "wsl.exe");
         assert.equal(config.bootstrap.port, 5050);
-        assert.equal(config.bootstrap.host, "0.0.0.0");
+        assert.equal(config.bootstrap.host, "172.27.0.99");
         assert.equal(config.bootstrap.tailscaleServeEnabled, false);
         assert.notProperty(config.bootstrap, "desktopHostFd");
         assert.notProperty(config.bootstrap, "resourceMonitorPath");

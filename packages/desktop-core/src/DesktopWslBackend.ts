@@ -3,19 +3,23 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
 
 import * as NetService from "@devbench/shared/Net";
 
-import * as DesktopObservability from "@devbench/desktop-core/DesktopObservability";
-import * as DesktopBackendConfiguration from "../backend/DesktopBackendConfiguration.ts";
-import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
-import * as DesktopServerExposure from "@devbench/desktop-core/DesktopServerExposure";
-import * as DesktopAppSettings from "@devbench/desktop-core/DesktopAppSettings";
-import * as DesktopWslEnvironment from "@devbench/desktop-core/DesktopWslEnvironment";
+import * as DesktopAppSettings from "./DesktopAppSettings.ts";
+import * as DesktopBackendManager from "./DesktopBackendManager.ts";
+import * as DesktopBackendRegistry from "./DesktopBackendRegistry.ts";
+import { WSL_INSTANCE_ID_PREFIX } from "./DesktopLocalBackends.ts";
+import * as DesktopObservability from "./DesktopObservability.ts";
+import * as DesktopServerExposure from "./DesktopServerExposure.ts";
+import * as DesktopWslEnvironment from "./DesktopWslEnvironment.ts";
+import * as DesktopWslLaunch from "./DesktopWslLaunch.ts";
 
-export const WSL_INSTANCE_ID_PREFIX = "wsl:";
+export { WSL_INSTANCE_ID_PREFIX };
 const WSL_DEFAULT_DISTRO_ID = `${WSL_INSTANCE_ID_PREFIX}default`;
 const MAX_TCP_PORT = 65_535;
 
@@ -24,18 +28,20 @@ export class DesktopWslBackend extends Context.Service<
   {
     readonly reconcile: Effect.Effect<void>;
     readonly lastPreflightError: Effect.Effect<Option.Option<string>>;
+    /** Fires when the WSL backend starts, stops, becomes ready or stops being ready. */
+    readonly changes: Stream.Stream<void>;
   }
->()("@devbench/desktop/wsl/DesktopWslBackend") {}
+>()("@devbench/desktop-core/DesktopWslBackend") {}
 
 const { logInfo: logWslBackendInfo, logWarning: logWslBackendWarning } =
   DesktopObservability.makeComponentLogger("desktop-wsl-backend");
 
-const resolveTargetInstanceId = (distro: string | null): DesktopBackendPool.BackendInstanceId =>
-  DesktopBackendPool.BackendInstanceId(
+const resolveTargetInstanceId = (distro: string | null): DesktopBackendManager.BackendInstanceId =>
+  DesktopBackendManager.BackendInstanceId(
     distro === null ? WSL_DEFAULT_DISTRO_ID : `${WSL_INSTANCE_ID_PREFIX}${distro}`,
   );
 
-const isWslInstanceId = (id: DesktopBackendPool.BackendInstanceId): boolean =>
+const isWslInstanceId = (id: DesktopBackendManager.BackendInstanceId): boolean =>
   id.startsWith(WSL_INSTANCE_ID_PREFIX);
 
 const buildLabel = (distro: string | null): string =>
@@ -59,18 +65,20 @@ const scanForWslPort = Effect.fn("desktop.wslBackend.scanForWslPort")(function* 
 export const layer = Layer.effect(
   DesktopWslBackend,
   Effect.gen(function* () {
-    const pool = yield* DesktopBackendPool.DesktopBackendPool;
-    const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
+    const pool = yield* DesktopBackendRegistry.DesktopBackendRegistry;
+    const launch = yield* DesktopWslLaunch.DesktopWslLaunch;
     const serverExposure = yield* DesktopServerExposure.DesktopServerExposure;
     const wslEnvironment = yield* DesktopWslEnvironment.DesktopWslEnvironment;
     const appSettings = yield* DesktopAppSettings.DesktopAppSettings;
     const net = yield* NetService.NetService;
     // Serialize bootstrap and IPC reconciles so concurrent reads cannot register competing WSL instances.
     const reconcileMutex = yield* Semaphore.make(1);
+    const changes = yield* PubSub.sliding<void>(1);
+    const notifyChange = PubSub.publish(changes, undefined).pipe(Effect.asVoid);
 
     const preflightErrorRef = yield* Ref.make(Option.none<string>());
     const ownershipRefusedRef = yield* Ref.make(
-      Option.none<DesktopBackendPool.BackendInstanceId>(),
+      Option.none<DesktopBackendManager.BackendInstanceId>(),
     );
 
     const findExistingWslInstance = pool.list.pipe(
@@ -78,7 +86,7 @@ export const layer = Layer.effect(
       Effect.map(Option.fromNullishOr),
     );
 
-    const stopExisting = (id: DesktopBackendPool.BackendInstanceId) =>
+    const stopExisting = (id: DesktopBackendManager.BackendInstanceId) =>
       pool.unregister(id).pipe(
         Effect.catchTags({
           DesktopBackendPoolCannotUnregisterPrimaryError: (cause) =>
@@ -119,7 +127,7 @@ export const layer = Layer.effect(
         .register({
           id: targetId,
           label: Effect.succeed(buildLabel(input.distro)),
-          configResolve: configuration.resolveWsl({ port: allocatedPort, distro: input.distro }),
+          configResolve: launch.resolve({ port: allocatedPort, distro: input.distro }),
           onPreflightFailed: (failure) =>
             Ref.set(preflightErrorRef, Option.some(failure.reason)).pipe(Effect.as(false)),
           onStateDirOwned: () =>
@@ -136,7 +144,9 @@ export const layer = Layer.effect(
           onReady: () =>
             Ref.set(ownershipRefusedRef, Option.none()).pipe(
               Effect.andThen(Ref.set(preflightErrorRef, Option.none())),
+              Effect.andThen(notifyChange),
             ),
+          onShutdown: () => notifyChange,
         })
         .pipe(
           Effect.asSome,
@@ -144,7 +154,7 @@ export const layer = Layer.effect(
             logWslBackendWarning("WSL backend already registered, skipping start", {
               id: targetId,
               error: error.message,
-            }).pipe(Effect.as(Option.none<DesktopBackendPool.DesktopBackendInstance>())),
+            }).pipe(Effect.as(Option.none<DesktopBackendManager.DesktopBackendInstance>())),
           ),
         );
 
@@ -165,7 +175,7 @@ export const layer = Layer.effect(
       const shouldRun = settings.wslBackendEnabled && available && !settings.wslOnly;
       const targetId = shouldRun
         ? Option.some(resolveTargetInstanceId(settings.wslDistro))
-        : Option.none<DesktopBackendPool.BackendInstanceId>();
+        : Option.none<DesktopBackendManager.BackendInstanceId>();
 
       if (Option.isNone(targetId) && Option.isNone(existingId)) {
         return;
@@ -207,6 +217,7 @@ export const layer = Layer.effect(
     const reconcile = reconcileMutex
       .withPermits(1)(reconcileBody)
       .pipe(
+        Effect.ensuring(notifyChange),
         Effect.catchCause((cause) =>
           logWslBackendWarning("reconcile failed", { cause: Cause.pretty(cause) }),
         ),
@@ -216,6 +227,7 @@ export const layer = Layer.effect(
     return DesktopWslBackend.of({
       reconcile,
       lastPreflightError: Ref.get(preflightErrorRef),
+      changes: Stream.fromPubSub(changes),
     });
   }),
 );

@@ -477,7 +477,7 @@ const makeBackendOutputLogShape = (
     }),
   });
 
-const layerBackendOutputLogFactory = Layer.effect(
+export const layerBackendOutputLogFactory = Layer.effect(
   DesktopBackendOutputLogFactory,
   Effect.gen(function* () {
     const environment = yield* DesktopEnvironment.DesktopEnvironment;

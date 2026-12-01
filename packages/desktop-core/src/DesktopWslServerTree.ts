@@ -6,7 +6,7 @@ import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
-import * as DesktopEnvironment from "@devbench/desktop-core/DesktopEnvironment";
+import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 
 // WSL's plain Node cannot read server.asar. Electron's patched fs also reads its unpacked native siblings.
 
@@ -39,7 +39,7 @@ export class DesktopWslServerTree extends Context.Service<
     readonly ensure: Effect.Effect<WslServerTreeResult>;
     readonly cleanupLegacy: Effect.Effect<void>;
   }
->()("@devbench/desktop/wsl/DesktopWslServerTree") {}
+>()("@devbench/desktop-core/DesktopWslServerTree") {}
 
 export const forEachBoundedTree = Effect.fn("DesktopWslServerTree.forEachBoundedTree")(function* <
   Node,

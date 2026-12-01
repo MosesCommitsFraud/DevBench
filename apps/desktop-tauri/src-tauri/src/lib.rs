@@ -36,6 +36,8 @@ use updates::Updates;
 pub(crate) const MAIN_WINDOW: &str = "main";
 const APP_SCHEME: &str = "devbench";
 const SPLASH_PAGE: &str = include_str!("../../splash/index.html");
+/// Matches `WSL_RUNTIME_ARCHIVE_NAME` in `@devbench/desktop-core/DesktopWslLaunch`.
+const WSL_RUNTIME_ARCHIVE: &str = "wsl-runtime.tar.gz";
 const BRIDGE_SCRIPT: &str = include_str!(concat!(env!("OUT_DIR"), "/bridge.js"));
 const IS_DEV: bool = cfg!(debug_assertions);
 /// What the app's own page may call. Granted at startup to exactly the origin the window loads,
@@ -126,6 +128,13 @@ fn launch_spec(app: &App, state_dir: &Path, dev_url: Option<&Url>) -> LaunchSpec
     }
 }
 
+/// The Linux runtime the WSL backend installs into the distro: bundled with packaged builds, and
+/// staged by `pnpm build:tauri` for development, which otherwise runs the mounted server tree.
+fn wsl_runtime_archive(resources: &Path) -> Option<PathBuf> {
+    let archive = resources.join(WSL_RUNTIME_ARCHIVE);
+    archive.is_file().then_some(archive)
+}
+
 /// The desktop host is the server executable's `__desktop-host` command, from source in development.
 fn host_launch(app: &App, state_dir: &Path, dev_url: Option<&Url>) -> HostLaunch {
     let version = app.package_info().version.to_string();
@@ -133,10 +142,18 @@ fn host_launch(app: &App, state_dir: &Path, dev_url: Option<&Url>) -> HostLaunch
     let remove_env = vec![
         "VITE_DEV_SERVER_URL".to_string(),
         "DEVBENCH_DESKTOP_HOST_PACKAGED".to_string(),
+        "DEVBENCH_DESKTOP_HOST_WSL_RUNTIME".to_string(),
     ];
     if IS_DEV {
         let repo_root =
             dunce_canonicalize(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.."));
+        if let Some(archive) = wsl_runtime_archive(&repo_root.join("apps/desktop-tauri/resources"))
+        {
+            env.push((
+                "DEVBENCH_DESKTOP_HOST_WSL_RUNTIME".to_string(),
+                archive.to_string_lossy().into_owned(),
+            ));
+        }
         let node = std::env::var("DEVBENCH_TAURI_NODE").unwrap_or_else(|_| "node".to_string());
         let entry = std::env::var("DEVBENCH_TAURI_SERVER_ENTRY")
             .map(PathBuf::from)
@@ -165,6 +182,12 @@ fn host_launch(app: &App, state_dir: &Path, dev_url: Option<&Url>) -> HostLaunch
         .path()
         .resource_dir()
         .unwrap_or_else(|_| PathBuf::from("."));
+    if let Some(archive) = wsl_runtime_archive(&resources) {
+        env.push((
+            "DEVBENCH_DESKTOP_HOST_WSL_RUNTIME".to_string(),
+            archive.to_string_lossy().into_owned(),
+        ));
+    }
     let executable = if cfg!(windows) {
         "devbench.exe"
     } else {
