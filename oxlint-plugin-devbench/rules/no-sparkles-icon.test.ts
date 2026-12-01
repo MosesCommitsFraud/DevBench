@@ -11,9 +11,7 @@ describe("devbench/no-sparkles-icon", () => {
     "allows icons that name the action",
     `
       import { BotIcon, ShieldCheckIcon } from "lucide-react";
-      import IconRobot from "@tabler/icons-react-native/IconRobot";
-
-      const icon = <SymbolView name={{ ios: "puzzlepiece", android: "extension" }} />;
+      import IconRobot from "@tabler/icons-react/IconRobot";
     `,
   );
 
@@ -36,13 +34,6 @@ describe("devbench/no-sparkles-icon", () => {
 
   rule.invalid(
     "reports Tabler sparkles deep imports",
-    `import IconSparkles from "@tabler/icons-react-native/IconSparkles";`,
-  );
-
-  rule.invalid("reports SF Symbol sparkles names", `const icon = <SymbolView name="sparkles" />;`);
-
-  rule.invalid(
-    "reports platform symbol objects",
-    `const icon = { ios: "wand.and.sparkles", android: "auto_awesome" };`,
+    `import IconSparkles from "@tabler/icons-react/IconSparkles";`,
   );
 });

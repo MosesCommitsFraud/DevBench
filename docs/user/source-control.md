@@ -24,7 +24,7 @@ Install Git and authenticate on the machine running your DevBench server (for re
 ## Start, clone, or publish a project
 
 - **New project**: Run **New project** from the command palette (`Cmd/Ctrl+K`) or **Add Project** to initialize a new Git repo in `~/.devbench/projects/<slug>` with a README, icon, and first commit (optionally creating a private GitHub repo).
-- **Clone**: Use **Add Project** to pick a host (enable non-GitHub hosts in **Settings → Source control & issues**) or paste a Git URL or web page URL. Cloning runs in the background so you can draft your first prompt immediately; falls back to HTTPS if SSH auth fails. Enable **Clone into host folders** (**Settings → Threads**, or **Source control** on mobile) for `ghq`-style `<host>/<owner>/<repo>` paths.
+- **Clone**: Use **Add Project** to pick a host (enable non-GitHub hosts in **Settings → Source control & issues**) or paste a Git URL or web page URL. Cloning runs in the background so you can draft your first prompt immediately; falls back to HTTPS if SSH auth fails. Enable **Clone into host folders** (**Settings → Threads**) for `ghq`-style `<host>/<owner>/<repo>` paths.
 - **Publish**: For a local repo without a remote, **Publish Repository** creates the remote, adds `origin`, and pushes commits.
 
 ## Review turn changes
@@ -42,7 +42,6 @@ A turn's diff shows only that turn's own edits, commits, and conflict fixes—ex
 - **Saved views**: Save and update filter/sort setups under **Views → Save current view** (stored per device).
 - **Checks**: Click a check (in the PR's **Checks** tab, its checks list, or the checks popover on a row) to read its log in the app: the failing step's errors show first, with the run's annotations above and the whole log a click away. **Fix** hands the failure, with that excerpt, to an agent on the PR's checkout; **Re-run** restarts the job (GitHub Actions); **Open on GitHub** shows the run on the host.
 - **Mark files viewed**: Check off files in the **Code** tab to collapse them (reopens as **Changed** on new pushes). Syncs natively with GitHub; stored on your DevBench server for other hosts.
-- **Mobile**: Open **Pull requests** across environments (cached lists, details, guides, and diffs stay readable offline). Tap **Work on PR** to start a worktree thread on the PR's branch.
 - **Quick actions & options**:
   - Enable **Remove agent credits when merging** in **Settings → Source control & issues** to strip recognized agent co-author/generated-by trailers on GitHub merge/squash commits (keeps human co-authors).
   - Hold `Shift` in the GitHub PR list (web/desktop) to drag-close multiple PRs (`Esc` cancels).
@@ -59,7 +58,7 @@ Turn on **Settings → Source control & issues → Review guides** to add a **Gu
 
 ### Pull request sharing across environments
 
-Disabled by default. In **Settings → Environments → Pull request sharing** (**Pull request routing** on mobile), opt in trusted environments to **Read PRs** or **Read and act** so review reads/actions can route through another connected environment signed into the same account on the same host (credentials never leave their machines). Enable on both source and target environments; only grant **Read and act** to environments you control.
+Disabled by default. In **Settings → Environments → Pull request sharing**, opt in trusted environments to **Read PRs** or **Read and act** so review reads/actions can route through another connected environment signed into the same account on the same host (credentials never leave their machines). Enable on both source and target environments; only grant **Read and act** to environments you control.
 
 ## Linked pull requests and watching
 

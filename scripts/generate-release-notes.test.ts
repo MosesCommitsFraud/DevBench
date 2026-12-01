@@ -5,7 +5,6 @@ import * as Option from "effect/Option";
 import {
   countContributors,
   formatReleaseSummary,
-  isReleaseNoteCommit,
   readReleaseHighlights,
   type PullRequest,
 } from "./generate-release-notes.ts";
@@ -40,20 +39,6 @@ it("counts each person once and leaves out bots", () => {
   assert.equal(countContributors(commits, pullRequests), 4);
 });
 
-it("leaves mobile-only scopes out and keeps shared ones", () => {
-  const subjects = {
-    "fix(mobile): a": false,
-    "feat(android): b": false,
-    "fix(ios)!: c": false,
-    "fix(web,mobile): d": true,
-    "feat(mobile,web): f": true,
-    "fix(server): e": true,
-  };
-  for (const [subject, kept] of Object.entries(subjects)) {
-    assert.equal(isReleaseNoteCommit({ subject, authorName: "" }), kept, subject);
-  }
-});
-
 it("reads highlights only from a completed JSON response", () => {
   const output = [
     { type: "message", content: [{ type: "output_text", text: ' {"highlights":[]} ' }] },
@@ -67,7 +52,7 @@ it("counts fixes and performance changes once, outside the selected highlights",
     "feat: schedule a task once",
     "fix: use the selected time",
     "perf(server): read less history",
-    "fix(mobile): restore the chat position",
+    "fix(web): restore the chat position",
     "docs: update instructions",
   ].map((subject) => ({ subject, authorName: "" }));
   const selected = [
@@ -83,7 +68,7 @@ it("counts fixes and performance changes once, outside the selected highlights",
     formatReleaseSummary(commits.slice(0, 2), selected),
     Option.some("- **One-time tasks.** Schedule a task for a specific time."),
   );
-  assert.deepStrictEqual(formatReleaseSummary(commits.slice(2), selected), Option.none());
+  assert.deepStrictEqual(formatReleaseSummary(commits.slice(4), selected), Option.none());
   assert.deepStrictEqual(
     formatReleaseSummary(commits, []),
     Option.some("**3 bug fixes and performance improvements.**"),

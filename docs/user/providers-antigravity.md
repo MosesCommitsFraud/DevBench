@@ -6,7 +6,7 @@ DevBench runs Google's official Antigravity ACP agent on your selected environme
 
 1. Open **Settings → Providers** (web or desktop), choose your environment, and enable **Antigravity**.
 2. Install the managed runtime (requires 1.25+ GiB free disk space; supports macOS Apple Silicon/Intel, Linux x64/ARM64 glibc/musl, and Windows x64/ARM64).
-3. Click **Sign in** and complete browser sign-in. Wait for DevBench to confirm access and load models. (Once installed, you can also sign in from mobile.)
+3. Click **Sign in** and complete browser sign-in. Wait for DevBench to confirm access and load models.
 
 - **Remote sign-in**: Paste the temporary code (or full URL) from Google's completion page into DevBench's code field.
 - **Manual binary**: Install [Antigravity CLI](https://antigravity.google/docs/getting-started) and set **Binary path** to `agy`. Leave blank to use the managed runtime (or `PATH`).
@@ -31,7 +31,7 @@ API keys are stored outside `settings.json`, and ambient `GEMINI_API_KEY` / Goog
 - Use `/plan` for planning, `/compact` to summarize (if supported by your runtime), or `/clear` for a fresh session.
 - **Edit from here** starts a fresh Antigravity session with the kept conversation history.
 - **Native goals**: Send `/goal <objective>` when supported by your runtime. Use **Stop** to interrupt, then tell Antigravity to stop pursuing it before starting new work (`pause`/`resume`/`clear` are not supported).
-- **Subagents**: Batched subagent activity is inspectable read-only via **Subagent work** (**Work** on mobile).
+- **Subagents**: Batched subagent activity is inspectable read-only via **Subagent work**.
 - Antigravity creates empty `.gemini/skills` and `.agents/skills` directories in workspaces on start (untracked by Git).
 
 ### Skills and attachments
@@ -53,5 +53,5 @@ Add a separate Antigravity instance in **Settings → Providers** for each Googl
 ## Usage and troubleshooting
 
 - DevBench does not read your Google account's Antigravity allowances; **Usage** shows tokens and cost from Antigravity's local history.
-- Use **Refresh provider status** (web/desktop) or **Refresh models** (mobile) to reload models and access.
+- Use **Refresh provider status** to reload models and access.
 - For `SUBSCRIPTION_REQUIRED` or account restriction errors, see [Google's account plans](https://antigravity.google/docs/plans).

@@ -16,12 +16,6 @@ const workspaceFiles = [
   "apps/server/package.json",
   "apps/desktop/package.json",
   "apps/web/package.json",
-  "apps/mobile/package.json",
-  "apps/mobile/modules/devbench-highlights/package.json",
-  "apps/mobile/modules/devbench-source-text/package.json",
-  "apps/mobile/modules/devbench-review-diff/package.json",
-  "apps/mobile/modules/devbench-terminal/package.json",
-  "apps/marketing/package.json",
   "oxlint-plugin-devbench/package.json",
   "packages/client-runtime/package.json",
   "packages/contracts/package.json",
@@ -68,11 +62,9 @@ function copyWorkspaceManifestFixture(targetRoot: string): void {
   }
 
   // Fork tarballs that file: dependencies install from.
-  for (const forks of ["apps/mobile/deps", "apps/web/deps"]) {
-    const source = NodePath.resolve(repoRoot, forks);
-    if (NodeFS.existsSync(source)) {
-      NodeFS.cpSync(source, NodePath.resolve(targetRoot, forks), { recursive: true });
-    }
+  const forks = NodePath.resolve(repoRoot, "apps/web/deps");
+  if (NodeFS.existsSync(forks)) {
+    NodeFS.cpSync(forks, NodePath.resolve(targetRoot, "apps/web/deps"), { recursive: true });
   }
 
   const patchesDirectory = NodePath.resolve(repoRoot, "patches");

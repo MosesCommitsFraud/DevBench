@@ -6,15 +6,15 @@ Run DevBench as a background user service on Linux, macOS, or Windows so your ho
 
 Install the `devbench` CLI first ([Command line](./install.md#command-line)), then run these commands on the host machine:
 
-| Task                                    | Command                                                   |
-| --------------------------------------- | --------------------------------------------------------- |
-| Set up access from other devices        | `devbench up`                                                   |
-| Check how other devices reach it        | `devbench status`                                               |
-| Install and start (or repair)           | `devbench service install`                                      |
-| Check status and log path               | `devbench service status`                                       |
-| Update to a newer release               | `devbench update`                                               |
-| Restart                                 | `devbench service restart`                                      |
-| Stop and remove from startup            | `devbench service uninstall`                                    |
+| Task                                    | Command                                                               |
+| --------------------------------------- | --------------------------------------------------------------------- |
+| Set up access from other devices        | `devbench up`                                                         |
+| Check how other devices reach it        | `devbench status`                                                     |
+| Install and start (or repair)           | `devbench service install`                                            |
+| Check status and log path               | `devbench service status`                                             |
+| Update to a newer release               | `devbench update`                                                     |
+| Restart                                 | `devbench service restart`                                            |
+| Stop and remove from startup            | `devbench service uninstall`                                          |
 | Remove service, launcher, and downloads | `devbench uninstall` (keeps `~/.devbench/userdata` and `service.env`) |
 
 - Pairing codes are never written to logs; run `devbench pair` or `devbench up` on the host to connect a device.
@@ -52,8 +52,7 @@ devbench service protect
 
 It previews system changes, asks for confirmation and `sudo`, and optionally protects Tailscale and SSH too. Run `devbench service restart` for OOM-killer protection to take effect, or `devbench service protect --undo` to remove it.
 
-When the host is in trouble, the sidebar (or a pill at the bottom of the thread
-list on mobile) says so: **Memory is slowing agents down** (this can happen before
+When the host is in trouble, the sidebar says so: **Memory is slowing agents down** (this can happen before
 memory runs out), **Almost out of disk space** (where DevBench keeps its data and
 worktrees), or **Machine overloaded** (work waiting for a CPU or for the disk).
 A machine that is merely busy shows nothing. With several machines in trouble,
@@ -61,8 +60,7 @@ one notice covers them all. On Linux the warning names the agents using the most
 memory or CPU, and you can force stop one there to free the machine for the
 rest. Their threads also show a warning icon in the thread list.
 
-You can hide the notice until the problem clears, for an hour, or until tomorrow
-(on mobile, swipe the pill away to hide it until the problem clears). Hiding
+You can hide the notice until the problem clears, for an hour, or until tomorrow. Hiding
 lasts only on that device, and a different problem always shows. A notice hidden
 until the problem clears also shows again if the problem comes back later, or if
 no device was connected to that machine for a while. The thread warning icons
@@ -74,13 +72,13 @@ offered and a swipe hides the pill for an hour.
 
 Run `devbench service status` on the host to see the log path and health checks:
 
-| Status                                 | Fix                                                                                                                                             |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Status                                 | Fix                                                                                                                                              |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `linger-disabled`                      | Run `sudo loginctl enable-linger "$(id -un)"` (or `ssh -t your-server '...'`), then retry setup as your normal user. Never run DevBench as root. |
-| `linger-unavailable`                   | Check `loginctl show-user "$(id -un)" --property=Linger` and verify `systemd-logind`.                                                           |
-| `user-manager-unavailable`             | Run `systemctl --user status` in a login session to verify systemd user support.                                                                |
-| `service-disabled` / `service-stopped` | Check the log and `systemctl --user status devbench.service`, then run `devbench service install`.                                                      |
-| `restart-pending`                      | Run `devbench service restart` to switch to the newly installed version.                                                                              |
+| `linger-unavailable`                   | Check `loginctl show-user "$(id -un)" --property=Linger` and verify `systemd-logind`.                                                            |
+| `user-manager-unavailable`             | Run `systemctl --user status` in a login session to verify systemd user support.                                                                 |
+| `service-disabled` / `service-stopped` | Check the log and `systemctl --user status devbench.service`, then run `devbench service install`.                                               |
+| `restart-pending`                      | Run `devbench service restart` to switch to the newly installed version.                                                                         |
 
 For connection issues, see [Remote access](./remote-access.md#troubleshooting).
 

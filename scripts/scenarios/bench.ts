@@ -348,5 +348,5 @@ export const test = base.extend<{ bench: DevBench }>({
   },
 });
 
-/** Test option for a web scenario: the iOS target skips it. */
+/** Test option for a web scenario. */
 export const WEB = { platforms: ["web"] } as const;
