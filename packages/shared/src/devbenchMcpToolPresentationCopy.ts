@@ -1,7 +1,10 @@
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
-import { resolveT3McpToolDefinition, type T3McpToolPresentation } from "./t3McpToolPresentation.ts";
+import {
+  resolveT3McpToolDefinition,
+  type DevBenchMcpToolPresentation,
+} from "./devbenchMcpToolPresentation.ts";
 
 // Same English as each tool's displayName; a name missing here shows as authored.
 const DISPLAY_NAMES: ReadonlyMap<string, string> = new Map([
@@ -122,7 +125,7 @@ export function resolveT3McpToolPresentation(
   toolName: string | null | undefined,
   input?: unknown,
   resolve: MFunctionType = mFallback,
-): T3McpToolPresentation | null {
+): DevBenchMcpToolPresentation | null {
   const definition = resolveT3McpToolDefinition(toolName, input);
   if (definition === null) return null;
   const displayName = DISPLAY_NAMES.get(definition.displayName);

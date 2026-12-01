@@ -4,7 +4,7 @@ import { buildRuntimeInstructions } from "@devbench/provider-core/server/runtime
 import {
   DEVBENCH_BROWSER_TOOL_INSTRUCTIONS,
   DEVBENCH_DEVICE_TOOL_INSTRUCTIONS,
-  t3CodeOrchestrationSections,
+  devbenchCodeOrchestrationSections,
 } from "@devbench/provider-core/server/orchestrationInstructions";
 
 /** Codex silently truncates additionalContext values over 1,000 tokens, counted as UTF-8 bytes / 4. */
@@ -46,7 +46,7 @@ export function buildCodexAdditionalContext(
   // Split values to fit per-entry caps; number keys because Codex emits them in key order.
   return {
     ...Object.fromEntries(
-      t3CodeOrchestrationSections(availability.nativeSubagents).map((section, index) => [
+      devbenchCodeOrchestrationSections(availability.nativeSubagents).map((section, index) => [
         `devbench_code_orchestration_${String(index + 1).padStart(2, "0")}`,
         { kind: "application" as const, value: section },
       ]),

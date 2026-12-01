@@ -31,7 +31,7 @@ import {
 } from "@devbench/provider-acp/server/clientPolicy";
 import type { AcpSessionModeState } from "@devbench/provider-acp/server/runtimeModel";
 import { imageMimeTypeFromBytes } from "@devbench/shared/image";
-import { DEVBENCH_MCP_TOOL_NAMES } from "@devbench/shared/t3McpToolPresentation";
+import { DEVBENCH_MCP_TOOL_NAMES } from "@devbench/shared/devbenchMcpToolPresentation";
 import packageJson from "../../../package.json" with { type: "json" };
 import { TOOL_CALL, TOOL_SEARCH } from "../../mcp/McpToolExposure.ts";
 import { normalizeAntigravitySessionUpdate } from "./AntigravityProtocol.ts";

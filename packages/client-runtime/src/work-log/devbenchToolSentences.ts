@@ -2,19 +2,24 @@ import { msg } from "gt-i18n";
 
 /**
  * Whole sentences for each DevBench MCP tool row, keyed by the tool's labels from
- * `@devbench/shared/t3McpToolPresentation`. Resolve with `{ status }`, and for
+ * `@devbench/shared/devbenchMcpToolPresentation`. Resolve with `{ status }`, and for
  * `changeRequest` also `{ changeRequest, number }`.
  */
-export interface T3ToolSentence {
+export interface DevBenchToolSentence {
   readonly detail: string;
   readonly changeRequest?: string;
 }
 
-export function t3ToolSentence(labels: ReadonlyArray<string>): T3ToolSentence | undefined {
+export function devbenchToolSentence(
+  labels: ReadonlyArray<string>,
+): DevBenchToolSentence | undefined {
   return DEVBENCH_TOOL_SENTENCES.get(labels.join("\n"));
 }
 
-const DEVBENCH_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T3ToolSentence>([
+const DEVBENCH_TOOL_SENTENCES: ReadonlyMap<string, DevBenchToolSentence> = new Map<
+  string,
+  DevBenchToolSentence
+>([
   [
     "Link\nLinking\nLinked\na pull request",
     {

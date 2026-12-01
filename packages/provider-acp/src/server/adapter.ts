@@ -44,7 +44,7 @@ import * as HostProcess from "@devbench/shared/HostProcess";
 import { HTML_RENDER_TOOL_NAME } from "@devbench/shared/htmlRender";
 import { modelSelectionsEqual } from "@devbench/shared/model";
 import { type SelfInvocation, selfInvocationArgs } from "@devbench/shared/nodeRuntime";
-import { resolveT3McpToolId } from "@devbench/shared/t3McpToolPresentation";
+import { resolveT3McpToolId } from "@devbench/shared/devbenchMcpToolPresentation";
 import {
   compactDynamicToolOutput,
   compactT3McpToolOutput,
@@ -140,8 +140,8 @@ import {
 } from "./sessionConfig.ts";
 import * as AcpSessionRuntime from "./AcpSessionRuntime.ts";
 import {
-  t3AcpPromptWithInstructions,
-  type T3AcpInstructionState,
+  devbenchAcpPromptWithInstructions,
+  type DevBenchAcpInstructionState,
 } from "@devbench/provider-core/server/orchestrationInstructions";
 import { buildRuntimeInstructions } from "@devbench/provider-core/server/runtimeInstructions";
 import * as IdAllocator from "@devbench/provider-core/server/IdAllocator";
@@ -2929,7 +2929,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
         const configuredRuntimeMode = yield* Ref.make<
           ProviderAdapter.ProviderAdapterV2RuntimePolicy["runtimeMode"] | null
         >(null);
-        const promptInstructionStates = yield* Ref.make(new Map<string, T3AcpInstructionState>());
+        const promptInstructionStates = yield* Ref.make(
+          new Map<string, DevBenchAcpInstructionState>(),
+        );
         const promptRuntimeInstructions = yield* Ref.make(new Map<string, string>());
         const deliveredAppContext = yield* Ref.make(new Map<string, ReadonlyMap<string, string>>());
         // Unique markers keep delayed prompt completions from clearing later compactions.
@@ -10392,7 +10394,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             hasT3Mcp: mcpSession !== undefined,
             hasDeviceTools: mcpSession?.capabilities?.has("device") === true,
             ...(toolExposure === undefined ? {} : { toolExposure }),
-          } satisfies T3AcpInstructionState;
+          } satisfies DevBenchAcpInstructionState;
           const userText =
             flavor.rewriteUserText === undefined
               ? turnInput.message.text
@@ -10425,7 +10427,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             deliveredContext,
             isNativeSlashCommand,
           );
-          const text = t3AcpPromptWithInstructions({
+          const text = devbenchAcpPromptWithInstructions({
             prompt: messageText,
             state: instructionState,
             ...(previousInstructionState === undefined || compactionMarker !== undefined

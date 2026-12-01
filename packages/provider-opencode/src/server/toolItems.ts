@@ -2,7 +2,7 @@ import type { OrchestrationV2TurnItem } from "@devbench/contracts";
 import { splitsSurrogatePair } from "@devbench/shared/assistantCitations";
 import { parseGrepOutput } from "@devbench/shared/grepOutput";
 import { HTML_RENDER_TOOL_NAME } from "@devbench/shared/htmlRender";
-import { resolveT3McpToolId } from "@devbench/shared/t3McpToolPresentation";
+import { resolveT3McpToolId } from "@devbench/shared/devbenchMcpToolPresentation";
 import { formatReadToolLabel, formatSearchToolLabel } from "@devbench/shared/toolActivity";
 import {
   MAX_TOOL_OUTPUT_IMAGES,

@@ -1,27 +1,32 @@
 import {
   DEVBENCH_PROJECT_FILE_NAME,
   type EnvironmentId,
-  type T3ProjectFile,
-  type T3ProjectFileScript,
+  type DevBenchProjectFile,
+  type DevBenchProjectFileScript,
 } from "@devbench/contracts";
-import { parseT3ProjectFile } from "@devbench/shared/t3ProjectFile";
+import { parseT3ProjectFile } from "@devbench/shared/devbenchProjectFile";
 
 import { useProjectFileQuery } from "~/components/files/projectFilesQueryState";
 
-const NO_SCRIPTS: ReadonlyArray<T3ProjectFileScript> = [];
+const NO_SCRIPTS: ReadonlyArray<DevBenchProjectFileScript> = [];
 
-export interface T3ProjectFileState {
+export interface DevBenchProjectFileState {
   status: "loading" | "missing" | "invalid" | "valid";
-  file: T3ProjectFile | null;
-  scripts: ReadonlyArray<T3ProjectFileScript>;
+  file: DevBenchProjectFile | null;
+  scripts: ReadonlyArray<DevBenchProjectFileScript>;
   refresh: () => void;
 }
 
-export function useT3ProjectFileState(
+export function useDevBenchProjectFileState(
   environmentId: EnvironmentId,
   cwd: string | null,
-): T3ProjectFileState {
-  const query = useProjectFileQuery(environmentId, cwd ?? "", DEVBENCH_PROJECT_FILE_NAME, cwd !== null);
+): DevBenchProjectFileState {
+  const query = useProjectFileQuery(
+    environmentId,
+    cwd ?? "",
+    DEVBENCH_PROJECT_FILE_NAME,
+    cwd !== null,
+  );
   const contents = query.data && !query.data.truncated ? query.data.contents : null;
   const isPending = query.isPending;
   const refresh = query.refresh;

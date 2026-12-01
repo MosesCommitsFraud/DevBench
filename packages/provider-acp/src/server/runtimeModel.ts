@@ -10,7 +10,7 @@ import {
   deriveToolActivityPresentation,
   mergeToolActivityData,
 } from "@devbench/shared/toolActivity";
-import { DEVBENCH_MCP_TOOL_NAMES } from "@devbench/shared/t3McpToolPresentation";
+import { DEVBENCH_MCP_TOOL_NAMES } from "@devbench/shared/devbenchMcpToolPresentation";
 import {
   acpChangedPathsOfToolCall,
   mergeAcpChangedPaths,
@@ -1584,7 +1584,7 @@ export function syntheticLoadSessionResponseFromInitialize(
   return {
     ...(modes ? { modes } : {}),
     _meta: {
-      t3SessionLoadReady: "replay_idle",
+      devbenchSessionLoadReady: "replay_idle",
     },
   };
 }

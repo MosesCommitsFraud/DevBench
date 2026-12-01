@@ -2,7 +2,9 @@ import type { ProviderInteractionMode } from "@devbench/contracts";
 import type { McpToolExposureMode } from "./mcpSession.ts";
 
 // Codex truncates entries over 4,000 bytes; keep each section self-contained and below that limit.
-export const t3CodeOrchestrationSections = (nativeSubagents = true): ReadonlyArray<string> => [
+export const devbenchCodeOrchestrationSections = (
+  nativeSubagents = true,
+): ReadonlyArray<string> => [
   `## DevBench orchestration
 
 Ordinary coding tasks need no DevBench tools.
@@ -32,7 +34,7 @@ Ordinary coding tasks need no DevBench tools.
 
 export const DEVBENCH_ORCHESTRATION_INSTRUCTIONS = `
 
-${t3CodeOrchestrationSections().join("\n\n")}
+${devbenchCodeOrchestrationSections().join("\n\n")}
 `;
 
 export const DEVBENCH_BROWSER_TOOL_INSTRUCTIONS = `
@@ -76,7 +78,7 @@ const DEVBENCH_ACP_PLAN_MODE_INSTRUCTIONS = `## DevBench interaction mode: Plan
 
 Investigate with read-only actions and do not edit files or otherwise execute the implementation. Resolve discoverable facts before asking questions. When the requirements are decision complete, return a concrete implementation plan and do not start implementing it. Treat this mode as active until DevBench supplies a different interaction-mode instruction.`;
 
-export interface T3AcpInstructionState {
+export interface DevBenchAcpInstructionState {
   readonly interactionMode: ProviderInteractionMode;
   readonly hasT3Mcp: boolean;
   readonly hasDeviceTools: boolean;
@@ -84,10 +86,10 @@ export interface T3AcpInstructionState {
 }
 
 /** ACP lacks system/developer fields; inject context on first prompt and tool/mode changes. */
-export function t3AcpPromptWithInstructions(input: {
+export function devbenchAcpPromptWithInstructions(input: {
   readonly prompt: string;
-  readonly state: T3AcpInstructionState;
-  readonly previousState?: T3AcpInstructionState;
+  readonly state: DevBenchAcpInstructionState;
+  readonly previousState?: DevBenchAcpInstructionState;
 }): string {
   // Native slash commands must remain at the start of the prompt.
   if (input.prompt.trimStart().startsWith("/")) return input.prompt;
@@ -128,7 +130,7 @@ function prependT3OrchestrationInstructions(prompt: string, instructions: string
 }
 
 /** For providers whose instructions ride on the prompt, so a compacted conversation loses them. */
-export function t3OrchestrationPrompt(input: {
+export function devbenchOrchestrationPrompt(input: {
   readonly prompt: string;
   readonly hasT3Mcp: boolean;
   readonly hasDeviceTools: boolean;
@@ -152,7 +154,7 @@ export function t3OrchestrationPrompt(input: {
     : prependT3OrchestrationInstructions(input.prompt, instructions.join("\n\n"));
 }
 
-export function t3OrchestrationSystemPrompt(
+export function devbenchOrchestrationSystemPrompt(
   hasT3Mcp: boolean,
   hasDeviceTools: boolean,
 ): string | undefined {

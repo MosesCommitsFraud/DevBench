@@ -18,7 +18,7 @@ $ErrorActionPreference = "Stop"
 
 $repo = "MosesCommitsFraud/DevBench"
 $baseUrl = if ($env:DEVBENCH_RELEASE_BASE_URL) { $env:DEVBENCH_RELEASE_BASE_URL.TrimEnd("/") } else { "https://github.com/$repo/releases/download" }
-$t3Home = if ($env:DEVBENCH_HOME) { $env:DEVBENCH_HOME } else { Join-Path $HOME ".devbench" }
+$devbenchHome = if ($env:DEVBENCH_HOME) { $env:DEVBENCH_HOME } else { Join-Path $HOME ".devbench" }
 $binDir = if ($env:DEVBENCH_INSTALL_BIN_DIR) { $env:DEVBENCH_INSTALL_BIN_DIR } else { Join-Path $HOME ".local\bin" }
 # Absolute, so PATH never gets a folder that changes with the working directory.
 $binDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($binDir)
@@ -178,7 +178,7 @@ if ($version -match '-preview\.') {
 
 $stem = "devbench-$version-win32-$arch"
 $archive = "$stem.zip"
-$versionsDir = Join-Path $t3Home "runtime\versions"
+$versionsDir = Join-Path $devbenchHome "runtime\versions"
 $targetDir = Join-Path $versionsDir $version
 $marker = Join-Path $targetDir ".install-complete"
 
@@ -257,7 +257,7 @@ if (Test-Path -LiteralPath $shim) {
 # non-ASCII characters in the user's home path.
 [System.IO.File]::WriteAllText($shim, "@echo off`r`n`"$(Join-Path $targetDir 'devbench.exe')`" %*", (New-Object System.Text.UTF8Encoding $false))
 # Pruning keeps what this shim points at; a background service cannot see $binDir otherwise.
-$launchers = Join-Path $t3Home "runtime\launchers"
+$launchers = Join-Path $devbenchHome "runtime\launchers"
 $shimPath = (Resolve-Path -LiteralPath $shim).Path
 if (-not ((Test-Path $launchers) -and ((Get-Content $launchers) -contains $shimPath))) {
   [System.IO.File]::AppendAllText($launchers, "$shimPath`r`n", (New-Object System.Text.UTF8Encoding $false))

@@ -1,5 +1,9 @@
-import { type EnvironmentId, DEVBENCH_PROJECT_FILE_NAME, type T3ProjectFile } from "@devbench/contracts";
-import { parseT3ProjectFile } from "@devbench/shared/t3ProjectFile";
+import {
+  type EnvironmentId,
+  DEVBENCH_PROJECT_FILE_NAME,
+  type DevBenchProjectFile,
+} from "@devbench/contracts";
+import { parseT3ProjectFile } from "@devbench/shared/devbenchProjectFile";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useMessages } from "gt-react";
@@ -26,7 +30,7 @@ type ProjectFileMember = readonly [
 const memberProjectFilesAtom = Atom.family((membersKey: string) => {
   const members = JSON.parse(membersKey) as ReadonlyArray<ProjectFileMember>;
   return Atom.make((get) => {
-    const files = new Map<string, T3ProjectFile | null>();
+    const files = new Map<string, DevBenchProjectFile | null>();
     for (const [environmentId, workspaceRoot, physicalProjectKey] of members) {
       const result = get(
         getProjectFileQueryAtom(environmentId, workspaceRoot, DEVBENCH_PROJECT_FILE_NAME),

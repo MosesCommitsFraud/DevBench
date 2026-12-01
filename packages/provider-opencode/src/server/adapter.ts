@@ -67,7 +67,7 @@ import {
   summarizeNativeProtocolPayload,
 } from "@devbench/provider-core/server/nativeProtocolLogging";
 import { mergeProviderInstanceEnvironment } from "@devbench/provider-core/server/instanceEnvironment";
-import { t3OrchestrationSystemPrompt } from "@devbench/provider-core/server/orchestrationInstructions";
+import { devbenchOrchestrationSystemPrompt } from "@devbench/provider-core/server/orchestrationInstructions";
 import { buildRuntimeInstructions } from "@devbench/provider-core/server/runtimeInstructions";
 import * as OpenCodeRuntime from "./OpenCodeRuntime.ts";
 import { readableProviderErrorMessage } from "./providerErrorMessage.ts";
@@ -1122,7 +1122,7 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
 
         const mcpSession = yield* mcpSessions.read(input.threadId);
         const hasT3Mcp = mcpSession !== undefined && !connection.external;
-        const orchestrationSystemPrompt = t3OrchestrationSystemPrompt(
+        const orchestrationSystemPrompt = devbenchOrchestrationSystemPrompt(
           hasT3Mcp,
           mcpSession?.capabilities?.has("device") === true,
         );

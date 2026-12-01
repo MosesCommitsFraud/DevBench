@@ -199,9 +199,9 @@
       "types": "./src/voice-input/index.ts",
       "default": "./src/voice-input/index.ts"
     },
-    "./t3ToolSummary": {
-      "types": "./src/t3ToolSummary.ts",
-      "default": "./src/t3ToolSummary.ts"
+    "./devbenchToolSummary": {
+      "types": "./src/devbenchToolSummary.ts",
+      "default": "./src/devbenchToolSummary.ts"
     },
     "./state/auth": {
       "types": "./src/state/auth.ts",
@@ -653,7 +653,6 @@
     "test": "vp test run"
   },
   "dependencies": {
-    "@pierre/diffs": "catalog:",
     "@devbench/contracts": "workspace:*",
     "@devbench/issue-tracker-linear": "workspace:*",
     "@devbench/provider-acp-registry": "workspace:*",
@@ -668,6 +667,7 @@
     "@devbench/shared": "workspace:*",
     "@devbench/source-control-core": "workspace:*",
     "@devbench/source-control-definitions": "workspace:*",
+    "@pierre/diffs": "catalog:",
     "@zip.js/zip.js": "2.25.0",
     "effect": "catalog:",
     "gt-i18n": "1.0.40",

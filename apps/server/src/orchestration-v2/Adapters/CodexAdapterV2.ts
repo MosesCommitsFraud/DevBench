@@ -1000,7 +1000,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
         { kind: "untrusted" as const, value: entry.text },
       ]),
     );
-    const t3Context =
+    const devbenchContext =
       input.hasT3Mcp === true
         ? buildCodexAdditionalContext(
             {
@@ -1019,13 +1019,15 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
     const workspaceContext =
       workspaceInstructions === ""
         ? undefined
-        : { devbench_code_workspace: { kind: "application" as const, value: workspaceInstructions } };
+        : {
+            devbench_code_workspace: { kind: "application" as const, value: workspaceInstructions },
+          };
     const additionalContext =
-      t3Context === undefined &&
+      devbenchContext === undefined &&
       workspaceContext === undefined &&
       Object.keys(appContext).length === 0
         ? undefined
-        : { ...t3Context, ...workspaceContext, ...appContext };
+        : { ...devbenchContext, ...workspaceContext, ...appContext };
     return yield* decodeCodexTurnStartParams({
       threadId: input.nativeThreadId,
       input: input.codexInput,
@@ -1714,7 +1716,7 @@ export const CODEX_THREAD_CONFIG = {
 const CODEX_DEVBENCH_MCP_TOOL_TIMEOUT_SEC = 65 * 60;
 const CODEX_DEVBENCH_MCP_SERVER = "devbench";
 // Holds DevBench tools Codex must call directly, never from Code Mode. Calls arrive as
-// `devbench-direct.<tool>`; t3McpToolPresentation.ts must keep resolving that form.
+// `devbench-direct.<tool>`; devbenchMcpToolPresentation.ts must keep resolving that form.
 const CODEX_DEVBENCH_DIRECT_MCP_SERVER = "devbench-direct";
 // The names this adapter registers DevBench's MCP server under, and so the ones Codex gives for it.
 const CODEX_DEVBENCH_MCP_SERVERS: ReadonlySet<string> = new Set([
@@ -1751,7 +1753,7 @@ function codexThreadRuntimeParams(input: {
   readonly config: Readonly<Record<string, Schema.Json>>;
 } {
   const { mcpSession } = input;
-  const t3Server =
+  const devbenchServer =
     mcpSession === undefined
       ? undefined
       : {
@@ -1781,20 +1783,20 @@ function codexThreadRuntimeParams(input: {
               ]),
             ),
           }),
-      ...(t3Server === undefined
+      ...(devbenchServer === undefined
         ? {}
         : {
             // Override only DevBench's servers so launch-argument MCP servers survive;
             // the user's servers go in the same way, one key each.
             ...codexUserMcpServers(tools.servers),
             [`mcp_servers.${CODEX_DEVBENCH_MCP_SERVER}`]: {
-              ...t3Server,
+              ...devbenchServer,
               disabled_tools: CODEX_DIRECT_ONLY_DEVBENCH_TOOLS,
             },
             // Code Mode runs a blocking wait or delegate wait as a nested call, and the model
             // keeps polling it. A second, direct-only registration makes it a plain tool call.
             [`mcp_servers.${CODEX_DEVBENCH_DIRECT_MCP_SERVER}`]: {
-              ...t3Server,
+              ...devbenchServer,
               enabled_tools: CODEX_DIRECT_ONLY_DEVBENCH_TOOLS,
               omit_tools_from: ["code_mode", "deferred"],
             },

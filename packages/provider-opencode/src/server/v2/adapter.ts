@@ -72,7 +72,7 @@ import { readableProviderErrorMessage } from "../providerErrorMessage.ts";
 import * as McpProviderSession from "@devbench/provider-core/server/mcpSession";
 import * as McpProviderSessions from "@devbench/provider-core/server/McpProviderSessions";
 import { buildRuntimeInstructions } from "@devbench/provider-core/server/runtimeInstructions";
-import { t3OrchestrationSystemPrompt } from "@devbench/provider-core/server/orchestrationInstructions";
+import { devbenchOrchestrationSystemPrompt } from "@devbench/provider-core/server/orchestrationInstructions";
 import { splitsSurrogatePair } from "@devbench/shared/assistantCitations";
 import { SKILL_MENTION_PATTERN } from "@devbench/shared/composerInlineTokens";
 import { HTML_RENDER_TOOL_NAME } from "@devbench/shared/htmlRender";
@@ -440,7 +440,9 @@ interface PendingRequest {
 const rule = (action: string, effect: Rule["effect"]): Rule => ({ action, resource: "*", effect });
 
 /** OpenCode hides tools for names over 64 chars and rejects names over 100; hash long thread IDs. */
-export const t3McpServerName = Effect.fn("t3McpServerName")(function* (threadId: string) {
+export const devbenchMcpServerName = Effect.fn("devbenchMcpServerName")(function* (
+  threadId: string,
+) {
   const name = `devbench-${threadId.replaceAll(/[^a-zA-Z0-9_-]/g, "_")}`;
   if (name.length <= 64) return name;
   const crypto = yield* Digest.Digest;
@@ -878,7 +880,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
   const driver = OPENCODE_PROVIDER;
   let nativeGoalSupport: boolean | undefined;
   const mcpServerNameFor = (threadId: string) =>
-    t3McpServerName(threadId).pipe(Effect.provideService(Digest.Digest, crypto));
+    devbenchMcpServerName(threadId).pipe(Effect.provideService(Digest.Digest, crypto));
   const userMcpPrefixFor = (threadId: string) =>
     userMcpServerPrefix(threadId).pipe(Effect.provideService(Digest.Digest, crypto));
 
@@ -4703,7 +4705,10 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
           model: turnInput.modelSelection.model,
           runtimePolicy: turnInput.runtimePolicy,
         }),
-        t3OrchestrationSystemPrompt(mcpAvailable, mcpSession?.capabilities?.has("device") === true),
+        devbenchOrchestrationSystemPrompt(
+          mcpAvailable,
+          mcpSession?.capabilities?.has("device") === true,
+        ),
         mcpAvailable
           ? "To wait for a background shell you started (tests, a build), call `devbench_background_wait` with its shell ID before you end your turn. Do not mark work you leave running, or PRs."
           : undefined,

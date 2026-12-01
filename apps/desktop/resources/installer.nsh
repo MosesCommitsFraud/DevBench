@@ -1,16 +1,16 @@
 !include "StrFunc.nsh"
 !ifdef BUILD_UNINSTALLER
   ${UnStrRep}
-  !define T3StrRep '${UnStrRep}'
+  !define DevBenchStrRep '${UnStrRep}'
 !else
   ${StrRep}
-  !define T3StrRep '${StrRep}'
-  Var t3AppWasRunning
+  !define DevBenchStrRep '${StrRep}'
+  Var devbenchAppWasRunning
 !endif
 
 !macro customAppRunningMessages
   !ifndef BUILD_UNINSTALLER
-    StrCpy $t3AppWasRunning 1
+    StrCpy $devbenchAppWasRunning 1
   !endif
   Push $0
   Push $1
@@ -24,9 +24,9 @@
       ${If} $1 == "DevBench (Alpha)"
       ${OrIf} $1 == "DevBench (Beta)"
       ${OrIf} $1 == "DevBench (Nightly)"
-        ${T3StrRep} $appRunningMessage $appRunningMessage "${PRODUCT_NAME}" $1
-        ${T3StrRep} $appClosingMessage $appClosingMessage "${PRODUCT_NAME}" $1
-        ${T3StrRep} $appCannotBeClosedMessage $appCannotBeClosedMessage "${PRODUCT_NAME}" $1
+        ${DevBenchStrRep} $appRunningMessage $appRunningMessage "${PRODUCT_NAME}" $1
+        ${DevBenchStrRep} $appClosingMessage $appClosingMessage "${PRODUCT_NAME}" $1
+        ${DevBenchStrRep} $appCannotBeClosedMessage $appCannotBeClosedMessage "${PRODUCT_NAME}" $1
       ${EndIf}
     ${EndIf}
   ${EndIf}
@@ -47,7 +47,7 @@
   # The template relaunches after a silent install only with --force-run, which WinGet does not pass.
   ${If} ${Silent}
   ${AndIfNot} ${isForceRun}
-  ${AndIf} $t3AppWasRunning == 1
+  ${AndIf} $devbenchAppWasRunning == 1
     HideWindow
     ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" ""
   ${EndIf}

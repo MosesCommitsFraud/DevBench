@@ -55,7 +55,7 @@ import {
   MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH,
   MAX_TOOL_OUTPUT_IMAGES,
 } from "@devbench/shared/toolOutput";
-import { resolveT3McpToolId } from "@devbench/shared/t3McpToolPresentation";
+import { resolveT3McpToolId } from "@devbench/shared/devbenchMcpToolPresentation";
 import * as McpProviderSessions from "@devbench/provider-core/server/McpProviderSessions";
 import {
   MCP_TOOL_EXPOSURE_HEADER,

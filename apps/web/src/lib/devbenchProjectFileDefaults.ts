@@ -2,9 +2,9 @@ import {
   DEVBENCH_PROJECT_FILE_NAME,
   type EnvironmentId,
   type ProjectReadFileResult,
-  type T3ProjectFile,
+  type DevBenchProjectFile,
 } from "@devbench/contracts";
-import { parseT3ProjectFile } from "@devbench/shared/t3ProjectFile";
+import { parseT3ProjectFile } from "@devbench/shared/devbenchProjectFile";
 import { executeAtomQuery } from "@devbench/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
 
@@ -18,7 +18,7 @@ function toT3ProjectFile(
   environmentId: EnvironmentId,
   workspaceRoot: string,
   result: ProjectReadFileResult | null,
-): T3ProjectFile | null {
+): DevBenchProjectFile | null {
   const data = resolveProjectFileQueryData(
     environmentId,
     workspaceRoot,
@@ -33,7 +33,7 @@ export async function readT3ProjectFile(
   environmentId: EnvironmentId,
   workspaceRoot: string,
   signal?: AbortSignal,
-): Promise<T3ProjectFile | null> {
+): Promise<DevBenchProjectFile | null> {
   const result = await executeAtomQuery(
     appAtomRegistry,
     getProjectFileQueryAtom(environmentId, workspaceRoot, DEVBENCH_PROJECT_FILE_NAME),
@@ -50,7 +50,7 @@ export async function readT3ProjectFile(
 export function peekT3ProjectFile(
   environmentId: EnvironmentId,
   workspaceRoot: string,
-): T3ProjectFile | null | undefined {
+): DevBenchProjectFile | null | undefined {
   const result = appAtomRegistry.get(
     getProjectFileQueryAtom(environmentId, workspaceRoot, DEVBENCH_PROJECT_FILE_NAME),
   );

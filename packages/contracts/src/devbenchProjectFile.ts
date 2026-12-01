@@ -24,7 +24,7 @@ const trimmedNonEmpty = (annotations: { readonly description: string }, maxLengt
   return encoded.pipe(Schema.decodeTo(encoded, SchemaTransformation.trim()));
 };
 
-export const T3ProjectFileScript = Schema.Struct({
+export const DevBenchProjectFileScript = Schema.Struct({
   name: trimmedNonEmpty({
     description: "Display name for the script, shown in the DevBench scripts menu.",
   }),
@@ -75,9 +75,9 @@ export const T3ProjectFileScript = Schema.Struct({
 }).annotate({
   description: "A project script that team members can import into DevBench.",
 });
-export type T3ProjectFileScript = typeof T3ProjectFileScript.Type;
+export type DevBenchProjectFileScript = typeof DevBenchProjectFileScript.Type;
 
-export const T3ProjectFile = Schema.Struct({
+export const DevBenchProjectFile = Schema.Struct({
   $schema: Schema.optionalKey(
     Schema.String.annotate({
       description: `URL of the JSON Schema for this file, typically "${DEVBENCH_PROJECT_FILE_SCHEMA_URL}".`,
@@ -143,7 +143,7 @@ export const T3ProjectFile = Schema.Struct({
     ),
   ),
   scripts: Schema.optionalKey(
-    Schema.Array(T3ProjectFileScript)
+    Schema.Array(DevBenchProjectFileScript)
       .annotate({
         description: "Project scripts shared with everyone who opens this repository in DevBench.",
       })
@@ -154,7 +154,7 @@ export const T3ProjectFile = Schema.Struct({
   description:
     "Checked-in project configuration for DevBench (devbench.json at the repository root). See docs/user/devbench-json.md in the DevBench repository.",
 });
-export type T3ProjectFile = typeof T3ProjectFile.Type;
+export type DevBenchProjectFile = typeof DevBenchProjectFile.Type;
 
 /** Keys must be nullable in ServerSettings so both environment and project overrides can inherit devbench.json. */
 export const PROJECT_FILE_BACKED_SETTINGS = {
@@ -164,12 +164,12 @@ export const PROJECT_FILE_BACKED_SETTINGS = {
   // providerInstances overrides individual fields, so it cannot use whole-setting file inheritance.
   readonly [K in ProjectScopedServerSettingKey & keyof ServerSettings]?: {
     readonly field: {
-      readonly [F in keyof T3ProjectFile]: T3ProjectFile[F] extends
+      readonly [F in keyof DevBenchProjectFile]: DevBenchProjectFile[F] extends
         | Exclude<ServerSettings[K], null>
         | undefined
         ? F
         : never;
-    }[keyof T3ProjectFile];
+    }[keyof DevBenchProjectFile];
     readonly builtIn: Exclude<ServerSettings[K], null>;
   };
 };

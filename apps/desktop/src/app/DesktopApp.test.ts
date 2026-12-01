@@ -344,7 +344,7 @@ it.effect(
         DesktopCliShim.renderCliShim({
           target: { kind: "appimage", appImage: removedAppImage, executableName: "devbench" },
           shimPath: launcher,
-          t3Home: baseDir,
+          devbenchHome: baseDir,
         }),
       );
       yield* fs.writeFileString(updatedAppImage, "", { mode: 0o755 });

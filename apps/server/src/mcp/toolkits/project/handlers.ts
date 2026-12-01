@@ -39,7 +39,7 @@ import {
   resolveProjectSettings,
 } from "@devbench/shared/projectSettings";
 import { resolveProjectScripts } from "@devbench/shared/projectScripts";
-import { parseT3ProjectFile } from "@devbench/shared/t3ProjectFile";
+import { parseT3ProjectFile } from "@devbench/shared/devbenchProjectFile";
 import {
   providerOptionDescriptors,
   refuseAgentModePick,

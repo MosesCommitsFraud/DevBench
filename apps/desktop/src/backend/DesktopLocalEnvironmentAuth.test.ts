@@ -30,7 +30,7 @@ const config = {
     mode: "desktop",
     noBrowser: true,
     port: 3773,
-    t3Home: "/tmp/devbench",
+    devbenchHome: "/tmp/devbench",
     host: "127.0.0.1",
     desktopBootstrapToken: "desktop-bootstrap-token",
     tailscaleServeEnabled: false,

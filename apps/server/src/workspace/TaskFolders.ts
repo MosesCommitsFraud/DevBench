@@ -21,11 +21,14 @@ import {
   DEVBENCH_PROJECT_FILE_NAME,
 } from "@devbench/contracts";
 import { resolveProjectSettings } from "@devbench/shared/projectSettings";
-import { flattenTemporaryWorktreeBranchName, isTemporaryWorktreeBranch } from "@devbench/shared/git";
+import {
+  flattenTemporaryWorktreeBranchName,
+  isTemporaryWorktreeBranch,
+} from "@devbench/shared/git";
 import * as HostProcess from "@devbench/shared/HostProcess";
 import { windowsSystem32Path } from "@devbench/shared/windowsSystem";
 import * as KeyedLock from "@devbench/shared/KeyedLock";
-import { parseT3ProjectFile } from "@devbench/shared/t3ProjectFile";
+import { parseT3ProjectFile } from "@devbench/shared/devbenchProjectFile";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";

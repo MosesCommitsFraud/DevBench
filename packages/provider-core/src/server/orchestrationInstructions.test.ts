@@ -4,9 +4,9 @@ import {
   DEVBENCH_DEVICE_TOOL_INSTRUCTIONS,
   DEVBENCH_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
   DEVBENCH_ORCHESTRATION_INSTRUCTIONS,
-  t3AcpPromptWithInstructions,
-  t3OrchestrationPrompt,
-  t3OrchestrationSystemPrompt,
+  devbenchAcpPromptWithInstructions,
+  devbenchOrchestrationPrompt,
+  devbenchOrchestrationSystemPrompt,
 } from "./orchestrationInstructions.ts";
 
 describe("DevBench device instructions", () => {
@@ -40,12 +40,15 @@ describe("DevBench device instructions", () => {
   });
 
   it("reach OpenCode and Cursor only when the session holds device access", () => {
-    assert.include(t3OrchestrationSystemPrompt(true, true), DEVBENCH_DEVICE_TOOL_INSTRUCTIONS);
-    assert.notInclude(t3OrchestrationSystemPrompt(true, false), "## DevBench devices");
-    assert.isUndefined(t3OrchestrationSystemPrompt(false, true));
+    assert.include(
+      devbenchOrchestrationSystemPrompt(true, true),
+      DEVBENCH_DEVICE_TOOL_INSTRUCTIONS,
+    );
+    assert.notInclude(devbenchOrchestrationSystemPrompt(true, false), "## DevBench devices");
+    assert.isUndefined(devbenchOrchestrationSystemPrompt(false, true));
 
     const firstRun = (hasDeviceTools: boolean) =>
-      t3OrchestrationPrompt({
+      devbenchOrchestrationPrompt({
         prompt: "Check the login screen.",
         hasT3Mcp: true,
         hasDeviceTools,
@@ -56,7 +59,7 @@ describe("DevBench device instructions", () => {
     assert.notInclude(firstRun(false), "## DevBench devices");
 
     const laterRun = (deviceInstructionsDelivered: boolean) =>
-      t3OrchestrationPrompt({
+      devbenchOrchestrationPrompt({
         prompt: "Check the login screen.",
         hasT3Mcp: true,
         hasDeviceTools: true,
@@ -69,7 +72,7 @@ describe("DevBench device instructions", () => {
 
     // A provider's own guidance reaches a conversation that already had the rest.
     const providerRun = (providerInstructionsDelivered: boolean) =>
-      t3OrchestrationPrompt({
+      devbenchOrchestrationPrompt({
         prompt: "Check the login screen.",
         hasT3Mcp: true,
         hasDeviceTools: false,
@@ -85,23 +88,26 @@ describe("DevBench device instructions", () => {
 
   it("reach ACP agents again when device access changes mid-thread", () => {
     const state = { interactionMode: "default", hasT3Mcp: true, hasDeviceTools: false } as const;
-    const withDevices = t3AcpPromptWithInstructions({
+    const withDevices = devbenchAcpPromptWithInstructions({
       prompt: "Check the login screen.",
       state: { ...state, hasDeviceTools: true },
       previousState: state,
     });
     assert.include(withDevices, DEVBENCH_DEVICE_TOOL_INSTRUCTIONS);
     assert.equal(
-      t3AcpPromptWithInstructions({ prompt: "Again.", state, previousState: state }),
+      devbenchAcpPromptWithInstructions({ prompt: "Again.", state, previousState: state }),
       "Again.",
     );
-    assert.notInclude(t3AcpPromptWithInstructions({ prompt: "Hi.", state }), "## DevBench devices");
-    const withProxy = t3AcpPromptWithInstructions({
+    assert.notInclude(
+      devbenchAcpPromptWithInstructions({ prompt: "Hi.", state }),
+      "## DevBench devices",
+    );
+    const withProxy = devbenchAcpPromptWithInstructions({
       prompt: "Render a chart.",
       state: { ...state, toolExposure: "deferred-proxy" },
     });
     assert.include(withProxy, "including `delegate_task`");
     assert.include(withProxy, "tool_call({ name, arguments })");
-    assert.notInclude(t3AcpPromptWithInstructions({ prompt: "Hi.", state }), "tool_call(");
+    assert.notInclude(devbenchAcpPromptWithInstructions({ prompt: "Hi.", state }), "tool_call(");
   });
 });

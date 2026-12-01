@@ -4,7 +4,7 @@ import type {
   UserInputQuestion,
 } from "@devbench/contracts";
 import { isWorkspaceImagePreviewPath } from "@devbench/shared/filePreview";
-import { resolveT3McpToolId } from "@devbench/shared/t3McpToolPresentation";
+import { resolveT3McpToolId } from "@devbench/shared/devbenchMcpToolPresentation";
 import {
   MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH,
   MAX_TOOL_OUTPUT_IMAGES,
@@ -550,7 +550,11 @@ function withoutT3McpToolSummary(
 }
 
 /** Stands in for a content entry the size limits removed or cut, so its paths read as unknown. */
-const UNREAD_TOOL_CONTENT = { type: "_devbench_unknown", originalType: "unread", raw: null } as const;
+const UNREAD_TOOL_CONTENT = {
+  type: "_devbench_unknown",
+  originalType: "unread",
+  raw: null,
+} as const;
 
 function namesSamePaths(
   sent: { readonly content: ReadonlyArray<unknown> },

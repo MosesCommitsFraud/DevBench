@@ -968,7 +968,7 @@ describe("Antigravity served reads", () => {
   });
 
   it("drops agy's toolSummary from DevBench MCP call arguments only", () => {
-    const t3Call = normalizeAntigravityToolCall(
+    const devbenchCall = normalizeAntigravityToolCall(
       parseToolUpdate(
         normalizeAntigravitySessionUpdate({
           sessionId: "session-1",
@@ -983,7 +983,7 @@ describe("Antigravity served reads", () => {
         }),
       ).toolCall,
     );
-    expect(t3Call.data.rawInput).toEqual({ message: "Hello" });
+    expect(devbenchCall.data.rawInput).toEqual({ message: "Hello" });
 
     const proxiedT3Call = normalizeAntigravityToolCall(
       parseToolUpdate(

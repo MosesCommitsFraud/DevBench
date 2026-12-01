@@ -5,7 +5,7 @@ import {
   resolveT3McpSummaryAction,
   resolveT3McpToolDefinition,
   resolveT3McpToolPresentation,
-} from "./t3McpToolPresentation.ts";
+} from "./devbenchMcpToolPresentation.ts";
 
 describe("resolveT3McpToolPresentation", () => {
   it("recognizes every DevBench tool across provider prefixes and completion suffixes", () => {

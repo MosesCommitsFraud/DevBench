@@ -1,11 +1,11 @@
-export type T3McpToolLogo = "devbench";
+export type DevBenchMcpToolLogo = "devbench";
 
-export interface T3McpToolPresentation {
+export interface DevBenchMcpToolPresentation {
   readonly displayName: string;
-  readonly logo: T3McpToolLogo;
+  readonly logo: DevBenchMcpToolLogo;
 }
 
-export type T3McpToolSummaryAction =
+export type DevBenchMcpToolSummaryAction =
   | "capabilities"
   | "delegate"
   | "task-status"
@@ -86,19 +86,19 @@ export type T3McpToolSummaryAction =
   | "html-render"
   | "send-to-user";
 
-export interface T3McpToolDefinition {
+export interface DevBenchMcpToolDefinition {
   readonly displayName: string;
   readonly labels: readonly [action: string, running: string, completed: string, detail: string];
   readonly icon: "devbench" | "browser" | "device" | "pull-request";
-  readonly summaryAction: T3McpToolSummaryAction;
+  readonly summaryAction: DevBenchMcpToolSummaryAction;
 }
 
 function tool(
-  labels: T3McpToolDefinition["labels"],
-  summaryAction: T3McpToolSummaryAction,
-  icon: T3McpToolDefinition["icon"] = "devbench",
+  labels: DevBenchMcpToolDefinition["labels"],
+  summaryAction: DevBenchMcpToolSummaryAction,
+  icon: DevBenchMcpToolDefinition["icon"] = "devbench",
   displayName = `${labels[0]} ${labels[3]}`,
-): T3McpToolDefinition {
+): DevBenchMcpToolDefinition {
   return { displayName, labels, icon, summaryAction };
 }
 
@@ -111,7 +111,7 @@ const PULL_REQUEST_SEARCH = tool(
   "pull-request",
 );
 
-const DEVBENCH_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
+const DEVBENCH_MCP_TOOLS: Readonly<Record<string, DevBenchMcpToolDefinition>> = {
   link_pull_request: tool(
     ["Link", "Linking", "Linked", "a pull request"],
     "link-pr",
@@ -563,7 +563,7 @@ const ACTION_TOOLS: Readonly<Record<string, (action: string) => string | undefin
 export function resolveT3McpToolDefinition(
   toolName: string | null | undefined,
   input?: unknown,
-): T3McpToolDefinition | null {
+): DevBenchMcpToolDefinition | null {
   const name = toolName == null ? null : resolveT3McpToolName(toolName);
   if (name === null || !Object.hasOwn(DEVBENCH_MCP_TOOLS, name)) return null;
   const fields = asSummaryInput(input);
@@ -580,7 +580,7 @@ export function resolveT3McpToolDefinition(
 
 /** Tools whose summary depends on which fields a call sets. */
 const ACTION_SUMMARIES: Readonly<
-  Record<string, (input: SummaryInput) => T3McpToolSummaryAction | undefined>
+  Record<string, (input: SummaryInput) => DevBenchMcpToolSummaryAction | undefined>
 > = {
   devbench_thread_configure: ({ modelSelection }) =>
     modelSelection === undefined ? "thread-configuration" : "thread-configure",
@@ -589,7 +589,7 @@ const ACTION_SUMMARIES: Readonly<
 export function resolveT3McpSummaryAction(
   toolName: string | null | undefined,
   input: unknown,
-): T3McpToolSummaryAction | null {
+): DevBenchMcpToolSummaryAction | null {
   const definition = resolveT3McpToolDefinition(toolName, input);
   if (definition === null) return null;
   const summarize = ACTION_SUMMARIES[resolveT3McpToolName(toolName!) ?? ""];
@@ -600,7 +600,7 @@ export function resolveT3McpSummaryAction(
 export function resolveT3McpToolPresentation(
   toolName: string | null | undefined,
   input?: unknown,
-): T3McpToolPresentation | null {
+): DevBenchMcpToolPresentation | null {
   const definition = resolveT3McpToolDefinition(toolName, input);
   return definition === null ? null : { displayName: definition.displayName, logo: "devbench" };
 }

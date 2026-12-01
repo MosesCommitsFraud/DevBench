@@ -1,9 +1,9 @@
 import { compactT3McpToolOutput } from "@devbench/shared/toolOutput";
 import { describe, expect, it } from "vite-plus/test";
 
-import { summarizeT3ToolCalls, type T3ToolSummaryCall } from "./t3ToolSummary.ts";
+import { summarizeT3ToolCalls, type DevBenchToolSummaryCall } from "./devbenchToolSummary.ts";
 
-function completed(input: unknown, output?: unknown): T3ToolSummaryCall {
+function completed(input: unknown, output?: unknown): DevBenchToolSummaryCall {
   return { input, output, outcome: "completed" };
 }
 
@@ -164,7 +164,7 @@ describe("summarizeT3ToolCalls", () => {
   });
 
   it("excludes failed and unfinished sends even if the provider reports completed", () => {
-    const calls: T3ToolSummaryCall[] = [
+    const calls: DevBenchToolSummaryCall[] = [
       completed({ threadId: "success" }, { messageId: "ok", threadId: "success" }),
       completed(
         { threadId: "failed" },
