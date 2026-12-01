@@ -3,6 +3,7 @@
 # - Check: typecheck, lint and the rendered icons.
 # - Test: unit and browser tests, the server split into shards.
 # - Attribution: commits and the pull request name no AI agent as an author.
+# - Rust desktop shell: fmt, clippy and tests of apps/desktop-tauri/src-tauri, when it changed.
 name: CI
 
 on:
@@ -74,6 +75,61 @@ jobs:
         if: matrix.browser
         run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
       - run: ${{ matrix.run }}
+
+  changes:
+    name: Changed areas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      desktop_tauri: ${{ steps.diff.outputs.desktop_tauri }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        name: Compare with the base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # splash/ is compiled into the shell; .cargo/ holds the repository's Rust flags.
+          paths=(apps/desktop-tauri/src-tauri apps/desktop-tauri/splash .cargo .github/workflows/ci.yml)
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]] ||
+            ! git cat-file -e "$BASE^{commit}" 2> /dev/null || ! git cat-file -e "$HEAD^{commit}" 2> /dev/null; then
+            changed=true
+          elif git diff --quiet "$BASE...$HEAD" -- "${paths[@]}"; then
+            changed=false
+          else
+            changed=true
+          fi
+          echo "desktop_tauri=$changed" >> "$GITHUB_OUTPUT"
+          echo "Tauri desktop shell changed: $changed"
+
+  rust-desktop:
+    name: Rust desktop shell
+    needs: changes
+    if: needs.changes.outputs.desktop_tauri == 'true'
+    # The shell is Windows only for now. Linux would need the WebKitGTK packages and has
+    # platform code (badges, storage) that no build checks yet.
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/desktop-tauri/src-tauri
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-tauri/src-tauri -> target
+      # build.rs falls back to a stub when the bridge script is not built, so no Node is needed.
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
 
   attribution:
     name: Attribution
