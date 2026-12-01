@@ -28,7 +28,7 @@ import {
 import * as HostProcess from "@devbench/shared/HostProcess";
 import { windowsSystem32Path } from "@devbench/shared/windowsSystem";
 import * as KeyedLock from "@devbench/shared/KeyedLock";
-import { parseT3ProjectFile } from "@devbench/shared/devbenchProjectFile";
+import { parseDevBenchProjectFile } from "@devbench/shared/devbenchProjectFile";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
@@ -401,7 +401,7 @@ const make = Effect.gen(function* () {
   // A project that lays its own thread folder out says so in its `devbench.json`.
   const projectFile = (projectRoot: string) =>
     fileSystem.readFileString(path.join(projectRoot, DEVBENCH_PROJECT_FILE_NAME)).pipe(
-      Effect.map(parseT3ProjectFile),
+      Effect.map(parseDevBenchProjectFile),
       Effect.orElseSucceed(() => null),
     );
   const worktreeLayout = (projectRoot: string) =>

@@ -3,7 +3,7 @@ import {
   DEVBENCH_PROJECT_FILE_NAME,
   type DevBenchProjectFile,
 } from "@devbench/contracts";
-import { parseT3ProjectFile } from "@devbench/shared/devbenchProjectFile";
+import { parseDevBenchProjectFile } from "@devbench/shared/devbenchProjectFile";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useMessages } from "gt-react";
@@ -43,7 +43,7 @@ const memberProjectFilesAtom = Atom.family((membersKey: string) => {
         physicalProjectKey,
         data === null || data.exists === false || data.truncated
           ? null
-          : parseT3ProjectFile(data.contents),
+          : parseDevBenchProjectFile(data.contents),
       );
     }
     return files;

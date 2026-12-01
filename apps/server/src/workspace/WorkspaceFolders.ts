@@ -15,7 +15,7 @@ import { splitsSurrogatePair } from "@devbench/shared/assistantCitations";
 import * as HostProcess from "@devbench/shared/HostProcess";
 import { fromLenientJson } from "@devbench/shared/schemaJson";
 import { DEVBENCH_PROJECT_FILE_NAME } from "@devbench/contracts";
-import { parseT3ProjectFile } from "@devbench/shared/devbenchProjectFile";
+import { parseDevBenchProjectFile } from "@devbench/shared/devbenchProjectFile";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -332,7 +332,7 @@ export const discoverFolders = Effect.fn("WorkspaceFolders.discover")(function* 
   const { realPath, ownsHistory } = yield* folderProbes;
   const root = path.resolve(expandHomePath(workspaceRoot.trim(), yield* HostProcess.HomeDirectory));
   const ignored = (
-    parseT3ProjectFile(
+    parseDevBenchProjectFile(
       yield* fileSystem
         .readFileString(path.join(root, DEVBENCH_PROJECT_FILE_NAME))
         .pipe(Effect.orElseSucceed(() => "")),

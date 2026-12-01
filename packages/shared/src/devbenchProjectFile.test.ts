@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
-import { parseT3ProjectFile, DevBenchProjectFileFromJson } from "./devbenchProjectFile.ts";
+import { parseDevBenchProjectFile, DevBenchProjectFileFromJson } from "./devbenchProjectFile.ts";
 
 const decodeJson = Schema.decodeUnknownSync(DevBenchProjectFileFromJson);
 
@@ -20,10 +20,10 @@ describe("DevBenchProjectFileFromJson", () => {
   });
 });
 
-describe("parseT3ProjectFile", () => {
+describe("parseDevBenchProjectFile", () => {
   it("reads project defaults from JSONC with a URL in a block comment", () => {
     expect(
-      parseT3ProjectFile(`{
+      parseDevBenchProjectFile(`{
         /* See https://example.com/schema/devbench.json */
         "defaultThreadEnvMode": "worktree"
       }`),

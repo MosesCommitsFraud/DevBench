@@ -985,7 +985,7 @@ describe("Antigravity served reads", () => {
     );
     expect(devbenchCall.data.rawInput).toEqual({ message: "Hello" });
 
-    const proxiedT3Call = normalizeAntigravityToolCall(
+    const proxiedDevBenchCall = normalizeAntigravityToolCall(
       parseToolUpdate(
         normalizeAntigravitySessionUpdate({
           sessionId: "session-1",
@@ -1004,12 +1004,12 @@ describe("Antigravity served reads", () => {
         }),
       ).toolCall,
     );
-    expect(proxiedT3Call.data.rawInput).toEqual({
+    expect(proxiedDevBenchCall.data.rawInput).toEqual({
       name: "send_to_user",
       arguments: { message: "Hello" },
     });
 
-    const callMcpProxiedT3Call = normalizeAntigravityToolCall(
+    const callMcpProxiedDevBenchCall = normalizeAntigravityToolCall(
       parseToolUpdate(
         normalizeAntigravitySessionUpdate({
           sessionId: "session-1",
@@ -1032,7 +1032,7 @@ describe("Antigravity served reads", () => {
         }),
       ).toolCall,
     );
-    expect(callMcpProxiedT3Call.data.rawInput).toEqual({
+    expect(callMcpProxiedDevBenchCall.data.rawInput).toEqual({
       ServerName: "devbench",
       ToolName: "tool_call",
       Arguments: {

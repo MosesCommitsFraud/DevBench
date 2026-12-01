@@ -44,10 +44,10 @@ import * as HostProcess from "@devbench/shared/HostProcess";
 import { HTML_RENDER_TOOL_NAME } from "@devbench/shared/htmlRender";
 import { modelSelectionsEqual } from "@devbench/shared/model";
 import { type SelfInvocation, selfInvocationArgs } from "@devbench/shared/nodeRuntime";
-import { resolveT3McpToolId } from "@devbench/shared/devbenchMcpToolPresentation";
+import { resolveDevBenchMcpToolId } from "@devbench/shared/devbenchMcpToolPresentation";
 import {
   compactDynamicToolOutput,
-  compactT3McpToolOutput,
+  compactDevBenchMcpToolOutput,
   htmlRenderFromToolItem,
   mcpToolResultOutput,
   omitToolOutputImageData,
@@ -5993,18 +5993,18 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             const input =
               mcpIdentity.input ?? unknownRecord(rawInputRecord?.arguments) ?? rawInputRecord ?? {};
             let output = rawOutput === undefined ? undefined : acpMcpToolCallOutput(rawOutput);
-            const resolvedT3Tool = resolveT3McpToolId(toolName);
-            const isHtmlRender = resolvedT3Tool === HTML_RENDER_TOOL_NAME;
+            const resolvedDevBenchTool = resolveDevBenchMcpToolId(toolName);
+            const isHtmlRender = resolvedDevBenchTool === HTML_RENDER_TOOL_NAME;
             const isError =
               compactDynamicToolOutput(output)?.isError === true ||
               compactDynamicToolOutput(rawOutputRecord?.result)?.isError === true;
             const callInputKey =
-              resolvedT3Tool !== null && !isHtmlRender
-                ? `${toolCall.toolCallId}\0${resolvedT3Tool}\0${McpProviderSessions.hashToolInput(input)}`
+              resolvedDevBenchTool !== null && !isHtmlRender
+                ? `${toolCall.toolCallId}\0${resolvedDevBenchTool}\0${McpProviderSessions.hashToolInput(input)}`
                 : undefined;
             if (
               status === "completed" &&
-              resolvedT3Tool !== null &&
+              resolvedDevBenchTool !== null &&
               callInputKey !== undefined &&
               isError
             ) {
@@ -6028,7 +6028,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               context.claimedToolResults.set(callInputKey, output);
             }
             if (
-              resolvedT3Tool !== null &&
+              resolvedDevBenchTool !== null &&
               (status === "failed" || (status === "completed" && isError))
             ) {
               // A failed call may have completed on DevBench's MCP server before the provider lost its result.
@@ -6041,7 +6041,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   );
                 }
               } else if (callInputKey !== undefined) {
-                const reportedError = compactT3McpToolOutput(resolvedT3Tool, output);
+                const reportedError = compactDevBenchMcpToolOutput(resolvedDevBenchTool, output);
                 context.blockedInputRecoveryKeys.add(callInputKey);
                 // Only drain when the failed call reported an explicit output to match;
                 // a bare failure without output must not consume a sibling's cached record.
@@ -6051,7 +6051,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 ) {
                   const drained = yield* mcpSessions.takeToolResult(
                     context.input.threadId,
-                    resolvedT3Tool,
+                    resolvedDevBenchTool,
                     input,
                     reportedError,
                   );
@@ -6082,11 +6082,11 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             }
             if (
               status === "completed" &&
-              resolvedT3Tool !== null &&
+              resolvedDevBenchTool !== null &&
               callInputKey !== undefined &&
               !isError
             ) {
-              const reportedOutput = compactT3McpToolOutput(resolvedT3Tool, output);
+              const reportedOutput = compactDevBenchMcpToolOutput(resolvedDevBenchTool, output);
               // ACP runtimes may omit or summarize MCP results, including across repeated or
               // interleaved in_progress updates. Claims are keyed by (callId, tool, inputHash).
               const claimedOutput = context.claimedToolResults.get(callInputKey);
@@ -6095,7 +6095,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 if (!context.drainedToolResultKeys.has(callInputKey)) {
                   const drained = yield* mcpSessions.takeToolResult(
                     context.input.threadId,
-                    resolvedT3Tool,
+                    resolvedDevBenchTool,
                     input,
                     reportedOutput,
                   );
@@ -6114,7 +6114,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   context.attemptedInputRecoveryKeys.add(callInputKey);
                   recoveredOutput = yield* mcpSessions.takeToolResult(
                     context.input.threadId,
-                    resolvedT3Tool,
+                    resolvedDevBenchTool,
                     input,
                     undefined,
                   );
@@ -10391,7 +10391,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           const toolExposure = mcpToolExposureMode(flavor.deferMcpTools);
           const instructionState = {
             interactionMode: turnInput.runtimePolicy.interactionMode,
-            hasT3Mcp: mcpSession !== undefined,
+            hasDevBenchMcp: mcpSession !== undefined,
             hasDeviceTools: mcpSession?.capabilities?.has("device") === true,
             ...(toolExposure === undefined ? {} : { toolExposure }),
           } satisfies DevBenchAcpInstructionState;

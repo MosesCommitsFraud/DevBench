@@ -2,7 +2,7 @@ import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
 import {
-  resolveT3McpToolDefinition,
+  resolveDevBenchMcpToolDefinition,
   type DevBenchMcpToolPresentation,
 } from "./devbenchMcpToolPresentation.ts";
 
@@ -121,12 +121,12 @@ const DISPLAY_NAMES: ReadonlyMap<string, string> = new Map([
 ]);
 
 /** @public */
-export function resolveT3McpToolPresentation(
+export function resolveDevBenchMcpToolPresentation(
   toolName: string | null | undefined,
   input?: unknown,
   resolve: MFunctionType = mFallback,
 ): DevBenchMcpToolPresentation | null {
-  const definition = resolveT3McpToolDefinition(toolName, input);
+  const definition = resolveDevBenchMcpToolDefinition(toolName, input);
   if (definition === null) return null;
   const displayName = DISPLAY_NAMES.get(definition.displayName);
   return {

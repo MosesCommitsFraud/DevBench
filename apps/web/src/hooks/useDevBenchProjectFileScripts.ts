@@ -4,7 +4,7 @@ import {
   type DevBenchProjectFile,
   type DevBenchProjectFileScript,
 } from "@devbench/contracts";
-import { parseT3ProjectFile } from "@devbench/shared/devbenchProjectFile";
+import { parseDevBenchProjectFile } from "@devbench/shared/devbenchProjectFile";
 
 import { useProjectFileQuery } from "~/components/files/projectFilesQueryState";
 
@@ -38,7 +38,7 @@ export function useDevBenchProjectFileState(
       refresh,
     } as const;
   }
-  const file = parseT3ProjectFile(contents);
+  const file = parseDevBenchProjectFile(contents);
   if (file === null) {
     return { status: "invalid", file: null, scripts: NO_SCRIPTS, refresh } as const;
   }

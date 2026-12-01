@@ -564,7 +564,7 @@ export const parseResolvedPath = (stdout: string): string | null => {
 };
 
 // Relative values are ignored: the runtime scripts and the server would resolve them from different cwds.
-export const parseT3Home = (stdout: string): string | null =>
+export const parseDevBenchHome = (stdout: string): string | null =>
   parseAbsolutePathField(stdout, "devbenchHome");
 
 const formatMissingToolsReason = (
@@ -628,7 +628,7 @@ const probeWslRuntimeImpl = Effect.fn("DesktopWslEnvironment.probeWslRuntimeImpl
       reason: "WSL login-shell PATH could not be resolved during backend preflight.",
     } as const;
   }
-  return { ok: true, resolvedPath, devbenchHome: parseT3Home(probe.stdout) } as const;
+  return { ok: true, resolvedPath, devbenchHome: parseDevBenchHome(probe.stdout) } as const;
 });
 
 const ensureNodePtyImpl = Effect.fn("DesktopWslEnvironment.ensureNodePtyImpl")(function* (
@@ -648,7 +648,7 @@ const ensureNodePtyImpl = Effect.fn("DesktopWslEnvironment.ensureNodePtyImpl")(f
   );
   const nodePath = parseNodePath(probe.stdout);
   const resolvedPath = parseResolvedPath(probe.stdout);
-  const devbenchHome = parseT3Home(probe.stdout);
+  const devbenchHome = parseDevBenchHome(probe.stdout);
 
   const transportFailureReason = formatWslShellTransportFailureReason(probe.transportFailure);
   if (transportFailureReason !== null) {

@@ -16,7 +16,7 @@ import {
   toolOutputImageBlocks,
   toolOutputImages,
 } from "@devbench/shared/toolOutput";
-import { resolveT3McpToolId } from "@devbench/shared/devbenchMcpToolPresentation";
+import { resolveDevBenchMcpToolId } from "@devbench/shared/devbenchMcpToolPresentation";
 import { replaceThreadLinks, threadLinkCandidates } from "@devbench/shared/threadLinks";
 import * as DateTime from "effect/DateTime";
 
@@ -28,7 +28,7 @@ export function threadReadTarget(
 ) {
   if (
     item?.type !== "dynamic_tool" ||
-    resolveT3McpToolId(item.toolName) !== "devbench_thread_read"
+    resolveDevBenchMcpToolId(item.toolName) !== "devbench_thread_read"
   ) {
     return null;
   }

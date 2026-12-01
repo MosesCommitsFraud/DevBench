@@ -80,7 +80,7 @@ Investigate with read-only actions and do not edit files or otherwise execute th
 
 export interface DevBenchAcpInstructionState {
   readonly interactionMode: ProviderInteractionMode;
-  readonly hasT3Mcp: boolean;
+  readonly hasDevBenchMcp: boolean;
   readonly hasDeviceTools: boolean;
   readonly toolExposure?: McpToolExposureMode | undefined;
 }
@@ -95,7 +95,7 @@ export function devbenchAcpPromptWithInstructions(input: {
   if (input.prompt.trimStart().startsWith("/")) return input.prompt;
   if (
     input.previousState?.interactionMode === input.state.interactionMode &&
-    input.previousState.hasT3Mcp === input.state.hasT3Mcp &&
+    input.previousState.hasDevBenchMcp === input.state.hasDevBenchMcp &&
     input.previousState.hasDeviceTools === input.state.hasDeviceTools &&
     input.previousState.toolExposure === input.state.toolExposure
   ) {
@@ -105,7 +105,7 @@ export function devbenchAcpPromptWithInstructions(input: {
     input.state.interactionMode === "plan"
       ? DEVBENCH_ACP_PLAN_MODE_INSTRUCTIONS
       : DEVBENCH_ACP_DEFAULT_MODE_INSTRUCTIONS,
-    ...(input.state.hasT3Mcp
+    ...(input.state.hasDevBenchMcp
       ? [
           DEVBENCH_BROWSER_TOOL_INSTRUCTIONS.trim(),
           ...(input.state.hasDeviceTools ? [DEVBENCH_DEVICE_TOOL_INSTRUCTIONS] : []),
@@ -125,14 +125,14 @@ const orchestrationInstructions = (hasDeviceTools: boolean) =>
     ? `${DEVBENCH_ORCHESTRATION_INSTRUCTIONS}\n${DEVBENCH_DEVICE_TOOL_INSTRUCTIONS}\n`
     : DEVBENCH_ORCHESTRATION_INSTRUCTIONS;
 
-function prependT3OrchestrationInstructions(prompt: string, instructions: string): string {
+function prependDevBenchOrchestrationInstructions(prompt: string, instructions: string): string {
   return `<devbench_code_orchestration_instructions>${instructions.trim()}</devbench_code_orchestration_instructions>\n\n<user_request>\n${prompt}\n</user_request>`;
 }
 
 /** For providers whose instructions ride on the prompt, so a compacted conversation loses them. */
 export function devbenchOrchestrationPrompt(input: {
   readonly prompt: string;
-  readonly hasT3Mcp: boolean;
+  readonly hasDevBenchMcp: boolean;
   readonly hasDeviceTools: boolean;
   readonly orchestrationDelivered: boolean;
   readonly deviceInstructionsDelivered: boolean;
@@ -140,7 +140,7 @@ export function devbenchOrchestrationPrompt(input: {
   readonly providerInstructions?: string;
   readonly providerInstructionsDelivered?: boolean;
 }): string {
-  if (!input.hasT3Mcp) return input.prompt;
+  if (!input.hasDevBenchMcp) return input.prompt;
   const instructions = [
     !input.orchestrationDelivered
       ? orchestrationInstructions(input.hasDeviceTools)
@@ -151,12 +151,12 @@ export function devbenchOrchestrationPrompt(input: {
   ].flatMap((part) => (part === undefined ? [] : [part.trim()]));
   return instructions.length === 0
     ? input.prompt
-    : prependT3OrchestrationInstructions(input.prompt, instructions.join("\n\n"));
+    : prependDevBenchOrchestrationInstructions(input.prompt, instructions.join("\n\n"));
 }
 
 export function devbenchOrchestrationSystemPrompt(
-  hasT3Mcp: boolean,
+  hasDevBenchMcp: boolean,
   hasDeviceTools: boolean,
 ): string | undefined {
-  return hasT3Mcp ? orchestrationInstructions(hasDeviceTools) : undefined;
+  return hasDevBenchMcp ? orchestrationInstructions(hasDeviceTools) : undefined;
 }

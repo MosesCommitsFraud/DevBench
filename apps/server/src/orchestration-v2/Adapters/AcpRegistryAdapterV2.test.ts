@@ -1767,7 +1767,11 @@ describe("AcpRegistryAdapterV2", () => {
               ordinal === 1
                 ? devbenchAcpPromptWithInstructions({
                     prompt: "test prompt",
-                    state: { interactionMode: "default", hasT3Mcp: false, hasDeviceTools: false },
+                    state: {
+                      interactionMode: "default",
+                      hasDevBenchMcp: false,
+                      hasDeviceTools: false,
+                    },
                   })
                 : "test prompt",
           },

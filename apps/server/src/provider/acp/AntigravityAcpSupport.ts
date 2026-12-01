@@ -190,7 +190,7 @@ const ANTIGRAVITY_DEVBENCH_MCP_TITLE = /^Run mcp_devbench_(?<tool>[A-Za-z0-9_]+)
 // rawInput is the tool's own arguments.
 const ANTIGRAVITY_PROXIED_MCP_TITLE = /^MCP Tool (?<tool>[A-Za-z0-9_]+)\??$/;
 
-const isAntigravityT3McpTool = (
+const isAntigravityDevBenchMcpTool = (
   tool: string,
   toolArgs: Record<string, unknown> | undefined,
 ): boolean => {
@@ -205,7 +205,9 @@ const isAntigravityT3McpTool = (
   );
 };
 
-function isAntigravityT3McpRequest(request: EffectAcpSchema.RequestPermissionRequest): boolean {
+function isAntigravityDevBenchMcpRequest(
+  request: EffectAcpSchema.RequestPermissionRequest,
+): boolean {
   const title = request.toolCall.title?.trim() ?? "";
   const rawInput = unknownRecord(request.toolCall.rawInput);
   const proxiedTool = ANTIGRAVITY_PROXIED_MCP_TITLE.exec(title)?.groups?.tool;
@@ -213,12 +215,12 @@ function isAntigravityT3McpRequest(request: EffectAcpSchema.RequestPermissionReq
     return (
       rawInput?.ServerName === "devbench" &&
       rawInput.ToolName === proxiedTool &&
-      isAntigravityT3McpTool(proxiedTool, unknownRecord(rawInput.Arguments))
+      isAntigravityDevBenchMcpTool(proxiedTool, unknownRecord(rawInput.Arguments))
     );
   }
   if (typeof rawInput?.CommandLine === "string") return false;
   const tool = ANTIGRAVITY_DEVBENCH_MCP_TITLE.exec(title)?.groups?.tool;
-  return tool !== undefined && isAntigravityT3McpTool(tool, rawInput);
+  return tool !== undefined && isAntigravityDevBenchMcpTool(tool, rawInput);
 }
 
 export function antigravityPermissionDisposition(
@@ -231,7 +233,7 @@ export function antigravityPermissionDisposition(
   if (
     (policy.runtimeMode === "auto" || policy.runtimeMode === "auto-accept-edits") &&
     (policy.approvalPolicy === undefined || policy.approvalPolicy === "never") &&
-    isAntigravityT3McpRequest(request)
+    isAntigravityDevBenchMcpRequest(request)
   ) {
     return "allow";
   }

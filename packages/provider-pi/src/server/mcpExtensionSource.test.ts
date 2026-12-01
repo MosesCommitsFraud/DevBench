@@ -7,7 +7,10 @@ import * as NodeVM from "node:vm";
 import { assert, describe, it } from "@effect/vitest";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@devbench/provider-core/server/runtimeInstructions";
 
-import { PI_DEVBENCH_MCP_EXTENSION_SOURCE, PI_DEVBENCH_SERVICE_TIER_COMMAND } from "./mcpExtensionSource.ts";
+import {
+  PI_DEVBENCH_MCP_EXTENSION_SOURCE,
+  PI_DEVBENCH_SERVICE_TIER_COMMAND,
+} from "./mcpExtensionSource.ts";
 import { loadMcpBridge } from "./mcpBridge.testkit.ts";
 
 type RequestHook = (
@@ -39,7 +42,7 @@ async function loadHooks(
       "async function",
     ),
   );
-  await NodeVM.runInNewContext(`${source}\nt3McpExtension(pi)`, {
+  await NodeVM.runInNewContext(`${source}\ndevbenchMcpExtension(pi)`, {
     process: { env: {}, argv },
     Buffer,
     NodeFSP,
@@ -568,7 +571,7 @@ describe("Pi tool discovery permissions", () => {
         "async function",
       ),
     );
-    await NodeVM.runInNewContext(`${source}\nt3McpExtension(pi)`, {
+    await NodeVM.runInNewContext(`${source}\ndevbenchMcpExtension(pi)`, {
       process: { env: { DEVBENCH_PI_RUNTIME_MODE: "approval-required" } },
       pi: {
         on: (name: string, handler: ToolCallHook) => {
@@ -644,7 +647,7 @@ async function loadRequestHook() {
       "async function",
     ),
   );
-  await NodeVM.runInNewContext(`${source}\nt3McpExtension(pi)`, {
+  await NodeVM.runInNewContext(`${source}\ndevbenchMcpExtension(pi)`, {
     process: { env: {} },
     pi: {
       on: (name: string, handler: RequestHook) => handlers.set(name, handler),

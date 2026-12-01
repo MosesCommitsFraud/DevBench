@@ -5,7 +5,7 @@ import * as NodeOS from "node:os";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NetService from "@devbench/shared/Net";
-import { resolveGitWorktreePath, resolveWorktreeT3Home } from "@devbench/shared/devHome";
+import { resolveGitWorktreePath, resolveWorktreeDevBenchHome } from "@devbench/shared/devHome";
 import * as HostProcess from "@devbench/shared/HostProcess";
 import { resolveSpawnCommand } from "@devbench/shared/shell";
 import * as Config from "effect/Config";
@@ -808,11 +808,11 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
   // A dev server started inside a worktree defaults to that worktree's own
   // (gitignored) `.devbench` — see @devbench/shared/devHome for why this must
   // outrank an ambient DEVBENCH_HOME. `--home-dir` still wins.
-  const worktreeHome = yield* resolveWorktreeT3Home(yield* HostProcess.WorkingDirectory);
+  const worktreeHome = yield* resolveWorktreeDevBenchHome(yield* HostProcess.WorkingDirectory);
   // Trim before choosing: `--home-dir ""` is not a selection, and treating it
   // as one would skip the worktree default and land on the shared home —
   // exactly the outcome this precedence exists to prevent.
-  const resolvedT3Home =
+  const resolvedDevBenchHome =
     (input.devbenchHome?.trim() || undefined) ??
     worktreeHome ??
     (hostEnvironment.DEVBENCH_HOME?.trim() || undefined);
@@ -821,7 +821,7 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
     baseEnv: hostEnvironment,
     serverOffset,
     webOffset,
-    devbenchHome: resolvedT3Home,
+    devbenchHome: resolvedDevBenchHome,
     browser: input.browser,
     autoBootstrapProjectFromCwd: input.autoBootstrapProjectFromCwd,
     logWebSocketEvents: input.logWebSocketEvents,

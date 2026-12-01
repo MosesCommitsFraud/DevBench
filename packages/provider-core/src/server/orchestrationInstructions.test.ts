@@ -50,7 +50,7 @@ describe("DevBench device instructions", () => {
     const firstRun = (hasDeviceTools: boolean) =>
       devbenchOrchestrationPrompt({
         prompt: "Check the login screen.",
-        hasT3Mcp: true,
+        hasDevBenchMcp: true,
         hasDeviceTools,
         orchestrationDelivered: false,
         deviceInstructionsDelivered: false,
@@ -61,7 +61,7 @@ describe("DevBench device instructions", () => {
     const laterRun = (deviceInstructionsDelivered: boolean) =>
       devbenchOrchestrationPrompt({
         prompt: "Check the login screen.",
-        hasT3Mcp: true,
+        hasDevBenchMcp: true,
         hasDeviceTools: true,
         orchestrationDelivered: true,
         deviceInstructionsDelivered,
@@ -74,7 +74,7 @@ describe("DevBench device instructions", () => {
     const providerRun = (providerInstructionsDelivered: boolean) =>
       devbenchOrchestrationPrompt({
         prompt: "Check the login screen.",
-        hasT3Mcp: true,
+        hasDevBenchMcp: true,
         hasDeviceTools: false,
         orchestrationDelivered: true,
         deviceInstructionsDelivered: false,
@@ -87,7 +87,11 @@ describe("DevBench device instructions", () => {
   });
 
   it("reach ACP agents again when device access changes mid-thread", () => {
-    const state = { interactionMode: "default", hasT3Mcp: true, hasDeviceTools: false } as const;
+    const state = {
+      interactionMode: "default",
+      hasDevBenchMcp: true,
+      hasDeviceTools: false,
+    } as const;
     const withDevices = devbenchAcpPromptWithInstructions({
       prompt: "Check the login screen.",
       state: { ...state, hasDeviceTools: true },

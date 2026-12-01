@@ -11,8 +11,8 @@ import {
 } from "@devbench/contracts";
 import type { ToolCallVisibility } from "@devbench/contracts/settings";
 import {
-  resolveT3McpSummaryAction,
-  resolveT3McpToolDefinition,
+  resolveDevBenchMcpSummaryAction,
+  resolveDevBenchMcpToolDefinition,
   type DevBenchMcpToolDefinition,
   type DevBenchMcpToolSummaryAction,
 } from "@devbench/shared/devbenchMcpToolPresentation";
@@ -29,7 +29,7 @@ import {
 import { toolOutputIndicatesFailure } from "@devbench/shared/toolOutput";
 
 import {
-  summarizeT3ToolCalls,
+  summarizeDevBenchToolCalls,
   devbenchToolOutcomeLabel,
   devbenchToolResultIndicatesFailure,
   type DevBenchToolSummaryCall,
@@ -154,7 +154,7 @@ function workEntryToolName(
     return `${data.server}.${data.tool}`;
   }
   if (typeof data?.toolName === "string") return data.toolName;
-  return resolveT3McpToolDefinition(entry.toolTitle) ? entry.toolTitle : entry.label;
+  return resolveDevBenchMcpToolDefinition(entry.toolTitle) ? entry.toolTitle : entry.label;
 }
 
 function workEntryToolInput(
@@ -187,7 +187,7 @@ function devbenchToolStatusKey(status: string | undefined) {
     : "other";
 }
 
-function resolveT3McpToolPresentation(
+function resolveDevBenchMcpToolPresentation(
   definition: DevBenchMcpToolDefinition | null,
   status: string | undefined,
   data: unknown,
@@ -306,14 +306,14 @@ export function resolveWorkEntryToolPresentation(
   fallbackStatus?: "inProgress" | "completed",
   resolve: MFunctionType = mFallback,
 ) {
-  const definition = resolveT3McpToolDefinition(
+  const definition = resolveDevBenchMcpToolDefinition(
     workEntryToolName(entry),
     workEntryToolInput(entry),
   );
   const output = workEntryToolOutput(entry);
   const failed = definition !== null && devbenchToolResultIndicatesFailure(output);
   const status = entry.toolLifecycleStatus ?? fallbackStatus;
-  const presentation = resolveT3McpToolPresentation(
+  const presentation = resolveDevBenchMcpToolPresentation(
     definition,
     failed ? "failed" : status,
     entry.toolData,
@@ -359,7 +359,7 @@ function workEntryIndicatesToolFailureFromOutput(
   // "that exit code 2 is expected" as a failed tool.
   if (!workLogEntryIsToolLike(entry) || entry.itemType === "reasoning") return false;
   if (
-    resolveT3McpToolDefinition(workEntryToolName(entry)) &&
+    resolveDevBenchMcpToolDefinition(workEntryToolName(entry)) &&
     devbenchToolResultIndicatesFailure(workEntryToolOutput(entry))
   ) {
     return true;
@@ -815,7 +815,7 @@ export function summarizeToolGroup(
   >();
   const sources = new Map<string, ToolActivitySource>();
   for (const entry of entries) {
-    const devbenchAction = resolveT3McpSummaryAction(
+    const devbenchAction = resolveDevBenchMcpSummaryAction(
       workEntryToolName(entry),
       devbenchToolSummaryCall(entry).input,
     );
@@ -834,7 +834,7 @@ export function summarizeToolGroup(
     count: group.entries.length,
     priority: summaryActionPriority(action),
     ...(group.devbenchAction
-      ? summarizeT3ToolCalls(
+      ? summarizeDevBenchToolCalls(
           group.devbenchAction,
           group.entries.map(devbenchToolSummaryCall),
           resolve,
@@ -872,7 +872,7 @@ export function summarizeToolGroup(
   const sourcedCount = entries.filter(
     (entry) =>
       entry.toolSource !== undefined &&
-      resolveT3McpToolDefinition(workEntryToolName(entry)) === null,
+      resolveDevBenchMcpToolDefinition(workEntryToolName(entry)) === null,
   ).length;
   const remainingCount =
     entries.length - sourcedCount - selected.reduce((count, group) => count + group.count, 0);

@@ -1121,12 +1121,12 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
         });
 
         const mcpSession = yield* mcpSessions.read(input.threadId);
-        const hasT3Mcp = mcpSession !== undefined && !connection.external;
+        const hasDevBenchMcp = mcpSession !== undefined && !connection.external;
         const orchestrationSystemPrompt = devbenchOrchestrationSystemPrompt(
-          hasT3Mcp,
+          hasDevBenchMcp,
           mcpSession?.capabilities?.has("device") === true,
         );
-        if (hasT3Mcp) {
+        if (hasDevBenchMcp) {
           yield* OpenCodeRuntime.runOpenCodeSdk("mcp.add", () =>
             client.mcp.add({
               name: "devbench",

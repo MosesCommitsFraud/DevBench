@@ -411,12 +411,12 @@ describe("DesktopBackendConfiguration", () => {
           legacyCleanupCount += 1;
         }),
         wsl: () => ({
-          prepareRuntime: (_distro, archive, archiveT3Home) => {
+          prepareRuntime: (_distro, archive, archiveDevBenchHome) => {
             observedArchives.push({
               windowsArchivePath: archive.windowsPath,
               runtimeId: archive.runtimeId,
               sha256: archive.sha256,
-              devbenchHome: archiveT3Home,
+              devbenchHome: archiveDevBenchHome,
             });
             return { ok: true, linuxAppRoot };
           },
@@ -463,7 +463,7 @@ describe("DesktopBackendConfiguration", () => {
           ]);
           assert.notInclude(config.args, "/usr/bin/node");
           assert.equal(config.wslRuntimeId, `sha256-${archiveHash}`);
-          assert.equal(config.wslT3Home, devbenchHome);
+          assert.equal(config.wslDevBenchHome, devbenchHome);
           assert.equal(legacyCleanupCount, 1);
           assert.isTrue(Option.isNone(config.preflightFailure));
         }),

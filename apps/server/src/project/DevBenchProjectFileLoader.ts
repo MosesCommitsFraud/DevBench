@@ -9,7 +9,7 @@ import * as Schema from "effect/Schema";
 import { DEVBENCH_PROJECT_FILE_NAME, type DevBenchProjectFile } from "@devbench/contracts";
 import { DevBenchProjectFileFromJson } from "@devbench/shared/devbenchProjectFile";
 
-const decodeT3ProjectFileJson = Schema.decodeEffect(DevBenchProjectFileFromJson);
+const decodeDevBenchProjectFileJson = Schema.decodeEffect(DevBenchProjectFileFromJson);
 
 export class DevBenchProjectFileLoadError extends Schema.TaggedError<DevBenchProjectFileLoadError>()(
   "DevBenchProjectFileLoadError",
@@ -33,7 +33,7 @@ export class DevBenchProjectFileLoader extends Context.Service<
   }
 >()("devbench/project/DevBenchProjectFileLoader") {}
 
-const logT3ProjectFileLoadError = (error: DevBenchProjectFileLoadError) =>
+const logDevBenchProjectFileLoadError = (error: DevBenchProjectFileLoadError) =>
   Effect.logWarning(error).pipe(
     Effect.annotateLogs({
       operation: error.operation,
@@ -58,7 +58,7 @@ export const make = Effect.gen(function* () {
         PlatformError: (error) =>
           error.reason._tag === "NotFound"
             ? Effect.succeed(Option.none<string>())
-            : logT3ProjectFileLoadError(
+            : logDevBenchProjectFileLoadError(
                 new DevBenchProjectFileLoadError({
                   operation: "read",
                   workspaceRoot,
@@ -71,11 +71,11 @@ export const make = Effect.gen(function* () {
     if (Option.isNone(raw)) {
       return Option.none<DevBenchProjectFile>();
     }
-    return yield* decodeT3ProjectFileJson(raw.value).pipe(
+    return yield* decodeDevBenchProjectFileJson(raw.value).pipe(
       Effect.asSome,
       Effect.catchTags({
         SchemaError: (error) =>
-          logT3ProjectFileLoadError(
+          logDevBenchProjectFileLoadError(
             new DevBenchProjectFileLoadError({
               operation: "decode",
               workspaceRoot,

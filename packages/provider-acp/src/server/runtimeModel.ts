@@ -1148,7 +1148,7 @@ const ANTIGRAVITY_TOOL_TITLE = /^Run(?:ning)? (?<name>[^\s?]+)\??$/;
 
 const DEVBENCH_MCP_TOOL_CALL_PROXY = "tool_call";
 
-function unwrapT3ToolCallProxy(
+function unwrapDevBenchToolCallProxy(
   identity: AcpMcpToolCallIdentity,
   rawInput: Record<string, unknown> | undefined,
 ): AcpMcpToolCallIdentity {
@@ -1190,7 +1190,7 @@ export function extractMcpToolCallIdentity(
   const server = typeof rawInput?.server === "string" ? rawInput.server.trim() : "";
   const tool = typeof rawInput?.tool === "string" ? rawInput.tool.trim() : "";
   if (meta?.is_mcp_tool_call === true && server.length > 0 && tool.length > 0) {
-    return unwrapT3ToolCallProxy({ server, tool }, rawInput);
+    return unwrapDevBenchToolCallProxy({ server, tool }, rawInput);
   }
   // Antigravity reaches MCP tools its context budget left out through call_mcp_tool, an execute
   // call titled "MCP Tool <tool>" whose rawInput names the server, tool, and arguments.
@@ -1198,7 +1198,7 @@ export function extractMcpToolCallIdentity(
   const proxiedTool = typeof rawInput?.ToolName === "string" ? rawInput.ToolName.trim() : "";
   if (proxiedServer.length > 0 && proxiedTool.length > 0) {
     const input = isRecord(rawInput?.Arguments) ? rawInput.Arguments : undefined;
-    return unwrapT3ToolCallProxy(
+    return unwrapDevBenchToolCallProxy(
       { server: proxiedServer, tool: proxiedTool, ...(input === undefined ? {} : { input }) },
       input,
     );
@@ -1229,7 +1229,7 @@ export function extractMcpToolCallIdentity(
       metaToolName.endsWith(`_${DEVBENCH_MCP_TOOL_CALL_PROXY}`) ||
       metaToolName.endsWith(`.${DEVBENCH_MCP_TOOL_CALL_PROXY}`)
     ) {
-      return unwrapT3ToolCallProxy(
+      return unwrapDevBenchToolCallProxy(
         { server: "devbench", tool: DEVBENCH_MCP_TOOL_CALL_PROXY },
         rawInput,
       );
@@ -1294,7 +1294,7 @@ export function extractMcpToolCallIdentity(
     const qualifiedMatch =
       DEVBENCH_MCP_TITLE_CALL.exec(name) ?? DEVBENCH_MCP_TITLE_SUFFIX_CALL.exec(name);
     if (qualifiedMatch?.groups?.tool === DEVBENCH_MCP_TOOL_CALL_PROXY) {
-      return unwrapT3ToolCallProxy(
+      return unwrapDevBenchToolCallProxy(
         { server: "devbench", tool: DEVBENCH_MCP_TOOL_CALL_PROXY },
         rawInput,
       );
@@ -1315,7 +1315,7 @@ export function extractMcpToolCallIdentity(
     const match = ACP_MCP_FALLBACK_CALL.exec(command);
     if (match?.[1] !== undefined) {
       const input = acpMcpFallbackInput(match[2]);
-      return unwrapT3ToolCallProxy(
+      return unwrapDevBenchToolCallProxy(
         { server: "devbench", tool: match[1], ...(input === undefined ? {} : { input }) },
         input,
       );

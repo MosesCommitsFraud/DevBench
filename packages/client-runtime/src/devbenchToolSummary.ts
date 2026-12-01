@@ -98,7 +98,7 @@ export function devbenchToolOutcomeLabel(
           : Array.isArray(output?.checks) &&
             (output.checks.length === 0 ||
               output.checks.some((check) => asRecord(check)?.rerun !== true));
-  return contradicted ? summarizeT3ToolCalls(action, [call], resolve).label : undefined;
+  return contradicted ? summarizeDevBenchToolCalls(action, [call], resolve).label : undefined;
 }
 
 function countEntities(ids: ReadonlyArray<string | undefined>): number {
@@ -127,7 +127,7 @@ function pullRequestCount(
   return count;
 }
 
-export function summarizeT3ToolCalls(
+export function summarizeDevBenchToolCalls(
   action: DevBenchMcpToolSummaryAction,
   calls: ReadonlyArray<DevBenchToolSummaryCall>,
   resolve: MFunctionType = mFallback,

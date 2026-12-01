@@ -2,15 +2,15 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   DEVBENCH_MCP_TOOL_NAMES,
-  resolveT3McpSummaryAction,
-  resolveT3McpToolDefinition,
-  resolveT3McpToolPresentation,
+  resolveDevBenchMcpSummaryAction,
+  resolveDevBenchMcpToolDefinition,
+  resolveDevBenchMcpToolPresentation,
 } from "./devbenchMcpToolPresentation.ts";
 
-describe("resolveT3McpToolPresentation", () => {
+describe("resolveDevBenchMcpToolPresentation", () => {
   it("recognizes every DevBench tool across provider prefixes and completion suffixes", () => {
     for (const tool of DEVBENCH_MCP_TOOL_NAMES) {
-      const presentation = resolveT3McpToolPresentation(tool);
+      const presentation = resolveDevBenchMcpToolPresentation(tool);
       for (const prefix of [
         "mcp__devbench__",
         "mcp__devbench-direct__",
@@ -24,46 +24,53 @@ describe("resolveT3McpToolPresentation", () => {
         "DevBench ",
         "devbench · ",
       ]) {
-        expect(resolveT3McpToolPresentation(`${prefix}${tool} completed`), tool).toEqual(
+        expect(resolveDevBenchMcpToolPresentation(`${prefix}${tool} completed`), tool).toEqual(
           presentation,
         );
       }
-      expect(resolveT3McpToolPresentation(`mcp__another-server__${tool}`), tool).toBeNull();
+      expect(resolveDevBenchMcpToolPresentation(`mcp__another-server__${tool}`), tool).toBeNull();
     }
   });
 
   it("matches OpenCode 2's per-thread server names, whose thread ids hold underscores", () => {
     expect(
-      resolveT3McpToolPresentation("devbench-thread_opencode2-adapter_delegate_task")?.displayName,
+      resolveDevBenchMcpToolPresentation("devbench-thread_opencode2-adapter_delegate_task")
+        ?.displayName,
     ).toBe("Delegate a child task");
-    expect(resolveT3McpToolPresentation("devbench-thread_opencode2-adapter_not_a_tool")).toBeNull();
+    expect(
+      resolveDevBenchMcpToolPresentation("devbench-thread_opencode2-adapter_not_a_tool"),
+    ).toBeNull();
   });
 });
 
-describe("resolveT3McpToolDefinition", () => {
+describe("resolveDevBenchMcpToolDefinition", () => {
   it("labels an action tool call as the action it ran", () => {
     expect(
-      resolveT3McpToolDefinition("mcp__devbench__preview_act", { action: "type" })?.labels,
-    ).toEqual(resolveT3McpToolDefinition("preview_type")?.labels);
+      resolveDevBenchMcpToolDefinition("mcp__devbench__preview_act", { action: "type" })?.labels,
+    ).toEqual(resolveDevBenchMcpToolDefinition("preview_type")?.labels);
     expect(
-      resolveT3McpToolDefinition("devbench_thread_transfer", { action: "fork" })?.displayName,
-    ).toBe(resolveT3McpToolDefinition("devbench_thread_fork")?.displayName);
-    expect(resolveT3McpToolDefinition("preview_act", { action: "unknown" })?.labels[2]).toBe(
+      resolveDevBenchMcpToolDefinition("devbench_thread_transfer", { action: "fork" })?.displayName,
+    ).toBe(resolveDevBenchMcpToolDefinition("devbench_thread_fork")?.displayName);
+    expect(resolveDevBenchMcpToolDefinition("preview_act", { action: "unknown" })?.labels[2]).toBe(
       "Used",
     );
   });
 });
 
-describe("resolveT3McpSummaryAction", () => {
+describe("resolveDevBenchMcpSummaryAction", () => {
   it("summarizes an action tool by the action each call ran", () => {
-    expect(resolveT3McpSummaryAction("mcp__devbench__devbench_queue", { action: "list" })).toBe(
-      "queue-list",
+    expect(
+      resolveDevBenchMcpSummaryAction("mcp__devbench__devbench_queue", { action: "list" }),
+    ).toBe("queue-list");
+    expect(resolveDevBenchMcpSummaryAction("devbench_queue", { action: "edit" })).toBe(
+      "queue-edit",
     );
-    expect(resolveT3McpSummaryAction("devbench_queue", { action: "edit" })).toBe("queue-edit");
-    expect(resolveT3McpSummaryAction("devbench_thread_transfer", { action: "status" })).toBe(
+    expect(resolveDevBenchMcpSummaryAction("devbench_thread_transfer", { action: "status" })).toBe(
       "thread-transfers",
     );
-    expect(resolveT3McpSummaryAction("devbench_thread_configure", {})).toBe("thread-configuration");
-    expect(resolveT3McpSummaryAction("delegate_task", { task: "x" })).toBe("delegate");
+    expect(resolveDevBenchMcpSummaryAction("devbench_thread_configure", {})).toBe(
+      "thread-configuration",
+    );
+    expect(resolveDevBenchMcpSummaryAction("delegate_task", { task: "x" })).toBe("delegate");
   });
 });
