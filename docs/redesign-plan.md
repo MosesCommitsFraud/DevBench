@@ -38,7 +38,8 @@ Ziel: den Server per Wake-on-LAN starten; Agents bedienen den Server und die Win
 - **Einstellung `machines`** (`packages/contracts/src/machine.ts`): id, Name, SSH (Ziel, Port,
   Schlüsseldatei, Jump-Host), Wake-on-LAN (MAC, Broadcast, Port), libvirt-URI, VMs (Domain, Name,
   Gast mit OS, Adresse, SSH-Benutzer/-Port/-Schlüssel) und je Maschine der Agent-Zugriff als drei
-  Schalter `see`/`exec`/`power`, alle standardmäßig aus. Oberfläche: **Einstellungen → Maschinen**.
+  Schalter `see`/`exec`/`power`, alle standardmäßig aus (Phase 2 ergänzt `control`). Oberfläche:
+  **Einstellungen → Maschinen**.
 - **`MachineService`** (`apps/server/src/machine/`): Wake-on-LAN über `node:dgram` (wartet danach
   begrenzt, bis SSH antwortet), Status per SSH-Skript (Uptime, Last, Speicher, Platte,
   `virsh list --all`), Befehle per SSH (Ausgabe auf 100 KiB je Strom begrenzt), im Gast über den
@@ -52,8 +53,33 @@ Ziel: den Server per Wake-on-LAN starten; Agents bedienen den Server und die Win
 - **Anzeige:** Knopf **Maschinen** in der Sidebar-Fußleiste mit Status, Aufwecken und VMs
   starten/herunterfahren.
 
-**Phase 2 (offen):** VNC über einen SSH-Tunnel (Passwort als Settings-Secret), eigener
-Desktop-Viewer im rechten Panel (Bildstrom plus Maus/Tastatur, "Steuerung übernehmen" wie beim
-Browser) und ein Tool `vm_act` (Klick, Ziehen, Scrollen, Tippen, Tasten).
+**Phase 2 (fertig):**
+
+- **Einstellung je VM `display`:** `libvirt` (QEMU-eigene VNC-Anzeige, ohne Port per
+  `virsh domdisplay --type vnc` gefunden) oder `guest` (VNC-Server im Gast, standardmäßig an der
+  Gastadresse, Port 5900); Host und Port optional und streng geprüft, das Passwort ist ein
+  Settings-Secret (`settingsSecret`, Secret-Store oder Secret-Provider; geht nie an Clients und wird
+  verworfen, wenn sich das Ziel ändert). Neuer Agent-Schalter `control` (Maus/Tastatur), aus.
+- **RFB-Client** (`apps/server/src/machine/vnc/`): Verbindung per `ssh -W host:port` über den
+  Server (stdin/stdout als Socket; anders als `-L` ohne lokalen Port, den andere Prozesse erreichen
+  könnten). RFB 3.3/3.7/3.8, Sicherheit None und VNC-Authentifizierung (DES mit bitgespiegeltem
+  Schlüssel; OpenSSL 3 hat DES oft nicht mehr, daher ein kleines eigenes DES mit Testvektoren),
+  32-Bit-True-Color, Raw, CopyRect und DesktopSize, Zeiger- und Tasten-Events mit X11-Keysyms.
+  `VncDisplay` hält eine Verbindung je VM und schließt sie nach 2 Minuten ohne Nutzung.
+- **`MachineService`:** `vmCapture` (VNC, bei Fehler `virsh screenshot`), `vmInput` (move, click,
+  drag, scroll, type, key, wait; Koordinaten in Pixeln des letzten Screenshots, auf den Bildschirm
+  zurückgerechnet), `displayFrame`/`displayInput`/`displayControl` für den Viewer. Wer steuert:
+  ein Viewer nach "Steuerung übernehmen" (Lease, die jeder Frame-Abruf verlängert; Agent-Eingaben
+  werden dann abgelehnt), sonst zeigt der Viewer, wenn ein Agent gerade handelt.
+- **MCP:** `vm_act` (Bild-Tool, braucht `control`; das Bild danach braucht zusätzlich `see`),
+  `vm_screenshot` nimmt VNC, wenn eingerichtet.
+- **Viewer:** Tab im rechten Panel (`machine`-Fläche) oder Dialog, wo kein Thread offen ist;
+  Long-Polling von PNG-Frames über RPC (`machines.displayFrame` wartet bis 1,5 s auf eine
+  Änderung), Maus, Rad und Tastatur nach "Steuerung übernehmen", Strg+Alt+Entf als Knopf.
+  Geöffnet aus dem Maschinen-Popover der Sidebar und aus den Einstellungen.
+
+**Offen:** Zlib/Tight-Kodierungen (Raw reicht im LAN und über Tailscale, kostet aber Bandbreite),
+Zwischenablage, ein Viewer, der sich öffnet, wenn ein Agent zu handeln beginnt, und Anzeigen über
+SPICE.
 
 Keine persönlichen Adressen oder Geheimnisse im Repo: alles kommt aus den Einstellungen.
