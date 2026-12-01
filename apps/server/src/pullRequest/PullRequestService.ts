@@ -286,11 +286,15 @@ export class PullRequestService extends Context.Service<
     ) => Effect.Effect<PullRequestSummary | undefined, PullRequestError>;
     /** Tails of the failing checks' logs, or only the named check's. */
     readonly checkLogs: (
-      input: PullRequestRef & { readonly check?: string; readonly tailLines: number },
+      input: PullRequestRef & { readonly check?: string | undefined; readonly tailLines: number },
     ) => Effect.Effect<ReadonlyArray<ProviderCheckLog>, PullRequestError>;
+    /** One named check's log, for a reader who picked that check. */
+    readonly checkLog: (
+      input: PullRequestRef & { readonly check: string; readonly tailLines?: number | undefined },
+    ) => Effect.Effect<ProviderCheckLog, PullRequestError>;
     /** Re-runs the failing checks, or only the named check. */
     readonly rerunChecks: (
-      input: PullRequestRef & { readonly check?: string },
+      input: PullRequestRef & { readonly check?: string | undefined },
     ) => Effect.Effect<ReadonlyArray<ProviderCheckRerun>, PullRequestError>;
     readonly update: (input: PullRequestUpdateInput) => Effect.Effect<void, PullRequestError>;
     readonly comment: (input: PullRequestCommentInput) => Effect.Effect<void, PullRequestError>;
@@ -4010,7 +4014,7 @@ export const make = Effect.gen(function* () {
       });
   const selectChecks = Effect.fn("PullRequestService.selectChecks")(function* (
     project: SupportedProject,
-    input: PullRequestRef & { readonly check?: string },
+    input: PullRequestRef & { readonly check?: string | undefined },
     operation: string,
   ) {
     const ref = {
@@ -4078,6 +4082,23 @@ export const make = Effect.gen(function* () {
         detail: "Not read, to keep the reply short. Ask for this check by name.",
       })),
     ];
+  });
+
+  const DEFAULT_CHECK_LOG_LINES = 1000;
+  const checkLog: PullRequestService["Service"]["checkLog"] = Effect.fn(
+    "PullRequestService.checkLog",
+  )(function* (input) {
+    const [log] = yield* checkLogs({
+      ...input,
+      tailLines: input.tailLines ?? DEFAULT_CHECK_LOG_LINES,
+    });
+    if (log === undefined) {
+      return yield* new PullRequestOperationError({
+        operation: "checkLogs",
+        detail: `No check is named ${input.check}.`,
+      });
+    }
+    return log;
   });
 
   const rerunChecks: PullRequestService["Service"]["rerunChecks"] = Effect.fn(
@@ -4341,6 +4362,7 @@ export const make = Effect.gen(function* () {
     ),
     runAction: runActionAndInvalidate,
     checkLogs,
+    checkLog,
     rerunChecks,
     update: invalidatedByMutation(update),
     comment: invalidatedByMutation(comment),

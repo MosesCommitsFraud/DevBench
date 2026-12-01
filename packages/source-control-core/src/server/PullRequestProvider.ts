@@ -12,6 +12,7 @@ import type {
   PullRequestCapabilities,
   PullRequestChecksState,
   PullRequestCheck,
+  PullRequestCheckAnnotation,
   PullRequestChecks,
   PullRequestComment,
   PullRequestFileViewed,
@@ -224,6 +225,8 @@ export interface ProviderCheckLog {
   readonly log: string | null;
   readonly truncated: boolean;
   readonly detail: string | null;
+  /** What the check run reported beside its log: failing lines, with their file where known. */
+  readonly annotations?: ReadonlyArray<PullRequestCheckAnnotation>;
 }
 
 export interface ProviderCheckRerun {

@@ -9,6 +9,7 @@ import {
   PullRequestInvolvement,
   PullRequestListState,
   PullRequestMergeability,
+  PullRequestCheckAnnotation,
   PullRequestMergeMethod,
   PullRequestReviewVerdict,
   PullRequestReviewDecision,
@@ -829,6 +830,7 @@ export const CheckLogsResult = Schema.Struct({
       log: Schema.NullOr(Schema.String),
       truncated: Schema.Boolean,
       detail: Schema.NullOr(Schema.String),
+      annotations: Schema.optional(Schema.Array(PullRequestCheckAnnotation)),
     }),
   ),
 });

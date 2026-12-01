@@ -34,10 +34,14 @@ function LazyChecksBody({
   environmentId,
   reference,
   threadRef,
+  onOpenCheck,
 }: {
   environmentId: EnvironmentId;
   reference: PullRequestRef;
   threadRef: ScopedThreadRef | null;
+  onOpenCheck:
+    | ((check: PullRequestCheck, event: React.MouseEvent<HTMLElement>) => void)
+    | undefined;
 }) {
   const gt = useGT();
   const detailQuery = useEnvironmentQuery(
@@ -54,15 +58,22 @@ function LazyChecksBody({
       </p>
     );
   }
-  return <ChecksBody checks={detailQuery.data.checks} threadRef={threadRef} />;
+  return (
+    <ChecksBody checks={detailQuery.data.checks} threadRef={threadRef} onOpenCheck={onOpenCheck} />
+  );
 }
 
 function ChecksBody({
   checks,
   threadRef,
+  onOpenCheck,
 }: {
   checks: ReadonlyArray<PullRequestCheck>;
   threadRef: ScopedThreadRef | null;
+  /** Opens the check in the change request's Checks tab; absent, its page opens. */
+  onOpenCheck:
+    | ((check: PullRequestCheck, event: React.MouseEvent<HTMLElement>) => void)
+    | undefined;
 }) {
   const gt = useGT();
   const resolve = useMessages();
@@ -71,7 +82,7 @@ function ChecksBody({
   const { attention, running, completed } = groupPullRequestChecks(checks);
   const canCollapse = attention.length + running.length > 0 && completed.length > 0;
   const visibleChecks = [...attention, ...running, ...(showAll || !canCollapse ? completed : [])];
-  const hasDetails = visibleChecks.some((check) => check.url !== null);
+  const hasDetails = onOpenCheck !== undefined || visibleChecks.some((check) => check.url !== null);
   if (checks.length === 0) {
     return (
       <p className="text-muted-foreground text-xs">
@@ -104,7 +115,15 @@ function ChecksBody({
                 <span className="justify-self-end whitespace-nowrap text-muted-foreground">
                   {pullRequestCheckStatusLabel(check, resolve)}
                 </span>
-                {check.url === null ? null : (
+                {onOpenCheck !== undefined ? (
+                  <button
+                    type="button"
+                    className="text-primary hover:underline"
+                    onClick={(event) => onOpenCheck(check, event)}
+                  >
+                    <T>Details</T>
+                  </button>
+                ) : check.url === null ? null : (
                   <button
                     type="button"
                     className="text-primary hover:underline"
@@ -151,6 +170,7 @@ export function PullRequestChecksPopover({
   variant = "icon",
   className,
   render,
+  onOpenCheck,
 }: {
   checksState: PullRequestChecksState;
   checks?: ReadonlyArray<PullRequestCheck>;
@@ -161,15 +181,26 @@ export function PullRequestChecksPopover({
   variant?: "icon" | "count";
   className?: string;
   render?: React.ReactElement;
+  onOpenCheck?:
+    | ((check: PullRequestCheck, event: React.MouseEvent<HTMLElement>) => void)
+    | undefined;
 }) {
   const gt = useGT();
+  const [open, setOpen] = useState(false);
+  const openCheck =
+    onOpenCheck === undefined
+      ? undefined
+      : (check: PullRequestCheck, event: React.MouseEvent<HTMLElement>) => {
+          setOpen(false);
+          onOpenCheck(check, event);
+        };
   const resolve = useMessages();
   const presentation = pullRequestChecksStatePresentation(checksState, resolve);
   const countLabel = checks === undefined ? null : pullRequestChecksCountLabel(checks, resolve);
   const summary =
     checks === undefined || stale ? null : summarizePullRequestChecks(checks, resolve);
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         nativeButton={variant === "count"}
         aria-label={
@@ -208,12 +239,13 @@ export function PullRequestChecksPopover({
             <T>Check details are out of date. Refresh the pull request to update them.</T>
           </p>
         ) : checks !== undefined ? (
-          <ChecksBody checks={checks} threadRef={threadRef} />
+          <ChecksBody checks={checks} threadRef={threadRef} onOpenCheck={openCheck} />
         ) : environmentId !== undefined && reference !== undefined ? (
           <LazyChecksBody
             environmentId={environmentId}
             reference={reference}
             threadRef={threadRef}
+            onOpenCheck={openCheck}
           />
         ) : null}
       </PopoverPopup>

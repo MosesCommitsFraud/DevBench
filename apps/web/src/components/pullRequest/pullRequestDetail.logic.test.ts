@@ -1046,6 +1046,32 @@ describe("one finding handed over on its own", () => {
     }
   });
 
+  it("hands a failing check over with its annotations and fenced log excerpt", () => {
+    const handoff = buildFixFindingHandoff({
+      ...base,
+      finding: {
+        kind: "check",
+        check: { name: "typecheck", status: "failure", description: null, url: null },
+        log: {
+          excerpt: "src/a.ts(3,1): error TS2322\n```nested```",
+          annotations: [
+            {
+              level: "failure",
+              message: "Type 'string' is not assignable",
+              title: null,
+              path: "src/a.ts",
+              startLine: 3,
+            },
+          ],
+        },
+      },
+    });
+    expect(handoff.prompt).toContain("> typecheck");
+    expect(handoff.prompt).toContain("- src/a.ts:3 failure: Type 'string' is not assignable");
+    expect(handoff.prompt).toContain("````\nsrc/a.ts(3,1): error TS2322\n```nested```\n````");
+    expect(handoff.prompt).not.toContain("The name is all the host reported");
+  });
+
   it("strips hidden HTML comments before bounding a loose review remark", () => {
     const handoff = buildFixFindingHandoff({
       ...base,

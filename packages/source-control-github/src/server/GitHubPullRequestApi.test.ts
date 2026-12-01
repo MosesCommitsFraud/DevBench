@@ -863,6 +863,20 @@ layer("GitHubPullRequestApi.layer", (it) => {
             ),
           );
         }
+        if (/check-runs\/11\/annotations/.test(call.path)) {
+          return Effect.succeed(
+            output(
+              encodeJson([
+                {
+                  annotation_level: "failure",
+                  message: "boom",
+                  path: "src/build.ts",
+                  start_line: 3,
+                },
+              ]),
+            ),
+          );
+        }
         if (log) return Effect.succeed(output("setup\nbuild\nError: boom\n"));
         const job = /actions\/jobs\/(\d+)$/.exec(call.path);
         if (job) return Effect.succeed(output(encodeJson({ run_id: runOf[job[1]!] })));
@@ -888,7 +902,15 @@ layer("GitHubPullRequestApi.layer", (it) => {
         tailLines: 2,
       });
       expect(logs).toMatchObject([
-        { name: "job 11", log: "build\nError: boom", truncated: true, detail: null },
+        {
+          name: "job 11",
+          log: "build\nError: boom",
+          truncated: true,
+          detail: null,
+          annotations: [
+            { level: "failure", message: "boom", title: null, path: "src/build.ts", startLine: 3 },
+          ],
+        },
         { name: "Vercel", log: null },
       ]);
       const capped = { host: "github.com", repository: "octo/repo", tailLines: 5 };

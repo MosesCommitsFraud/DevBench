@@ -7,7 +7,12 @@ import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { selectEnvironmentQueryData } from "@devbench/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@devbench/client-runtime/state/shell";
-import type { EnvironmentId, ProjectId, PullRequestRef } from "@devbench/contracts";
+import type {
+  EnvironmentId,
+  ProjectId,
+  PullRequestCheck,
+  PullRequestRef,
+} from "@devbench/contracts";
 import {
   ArrowUpRightIcon,
   EyeIcon,
@@ -95,6 +100,7 @@ export function ThreadDetailsPrRow({
   project,
   label,
   onOpen,
+  onOpenCheck,
   onActed,
   onStopWatching,
   composerTarget,
@@ -107,6 +113,10 @@ export function ThreadDetailsPrRow({
   project: EnvironmentProject | null;
   label: string;
   onOpen: (event: ReactMouseEvent<HTMLElement>) => void;
+  /** Opens the change request on its Checks tab with this check picked. */
+  onOpenCheck?:
+    | ((check: PullRequestCheck, event: ReactMouseEvent<HTMLElement>) => void)
+    | undefined;
   onActed?: () => void;
   onStopWatching?: (() => void) | undefined;
   /** Fix and Resolve write here instead of checking the pull request out in a new thread. */
@@ -546,6 +556,7 @@ export function ThreadDetailsPrRow({
                 checksState={checksRollup}
                 checks={detail.checks}
                 variant="count"
+                onOpenCheck={onOpenCheck}
                 render={<ThreadDetailsControl part="meta" className="min-w-0 shrink" />}
               />
             ) : null}

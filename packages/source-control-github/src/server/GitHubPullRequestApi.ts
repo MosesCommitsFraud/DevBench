@@ -898,6 +898,9 @@ const decodeCheckRunAnnotations = Schema.decodeEffect(
       Schema.Struct({
         annotation_level: Schema.optional(Schema.NullOr(Schema.String)),
         message: Schema.String,
+        title: Schema.optional(Schema.NullOr(Schema.String)),
+        path: Schema.optional(Schema.NullOr(Schema.String)),
+        start_line: Schema.optional(Schema.NullOr(Schema.Number)),
       }),
     ),
   ),
@@ -3066,8 +3069,32 @@ export const make = Effect.gen(function* () {
               detail: "This check is not a GitHub Actions job, so GitHub holds no log for it.",
             });
           }
+          // Annotations name the failing lines a long log buries; a check without them still has its log.
+          const annotations = readCheckRun(
+            `repos/${owner}/${name}/check-runs/${jobId}/annotations?per_page=50`,
+            decodeCheckRunAnnotations,
+          ).pipe(
+            Effect.map((found) =>
+              found.map((annotation) => ({
+                level: annotation.annotation_level ?? null,
+                message: annotation.message,
+                title: annotation.title ?? null,
+                path: annotation.path ?? null,
+                startLine:
+                  typeof annotation.start_line === "number" &&
+                  Number.isSafeInteger(annotation.start_line)
+                    ? annotation.start_line
+                    : null,
+              })),
+            ),
+            Effect.catchTags({
+              GitHubApiNotFoundError: () => Effect.succeed([]),
+              GitHubApiResponseError: () => Effect.succeed([]),
+              SchemaError: () => Effect.succeed([]),
+            }),
+          );
           // The log is a redirect to storage; fetch drops the credential when it leaves GitHub.
-          return api
+          const log = api
             .rest({
               host: input.host,
               operation: "readCheckLog",
@@ -3093,6 +3120,12 @@ export const make = Effect.gen(function* () {
                 GitHubApiResponseError: (error) => missingLog(check, jobId, error.message),
               }),
             );
+          // A missing log already carries the annotations in its detail.
+          return Effect.all([log, annotations], { concurrency: 2 }).pipe(
+            Effect.map(([read, found]) =>
+              read.log === null || found.length === 0 ? read : { ...read, annotations: found },
+            ),
+          );
         },
         { concurrency: 4 },
       );

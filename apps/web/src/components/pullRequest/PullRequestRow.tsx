@@ -15,6 +15,8 @@ import { cn } from "~/lib/utils";
 import { getSourceControlPresentationForKind } from "~/sourceControlPresentation";
 
 import { PullRequestChecksPopover } from "./PullRequestChecksPopover";
+import { pullRequestChecksUrl } from "./pullRequestCheckLog.logic";
+import { usePullRequestCheckSelection } from "./pullRequestCheckSelection";
 import { pullRequestPanelReference } from "./usePullRequestDetail";
 import type { EnvironmentPullRequestEntry } from "./pullRequestList.logic";
 import { openOnHostLabel, showPullRequestLinkContextMenu } from "./pullRequestLinkContextMenu";
@@ -70,7 +72,10 @@ const PAGE_ROW_CLASS = "px-3 py-2.5";
 export type PullRequestRowTarget = Pick<
   EnvironmentPullRequestEntry,
   "environmentId" | "projectId" | "host" | "repository" | "number"
->;
+> & {
+  /** A link into the change request, such as its checks, to open the panel on. */
+  readonly revealUrl?: string;
+};
 
 function PullRequestRowImpl({
   entry,
@@ -174,6 +179,17 @@ function PullRequestRowImpl({
                   reference={{
                     ...pullRequestPanelReference({ ...entry, host: entry.host.toLowerCase() }),
                     allowStale: false,
+                  }}
+                  onOpenCheck={(check) => {
+                    usePullRequestCheckSelection.getState().select(entry.url, check.name);
+                    onSelect({
+                      environmentId: entry.environmentId,
+                      projectId: entry.projectId,
+                      host: entry.host,
+                      repository: entry.repository,
+                      number: entry.number,
+                      revealUrl: pullRequestChecksUrl(entry.url),
+                    });
                   }}
                 />
               )}

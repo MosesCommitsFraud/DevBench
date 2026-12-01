@@ -709,6 +709,50 @@ export const PullRequestChecks = Schema.Struct({
 });
 export type PullRequestChecks = typeof PullRequestChecks.Type;
 
+/** The log of one check, named as the checks name it. */
+export const PullRequestCheckLogsInput = Schema.Struct({
+  ...PullRequestRef.fields,
+  check: TrimmedNonEmptyString.check(Schema.isMaxLength(500)),
+  tailLines: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 5000 }))),
+});
+export type PullRequestCheckLogsInput = typeof PullRequestCheckLogsInput.Type;
+
+export const PullRequestCheckAnnotation = Schema.Struct({
+  level: Schema.NullOr(Schema.String),
+  message: Schema.String,
+  title: Schema.NullOr(Schema.String),
+  path: Schema.NullOr(Schema.String),
+  startLine: Schema.NullOr(Schema.Int),
+});
+export type PullRequestCheckAnnotation = typeof PullRequestCheckAnnotation.Type;
+
+export const PullRequestCheckLog = Schema.Struct({
+  name: TrimmedNonEmptyString,
+  url: Schema.NullOr(Schema.String),
+  /** Null when the host holds no log for this check; `detail` says why. */
+  log: Schema.NullOr(Schema.String),
+  /** The log is its tail or its start, not the whole of it. */
+  truncated: Schema.Boolean,
+  detail: Schema.NullOr(Schema.String),
+  /** Absent from hosts that report none beside the log. */
+  annotations: Schema.optional(Schema.Array(PullRequestCheckAnnotation)),
+});
+export type PullRequestCheckLog = typeof PullRequestCheckLog.Type;
+
+/** Without `check`, every failing check of the head is re-run. */
+export const PullRequestRerunChecksInput = Schema.Struct({
+  ...PullRequestRef.fields,
+  check: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(500))),
+});
+export type PullRequestRerunChecksInput = typeof PullRequestRerunChecksInput.Type;
+
+export const PullRequestCheckRerun = Schema.Struct({
+  name: TrimmedNonEmptyString,
+  rerun: Schema.Boolean,
+  detail: Schema.NullOr(Schema.String),
+});
+export type PullRequestCheckRerun = typeof PullRequestCheckRerun.Type;
+
 export const PullRequestActivity = Schema.Struct({
   author: Schema.optional(Schema.NullOr(PullRequestActor)),
   reviewers: Schema.optional(Schema.Array(PullRequestActor)),
