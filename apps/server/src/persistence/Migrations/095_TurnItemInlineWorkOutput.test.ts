@@ -13,7 +13,7 @@ layer("095_TurnItemInlineWorkOutput", (it) => {
       const sql = yield* SqlClient.SqlClient;
       yield* runMigrations({ toMigrationInclusive: 94 });
       const rows: ReadonlyArray<readonly [string, string, object, number]> = [
-        ["delegate", "dynamic_tool", { toolName: "mcp__devbench_code__delegate_task" }, 1],
+        ["delegate", "dynamic_tool", { toolName: "mcp__devbench__delegate_task" }, 1],
         ["html", "dynamic_tool", { toolName: "x", output: { htmlRender: {} } }, 1],
         ["mcp-app", "dynamic_tool", { toolName: "x", output: { t3McpApp: {} } }, 1],
         ["image", "dynamic_tool", { toolName: "view_image", viewedImagePath: "/a.png" }, 1],

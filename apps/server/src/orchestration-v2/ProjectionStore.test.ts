@@ -1822,7 +1822,7 @@ it.effect("SQL shells flag only an active turn blocked solely on DevBench thread
       id: TurnItemId.make("item:thread-wait:active"),
       runId: run.id,
       type: "dynamic_tool" as const,
-      toolName: "mcp__devbench_code__devbench_thread_wait",
+      toolName: "mcp__devbench__devbench_thread_wait",
       input: { threadId: "child-thread" },
       status: "running" as const,
     };
@@ -5245,7 +5245,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         });
       for (const inline of [
         { toolName: "devbench.delegate_task" },
-        { toolName: "mcp__devbench_code__delegate_task" },
+        { toolName: "mcp__devbench-direct__delegate_task" },
         { toolName: "mcp__docs__search", output: { next: "Delegate-Task" } },
         { toolName: "view_image", viewedImagePath: "/repo/screenshot.png" },
         { toolName: "mcp__docs__chart", output: { [MCP_APP_OUTPUT_KEY]: { uri: "ui://chart" } } },
