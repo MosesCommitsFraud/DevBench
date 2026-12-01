@@ -279,8 +279,17 @@ impl Startup {
         });
     }
 
-    /// Runs a button of the recovery screens.
+    /// Runs a button of the recovery screens. Only the splash page draws those buttons, so a
+    /// link to the action origin from any other page (a chat message, the app itself) is ignored.
     pub fn handle_action(self: &Arc<Self>, app: &AppHandle, url: &Url) {
+        let on_splash = app
+            .get_webview_window(crate::MAIN_WINDOW)
+            .and_then(|window| window.url().ok())
+            .is_some_and(|current| is_splash_url(&current));
+        if !accepts_action(self.page_loaded.load(Ordering::SeqCst), on_splash) {
+            eprintln!("[desktop] Ignored a recovery action outside the splash page.");
+            return;
+        }
         let action = url.path().trim_start_matches('/').to_string();
         let startup = self.clone();
         let app = app.clone();
@@ -358,9 +367,32 @@ fn open_url(app: &AppHandle, url: &str) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+/// The splash page: a `data:` page in development, the bundled page in packaged builds. Any
+/// other web page (the app's origin, a page it navigated to) is not the splash.
+fn is_splash_url(url: &Url) -> bool {
+    !matches!(url.scheme(), "http" | "https") || url.host_str() == Some("tauri.localhost")
+}
+
+fn accepts_action(page_loaded: bool, on_splash: bool) -> bool {
+    !page_loaded && on_splash
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recovery_actions_run_only_from_the_splash_page() {
+        let dev = Url::parse("data:text/html;base64,PGh0bWw+").unwrap();
+        let bundled = Url::parse("http://tauri.localhost/index.html").unwrap();
+        let app = Url::parse("http://127.0.0.1:3773/").unwrap();
+        assert!(is_splash_url(&dev));
+        assert!(is_splash_url(&bundled));
+        assert!(!is_splash_url(&app));
+        assert!(accepts_action(false, true));
+        assert!(!accepts_action(true, true));
+        assert!(!accepts_action(false, false));
+    }
 
     fn startup(last_started: Option<&str>) -> Arc<Startup> {
         let startup = Startup::new(
