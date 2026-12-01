@@ -13,7 +13,7 @@
 
 ## Out of scope
 
-- Windowed Electron development is host-only; headless desktop bundles and static checks run in the container.
+- The desktop app (Tauri, Windows) is built and run on the host; static checks run in the container.
 - `vp run dev --share` requires Tailscale, which is not provisioned here.
 
 ## Prebuilds

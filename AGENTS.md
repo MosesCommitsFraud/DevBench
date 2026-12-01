@@ -97,25 +97,27 @@ defect. Before calling frontend work done, walk this list:
 - `apps/server`: WebSocket server, event-sourced orchestration (`Orchestrator` → `EventSink` →
   `EffectWorker`), providers, checkpointing. Read
   [02_effect-services.md](docs/internals/02_effect-services.md).
-- `apps/web`: React/Vite UI. `apps/desktop` wraps it in the desktop shell.
+- `apps/web`: React/Vite UI. `apps/desktop` wraps it in the Tauri desktop app
+  ([18_desktop.md](docs/internals/18_desktop.md)); `packages/desktop-core` holds its Node services.
 - `packages/contracts`: Effect/Schema wire contracts and small derived helpers.
 - `packages/shared`: shared runtime utilities, subpath exports, no barrel.
 - `packages/client-runtime`: client connection and domain state.
 
-| Area                                 | Read first                                                                                              |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| Architecture & orchestration         | [00_glossary.md](docs/internals/00_glossary.md), [01_architecture.md](docs/internals/01_architecture.md) |
-| Server Effect services & errors      | [02_effect-services.md](docs/internals/02_effect-services.md)                                           |
-| Providers & ACP                      | [03_providers.md](docs/internals/03_providers.md)                                                       |
-| Auth, MCP, assets, security          | [04_environment-auth.md](docs/internals/04_environment-auth.md)                                         |
-| Remote routes, peer links, previews  | [05_remote.md](docs/internals/05_remote.md)                                                             |
-| Server updates & crash recovery      | [07_server-updates.md](docs/internals/07_server-updates.md)                                             |
-| Client connection & sync runtime     | [09_connection-runtime.md](docs/internals/09_connection-runtime.md)                                     |
-| Web UI primitives & styles           | [10_web-ui.md](docs/internals/10_web-ui.md)                                                             |
-| Translations & UI copy               | [14_i18n.md](docs/internals/14_i18n.md)                                                                 |
-| Tests                                | [15_testing.md](docs/internals/15_testing.md)                                                           |
-| Wire budgets & performance           | [16_performance-regressions.md](docs/internals/16_performance-regressions.md)                           |
-| Repo & package scripts               | [17_scripts.md](docs/internals/17_scripts.md)                                                           |
+| Area                                | Read first                                                                                               |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Architecture & orchestration        | [00_glossary.md](docs/internals/00_glossary.md), [01_architecture.md](docs/internals/01_architecture.md) |
+| Server Effect services & errors     | [02_effect-services.md](docs/internals/02_effect-services.md)                                            |
+| Providers & ACP                     | [03_providers.md](docs/internals/03_providers.md)                                                        |
+| Auth, MCP, assets, security         | [04_environment-auth.md](docs/internals/04_environment-auth.md)                                          |
+| Remote routes, peer links, previews | [05_remote.md](docs/internals/05_remote.md)                                                              |
+| Server updates & crash recovery     | [07_server-updates.md](docs/internals/07_server-updates.md)                                              |
+| Client connection & sync runtime    | [09_connection-runtime.md](docs/internals/09_connection-runtime.md)                                      |
+| Web UI primitives & styles          | [10_web-ui.md](docs/internals/10_web-ui.md)                                                              |
+| Translations & UI copy              | [14_i18n.md](docs/internals/14_i18n.md)                                                                  |
+| Tests                               | [15_testing.md](docs/internals/15_testing.md)                                                            |
+| Wire budgets & performance          | [16_performance-regressions.md](docs/internals/16_performance-regressions.md)                            |
+| Repo & package scripts              | [17_scripts.md](docs/internals/17_scripts.md)                                                            |
+| Desktop app (Tauri)                 | [18_desktop.md](docs/internals/18_desktop.md)                                                            |
 
 ## Taste
 

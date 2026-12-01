@@ -73,8 +73,6 @@ Key constraints:
     "maxRuntimeMode": "auto-accept-edits",
     "clients": ["desktop"],
     "webhookTasks": false,
-    "browserCookieImport": false,
-    "previewTunnel": false,
     "worktreeLayoutCommands": false,
     "providers": {
       "allowedDrivers": ["claudeAgent", "codex"],
@@ -105,10 +103,8 @@ When `maxRuntimeMode` is set, users cannot modify provider launch settings (`bin
 ### Other capabilities
 
 - `webhookTasks: false`: Disables workflow webhooks.
-- `browserCookieImport: false`: Disables importing cookies from other browsers.
-- `previewTunnel: false`: Disables remote `localhost` tunneling and port forwarding (streams tabs instead).
 - `worktreeLayoutCommands: false`: Disables `devbench.json` `worktreeLayout` `create`/`remove` commands.
-- `connect` and `telemetry`: Accepted so existing policy files still load, but have no effect: DevBench has no hosted remote service and sends no usage data.
+- `connect`, `telemetry`, `browserCookieImport` and `previewTunnel`: Accepted so existing policy files still load, but have no effect: DevBench has no hosted remote service, sends no usage data, and its browser tabs always stream from the environment's own browser.
 
 ### Providers
 
@@ -118,7 +114,7 @@ When `maxRuntimeMode` is set, users cannot modify provider launch settings (`bin
 ### Updates
 
 - `mode`: `"auto"` or `"off"` (when updates are managed externally).
-- `feedUrl`: Custom update mirror matching GitHub Release layout (`latest*.yml` and installers at root; `devbench-*` archives and `SHA256SUMS` under `v<version>/`).
+- `feedUrl`: Custom mirror for `devbench` server updates, matching the GitHub Release layout (`devbench-*` archives and `SHA256SUMS` under `v<version>/`). The desktop app updates from GitHub Releases.
 - `allowNightly: false`: Disables the nightly channel.
 
 ## What a policy does not cover
