@@ -4,13 +4,12 @@ import indexHtml from "../index.html?raw";
 import {
   CUSTOM_THEMES_STORAGE_KEY,
   ENVIRONMENT_THEMES_STORAGE_KEY,
-  getDefaultThemeColors,
+  getStandardThemeColors,
   getThemeColorsForMode,
   invalidateCustomThemes,
   isKnownThemePreference,
   publishedThemeDefinitions,
   resolveThemeAppearance,
-  DEVBENCH_CHAT_THEME,
   EMBER_THEME,
   GROVE_THEME,
   IRIS_THEME,
@@ -21,7 +20,7 @@ import {
 } from "./themePalette";
 
 const THEME_STORAGE_KEY = "devbench:theme";
-const DEFAULT_DARK_CHROME = getDefaultThemeColors("dark").chrome;
+const DEFAULT_DARK_CHROME = getStandardThemeColors("dark").chrome;
 
 const bootScript = (() => {
   const match = indexHtml.match(/<script>([\s\S]*?)<\/script>/);
@@ -155,12 +154,12 @@ describe("index.html boot script", () => {
   }> = [
     { name: "no stored preference on a dark OS", storage: {}, prefersDark: true },
     {
-      name: "T3 Chat follows a dark OS",
+      name: "a retired built-in preference follows a dark OS",
       storage: { [THEME_STORAGE_KEY]: "devbench-chat", [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "true" },
       prefersDark: true,
     },
     {
-      name: "an explicit global dark mode applies to T3 Chat",
+      name: "a retired built-in preference keeps an explicit global dark mode",
       storage: {
         [THEME_STORAGE_KEY]: "devbench-chat",
         [THEME_APPEARANCE_MODE_STORAGE_KEY]: "dark",
@@ -194,9 +193,9 @@ describe("index.html boot script", () => {
       prefersDark: true,
     },
     {
-      name: "legacy devbench-chat-dark resolves to dark T3 Chat",
+      name: "a retired dark-suffixed built-in preference falls back to system",
       storage: { [THEME_STORAGE_KEY]: "devbench-chat-dark" },
-      prefersDark: true,
+      prefersDark: false,
     },
     {
       name: "a dual-mode custom theme follows the OS",
@@ -310,7 +309,7 @@ describe("index.html boot script", () => {
   });
 
   it("keeps every built-in boot splash in sync with the real palettes", () => {
-    for (const theme of [DEVBENCH_CHAT_THEME, GROVE_THEME, OCEAN_THEME, EMBER_THEME, IRIS_THEME]) {
+    for (const theme of [GROVE_THEME, OCEAN_THEME, EMBER_THEME, IRIS_THEME]) {
       expect(theme.appearance).toBe("light");
       for (const mode of ["light", "dark"] as const) {
         const colors = getThemeColorsForMode(theme, mode);
@@ -335,7 +334,7 @@ describe("index.html boot script", () => {
 
   it("applies the matching half of an automatic mix to the splash", () => {
     const storage = {
-      [THEME_STORAGE_KEY]: "devbench-chat",
+      [THEME_STORAGE_KEY]: OCEAN_THEME.id,
       [THEME_APPEARANCE_MODE_STORAGE_KEY]: "system",
       "devbench:theme-halves:v1": JSON.stringify({ dark: GROVE_THEME.id }),
     };
@@ -349,11 +348,33 @@ describe("index.html boot script", () => {
 
     const light = runBootScript({ storage, prefersDark: false });
     expect(light.isDark).toBe(false);
-    expect(light.themeId).toBe("devbench-chat");
+    expect(light.themeId).toBe(OCEAN_THEME.id);
     expect(light.bootVariables["--boot-background"]).toBe(
-      getThemeColorsForMode(DEVBENCH_CHAT_THEME, "light")!.canvas,
+      getThemeColorsForMode(OCEAN_THEME, "light")!.canvas,
     );
   });
+
+  it.each(["devbench-chat", "devbench-chat-dark"])(
+    "falls back to the default theme for the retired built-in %s",
+    (retiredId) => {
+      // A saved theme cannot claim the retired id, so the stored preference stays unresolved.
+      const storage = {
+        [THEME_STORAGE_KEY]: retiredId,
+        [CUSTOM_THEMES_STORAGE_KEY]: JSON.stringify([{ ...AURORA_DUAL, id: retiredId }]),
+      };
+      expect(isKnownThemePreference(retiredId)).toBe(false);
+
+      for (const prefersDark of [false, true]) {
+        const boot = runBootScript({ storage, prefersDark });
+        expect(boot.themeId).toBeUndefined();
+        expect(boot.themeSelected).toBeUndefined();
+        expect(boot.isDark).toBe(prefersDark);
+        expect(runtimeResolvedAppearance(storage, prefersDark)).toBe(
+          prefersDark ? "dark" : "light",
+        );
+      }
+    },
+  );
 
   it("paints the half's splash when the base theme no longer exists", () => {
     const boot = runBootScript({
@@ -390,9 +411,9 @@ describe("index.html boot script", () => {
     });
 
     expect(boot.themeId).toBe("partial");
-    expect(boot.bootVariables["--boot-background"]).toBe(getDefaultThemeColors("dark").canvas);
+    expect(boot.bootVariables["--boot-background"]).toBe(getStandardThemeColors("dark").canvas);
     expect(boot.bootVariables["--boot-foreground"]).toBe("#fffaff");
-    expect(boot.bootVariables["--boot-accent"]).toBe(getDefaultThemeColors("dark").accent);
+    expect(boot.bootVariables["--boot-accent"]).toBe(getStandardThemeColors("dark").accent);
     expect(boot.backgroundColor).toBe(DEFAULT_DARK_CHROME);
     expect(boot.metaContent).toBe(DEFAULT_DARK_CHROME);
   });
