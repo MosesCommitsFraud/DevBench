@@ -6,6 +6,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
+import * as HostProcess from "@devbench/shared/HostProcess";
 import * as NodeSqliteClient from "@devbench/shared/nodeSqliteClient";
 
 import { hasPendingMigrations, runMigrations } from "./Migrations.ts";
@@ -105,14 +106,17 @@ const makeLayerFromPath = <E, R>(makeSetup: (dbPath: string) => Layer.Layer<neve
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     yield* fs.makeDirectory(path.dirname(dbPath), { recursive: true });
+    // On Windows, node:sqlite in worker threads corrupted the heap during startup under load
+    // (native crash right after migrations), so there the database stays on the main thread.
+    const useWorkers = (yield* HostProcess.Platform) !== "win32";
 
     return Layer.provideMerge(
       makeSetup(dbPath),
       NodeSqliteClient.layer({
         filename: dbPath,
-        readerWorker: true,
+        readerWorker: useWorkers,
         // A slow disk then delays writes instead of freezing every client.
-        writerWorker: true,
+        writerWorker: useWorkers,
         spanAttributes: {
           "db.name": path.basename(dbPath),
           "service.name": "devbench-server",
