@@ -11836,6 +11836,8 @@
   "a4bafc2971225307": "The VM's own screen, which libvirt shows over VNC on the server. DevBench reaches it through SSH, so it can listen on the server's loopback only.",
   "2617725eb6cba74d": "mouse and keyboard",
   "33da542308e97815": "Show the screen of {vm}",
+  "caaba3154aaea948": "Ärende",
+  "1be6f063974d34b6": "Arbeta med detta",
   "6627f5d804bac724": "Den här datorn",
   "00ffebadc04e3c00": "Borttagen maskin",
   "392e92d0febd3eaf": "Arbeta på",

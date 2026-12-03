@@ -907,7 +907,7 @@ export const resolvePackageManagedProviderMaintenance = Effect.fn(
     context.platform === "win32" &&
     commandPaths.some(isWinGetClaudeCommandPath)
   ) {
-    return manual;
+    return { ...manual, manualCommand: "winget upgrade --id Anthropic.ClaudeCode --exact" };
   }
   // Chocolatey's package directory is writable only by administrators, so an
   // unelevated server cannot run `choco upgrade`; `claude update` through the
