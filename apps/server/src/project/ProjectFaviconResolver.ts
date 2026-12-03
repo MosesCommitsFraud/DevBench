@@ -61,6 +61,8 @@ const FAVICON_CANDIDATES = [
   "assets/icon.png",
   "assets/logo.svg",
   "assets/logo.png",
+  "build/icon.png",
+  "build/icon.ico",
   ".idea/icon.svg",
   "Resources/AppIcon.icns",
   "AppIcon.icns",
@@ -78,6 +80,68 @@ const ICON_SOURCE_FILES = [
   "src/root.tsx",
   "src/index.html",
 ] as const;
+
+// The search below the root covers app icons in nested packages (`apps/web/public`) and build
+// folders of desktop apps (`src-tauri/icons`, `resources`), and stays bounded on large trees.
+const ICON_SEARCH_MAX_DEPTH = 5;
+const ICON_SEARCH_MAX_DIRECTORIES = 600;
+const ICON_SEARCH_IGNORED_DIRECTORIES = new Set([
+  "__fixtures__",
+  "__tests__",
+  "bin",
+  "build",
+  "coverage",
+  "dist",
+  "docs",
+  "example",
+  "examples",
+  "fixtures",
+  "node_modules",
+  "obj",
+  "out",
+  "target",
+  "test",
+  "tests",
+  "third-party",
+  "third_party",
+  "tmp",
+  "vendor",
+  "venv",
+]);
+// Best first. An optional size or theme may follow the name: `app-icon-dark`, `favicon-32x32`.
+const ICON_NAME_RANKS = ["appicon", "favicon", "icon", "logo"] as const;
+const ICON_EXTENSION_RANKS = [".svg", ".png", ".ico", ".icns", ".webp"] as const;
+const ICON_NAME_SUFFIX_RE =
+  /(?:[-_.@]?(?:\d+(?:x\d+)?|[1-4]x|dark|light|black|white|color|small|large|round|square|prod|win|windows|mac|macos|linux))+$/;
+
+const letters = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+/** How well a file name says "this is the project's icon", lower is better; null when it does not. */
+export function projectIconNameRank(
+  fileName: string,
+  projectName: string,
+): readonly [name: number, variant: number, extension: number] | null {
+  const lower = fileName.toLowerCase();
+  const extension = ICON_EXTENSION_RANKS.findIndex((candidate) => lower.endsWith(candidate));
+  if (extension === -1) return null;
+  const stem = lower.slice(0, -ICON_EXTENSION_RANKS[extension]!.length);
+  const base = stem.replace(ICON_NAME_SUFFIX_RE, "");
+  const variant = stem.length - base.length;
+  const name = letters(base);
+  const exact = ICON_NAME_RANKS.findIndex((candidate) => name === candidate);
+  if (exact !== -1) return [exact, variant, extension];
+  // `kladde-logo` names the project `kladde-app`; `github-logo` does not.
+  const kind = ICON_NAME_RANKS.findIndex((candidate) => name.endsWith(candidate));
+  const owner = kind === -1 ? name : name.slice(0, -ICON_NAME_RANKS[kind]!.length);
+  const project = letters(projectName);
+  if (owner.length < 3 || !(project.startsWith(owner) || owner.startsWith(project))) return null;
+  if (project.length < 3) return null;
+  return [
+    ICON_NAME_RANKS.length + (kind === -1 ? ICON_NAME_RANKS.length : kind),
+    variant,
+    extension,
+  ];
+}
 
 // A quote opens a value only right after `=`; the lookahead+backreference keeps it atomic so
 // backtracking cannot re-read the value as plain text.
@@ -388,6 +452,53 @@ export const make = Effect.gen(function* () {
     return null;
   }, Effect.scoped);
 
+  // Unreadable folders hold no icon; only ranked names are compared, never file contents.
+  const findNestedIcon = Effect.fn("ProjectFaviconResolver.findNestedIcon")(function* (
+    projectCwd: string,
+  ): Effect.fn.Return<string | null, ProjectFaviconResolutionError> {
+    const projectName = path.basename(projectCwd);
+    let best: { readonly file: string; readonly rank: ReadonlyArray<number> } | null = null;
+    let level: ReadonlyArray<string> = ["."];
+    let visited = 0;
+    for (let depth = 0; depth <= ICON_SEARCH_MAX_DEPTH && level.length > 0; depth += 1) {
+      const directories = level.slice(0, ICON_SEARCH_MAX_DIRECTORIES - visited);
+      visited += directories.length;
+      const listings = yield* Effect.forEach(
+        directories,
+        (directory) =>
+          fileSystem.readDirectory(path.join(projectCwd, directory)).pipe(
+            Effect.orElseSucceed((): Array<string> => []),
+            Effect.map((names) => ({ directory, names: names.toSorted() })),
+          ),
+        { concurrency: 16 },
+      );
+      const next: string[] = [];
+      for (const { directory, names } of listings) {
+        for (const name of names) {
+          const relativePath = path.join(directory, name);
+          const nameRank = projectIconNameRank(name, projectName);
+          if (nameRank !== null) {
+            const rank = [nameRank[0], depth, nameRank[1], nameRank[2]];
+            const differs = best?.rank.findIndex((value, index) => value !== rank[index]) ?? -1;
+            if (best === null || (differs !== -1 && rank[differs]! < best.rank[differs]!)) {
+              if (yield* findExistingFile(projectCwd, [relativePath], "workspace")) {
+                best = { file: relativePath, rank };
+              }
+            }
+            continue;
+          }
+          // A name with a dot is a file or a hidden folder; reading the rest fails fast on files.
+          if (name.includes(".") || ICON_SEARCH_IGNORED_DIRECTORIES.has(name.toLowerCase())) {
+            continue;
+          }
+          next.push(relativePath);
+        }
+      }
+      level = next;
+    }
+    return best === null ? null : yield* findExistingFile(projectCwd, [best.file], "workspace");
+  });
+
   const resolvePathUncached = Effect.fn("ProjectFaviconResolver.resolvePathUncached")(function* (
     cwd: string,
     faviconPath?: string,
@@ -435,7 +546,8 @@ export const make = Effect.gen(function* () {
       return sourceDeclared;
     }
 
-    return yield* findExistingFile(projectCwd, FALLBACK_FAVICON_CANDIDATES, "workspace");
+    const fallback = yield* findExistingFile(projectCwd, FALLBACK_FAVICON_CANDIDATES, "workspace");
+    return fallback ?? (yield* findNestedIcon(projectCwd));
   });
 
   const faviconCache = yield* Cache.makeWith<string, string | null, ProjectFaviconResolutionError>(
