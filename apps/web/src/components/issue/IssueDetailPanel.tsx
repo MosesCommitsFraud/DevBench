@@ -42,6 +42,7 @@ import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "r
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { m } from "~/i18n/messages";
 import { issueEnvironment, refreshIssueLists } from "~/state/issues";
+import type { DraftId } from "~/composerDraftStore";
 import { useProjects } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
 import { useDebouncedValue } from "~/state/queries";
@@ -76,6 +77,7 @@ import {
   PullRequestMetaLine,
   PullRequestStateGlyph,
 } from "../pullRequest/pullRequestPresentation";
+import { IssueChatButton } from "./IssueChatButton";
 import { IssueCommentComposer } from "./IssueCommentComposer";
 import { IssueDetailGhost } from "./IssueDetailGhost";
 import { IssueThreadLinks } from "./IssueThreadLinks";
@@ -433,6 +435,7 @@ export function IssueDetailPanel({
   environmentId,
   reference,
   threadRef = null,
+  composerDraftTarget = null,
   listEntry = null,
   onSelectPullRequest,
   onSelectIssue,
@@ -442,6 +445,8 @@ export function IssueDetailPanel({
   /** The list row this issue was opened from, shown until the detail arrives. */
   listEntry?: IssueListEntry | null;
   threadRef?: ScopedThreadRef | null;
+  /** The chat this issue is shown beside; absent, working on it opens a new thread. */
+  composerDraftTarget?: ScopedThreadRef | DraftId | null;
   /** Opens a linked change request beside this one; absent, the link goes to the host. */
   onSelectPullRequest?: ((reference: PullRequestRef) => void) | undefined;
   /** Opens a referenced issue beside this one; absent, the link goes to the host. */
@@ -685,6 +690,13 @@ export function IssueDetailPanel({
             </InlineButton>
             <span className="flex-1" />
             {stateControl}
+            <IssueChatButton
+              environmentId={environmentId}
+              reference={reference}
+              detail={detail}
+              comments={comments}
+              composerDraftTarget={composerDraftTarget}
+            />
             <IssueThreadLinks
               key={`${environmentId}:${detail.url}`}
               environmentId={environmentId}

@@ -9,7 +9,9 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
   TurnItemId,
+  ProjectId,
 } from "./baseSchemas.ts";
+import { ThreadIssueKey } from "./issue.ts";
 
 /** Image and file records reference `ChatAttachment` ids, never bytes. */
 
@@ -78,6 +80,16 @@ export const PullRequestContextMetadata = Schema.Struct({
   isDraft: Schema.Boolean,
 });
 export type PullRequestContextMetadata = typeof PullRequestContextMetadata.Type;
+
+/** The issue a chip stands for, with what linking it to the thread needs. */
+export const IssueContextMetadata = Schema.Struct({
+  ...ThreadIssueKey.fields,
+  projectId: ProjectId,
+  displayKey: TrimmedNonEmptyString.check(Schema.isMaxLength(255)),
+  title: TrimmedNonEmptyString.check(Schema.isMaxLength(2_048)),
+  url: TrimmedNonEmptyString.check(Schema.isMaxLength(2_048)),
+});
+export type IssueContextMetadata = typeof IssueContextMetadata.Type;
 
 const recordBase = {
   version: Schema.Literal(1),
@@ -186,6 +198,7 @@ export const ReviewCommentContextRecord = Schema.Struct({
   diff: BoundedString(COMPOSER_CONTEXT_REVIEW_DIFF_MAX_CHARS),
   fenceLanguage: Schema.optionalKey(BoundedString(64)),
   pullRequest: Schema.optionalKey(PullRequestContextMetadata),
+  issue: Schema.optionalKey(IssueContextMetadata),
 }).check(Schema.makeFilter((record) => record.endIndex >= record.startIndex));
 export type ReviewCommentContextRecord = typeof ReviewCommentContextRecord.Type;
 
