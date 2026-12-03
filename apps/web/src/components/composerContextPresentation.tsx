@@ -11,7 +11,7 @@ import type {
 } from "@devbench/contracts";
 import { formatAttachmentSize } from "@devbench/client-runtime/state/attachments";
 import { videoMimeType } from "@devbench/shared/video";
-import { MessageCircleIcon, MousePointerClickIcon } from "lucide-react";
+import { CircleDotIcon, MessageCircleIcon, MousePointerClickIcon } from "lucide-react";
 import { createContext, type ReactElement, type ReactNode, use } from "react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
@@ -349,12 +349,22 @@ function ReviewCommentContextChip(props: {
   const messages = useMessages();
   return (
     <ContextChip
-      icon={props.isPullRequest ? <PullRequestGlyph.pullRequest /> : <MessageCircleIcon />}
+      icon={
+        props.record.issue !== undefined ? (
+          <CircleDotIcon />
+        ) : props.isPullRequest ? (
+          <PullRequestGlyph.pullRequest />
+        ) : (
+          <MessageCircleIcon />
+        )
+      }
       label={reviewCommentContextLabel(props.record, messages)}
       kindLabel={
         props.isPullRequest
           ? pullRequestContextKindLabel(props.record, messages)
-          : msg("Review comment")
+          : props.record.issue !== undefined
+            ? msg("Issue")
+            : msg("Review comment")
       }
       details={<ComposerReviewCommentDetails comment={props.record} />}
       detailsMode={props.detailsMode}

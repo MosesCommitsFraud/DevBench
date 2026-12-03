@@ -11835,5 +11835,7 @@
   "a4bafc2971225307": "Der eigene Bildschirm der VM, den libvirt auf dem Server per VNC anbietet. DevBench erreicht ihn über SSH, er kann also nur auf dem Loopback des Servers lauschen.",
   "e9a5038353e20609": "Ein VNC-Server im Gast, erreicht über den Server. Setze ein Passwort und lass ihn nur Verbindungen vom Server annehmen.",
   "2617725eb6cba74d": "Maus und Tastatur",
-  "33da542308e97815": "Bildschirm von {vm} zeigen"
+  "33da542308e97815": "Bildschirm von {vm} zeigen",
+  "caaba3154aaea948": "Issue",
+  "1be6f063974d34b6": "Daran arbeiten"
 }
