@@ -1,10 +1,4 @@
-import {
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  ChartNoAxesColumnIcon,
-  HistoryIcon,
-  SettingsIcon,
-} from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
@@ -42,7 +36,7 @@ import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPr
 import { readIssueListPreferences } from "../issue/issueListPreferences";
 import { IssueGlyph } from "../issue/issuePresentation";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
-import { SidebarMachineActivity, SidebarMachines } from "./SidebarMachines";
+import { SidebarMachineActivity, SidebarMachines, useSidebarMachines } from "./SidebarMachines";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
@@ -105,13 +99,20 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   );
 });
 
-export function SidebarBrandWidthProbe({
+/** Measures the width at which the header and the footer's buttons each fit on one row. */
+export function SidebarWidthProbe({
   isDesktopApp,
   onWidthChange,
 }: {
   isDesktopApp: boolean;
   onWidthChange: (width: number) => void;
 }) {
+  const pullRequestsSupported = usePullRequestsSupported();
+  const issuesSupported = useIssuesSupported();
+  const { machines } = useSidebarMachines();
+  // Settings, usage and updates, plus the buttons that depend on the environment.
+  const footerButtons =
+    3 + Number(pullRequestsSupported) + Number(issuesSupported) + Number(machines.length > 0);
   const observeWidth = (probe: HTMLDivElement) => {
     return observeResize(probe, ([entry]) => {
       if (entry) onWidthChange(entry.borderBoxSize[0]?.inlineSize ?? probe.offsetWidth);
@@ -121,14 +122,21 @@ export function SidebarBrandWidthProbe({
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none invisible fixed top-0 left-0 flex w-max border-r border-transparent pr-3"
+      className="pointer-events-none invisible fixed top-0 left-0 w-max border-r border-transparent"
       ref={observeWidth}
     >
-      <div className="ml-[var(--workspace-titlebar-content-left)] flex gap-2">
+      <div className="ml-[var(--workspace-titlebar-content-left)] flex gap-2 pr-3">
         <SidebarBrandMark onBackdrop={false} />
         {isDesktopApp ? (
           <div className="w-[calc(2*var(--workspace-titlebar-control-size))]" />
         ) : null}
+      </div>
+      <div className="flex gap-1 px-2">
+        {Array.from({ length: footerButtons }, (_, index) => (
+          <div className="w-8 shrink-0" key={index} />
+        ))}
+        {/* The undo notice's icon. */}
+        <div className="w-4 shrink-0" />
       </div>
     </div>
   );
@@ -197,7 +205,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
 function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-1 text-sm font-medium tracking-tight">
-      <DevBenchColorMark aria-hidden className="h-[1.1cap] w-auto shrink-0 translate-y-[0.025em]" />
+      <DevBenchColorMark aria-hidden className="h-3 w-auto shrink-0" />
       <span
         className={cn(
           "truncate [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1",
@@ -259,10 +267,6 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     closeMobileSidebar();
     void navigate({ to: "/issues", search: readIssueListPreferences() });
   };
-  const handleSettledClick = () => {
-    closeMobileSidebar();
-    void navigate({ to: "/settled" });
-  };
   const handleSettingsClick = () => {
     closeMobileSidebar();
     void navigate({ to: "/settings" });
@@ -312,11 +316,6 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               onClick={handleIssuesClick}
             />
           ) : null}
-          <SidebarUtilityItem
-            icon={<HistoryIcon />}
-            label={gt("Settled threads")}
-            onClick={handleSettledClick}
-          />
           <SidebarUtilityItem
             icon={<ChartNoAxesColumnIcon />}
             label={gt("Usage")}
