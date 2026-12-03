@@ -18,6 +18,7 @@ import {
   SquarePenIcon,
   TerminalIcon,
   HammerIcon,
+  HardDriveIcon,
   WrenchIcon,
   Code2Icon,
   XIcon,
@@ -39,6 +40,7 @@ export type WorkEntryIconName =
   | "browser"
   | "check"
   | "list-todo"
+  | "machine"
   | "circle-alert"
   | "computer"
   | "code"
@@ -252,6 +254,8 @@ function WorkEntryIcon({ name, className }: { name: WorkEntryIconName; className
       return <ListTodoIcon className={className} aria-hidden />;
     case "circle-alert":
       return <CircleAlertIcon className={className} aria-hidden />;
+    case "machine":
+      return <HardDriveIcon className={className} aria-hidden />;
     case "eye":
       return <EyeIcon className={className} aria-hidden />;
     case "globe":

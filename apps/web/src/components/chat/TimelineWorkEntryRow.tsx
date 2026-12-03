@@ -16,6 +16,7 @@ import { useSyncLayout } from "@legendapp/list/react";
 import { Link } from "@tanstack/react-router";
 import { notificationChildThreadId } from "@devbench/client-runtime/state/thread-execution";
 import {
+  machineToolCall,
   resolveViewedImageAsset,
   resolveWorkEntryToolPresentation,
   toolGroupAction,
@@ -38,6 +39,7 @@ import ChatMarkdown from "../ChatMarkdown";
 import { ChatMarkdownAssetImage } from "./ChatMarkdownMedia";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { workGroupImageGallery } from "./markdownImageGallery";
+import { MachinePlaceBadge } from "../machines/MachinePlaceBadge";
 import { McpSignInAction } from "./McpSignInAction";
 import * as DateTime from "effect/DateTime";
 import {
@@ -597,6 +599,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       : workLogEntryIsToolLike(workEntry)
         ? "text-secondary-label"
         : "text-foreground/80";
+  const machineCall = isReasoning ? null : machineToolCall(workEntry);
   const threadLabel = isReasoning ? null : threadReadLabel(previewText, workEntry, threadTarget, m);
   const accessiblePreview = [threadLabel?.text ?? previewText, answerPreview]
     .filter(Boolean)
@@ -644,6 +647,12 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       label={
         <div className="min-w-0 flex-1 overflow-hidden">
           <p className="flex min-w-0 w-full items-baseline gap-1.5 text-sm leading-relaxed">
+            {machineCall ? (
+              <MachinePlaceBadge
+                environmentId={ctx.activeThreadEnvironmentId}
+                target={machineCall}
+              />
+            ) : null}
             <span
               ref={labelRef}
               onClick={
@@ -681,7 +690,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
               ) : threadLabel ? (
                 <ThreadReadLabel label={threadLabel} linked={ctx.threadRef !== null} />
               ) : (
-                previewText
+                (machineCall?.subject ?? previewText)
               )}
             </span>
             {answerPreview ? (

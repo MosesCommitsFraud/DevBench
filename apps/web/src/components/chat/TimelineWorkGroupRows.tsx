@@ -4,6 +4,7 @@ import type { WorktreeSetupSnapshot } from "@devbench/contracts";
 import { type ToolActivityIcon } from "@devbench/contracts";
 import {
   liveThoughtLine,
+  machineToolCall,
   resolveViewedImageAsset,
   workEntriesViewedImagePaths,
 } from "@devbench/client-runtime/work-log/presentation";
@@ -30,6 +31,7 @@ import {
 } from "./MessagesTimeline.logic";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Spinner } from "../ui/spinner";
+import { MachinePlaceBadge } from "../machines/MachinePlaceBadge";
 import { WorktreeSetupCard } from "./WorktreeSetupCard";
 import { cn } from "~/lib/utils";
 import { type TimestampFormat } from "@devbench/contracts/settings";
@@ -617,6 +619,7 @@ export function LiveWorkEntryTimelineRow({
     ctx.threadRef !== null,
   );
   const label = liveWorkEntryLabel(row.entry, ctx.workspaceRoot, row.active, m);
+  const machineCall = machineToolCall(row.entry);
   const threadLabel = threadReadLabel(label, row.entry, threadTarget, m);
 
   const item = row.entry.projectedItem?.item;
@@ -696,6 +699,14 @@ export function LiveWorkEntryTimelineRow({
             />
           ) : threadLabel ? (
             <ThreadReadLabel label={threadLabel} linked={false} />
+          ) : machineCall ? (
+            <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 align-bottom">
+              <MachinePlaceBadge
+                environmentId={ctx.activeThreadEnvironmentId}
+                target={machineCall}
+              />
+              <span className="min-w-0 truncate">{machineCall.subject ?? label}</span>
+            </span>
           ) : (
             label
           )
@@ -718,6 +729,7 @@ export function WorkGroupToggleTimelineRow({
   return (
     <WorkGroupHeader
       label={row.summary}
+      machines={row.machines}
       iconName={row.toolSurface ?? toolGroupSummaryIconName(row.summaryKind)}
       toolIcon={row.toolIcon}
       failed={row.hasFailure}
@@ -731,6 +743,7 @@ export function WorkGroupToggleTimelineRow({
 
 function WorkGroupHeader(props: {
   label: string;
+  machines?: Extract<TimelineRow, { kind: "work-toggle" }>["machines"];
   iconName: WorkEntryIconName;
   toolIcon?: ToolActivityIcon | undefined;
   failed?: boolean | undefined;
@@ -740,6 +753,7 @@ function WorkGroupHeader(props: {
   onToggle: () => void;
 }) {
   const gt = useGT();
+  const { activeThreadEnvironmentId } = use(TimelineRowCtx);
   return (
     <WorkLogButton
       aria-label={
@@ -755,7 +769,22 @@ function WorkGroupHeader(props: {
           muted
         />
       }
-      label={<span className="block truncate">{props.label}</span>}
+      label={
+        props.machines ? (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="min-w-0 truncate">{props.label}</span>
+            {props.machines.map((target) => (
+              <MachinePlaceBadge
+                key={JSON.stringify([target.machineId, target.vmId])}
+                environmentId={activeThreadEnvironmentId}
+                target={target}
+              />
+            ))}
+          </span>
+        ) : (
+          <span className="block truncate">{props.label}</span>
+        )
+      }
       trailing={
         <TimelineRowTimestamp createdAt={props.createdAt} timestampFormat={props.timestampFormat} />
       }

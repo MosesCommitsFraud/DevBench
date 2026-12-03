@@ -79,6 +79,8 @@ The GPU figures come from `nvidia-smi` or the AMD driver. A card passed through 
 
 Next to the branch below the message box, **Work on** chooses where a thread's agent does its work: **This computer**, a machine or one of its VMs. Each message then tells the agent to treat that machine as its computer: to clone or pull the repository there, and to read and edit files, build, run and test there with the machine tools. The agent itself still runs in this environment. You can change it at any time, also from the thread's details panel, and it applies from your next message. Agents it delegates to work in the same place.
 
+In the thread, every command, file and screenshot from a machine carries that machine's name and icon (a Windows or Linux logo for a VM with guest access), so it stands apart from work on this computer.
+
 It is an instruction to the agent, not a lock: use a permission mode that asks before commands if it must not touch this computer. The machine needs **Run commands** under **Agent access**, and a VM also needs guest access. Git and other tools the work needs have to be installed and signed in there. If one is missing, the agent is told to ask you before it installs it.
 
 ## Agent access

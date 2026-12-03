@@ -15,6 +15,7 @@ import { useComposerMenuProps } from "./chat/composerEventScope";
 import { ThreadDetailsControl } from "./chat/ThreadDetailsControl";
 import { THREAD_DETAILS_PANEL_ICON_CLASS } from "./chat/threadDetailsPanelStyles";
 import { ComposerContextLabel } from "./ComposerContextLabel";
+import { LinuxIcon, WindowsIcon } from "./Icons";
 import { commandFailureMessage } from "./machines/useMachines";
 import {
   Select,
@@ -28,7 +29,13 @@ import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { toastManager } from "./ui/toast";
 import { workOnFromValue, workOnOptions, workOnValue } from "./workOn.logic";
 
-const ICONS = { local: LaptopIcon, machine: HardDriveIcon, vm: MonitorIcon } as const;
+const ICONS = {
+  local: LaptopIcon,
+  machine: HardDriveIcon,
+  vm: MonitorIcon,
+  windows: WindowsIcon,
+  linux: LinuxIcon,
+} as const;
 
 /**
  * Where the thread's agent does its work: this computer, a machine from settings, or one of its
@@ -60,7 +67,7 @@ export const WorkOnSelector = memo(function WorkOnSelector(props: {
   });
   const value = workOnValue(workOn);
   const selected = options.find((option) => option.value === value);
-  const Icon = ICONS[selected?.kind ?? "local"];
+  const Icon = ICONS[selected?.os ?? selected?.kind ?? "local"];
   const label = gt("Work on");
   const isPanel = props.displayMode === "panel";
   const change = async (next: string | null) => {
@@ -120,7 +127,7 @@ export const WorkOnSelector = memo(function WorkOnSelector(props: {
             <T>Work on</T>
           </SelectGroupLabel>
           {options.map((option) => {
-            const OptionIcon = ICONS[option.kind];
+            const OptionIcon = ICONS[option.os ?? option.kind];
             return (
               <SelectItem
                 key={option.value}

@@ -90,7 +90,15 @@ export type DevBenchMcpToolSummaryAction =
 export interface DevBenchMcpToolDefinition {
   readonly displayName: string;
   readonly labels: readonly [action: string, running: string, completed: string, detail: string];
-  readonly icon: "devbench" | "browser" | "device" | "pull-request";
+  readonly icon:
+    | "devbench"
+    | "browser"
+    | "device"
+    | "pull-request"
+    | "machine"
+    | "terminal"
+    | "eye"
+    | "square-pen";
   readonly summaryAction: DevBenchMcpToolSummaryAction;
 }
 
@@ -343,20 +351,25 @@ const DEVBENCH_MCP_TOOLS: Readonly<Record<string, DevBenchMcpToolDefinition>> = 
     "device",
   ),
   device_close: tool(["Close", "Closing", "Closed", "a device"], "device", "device"),
-  machine_list: tool(["List", "Listing", "Listed", "machines"], "machine"),
-  machine_status: tool(["Check", "Checking", "Checked", "a machine"], "machine"),
-  machine_wake: tool(["Wake", "Waking", "Woke", "a machine"], "machine"),
-  machine_power: tool(["Power", "Powering", "Powered", "a machine"], "machine"),
-  machine_exec: tool(["Run", "Running", "Ran", "a command on a machine"], "machine"),
-  machine_read_file: tool(["Read", "Reading", "Read", "a file on a machine"], "machine"),
-  machine_write_file: tool(["Edit", "Editing", "Edited", "a file on a machine"], "machine"),
-  vm_list: tool(["List", "Listing", "Listed", "VMs"], "machine"),
-  vm_action: tool(["Power", "Powering", "Powered", "a VM"], "machine"),
+  machine_list: tool(["List", "Listing", "Listed", "machines"], "machine", "machine"),
+  machine_status: tool(["Check", "Checking", "Checked", "a machine"], "machine", "machine"),
+  machine_wake: tool(["Wake", "Waking", "Woke", "a machine"], "machine", "machine"),
+  machine_power: tool(["Power", "Powering", "Powered", "a machine"], "machine", "machine"),
+  machine_exec: tool(["Run", "Running", "Ran", "a command on a machine"], "machine", "terminal"),
+  machine_read_file: tool(["Read", "Reading", "Read", "a file on a machine"], "machine", "eye"),
+  machine_write_file: tool(
+    ["Edit", "Editing", "Edited", "a file on a machine"],
+    "machine",
+    "square-pen",
+  ),
+  vm_list: tool(["List", "Listing", "Listed", "VMs"], "machine", "machine"),
+  vm_action: tool(["Power", "Powering", "Powered", "a VM"], "machine", "machine"),
   vm_screenshot: tool(
     ["Take a screenshot of", "Taking a screenshot of", "Took a screenshot of", "a VM"],
     "machine",
+    "machine",
   ),
-  vm_act: tool(["Use", "Using", "Used", "a VM's mouse and keyboard"], "machine"),
+  vm_act: tool(["Use", "Using", "Used", "a VM's mouse and keyboard"], "machine", "machine"),
   devbench_queue: tool(["Manage", "Managing", "Managed", "queued messages"], "queue-edit"),
   devbench_pending_request: tool(
     ["Handle", "Handling", "Handled", "pending questions"],

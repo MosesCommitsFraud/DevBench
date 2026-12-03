@@ -177,6 +177,43 @@ function workEntryToolOutput(
     : (data?.output ?? data?.result ?? data?.rawOutput ?? data?.content);
 }
 
+/** Where a machine tool call ran, and the command or file it was about. */
+export interface MachineToolCall {
+  readonly machineId: string;
+  readonly vmId?: string;
+  readonly subject?: string;
+}
+
+export function machineToolCall(
+  entry: Pick<WorkLogPresentationEntry, "label" | "toolTitle" | "toolData" | "structuredPayload">,
+): MachineToolCall | null {
+  const rawInput = workEntryToolInput(entry);
+  const definition = resolveDevBenchMcpToolDefinition(workEntryToolName(entry), rawInput);
+  const input = asRecord(rawInput);
+  if (definition?.summaryAction !== "machine" || typeof input?.machineId !== "string") return null;
+  const about = input.command ?? input.path;
+  const subject = typeof about === "string" ? about.trim().split(/\r?\n/, 1)[0] : undefined;
+  return {
+    machineId: input.machineId,
+    ...(typeof input.vmId === "string" ? { vmId: input.vmId } : {}),
+    ...(subject ? { subject } : {}),
+  };
+}
+
+/** The distinct machines and VMs a group of calls ran on, in order. */
+export function machineToolPlaces(
+  entries: ReadonlyArray<Parameters<typeof machineToolCall>[0]>,
+): ReadonlyArray<MachineToolCall> {
+  const places = new Map<string, MachineToolCall>();
+  for (const entry of entries) {
+    const call = machineToolCall(entry);
+    if (call === null) continue;
+    const { subject: _, ...place } = call;
+    places.set(JSON.stringify([call.machineId, call.vmId]), place);
+  }
+  return [...places.values()];
+}
+
 function devbenchToolStatusKey(status: string | undefined) {
   return status === "inProgress" ||
     status === "completed" ||

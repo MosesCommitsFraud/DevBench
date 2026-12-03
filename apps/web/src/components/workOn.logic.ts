@@ -8,6 +8,8 @@ export interface WorkOnOption {
   /** The machine's first VM, directly below it. */
   readonly firstVm: boolean;
   readonly kind: "local" | "machine" | "vm";
+  /** The VM's system, when its guest access says which one. */
+  readonly os?: "windows" | "linux" | undefined;
   /** Why it cannot be chosen: agents may not run commands there, or the VM has no guest SSH. */
   readonly blocked: "agents" | "guest" | null;
 }
@@ -60,6 +62,7 @@ export function workOnOptions(
           path: `${machine.label} › ${vm.label}`,
           firstVm: index === 0,
           kind: "vm",
+          os: vm.guest?.os,
           blocked: blocked ?? (vm.guest === undefined ? "guest" : null),
         })),
       ];
