@@ -82,6 +82,7 @@ import {
   PinOffIcon,
   SquarePenIcon,
   TextSearchIcon,
+  HistoryIcon,
   WorkflowIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
@@ -1734,6 +1735,19 @@ function OpenCommandPaletteDialog(props: {
       run: async () => {
         requestIssueCreateDialog();
         await navigate({ to: "/issues", search: readIssueListPreferences() });
+      },
+    });
+  }
+
+  if (environments.some((environment) => environment.serverConfig !== null)) {
+    actionItems.push({
+      kind: "action",
+      value: "action:settled-threads",
+      searchTerms: ["settled", "threads", "history", "old", "conversations", "done"],
+      title: gt("Open settled threads"),
+      icon: <HistoryIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/settled" });
       },
     });
   }
