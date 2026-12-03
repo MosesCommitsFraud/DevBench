@@ -110,6 +110,14 @@
       "sourceUrl": "https://github.com/ryanoasis/nerd-fonts"
     },
     {
+      "bundles": ["assets", "web"],
+      "license": "OFL-1.1",
+      "name": "OpenMono",
+      "version": "1.001",
+      "noticeFile": "apps/web/src/fonts/openmono/OFL.txt",
+      "sourceUrl": "https://github.com/anomalyco/openmono"
+    },
+    {
       "bundles": ["web", "desktop"],
       "license": "MIT",
       "name": "micromark-extension-llm-math",

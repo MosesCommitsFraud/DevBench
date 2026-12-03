@@ -2,6 +2,7 @@ import { epubPreviewRequest } from "@devbench/shared/filePreview";
 import { T } from "gt-react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/inter";
+import "./fonts/openmono/openmono.css";
 import "./index.css";
 import OfficeViewer from "./components/files/OfficeViewer";
 import { SharedTooltipProvider } from "./components/ui/shared-tooltip";
