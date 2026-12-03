@@ -104,9 +104,14 @@ const CPU_TIMES = `awk '/^cpu /{t=0; for(n=2;n<=9;n++) t+=$n; print t, $5+$6; ex
 /** Where a VNC server listens: display :0 to :99. */
 const VNC_PORTS = { first: 5900, last: 5999 } as const;
 
-/** Prints the ports VNC servers listen on, told by the greeting they send. */
-const vncScript = [
+/**
+ * Prints the ports VNC servers listen on, told by the greeting they send. A port in `known` is not
+ * asked again: a VNC server counts a greeting without a login as a failed login, and TigerVNC
+ * blocks every connection after a few of them.
+ */
+const vncScript = (known: ReadonlyArray<number>): ReadonlyArray<string> => [
   `for p in $(ss -Hltn 2>/dev/null | awk '{n=split($4,a,":"); p=a[n]; if (p>=${VNC_PORTS.first} && p<=${VNC_PORTS.last}) print p}' | sort -nu); do`,
+  `  case " ${known.join(" ")} " in *" $p "*) echo "vnc|$p"; continue;; esac`,
   '  g=$(timeout 2 bash -c "exec 3<>/dev/tcp/127.0.0.1/$p && head -c 4 <&3" 2>/dev/null); [ "$g" = "RFB " ] && echo "vnc|$p"',
   "done",
 ];
@@ -130,7 +135,7 @@ const resourceScript = (between: ReadonlyArray<string> = []): ReadonlyArray<stri
  * One round trip for the status: each line is `key|value...`, so a missing tool or an
  * unreadable file leaves its line out instead of failing the whole check.
  */
-export function statusScript(machine: MachineConfig): string {
+export function statusScript(machine: MachineConfig, knownVncPorts: ReadonlyArray<number>): string {
   const domainStats = (sample: 0 | 1) =>
     `[ "$vms" = ok ] && { echo "domtime|${sample}|$(date +%s%N)"; ${virsh(machine)} domstats --cpu-total --vcpu --balloon 2>/dev/null | sed -n "s/^ *//; /^Domain:/p; /^cpu.time=/p; /^vcpu.current=/p; /^balloon.\\(current\\|unused\\|usable\\)=/p" | sed 's/^/dom|${sample}|/'; }`;
   return [
@@ -152,7 +157,7 @@ export function statusScript(machine: MachineConfig): string {
     "    done",
     '  else echo "virsh|error|$(printf %s "$out" | head -n 1)"; fi',
     'else echo "virsh|missing"; fi',
-    ...vncScript,
+    ...vncScript(knownVncPorts),
     ...resourceScript([domainStats(0)]),
     domainStats(1),
     "exit 0",
@@ -161,13 +166,8 @@ export function statusScript(machine: MachineConfig): string {
 }
 
 /** The guest's own figures, run inside a Linux guest. */
-export const linuxGuestScript = [
-  "export LC_ALL=C",
-  ...vncScript,
-  ...resourceScript(),
-  "exit 0",
-  "",
-].join("\n");
+export const linuxGuestScript = (knownVncPorts: ReadonlyArray<number>) =>
+  ["export LC_ALL=C", ...vncScript(knownVncPorts), ...resourceScript(), "exit 0", ""].join("\n");
 
 const WINDOWS_GUEST_POWERSHELL = [
   "$ProgressPreference='SilentlyContinue'",

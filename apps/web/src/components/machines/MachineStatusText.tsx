@@ -1,10 +1,11 @@
-import type { MachineVmState } from "@devbench/contracts";
+import type { MachineActivity, MachineVmState } from "@devbench/contracts";
 import { useGT } from "gt-react";
 
 import { cn } from "../../lib/utils";
+import { Spinner } from "../ui/spinner";
 import type { MachineState } from "../settings/machinesSettings.logic";
 
-const DOT: Readonly<Record<MachineState, string>> = {
+const DOT: Readonly<Record<Exclude<MachineState, MachineActivity>, string>> = {
   online: "bg-success",
   asleep: "bg-muted-foreground/50",
   offline: "bg-muted-foreground/50",
@@ -16,6 +17,9 @@ function useMachineStateLabel() {
   const gt = useGT();
   return (state: MachineState) =>
     ({
+      starting: gt("Starting", { $context: "machine status" }),
+      stopping: gt("Shutting down", { $context: "machine status" }),
+      restarting: gt("Restarting", { $context: "machine status" }),
       online: gt("Online", { $context: "machine status" }),
       asleep: gt("Asleep", { $context: "machine status" }),
       offline: gt("Offline", { $context: "machine status" }),
@@ -38,6 +42,16 @@ function useVmStateLabel() {
     })[state];
 }
 
+function MachineStateMark(props: { readonly state: MachineState }) {
+  return props.state === "starting" ||
+    props.state === "stopping" ||
+    props.state === "restarting" ? (
+    <Spinner size="xs" aria-hidden role="presentation" />
+  ) : (
+    <span aria-hidden className={cn("size-1.5 rounded-full", DOT[props.state])} />
+  );
+}
+
 /** A dot and a word: green when it answers, grey when it sleeps, red when SSH fails. */
 export function MachineStatusText(props: {
   readonly state: MachineState;
@@ -52,15 +66,19 @@ export function MachineStatusText(props: {
         props.className,
       )}
     >
-      <span aria-hidden className={cn("size-1.5 rounded-full", DOT[props.state])} />
+      <MachineStateMark state={props.state} />
       {label(props.state)}
     </span>
   );
 }
 
 /** The same for a VM: green while it runs, grey while it does not. */
-export function VmStatusText(props: { readonly state: MachineVmState }) {
+export function VmStatusText(props: {
+  readonly state: MachineVmState;
+  readonly activity?: MachineActivity | undefined;
+}) {
   const label = useVmStateLabel();
+  if (props.activity !== undefined) return <MachineStatusText state={props.activity} />;
   return (
     <span
       className={cn(

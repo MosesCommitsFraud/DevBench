@@ -68,7 +68,7 @@ Anyone with the app open can watch. Choose **Take control** to use your mouse, w
 
 ## Status and quick actions
 
-Once a machine is set up, the sidebar footer shows a **Machines** button. It and **Settings → Machines** show each machine as **Online**, **Asleep** (does not answer and can be woken), **Offline** or **Connection failed**, with its CPU, memory, GPU and disk use, and the same for each VM. The figures refresh every few seconds while they are on screen.
+Once a machine is set up, the sidebar footer shows a **Machines** button. It and **Settings → Machines** show each machine as **Online**, **Asleep** (does not answer and can be woken), **Offline** or **Connection failed**, with its CPU, memory, GPU and disk use, and the same for each VM. The button has a green dot while a machine is on. The figures refresh every few seconds while they are on screen; otherwise DevBench checks about every 30 seconds whether a machine is on, every 10 seconds while it is off. While a machine or VM starts, shuts down or restarts, also when an agent does it, the sidebar says so above the button until it is done.
 
 - **Wake**, **Shut down** and, in the **⋮** menu, **Restart** power the machine. Shutting down and restarting first shut its running VMs down. When one does not go down within two minutes, the machine stays on.
 - **Start** and **Shut down** power a VM. Its **⋮** menu has **Restart** and **Force off**, which cuts the power.

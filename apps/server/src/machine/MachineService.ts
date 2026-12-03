@@ -1,5 +1,6 @@
 import {
   DEFAULT_GUEST_VNC_PORT,
+  type MachineActivity,
   type MachineAgentPermission,
   type MachineConfig,
   type MachineDisplayConfig,
@@ -30,10 +31,20 @@ import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
+import * as Schedule from "effect/Schedule";
+import * as Stream from "effect/Stream";
 
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import {
+  type ActivityRecord,
+  machineActivity,
+  settleMachine,
+  settleVm,
+  vmActivity,
+} from "./machineActivity.ts";
 import {
   POWER_MARKER,
   type RemoteRun,
@@ -124,6 +135,28 @@ const CONFIRMED_VM_ACTIONS: ReadonlySet<MachineVmAction> = new Set([
   "destroy",
 ]);
 
+/** How long after one check of a watched machine the next one starts. */
+const CHECK_TICK = Duration.seconds(1);
+const CHECK_INTERVAL_MS = {
+  changing: 3_000,
+  live: 4_000,
+  online: 30_000,
+  offline: 10_000,
+} as const;
+
+/** What an action on a VM is shown as. Without guest access a restart has no visible end. */
+const vmActivityKind = (
+  vm: MachineVmConfig,
+  action: MachineVmAction,
+): MachineActivity | undefined =>
+  action === "start"
+    ? "starting"
+    : action === "reboot"
+      ? vm.guest === undefined
+        ? undefined
+        : "restarting"
+      : "stopping";
+
 const PERMISSION_TEXT: Readonly<Record<MachineAgentPermission, string>> = {
   see: "see the status and screen of",
   exec: "run commands on",
@@ -145,6 +178,13 @@ export class MachineService extends Context.Service<
       readonly actor: MachineActor;
       readonly refresh?: boolean;
     }) => Effect.Effect<MachineListResult, MachineError>;
+    /**
+     * The user's machines now and after every change. They are checked while anyone listens, every
+     * few seconds when `live` or while one starts or stops.
+     */
+    readonly changes: (input: {
+      readonly live: boolean;
+    }) => Stream.Stream<MachineListResult, MachineError>;
     readonly status: (
       machine: string,
       actor: MachineActor,
@@ -381,6 +421,13 @@ const make = Effect.gen(function* () {
   const secrets = yield* SecretResolver.SecretResolver;
   const displays = yield* VncDisplay.VncDisplay;
   const statuses = yield* Ref.make<ReadonlyMap<string, MachineStatus>>(new Map());
+  const changed = yield* PubSub.sliding<void>(1);
+  // Keyed like screens: `machine` or `machine/vm`.
+  const activities = new Map<string, ActivityRecord>();
+  const vncPorts = new Map<string, ReadonlyArray<number>>();
+  const checks = new Map<string, number>();
+  const checking = new Set<string>();
+  const serviceScope = yield* Effect.scope;
   const control = new DisplayControl();
   // The last capture of each VM, to map an agent's screenshot coordinates to its screen.
   const captures = new Map<string, CaptureScale>();
@@ -425,6 +472,47 @@ const make = Effect.gen(function* () {
       ...fields,
     });
 
+  const announce = PubSub.publish(changed, undefined);
+
+  const activityOf = (key: string, now: number): { readonly activity?: MachineActivity } => {
+    const found = activities.get(key);
+    return found === undefined || now >= found.until ? {} : { activity: found.kind };
+  };
+
+  /** Shows `begun` while `action` runs and after it, until a status says it is done. */
+  const during = <A, E>(
+    key: string,
+    begun: ActivityRecord | undefined,
+    action: Effect.Effect<A, E>,
+  ) =>
+    begun === undefined
+      ? action
+      : Effect.suspend(() => {
+          activities.set(key, begun);
+          return Effect.andThen(announce, action);
+        }).pipe(
+          Effect.onError(() =>
+            Effect.suspend(() => {
+              if (activities.get(key) === begun) activities.delete(key);
+              return announce;
+            }),
+          ),
+        );
+
+  const settleActivities = (machine: MachineConfig, status: MachineStatus) => {
+    const settle = (key: string, next: (record: ActivityRecord) => ActivityRecord | undefined) => {
+      const record = activities.get(key);
+      if (record === undefined) return;
+      const left = next(record);
+      if (left === undefined) activities.delete(key);
+      else activities.set(key, left);
+    };
+    settle(machine.id, (record) => settleMachine(record, status));
+    for (const vm of machine.vms) {
+      settle(`${machine.id}/${vm.id}`, (record) => settleVm(record, status, vm));
+    }
+  };
+
   /** The guest's SSH, asking libvirt for an address the settings leave out; null without one. */
   const guestInvocation = Effect.fn("MachineService.guestInvocation")(function* (
     machine: MachineConfig,
@@ -463,12 +551,13 @@ const make = Effect.gen(function* () {
   ) {
     const invocation = guestSsh(transport.sshCommand, machine, vm, 5, address);
     if (invocation === null) return undefined;
+    const portsKey = `${machine.id}/${vm.id}`;
     const result = yield* ssh(
       {
         invocation,
         ...(vm.guest?.os === "windows"
           ? { command: windowsGuestCommand }
-          : { command: "sh -s", stdin: linuxGuestScript }),
+          : { command: "sh -s", stdin: linuxGuestScript(vncPorts.get(portsKey) ?? []) }),
         timeoutMs: GUEST_STATUS_TIMEOUT_MS,
         maxOutputBytes: STATUS_OUTPUT_LIMIT,
       },
@@ -476,7 +565,9 @@ const make = Effect.gen(function* () {
     ).pipe(Effect.orElseSucceed(() => null));
     if (result === null || result.exitCode !== 0) return undefined;
     const output = new TextDecoder().decode(result.stdout);
-    return { resources: parseResources(output), screenPort: parseVncPorts(output)[0] };
+    const ports = parseVncPorts(output);
+    vncPorts.set(portsKey, ports);
+    return { resources: parseResources(output), screenPort: ports[0] };
   });
 
   const probe = Effect.fn("MachineService.probe")(function* (machine: MachineConfig) {
@@ -485,7 +576,7 @@ const make = Effect.gen(function* () {
       {
         invocation: machineSsh(machine, 5),
         command: "sh -s",
-        stdin: statusScript(machine),
+        stdin: statusScript(machine, vncPorts.get(machine.id) ?? []),
         timeoutMs: 20_000,
         maxOutputBytes: STATUS_OUTPUT_LIMIT,
       },
@@ -509,7 +600,9 @@ const make = Effect.gen(function* () {
         vms: vmStatuses(machine, [], false),
       } satisfies MachineStatus;
     }
-    const parsed = parseStatusOutput(new TextDecoder().decode(result.stdout));
+    const output = new TextDecoder().decode(result.stdout);
+    vncPorts.set(machine.id, parseVncPorts(output));
+    const parsed = parseStatusOutput(output);
     const vms = yield* Effect.forEach(
       vmStatuses(machine, parsed.domains, parsed.libvirt.available),
       (entry) =>
@@ -517,10 +610,13 @@ const make = Effect.gen(function* () {
           const vm = machine.vms.find((candidate) => candidate.id === entry.vmId);
           if (vm === undefined || entry.state !== "running") return entry;
           const inside = yield* guestStatus(machine, vm, entry.address);
-          if (inside === undefined) return entry;
+          if (inside === undefined) {
+            return vm.guest === undefined ? entry : { ...entry, guestAnswered: false };
+          }
           const { resources, screenPort } = inside;
           return {
             ...entry,
+            guestAnswered: true,
             ...(Object.keys(resources).length === 0
               ? {}
               : { resources: { ...entry.resources, ...resources } }),
@@ -543,6 +639,8 @@ const make = Effect.gen(function* () {
   const refresh = Effect.fn("MachineService.refresh")(function* (machine: MachineConfig) {
     const status = yield* probe(machine);
     yield* Ref.update(statuses, (current) => new Map(current).set(machine.id, status));
+    settleActivities(machine, status);
+    yield* announce;
     return status;
   });
 
@@ -562,6 +660,7 @@ const make = Effect.gen(function* () {
       yield* Effect.forEach(machines.filter(seen), refresh, { concurrency: 4, discard: true });
     }
     const cached = yield* Ref.get(statuses);
+    const now = yield* Clock.currentTimeMillis;
     return {
       machines: machines.map((machine): MachineListEntry => ({
         id: machine.id,
@@ -575,11 +674,69 @@ const make = Effect.gen(function* () {
           domain: vm.domain,
           ...(vm.guest === undefined ? {} : { guestOs: vm.guest.os }),
           display: hasScreen(machine, vm, cached.get(machine.id)),
+          ...(seen(machine) ? activityOf(`${machine.id}/${vm.id}`, now) : {}),
         })),
+        ...(seen(machine) ? activityOf(machine.id, now) : {}),
         status: seen(machine) ? (cached.get(machine.id) ?? null) : null,
       })),
     } satisfies MachineListResult;
   });
+
+  /** Starts a check of each machine that is due one, without waiting for it. */
+  const checkDue = Effect.fn("MachineService.checkDue")(function* (live: boolean) {
+    const all = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
+    if (all === null) return;
+    const cached = yield* Ref.get(statuses);
+    const now = yield* Clock.currentTimeMillis;
+    for (const machine of all.machines) {
+      if (checking.has(machine.id)) continue;
+      const online = cached.get(machine.id)?.reachability === "online";
+      const changing = [machine.id, ...machine.vms.map((vm) => `${machine.id}/${vm.id}`)].some(
+        (key) => activityOf(key, now).activity !== undefined,
+      );
+      const interval = changing
+        ? CHECK_INTERVAL_MS.changing
+        : !online
+          ? CHECK_INTERVAL_MS.offline
+          : live
+            ? CHECK_INTERVAL_MS.live
+            : CHECK_INTERVAL_MS.online;
+      const last = checks.get(machine.id);
+      if (last !== undefined && now - last < interval) continue;
+      checking.add(machine.id);
+      yield* refresh(machine).pipe(
+        Effect.ignore,
+        Effect.ensuring(
+          Effect.gen(function* () {
+            checking.delete(machine.id);
+            checks.set(machine.id, yield* Clock.currentTimeMillis);
+          }),
+        ),
+        Effect.forkIn(serviceScope),
+      );
+    }
+  });
+
+  const changes = (input: { readonly live: boolean }) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        // Subscribe before reading so no change is lost.
+        const subscription = yield* PubSub.subscribe(changed);
+        yield* checkDue(input.live).pipe(
+          Effect.repeat(Schedule.spaced(CHECK_TICK)),
+          Effect.forkScoped,
+        );
+        return Stream.make(undefined).pipe(
+          Stream.concat(
+            Stream.merge(
+              Stream.fromSubscription(subscription),
+              settings.streamChanges.pipe(Stream.map(() => undefined)),
+            ),
+          ),
+          Stream.mapEffect(() => list({ actor: userActor })),
+        );
+      }),
+    ).pipe(Stream.scoped);
 
   const status = Effect.fn("MachineService.status")(function* (
     selector: string,
@@ -623,6 +780,8 @@ const make = Effect.gen(function* () {
     );
     yield* record(input.actor, machine, "wake", { waitSecs: input.waitSecs });
     const started = yield* Clock.currentTimeMillis;
+    activities.set(machine.id, machineActivity("starting", started));
+    yield* announce;
     const deadline = started + input.waitSecs * 1000;
     while ((yield* Clock.currentTimeMillis) < deadline) {
       yield* Effect.sleep(WAKE_POLL_INTERVAL);
@@ -861,11 +1020,24 @@ const make = Effect.gen(function* () {
       });
     }
     yield* record(input.actor, machine, `machine-${input.action}`);
+    const now = yield* Clock.currentTimeMillis;
+    yield* during(
+      machine.id,
+      machineActivity(input.action === "shutdown" ? "stopping" : "restarting", now),
+      runPower(machine, input.action),
+    );
+  });
+
+  const runPower = Effect.fn("MachineService.runPower")(function* (
+    machine: MachineConfig,
+    action: MachinePowerAction,
+  ) {
+    const words = action === "shutdown" ? "shut down" : "restart";
     const result = yield* ssh(
       {
         invocation: machineSsh(machine),
         command: "sh -s",
-        stdin: powerScript(machine, input.action),
+        stdin: powerScript(machine, action),
         timeoutMs: POWER_TIMEOUT_MS,
         maxOutputBytes: 16 * 1024,
       },
@@ -915,10 +1087,24 @@ const make = Effect.gen(function* () {
       });
     }
     yield* record(input.actor, machine, `vm-${input.action}`, { vmId: vm.id });
+    const now = yield* Clock.currentTimeMillis;
+    const kind = vmActivityKind(vm, input.action);
+    return yield* during(
+      `${machine.id}/${vm.id}`,
+      kind === undefined ? undefined : vmActivity(kind, now),
+      runVmAction(machine, vm, input.action),
+    );
+  });
+
+  const runVmAction = Effect.fn("MachineService.runVmAction")(function* (
+    machine: MachineConfig,
+    vm: MachineVmConfig,
+    action: MachineVmAction,
+  ) {
     const result = yield* ssh(
       {
         invocation: machineSsh(machine),
-        command: vmActionCommand(machine, vm, input.action),
+        command: vmActionCommand(machine, vm, action),
         timeoutMs: 60_000,
         maxOutputBytes: 16 * 1024,
       },
@@ -930,7 +1116,7 @@ const make = Effect.gen(function* () {
     if (result.exitCode !== 0) {
       return yield* failed(
         machine,
-        `virsh ${input.action} ${vm.domain} failed: ${sshFailureLine(result.stderr)}`,
+        `virsh ${action} ${vm.domain} failed: ${sshFailureLine(result.stderr)}`,
       );
     }
     return yield* refresh(machine);
@@ -1147,20 +1333,19 @@ const make = Effect.gen(function* () {
     return screenOf(machine, vm === undefined ? undefined : yield* fromResult(findVm(machine, vm)));
   });
 
-  const withDisplay = (screen: Screen) =>
-    shownDisplay(screen).pipe(
-      Effect.flatMap((display) =>
-        display === undefined
-          ? Effect.fail(
-              new MachineError({
-                kind: "not-configured",
-                machineId: screen.machine.id,
-                reason: `No VNC server was found for ${screen.label}, so its screen cannot be driven. Start one there, or the user enters it in Settings > Machines.`,
-              }),
-            )
-          : Effect.void,
-      ),
-    );
+  const withDisplay = Effect.fn("MachineService.withDisplay")(function* (screen: Screen) {
+    if ((yield* shownDisplay(screen)) !== undefined) return;
+    const { machine, label } = screen;
+    const status = (yield* Ref.get(statuses)).get(machine.id);
+    if (status?.reachability === "offline") {
+      return yield* unreachable(machine, status.reason ?? "");
+    }
+    return yield* new MachineError({
+      kind: "not-configured",
+      machineId: machine.id,
+      reason: `No VNC server was found for ${label}, so its screen cannot be driven. Start one there, or the user enters it in Settings > Machines.`,
+    });
+  });
 
   const capture = Effect.fn("MachineService.capture")(function* (
     selector: string,
@@ -1313,6 +1498,7 @@ const make = Effect.gen(function* () {
 
   return MachineService.of({
     list,
+    changes,
     status,
     testConnection,
     wake,

@@ -42,7 +42,7 @@ import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPr
 import { readIssueListPreferences } from "../issue/issueListPreferences";
 import { IssueGlyph } from "../issue/issuePresentation";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
-import { SidebarMachines } from "./SidebarMachines";
+import { SidebarMachineActivity, SidebarMachines } from "./SidebarMachines";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
@@ -337,6 +337,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
       <SidebarHostPressureWarning />
       <SidebarProviderUpdatePill />
       <SidebarUpdateArchitectureWarning />
+      <SidebarMachineActivity />
       <SidebarUtilityMenu />
     </SidebarFooter>
   );

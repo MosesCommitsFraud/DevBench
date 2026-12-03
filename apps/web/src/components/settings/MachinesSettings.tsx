@@ -42,10 +42,7 @@ function MachinesSettings() {
   const canWrite = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const projectScope = scope.kind === "project" || scope.kind === "checkout";
   const update = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: false });
-  const live = useMachines(
-    environmentId,
-    machines.map((machine) => machine.id),
-  );
+  const live = useMachines(environmentId, true);
   const [editing, setEditing] = useState<{ draft: MachineDraft; isNew: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [viewing, setViewing] = useState<MachineDisplayTarget | null>(null);

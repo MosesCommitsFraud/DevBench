@@ -100,7 +100,12 @@ const BRIDGE_PERMISSIONS: &[&str] = &[
 /// for more than loopback. Without an answer it stays on loopback.
 const HOST_START_TIMEOUT: Duration = Duration::from_secs(30);
 /// Frameless on Windows: the app draws its own title bar.
-const FRAMELESS: bool = cfg!(windows);
+pub(crate) const FRAMELESS: bool = cfg!(windows);
+
+/// Whether a window has a frame is the app's choice, not something to restore.
+fn restored_window_state() -> StateFlags {
+    StateFlags::all() - StateFlags::DECORATIONS
+}
 
 fn explicit_home() -> Option<PathBuf> {
     std::env::var("DEVBENCH_HOME")
@@ -323,7 +328,7 @@ fn bridge_script(
             "httpBaseUrl": backend.http_base_url(),
             "wsBaseUrl": backend.ws_base_url(),
         },
-        "frameless": FRAMELESS && !screen_window,
+        "frameless": FRAMELESS,
         "screenWindow": screen_window,
         "localEnvironmentEnabled": local_environment_enabled,
         "wslPrimaryRequested": wsl_primary,
@@ -580,7 +585,7 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         let _ = window.set_zoom(zoom_factor);
     }
     webview::install(app.handle(), &window, message_origins)?;
-    let _ = window.restore_state(StateFlags::all());
+    let _ = window.restore_state(restored_window_state());
     window.show()?;
 
     if !startup.local_environment_enabled {
@@ -785,6 +790,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_window_state::Builder::new()
+                .with_state_flags(restored_window_state())
                 .skip_initial_state(MAIN_WINDOW)
                 .build(),
         )

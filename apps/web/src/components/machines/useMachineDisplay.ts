@@ -19,7 +19,9 @@ import {
 
 /** Frames come at most this often; the server waits for a change, so a still screen costs little. */
 const MIN_FRAME_INTERVAL_MS = 120;
+// Each failure waits longer, up to the limit: VNC servers block a client that keeps failing.
 const RETRY_AFTER_FAILURE_MS = 3000;
+const MAX_RETRY_MS = 24_000;
 const MAX_EVENTS_PER_SEND = 500;
 const QUIET = { reportFailure: false, reportDefect: false } as const;
 
@@ -73,6 +75,7 @@ export function useMachineDisplay(target: {
     const abort = new AbortController();
     const poll = async () => {
       let after: number | undefined;
+      let retryMs = RETRY_AFTER_FAILURE_MS;
       while (!abort.signal.aborted) {
         const started = performance.now();
         const outcome = await runAtomCommand(
@@ -88,10 +91,12 @@ export function useMachineDisplay(target: {
         if (outcome._tag === "Failure") {
           setError(commandFailureMessage(outcome));
           after = undefined;
-          await pause(RETRY_AFTER_FAILURE_MS, abort.signal);
+          await pause(retryMs, abort.signal);
+          retryMs = Math.min(retryMs * 2, MAX_RETRY_MS);
           continue;
         }
         const frame = outcome.value;
+        retryMs = RETRY_AFTER_FAILURE_MS;
         setError(null);
         setController(frame.controller);
         setScreen(frame.screen);

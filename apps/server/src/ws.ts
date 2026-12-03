@@ -3422,6 +3422,7 @@ export const layerWsRpc = (
         [WS_METHODS.deviceAction]: (input) => deviceService.action(input),
         [WS_METHODS.subscribeDeviceState]: (_input) => DeviceService.stateStream(deviceService),
         [WS_METHODS.machinesList]: (_input) => machines.list({ actor: MachineService.userActor }),
+        [WS_METHODS.subscribeMachines]: (input) => machines.changes({ live: input.live === true }),
         [WS_METHODS.machinesStatus]: (input) =>
           machines.status(input.machineId, MachineService.userActor),
         [WS_METHODS.machinesWake]: (input) =>
