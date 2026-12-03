@@ -9,7 +9,10 @@ use base64::Engine;
 use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::image::Image;
-use tauri::{AppHandle, Emitter, Manager, State, Theme, WebviewWindow};
+use tauri::webview::NewWindowResponse;
+use tauri::{
+    AppHandle, Emitter, Manager, State, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -293,6 +296,49 @@ pub fn reveal_window(window: WebviewWindow) -> CommandResult<()> {
     window.show().map_err(message)?;
     window.unminimize().map_err(message)?;
     window.set_focus().map_err(message)
+}
+
+/// A label Tauri accepts, the same for the same screen so it opens once.
+fn screen_label(path: &str) -> String {
+    let id: String = path
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    format!("{}{id}", crate::SCREEN_WINDOW_PREFIX)
+}
+
+/// Shows a machine's screen in a window of its own. `path` is the app's route for it. Async,
+/// because building a window in a synchronous command deadlocks on Windows.
+#[tauri::command]
+pub async fn open_screen_window(
+    window: WebviewWindow,
+    screens: State<'_, crate::ScreenWindows>,
+    path: String,
+    title: String,
+) -> CommandResult<()> {
+    if !path.starts_with("/screen/") {
+        return Err(format!("Not a screen: {path}"));
+    }
+    let app = window.app_handle();
+    let label = screen_label(&path);
+    if let Some(open) = app.get_webview_window(&label) {
+        crate::reveal(&open);
+        return Ok(());
+    }
+    let mut url = window.url().map_err(message)?;
+    url.set_fragment(Some(&path));
+    let origins = screens.app_origins.clone();
+    let screen = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+        .title(title)
+        .inner_size(1280.0, 800.0)
+        .min_inner_size(480.0, 320.0)
+        .zoom_hotkeys_enabled(false)
+        .initialization_script(screens.script.clone())
+        .on_navigation(move |url| origins.contains(&url.origin().ascii_serialization()))
+        .on_new_window(|_, _| NewWindowResponse::Deny)
+        .build()
+        .map_err(message)?;
+    screen.set_focus().map_err(message)
 }
 
 #[tauri::command]

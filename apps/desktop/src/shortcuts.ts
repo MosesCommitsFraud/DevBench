@@ -6,6 +6,8 @@ import { makeQuitShortcutHandler } from "@devbench/desktop-core/QuitHold";
 
 export interface ShortcutHost {
   readonly platform: string;
+  /** Only F11; every other key is for the machine whose screen the window shows. */
+  readonly fullscreenOnly: boolean;
   readonly quitMode: () => Promise<QuitConfirmationMode>;
   readonly concealWindow: () => void;
   readonly quit: () => void;
@@ -95,6 +97,14 @@ export function installShortcuts(host: ShortcutHost): Shortcuts {
       },
     );
   };
+  if (host.fullscreenOnly) {
+    window.addEventListener("keydown", (event) => {
+      if (event.repeat || event.defaultPrevented || event.key !== "F11") return;
+      event.preventDefault();
+      host.toggleFullscreen();
+    });
+    return { onMenuAction: menuActions.subscribe, onQuitShortcut: quitHints.subscribe };
+  }
   // Installed before any app script, so these capture listeners run before the page's.
   window.addEventListener("keydown", onQuitKey, true);
   window.addEventListener("keyup", onQuitKey, true);

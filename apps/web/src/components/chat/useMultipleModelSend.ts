@@ -141,6 +141,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
         boundAttachmentIds(attachments, attachmentsSnapshot),
       );
       const title = deriveComposerSendTitle(sendSnapshot);
+      const workOn = useComposerDraftStore.getState().getDraftThread(composerDraftTarget)?.workOn;
       clearComposerDraftContent(composerDraftTarget);
       if (currentRouteThreadKeyRef.current === routeThreadKey) {
         promptRef.current = "";
@@ -199,6 +200,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
                       branch,
                       worktreePath: null,
                       createdAt: createdAt,
+                      ...(workOn ? { workOn } : {}),
                     },
                     prepareWorktree: {
                       projectCwd: project.workspaceRoot,

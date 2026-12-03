@@ -41,6 +41,9 @@ export type MachineDraftTextKey = {
   [K in keyof MachineDraft]: MachineDraft[K] extends string ? K : never;
 }[keyof MachineDraft];
 
+const passwordOf = (draft: DisplayPasswordDraft, saved: SettingsSecretValue) =>
+  draft.kind === "saved" ? saved : draft.kind === "new" ? draft.value : "";
+
 export type MachineVmDraftTextKey = Exclude<
   keyof MachineVmDraft,
   "key" | "guestOs" | "displayMode" | "displayPassword" | "savedDisplayPassword"
@@ -57,6 +60,11 @@ export interface MachineDraft {
   readonly broadcast: string;
   readonly wakePort: string;
   readonly libvirtUri: string;
+  /** Empty finds the VNC server on the machine. */
+  readonly desktopPort: string;
+  readonly desktopHost: string;
+  readonly desktopPassword: DisplayPasswordDraft;
+  readonly savedDesktopPassword: SettingsSecretValue;
   readonly vms: ReadonlyArray<MachineVmDraft>;
   readonly agentAccess: MachineAgentAccess;
 }
@@ -89,6 +97,10 @@ export const newMachineDraft = (): MachineDraft => ({
   broadcast: "",
   wakePort: "",
   libvirtUri: "",
+  desktopPort: "",
+  desktopHost: "",
+  desktopPassword: { kind: "none" },
+  savedDesktopPassword: "",
   vms: [],
   agentAccess: { see: false, exec: false, power: false, control: false },
 });
@@ -107,6 +119,10 @@ export function machineDraft(machine: MachineConfig): MachineDraft {
     broadcast: text(machine.wakeOnLan?.broadcast),
     wakePort: text(machine.wakeOnLan?.port),
     libvirtUri: text(machine.libvirtUri),
+    desktopPort: text(machine.display?.port),
+    desktopHost: text(machine.display?.host),
+    desktopPassword: machine.display?.password ? { kind: "saved" } : { kind: "none" },
+    savedDesktopPassword: machine.display?.password ?? "",
     vms: machine.vms.map((vm) => ({
       key: vm.id,
       id: vm.id,
@@ -180,12 +196,7 @@ function vmInput(draft: MachineVmDraft, taken: ReadonlyArray<string>) {
             mode: draft.displayMode,
             ...optional("host", trimmed(draft.displayHost)),
             ...optional("port", port(draft.displayPort)),
-            password:
-              draft.displayPassword.kind === "saved"
-                ? draft.savedDisplayPassword
-                : draft.displayPassword.kind === "new"
-                  ? draft.displayPassword.value
-                  : "",
+            password: passwordOf(draft.displayPassword, draft.savedDisplayPassword),
           },
         }),
   };
@@ -229,12 +240,34 @@ export function machineFromDraft(
           },
         }),
     ...optional("libvirtUri", trimmed(draft.libvirtUri)),
+    ...(trimmed(draft.desktopPort) === undefined &&
+    trimmed(draft.desktopHost) === undefined &&
+    !passwordOf(draft.desktopPassword, draft.savedDesktopPassword)
+      ? {}
+      : {
+          display: {
+            ...optional("host", trimmed(draft.desktopHost)),
+            ...optional("port", port(draft.desktopPort)),
+            password: passwordOf(draft.desktopPassword, draft.savedDesktopPassword),
+          },
+        }),
     vms,
     agentAccess: draft.agentAccess,
   });
   if (Exit.isSuccess(exit)) return { ok: true, machine: exit.value };
   const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
   return { ok: false, message: error?.message ?? String(Cause.squash(exit.cause)) };
+}
+
+/** The VMs a check found that the draft does not list yet, ready to add. */
+export function foundVmDrafts(
+  draft: MachineDraft,
+  status: MachineStatus,
+): ReadonlyArray<MachineVmDraft> {
+  const listed = new Set(draft.vms.map((vm) => vm.domain.trim()));
+  return status.vms
+    .filter((vm) => !listed.has(vm.domain))
+    .map((vm) => ({ ...newVmDraft(vm.domain), label: vm.domain, domain: vm.domain }));
 }
 
 /** Replaces the machine with `machine.id`, or adds it at the end. */

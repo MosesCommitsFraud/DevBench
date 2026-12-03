@@ -34,6 +34,8 @@ import {
   type ViewedImage,
   liveThoughtLine,
   workEntryHiddenByToolCallVisibility,
+  machineToolPlaces,
+  type MachineToolCall,
 } from "@devbench/client-runtime/work-log/presentation";
 import {
   deriveRevertTurnCountByUserMessageId,
@@ -575,6 +577,7 @@ type MessagesTimelineRowContent =
       expanded: boolean;
       summary: string;
       summaryKind: ToolGroupSummaryKind;
+      machines?: ReadonlyArray<MachineToolCall>;
       toolSurface?: WorkLogEntry["toolSurface"];
       toolIcon?: WorkLogEntry["toolIcon"];
       hasFailure: boolean;
@@ -2149,6 +2152,7 @@ export function deriveMessagesTimelineRows(
           const groupId = workGroupId(timelineEntry.id);
           const expanded = input.expandedWorkGroupIds?.has(groupId) ?? false;
           const summaryKind = toolGroupSummaryKind(visibleGroupedEntries);
+          const machines = machineToolPlaces(visibleGroupedEntries);
           const primarySourceEntry = visibleGroupedEntries.find(
             (entry) => entry.toolSource !== undefined,
           );
@@ -2181,6 +2185,7 @@ export function deriveMessagesTimelineRows(
                 ? singleEntry.label
                 : summarizeToolGroup(visibleGroupedEntries, resolve).summary,
             summaryKind,
+            ...(machines.length > 0 ? { machines } : {}),
             ...(groupToolSurface ? { toolSurface: groupToolSurface } : {}),
             ...(groupToolIcon ? { toolIcon: groupToolIcon } : {}),
             hasFailure:
@@ -2899,6 +2904,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.expanded === bw.expanded &&
         a.summary === bw.summary &&
         a.summaryKind === bw.summaryKind &&
+        JSON.stringify(a.machines) === JSON.stringify(bw.machines) &&
         a.toolSurface === bw.toolSurface &&
         Equal.equals(a.toolIcon, bw.toolIcon) &&
         a.hasFailure === bw.hasFailure

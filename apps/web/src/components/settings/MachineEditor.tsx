@@ -5,6 +5,7 @@ import {
   type MachineGuestOs,
   type MachineStatus,
   type MachineVmDisplayMode,
+  type SettingsSecretValue,
 } from "@devbench/contracts";
 import { T, useGT } from "gt-react";
 import { PlusIcon, XIcon } from "lucide-react";
@@ -31,10 +32,12 @@ import { Switch } from "../ui/switch";
 import { randomUUID } from "../../lib/utils";
 import { type SecretSource, SecretSourceInput, useSecretSources } from "./SecretSourceInput";
 import {
+  type DisplayPasswordDraft,
   type MachineDraft,
   type MachineDraftTextKey,
   type MachineVmDraft,
   type MachineVmDraftTextKey,
+  foundVmDrafts,
   machineFromDraft,
   machineState,
   newVmDraft,
@@ -120,6 +123,10 @@ function MachineEditorForm(props: {
         : { status: "failed", error: commandFailureMessage(outcome) },
     );
   };
+  const foundVms = check?.status === "done" ? foundVmDrafts(draft, check.result) : [];
+  // Adding one keeps the check, so the next one found can be added too.
+  const addFoundVm = (vm: MachineVmDraft) =>
+    setDraft((current) => ({ ...current, vms: [...current.vms, vm] }));
   const touched = draft.target.trim() !== "";
 
   return (
@@ -186,6 +193,30 @@ function MachineEditorForm(props: {
 
         <fieldset className="space-y-3">
           <legend className="text-sm font-medium">
+            <T>Desktop</T>
+          </legend>
+          <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
+            <Field label={<T>VNC host</T>}>{input("desktopHost", "127.0.0.1")}</Field>
+            <Field label={<T>Port</T>}>{input("desktopPort", gt("Auto"))}</Field>
+          </div>
+          <PasswordField
+            environmentId={props.environmentId}
+            secretSources={secretSources}
+            busy={props.busy}
+            draft={draft.desktopPassword}
+            saved={draft.savedDesktopPassword}
+            onChange={(desktopPassword) => set("desktopPassword", desktopPassword)}
+          />
+          <p className="text-xs text-muted-foreground">
+            <T>
+              The server's own desktop. DevBench finds a VNC server running on it by itself. Enter
+              its port to choose one, or a password if it has one.
+            </T>
+          </p>
+        </fieldset>
+
+        <fieldset className="space-y-3">
+          <legend className="text-sm font-medium">
             <T>Virtual machines</T>
           </legend>
           <Field label={<T>libvirt URI</T>}>{input("libvirtUri", "qemu:///system")}</Field>
@@ -230,7 +261,7 @@ function MachineEditorForm(props: {
             checked={draft.agentAccess.see}
             disabled={props.busy}
             title={<T>See it</T>}
-            description={<T>List it, read its status and take screenshots of its VMs.</T>}
+            description={<T>List it, read its status and take screenshots of it and its VMs.</T>}
             onChange={(see) => set("agentAccess", { ...draft.agentAccess, see })}
           />
           <AccessSwitch
@@ -245,7 +276,7 @@ function MachineEditorForm(props: {
             disabled={props.busy}
             title={<T>Power it on and off</T>}
             description={
-              <T>Wake it and start its VMs. You approve each VM shutdown, reboot and force off.</T>
+              <T>Wake it and start its VMs. You approve each shutdown, restart and force off.</T>
             }
             onChange={(power) => set("agentAccess", { ...draft.agentAccess, power })}
           />
@@ -255,8 +286,8 @@ function MachineEditorForm(props: {
             title={<T>Use mouse and keyboard</T>}
             description={
               <T>
-                Click, type and press keys on the screens of VMs with a VNC display. You can take
-                control in the viewer at any time. Screenshots after acting also need See it.
+                Click, type and press keys on its screen and its VMs' screens. You can take control
+                in the viewer at any time. Screenshots after acting also need See it.
               </T>
             }
             onChange={(control) => set("agentAccess", { ...draft.agentAccess, control })}
@@ -289,6 +320,23 @@ function MachineEditorForm(props: {
             {check?.status === "pending" ? <Spinner size="xs" /> : null} <T>Test connection</T>
           </Button>
         </div>
+        {foundVms.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <T>VMs found on it:</T>
+            {foundVms.map((vm) => (
+              <Button
+                key={vm.key}
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={props.busy}
+                onClick={() => addFoundVm(vm)}
+              >
+                <PlusIcon /> {vm.label}
+              </Button>
+            ))}
+          </div>
+        ) : null}
       </DialogPanel>
       <DialogFooter>
         <Button type="button" variant="ghost" disabled={props.busy} onClick={props.onClose}>
@@ -405,7 +453,7 @@ function VmFields(props: {
       {vm.guestOs === "" ? null : (
         <>
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5rem] gap-3">
-            <Field label={<T>Guest address</T>}>{text("address", "192.0.2.20")}</Field>
+            <Field label={<T>Guest address</T>}>{text("address", gt("As libvirt reports"))}</Field>
             <Field label={<T>SSH user</T>}>{text("sshUser", gt("Same as SSH config"))}</Field>
             <Field label={<T>Port</T>}>{text("sshPort", "22")}</Field>
           </div>
@@ -445,11 +493,10 @@ function DisplayFields(props: {
   const gt = useGT();
   const { vm } = props;
   const modeLabels: Readonly<Record<MachineVmDisplayMode | "", string>> = {
-    "": gt("No screen access"),
+    "": gt("Find automatically"),
     libvirt: gt("QEMU display (libvirt)"),
     guest: gt("VNC server in the guest"),
   };
-  const saved = vm.savedDisplayPassword;
   return (
     <>
       <Select
@@ -478,7 +525,9 @@ function DisplayFields(props: {
                 value={vm.displayHost}
                 disabled={props.busy}
                 placeholder={
-                  vm.displayMode === "libvirt" ? gt("As libvirt reports") : gt("Guest address")
+                  vm.displayMode === "libvirt"
+                    ? gt("As libvirt reports")
+                    : gt("Through the guest's SSH")
                 }
                 onChange={(event) => props.onChange({ displayHost: event.target.value })}
               />
@@ -492,57 +541,14 @@ function DisplayFields(props: {
               />
             </Field>
           </div>
-          <div className="space-y-1.5 text-sm">
-            <span className="block">
-              <T>VNC password</T>
-            </span>
-            <div className="flex items-center gap-2">
-              <SecretSourceInput
-                aria-label={gt("VNC password")}
-                className="min-w-0 flex-1"
-                configured={vm.displayPassword.kind === "saved" && typeof saved === "string"}
-                value={
-                  vm.displayPassword.kind === "new"
-                    ? vm.displayPassword.value
-                    : vm.displayPassword.kind === "saved" && isSecretReference(saved)
-                      ? saved
-                      : ""
-                }
-                sources={props.secretSources}
-                environmentId={props.environmentId}
-                disabled={props.busy}
-                placeholder={gt("None")}
-                onSecretChange={(secret) =>
-                  props.onChange({
-                    displayPassword: secret ? { kind: "new", value: secret } : { kind: "none" },
-                  })
-                }
-                onChange={(event) => {
-                  const value = event.target.value;
-                  // Emptying the field keeps the saved password; Clear removes it.
-                  props.onChange({
-                    displayPassword: value
-                      ? { kind: "new", value }
-                      : saved
-                        ? { kind: "saved" }
-                        : { kind: "none" },
-                  });
-                }}
-              />
-              {vm.displayPassword.kind !== "none" ? (
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost-destructive"
-                  aria-label={gt("Clear VNC password")}
-                  disabled={props.busy}
-                  onClick={() => props.onChange({ displayPassword: { kind: "none" } })}
-                >
-                  <XIcon />
-                </Button>
-              ) : null}
-            </div>
-          </div>
+          <PasswordField
+            environmentId={props.environmentId}
+            secretSources={props.secretSources}
+            busy={props.busy}
+            draft={vm.displayPassword}
+            saved={vm.savedDisplayPassword}
+            onChange={(displayPassword) => props.onChange({ displayPassword })}
+          />
           <p className="text-xs text-muted-foreground">
             {vm.displayMode === "libvirt" ? (
               <T>
@@ -551,13 +557,72 @@ function DisplayFields(props: {
               </T>
             ) : (
               <T>
-                A VNC server running inside the guest, reached through the server. Use a password,
-                and let it accept connections from the server only.
+                A VNC server running inside the guest. Without a host DevBench reaches it through
+                the guest's SSH, so it can accept connections from the guest itself only.
               </T>
             )}
           </p>
         </>
       )}
     </>
+  );
+}
+
+function PasswordField(props: {
+  readonly environmentId: EnvironmentId;
+  readonly secretSources: ReadonlyArray<SecretSource>;
+  readonly busy: boolean;
+  readonly draft: DisplayPasswordDraft;
+  readonly saved: SettingsSecretValue;
+  readonly onChange: (draft: DisplayPasswordDraft) => void;
+}) {
+  const gt = useGT();
+  const { draft, saved } = props;
+  return (
+    <div className="space-y-1.5 text-sm">
+      <span className="block">
+        <T>VNC password</T>
+      </span>
+      <div className="flex items-center gap-2">
+        <SecretSourceInput
+          aria-label={gt("VNC password")}
+          className="min-w-0 flex-1"
+          configured={draft.kind === "saved" && typeof saved === "string"}
+          value={
+            draft.kind === "new"
+              ? draft.value
+              : draft.kind === "saved" && isSecretReference(saved)
+                ? saved
+                : ""
+          }
+          sources={props.secretSources}
+          environmentId={props.environmentId}
+          disabled={props.busy}
+          placeholder={gt("None")}
+          onSecretChange={(secret) =>
+            props.onChange(secret ? { kind: "new", value: secret } : { kind: "none" })
+          }
+          onChange={(event) => {
+            const value = event.target.value;
+            // Emptying the field keeps the saved password; Clear removes it.
+            props.onChange(
+              value ? { kind: "new", value } : saved ? { kind: "saved" } : { kind: "none" },
+            );
+          }}
+        />
+        {draft.kind !== "none" ? (
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost-destructive"
+            aria-label={gt("Clear VNC password")}
+            disabled={props.busy}
+            onClick={() => props.onChange({ kind: "none" })}
+          >
+            <XIcon />
+          </Button>
+        ) : null}
+      </div>
+    </div>
   );
 }

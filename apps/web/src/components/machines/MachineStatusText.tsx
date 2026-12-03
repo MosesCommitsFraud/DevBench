@@ -24,7 +24,7 @@ function useMachineStateLabel() {
     })[state];
 }
 
-export function useVmStateLabel() {
+function useVmStateLabel() {
   const gt = useGT();
   return (state: MachineVmState) =>
     ({
@@ -53,6 +53,34 @@ export function MachineStatusText(props: {
       )}
     >
       <span aria-hidden className={cn("size-1.5 rounded-full", DOT[props.state])} />
+      {label(props.state)}
+    </span>
+  );
+}
+
+/** The same for a VM: green while it runs, grey while it does not. */
+export function VmStatusText(props: { readonly state: MachineVmState }) {
+  const label = useVmStateLabel();
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 text-xs",
+        props.state === "crashed" ? "text-destructive" : "text-muted-foreground",
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "size-1.5 rounded-full",
+          props.state === "running"
+            ? DOT.online
+            : props.state === "crashed"
+              ? DOT.error
+              : props.state === "unknown"
+                ? DOT.unknown
+                : DOT.offline,
+        )}
+      />
       {label(props.state)}
     </span>
   );

@@ -142,6 +142,9 @@ function RootRouteBranch() {
     return <Outlet />;
   }
 
+  // A machine's screen in a window of its own.
+  if (pathname.startsWith("/screen/")) return <Outlet />;
+
   // Settings can reopen /welcome mid-session, so it mounts everything the app does except the
   // first-run gate and the event router, whose first navigation would leave the page.
   const appHosts = (

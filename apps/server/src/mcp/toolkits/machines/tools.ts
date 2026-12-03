@@ -6,13 +6,19 @@ import {
   MachineToolActInput,
   MachineToolActResult,
   MachineToolExecInput,
+  MachinePowerAction,
+  MachineReadFileResult,
   MachineToolListInput,
+  MachineToolPowerInput,
+  MachineToolReadFileInput,
+  MachineToolScreenInput,
   MachineToolScreenshotResult,
   MachineToolTargetInput,
   MachineToolVmActionInput,
-  MachineToolVmInput,
   MachineToolVmListResult,
   MachineToolWakeInput,
+  MachineToolWriteFileInput,
+  MachineWriteFileResult,
   MachineWakeResult,
   OrchestratorMcpFailure,
 } from "@devbench/contracts";
@@ -48,7 +54,7 @@ const MachineListTool = Tool.make("machine_list", {
 
 const MachineStatusTool = Tool.make("machine_status", {
   description:
-    "Check a machine over SSH now: online or offline, uptime, load, memory, disk and its VMs' states.",
+    "Check a machine over SSH now: online or offline, uptime, CPU, memory, GPU and disk use, and the same for its VMs.",
   parameters: MachineToolTargetInput,
   success: MachineStatus,
   failure,
@@ -75,6 +81,20 @@ const MachineWakeTool = Tool.make("machine_wake", {
   .annotate(Tool.OpenWorld, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutMachines);
 
+const MachinePowerTool = Tool.make("machine_power", {
+  description: "Shut down or restart a machine. machine_wake turns it on again.",
+  parameters: MachineToolPowerInput,
+  success: Schema.Struct({ machineId: Schema.String, action: MachinePowerAction }),
+  failure,
+  dependencies,
+})
+  .annotate(Tool.Title, "Power a machine")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.Idempotent, false)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutMachines);
+
 const MachineExecTool = Tool.make("machine_exec", {
   description:
     "Run a command on a machine, or inside one of its VMs through it, over SSH. Returns the exit code and up to 100 KiB each of stdout and stderr.",
@@ -84,6 +104,34 @@ const MachineExecTool = Tool.make("machine_exec", {
   dependencies,
 })
   .annotate(Tool.Title, "Run on machine")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.Idempotent, false)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutMachines);
+
+const MachineReadFileTool = Tool.make("machine_read_file", {
+  description: "Read a text file on a machine or inside one of its VMs.",
+  parameters: MachineToolReadFileInput,
+  success: MachineReadFileResult,
+  failure,
+  dependencies,
+})
+  .annotate(Tool.Title, "Read file on machine")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutMachines);
+
+const MachineWriteFileTool = Tool.make("machine_write_file", {
+  description: "Write or edit a text file on a machine or inside one of its VMs.",
+  parameters: MachineToolWriteFileInput,
+  success: MachineWriteFileResult,
+  failure,
+  dependencies,
+})
+  .annotate(Tool.Title, "Write file on machine")
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)
@@ -120,8 +168,9 @@ const VmActionTool = Tool.make("vm_action", {
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutMachines);
 
 export const VmScreenshotTool = Tool.make("vm_screenshot", {
-  description: "Get a PNG of a running VM's screen. Its pixels are the coordinates `vm_act` takes.",
-  parameters: MachineToolVmInput,
+  description:
+    "Get a PNG of a running VM's screen, or of the machine's own desktop. Its pixels are the coordinates `vm_act` takes.",
+  parameters: MachineToolScreenInput,
   success: MachineToolScreenshotResult,
   failure,
   dependencies,
@@ -135,7 +184,7 @@ export const VmScreenshotTool = Tool.make("vm_screenshot", {
 
 export const VmActTool = Tool.make("vm_act", {
   description:
-    "Drive a VM's screen over VNC: click, drag, scroll, type and press keys, in order, then get a screenshot. x and y are pixels of the last `vm_screenshot` or `vm_act` image of that VM; take one first. While the user has taken control in DevBench this fails; wait and try again.",
+    "Drive the screen of a VM or of the machine itself over VNC: click, drag, scroll, type and press keys, in order, then get a screenshot. x and y are pixels of the last `vm_screenshot` or `vm_act` image of that screen; take one first. While the user has taken control in DevBench this fails; wait and try again.",
   parameters: MachineToolActInput,
   success: MachineToolActResult,
   failure,
@@ -152,7 +201,10 @@ export const MachineStandardToolkit = Toolkit.make(
   MachineListTool,
   MachineStatusTool,
   MachineWakeTool,
+  MachinePowerTool,
   MachineExecTool,
+  MachineReadFileTool,
+  MachineWriteFileTool,
   VmListTool,
   VmActionTool,
 );
@@ -165,7 +217,10 @@ export const MachineToolkit = Toolkit.make(
   MachineListTool,
   MachineStatusTool,
   MachineWakeTool,
+  MachinePowerTool,
   MachineExecTool,
+  MachineReadFileTool,
+  MachineWriteFileTool,
   VmListTool,
   VmActionTool,
   VmScreenshotTool,

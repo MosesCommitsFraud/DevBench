@@ -95,7 +95,7 @@ export type MachineGuestOs = typeof MachineGuestOs.Type;
 /** How DevBench reaches a VM's own SSH server, through its machine as the jump host. */
 export const MachineVmGuestConfig = Schema.Struct({
   os: MachineGuestOs,
-  /** The guest's address as the machine sees it. */
+  /** The guest's address as the machine sees it; unset asks libvirt for it. */
   address: Schema.optional(SshDestination),
   sshUser: Schema.optional(SshUser),
   sshPort: Schema.optional(Port),
@@ -129,7 +129,10 @@ const DisplayHost = TrimmedNonEmptyString.check(
 /** Where DevBench finds a VM's screen to watch and drive over VNC, through the machine. */
 export const MachineVmDisplayConfig = Schema.Struct({
   mode: MachineVmDisplayMode,
-  /** As the machine sees it. libvirt: defaults to what libvirt reports; guest: the guest's address. */
+  /**
+   * As the machine sees it. libvirt: defaults to what libvirt reports; guest: the guest's own
+   * loopback, reached through its SSH server.
+   */
   host: Schema.optional(DisplayHost),
   /** libvirt: defaults to what libvirt reports; guest: 5900. */
   port: Schema.optional(Port),
@@ -143,6 +146,19 @@ export const MachineVmDisplayConfig = Schema.Struct({
   ),
 });
 export type MachineVmDisplayConfig = typeof MachineVmDisplayConfig.Type;
+
+/** The machine's own desktop, from a VNC server running on it; unset finds one without a password. */
+export const MachineDisplayConfig = Schema.Struct({
+  /** Defaults to the machine's loopback. */
+  host: Schema.optional(DisplayHost),
+  /** Unset finds the VNC server listening on the machine. */
+  port: Schema.optional(Port),
+  password: SettingsSecretValue.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed("")),
+    Schema.annotateKey({ settingsSecret: true }),
+  ),
+});
+export type MachineDisplayConfig = typeof MachineDisplayConfig.Type;
 
 export const MachineVmConfig = Schema.Struct({
   id: MachineVmId,
@@ -158,8 +174,8 @@ const off = Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(fal
 
 /**
  * What agents may do on a machine and its VMs. `see`: list, status and screenshots.
- * `exec`: run commands. `power`: wake the machine and start or stop its VMs.
- * `control`: mouse and keyboard on its VMs' screens.
+ * `exec`: run commands. `power`: wake, restart or shut down the machine and its VMs.
+ * `control`: mouse and keyboard on its screen and its VMs' screens.
  */
 export const MachineAgentAccess = Schema.Struct({
   see: off,
@@ -198,6 +214,7 @@ export const MachineConfig = Schema.Struct({
   libvirtUri: Schema.optional(
     TrimmedNonEmptyString.check(Schema.isPattern(/^[a-z][a-z0-9+.-]*:\/\/[^\s'"]*$/)),
   ),
+  display: Schema.optional(MachineDisplayConfig),
   vms: Schema.Array(MachineVmConfig)
     .check(uniqueIds("VM"))
     .pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
@@ -220,12 +237,45 @@ export const MachineVmState = Schema.Literals([
 ]);
 export type MachineVmState = typeof MachineVmState.Type;
 
+export const MachineGpuStats = Schema.Struct({
+  name: Schema.String,
+  /** 0 to 100. */
+  percent: Schema.optional(Schema.Number),
+  memoryUsedBytes: Schema.optional(Schema.Number),
+  memoryTotalBytes: Schema.optional(Schema.Number),
+  temperatureC: Schema.optional(Schema.Number),
+});
+export type MachineGpuStats = typeof MachineGpuStats.Type;
+
+/** What a machine or a VM's guest uses. A value DevBench could not read is left out. */
+export const MachineResources = Schema.Struct({
+  cpuCount: Schema.optional(Schema.Number),
+  /** 0 to 100 over all CPUs. */
+  cpuPercent: Schema.optional(Schema.Number),
+  memoryTotalBytes: Schema.optional(Schema.Number),
+  memoryAvailableBytes: Schema.optional(Schema.Number),
+  diskTotalBytes: Schema.optional(Schema.Number),
+  diskFreeBytes: Schema.optional(Schema.Number),
+  gpus: Schema.optional(Schema.Array(MachineGpuStats)),
+});
+export type MachineResources = typeof MachineResources.Type;
+
 export const MachineVmStatus = Schema.Struct({
   domain: Schema.String,
   /** Unset for a libvirt domain no VM in settings names. */
   vmId: Schema.optional(MachineVmId),
   label: Schema.optional(Schema.String),
   state: MachineVmState,
+  /** The guest's address, as libvirt reports it while it runs. */
+  address: Schema.optional(Schema.String),
+  /** A VNC screen found while it runs: QEMU's own, or a VNC server in the guest with its port. */
+  screen: Schema.optional(
+    Schema.Union([
+      Schema.Struct({ mode: Schema.Literal("libvirt") }),
+      Schema.Struct({ mode: Schema.Literal("guest"), port: Schema.Number }),
+    ]),
+  ),
+  resources: Schema.optional(MachineResources),
 });
 export type MachineVmStatus = typeof MachineVmStatus.Type;
 
@@ -233,11 +283,10 @@ export const MachineHostStats = Schema.Struct({
   hostname: Schema.String,
   os: Schema.String,
   uptimeSecs: Schema.Number,
+  /** The port of a VNC server found on the machine that is not a VM's screen. */
+  screenPort: Schema.optional(Schema.Number),
   load: Schema.optional(Schema.Tuple([Schema.Number, Schema.Number, Schema.Number])),
-  memoryTotalBytes: Schema.optional(Schema.Number),
-  memoryAvailableBytes: Schema.optional(Schema.Number),
-  diskTotalBytes: Schema.optional(Schema.Number),
-  diskFreeBytes: Schema.optional(Schema.Number),
+  ...MachineResources.fields,
 });
 export type MachineHostStats = typeof MachineHostStats.Type;
 
@@ -266,6 +315,8 @@ export const MachineListEntry = Schema.Struct({
   id: MachineId,
   label: Schema.String,
   wakeOnLan: Schema.Boolean,
+  /** The machine has a desktop of its own to watch and drive, set up or found. */
+  display: Schema.Boolean,
   agentAccess: MachineAgentAccess,
   vms: Schema.Array(
     Schema.Struct({
@@ -273,7 +324,7 @@ export const MachineListEntry = Schema.Struct({
       label: Schema.String,
       domain: Schema.String,
       guestOs: Schema.optional(MachineGuestOs),
-      /** A VNC display is set up, so its screen can be watched and driven. */
+      /** A VNC display is set up or was found, so its screen can be watched and driven. */
       display: Schema.Boolean,
     }),
   ),
@@ -287,6 +338,9 @@ export type MachineListResult = typeof MachineListResult.Type;
 
 export const MachineVmAction = Schema.Literals(["start", "shutdown", "reboot", "destroy"]);
 export type MachineVmAction = typeof MachineVmAction.Type;
+
+export const MachinePowerAction = Schema.Literals(["shutdown", "reboot"]);
+export type MachinePowerAction = typeof MachinePowerAction.Type;
 
 export const MachineWakeResult = Schema.Struct({
   /** False when it was not asked to wait or it did not answer in time. */
@@ -331,6 +385,13 @@ export class MachineError extends Schema.TaggedError<MachineError>()("MachineErr
 }
 export const isMachineError = Schema.is(MachineError);
 
+/** Where a thread's agent works: a machine, or one of its VMs. */
+export const ThreadWorkOn = Schema.Struct({
+  machineId: MachineId,
+  vmId: Schema.optional(MachineVmId),
+});
+export type ThreadWorkOn = typeof ThreadWorkOn.Type;
+
 // RPC inputs. The UI acts on saved machines by id; testing a connection takes an unsaved one.
 
 export const MachineIdInput = Schema.Struct({ machineId: MachineId });
@@ -342,6 +403,12 @@ export const MachineWakeInput = Schema.Struct({
   waitSecs: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 600 }))),
 });
 export type MachineWakeInput = typeof MachineWakeInput.Type;
+
+export const MachinePowerInput = Schema.Struct({
+  machineId: MachineId,
+  action: MachinePowerAction,
+});
+export type MachinePowerInput = typeof MachinePowerInput.Type;
 
 export const MachineVmActionInput = Schema.Struct({
   machineId: MachineId,
@@ -372,14 +439,26 @@ export const MachineToolWakeInput = Schema.Struct({
   ),
 });
 
+export const MachineToolPowerInput = Schema.Struct({
+  machineId: machineSelector,
+  action: MachinePowerAction.annotate({
+    description: "Shuts its running VMs down first. Needs the user's OK.",
+  }),
+});
+
 export const MachineToolExecInput = Schema.Struct({
   machineId: machineSelector,
   command: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(32_000)).annotate({
     description:
-      'Run by the login shell over SSH, without a TTY. Windows guests use cmd.exe; wrap PowerShell as `powershell -NoProfile -Command "..."`.',
+      "A script without a TTY: the login shell's on Linux, Windows PowerShell 5.1's in a Windows guest.",
   }),
   vmId: Schema.optional(
     vmSelector.annotate({ description: "Run inside this VM's guest instead." }),
+  ),
+  cwd: Schema.optional(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1000)).annotate({
+      description: "Folder there to run in. Default: home.",
+    }),
   ),
   timeoutSecs: Schema.optional(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 600 })).annotate({
@@ -387,6 +466,56 @@ export const MachineToolExecInput = Schema.Struct({
     }),
   ),
 });
+
+const remotePath = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1000)).annotate({
+  description: "Path there; relative to home.",
+});
+const guestSelector = Schema.optional(
+  vmSelector.annotate({ description: "In this VM's guest instead." }),
+);
+
+export const MachineToolReadFileInput = Schema.Struct({
+  machineId: machineSelector,
+  vmId: guestSelector,
+  path: remotePath,
+  offset: Schema.optional(
+    Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({ description: "First line." }),
+  ),
+  limit: Schema.optional(
+    Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({ description: "Lines." }),
+  ),
+});
+
+export const MachineReadFileResult = Schema.Struct({
+  text: Schema.String,
+  /** The first line in `text`, and how many lines the file has. */
+  firstLine: Schema.Int,
+  totalLines: Schema.Int,
+  truncated: Schema.Boolean,
+});
+export type MachineReadFileResult = typeof MachineReadFileResult.Type;
+
+export const MachineFileEdit = Schema.Struct({ oldText: Schema.String, newText: Schema.String });
+export type MachineFileEdit = typeof MachineFileEdit.Type;
+
+export const MachineToolWriteFileInput = Schema.Struct({
+  machineId: machineSelector,
+  vmId: guestSelector,
+  path: remotePath,
+  content: Schema.optional(
+    Schema.String.check(Schema.isMaxLength(1_000_000)).annotate({
+      description: "The whole file; folders are made.",
+    }),
+  ),
+  edits: Schema.optional(
+    Schema.Array(MachineFileEdit).check(Schema.isMinLength(1), Schema.isMaxLength(100)).annotate({
+      description: "Instead of content: each oldText must occur exactly once.",
+    }),
+  ),
+});
+
+export const MachineWriteFileResult = Schema.Struct({ path: Schema.String, bytes: Schema.Int });
+export type MachineWriteFileResult = typeof MachineWriteFileResult.Type;
 
 export const MachineToolVmActionInput = Schema.Struct({
   machineId: machineSelector,
@@ -396,11 +525,20 @@ export const MachineToolVmActionInput = Schema.Struct({
   }),
 });
 
-export const MachineToolVmInput = Schema.Struct({ machineId: machineSelector, vmId: vmSelector });
+const screenSelector = Schema.optional(
+  Schema.String.annotate({
+    description: "VM id, name or libvirt domain. Omit for the machine's own desktop.",
+  }),
+);
+
+export const MachineToolScreenInput = Schema.Struct({
+  machineId: machineSelector,
+  vmId: screenSelector,
+});
 
 export const MachineToolScreenshotResult = Schema.Struct({
   machineId: MachineId,
-  vmId: MachineVmId,
+  vmId: Schema.optional(MachineVmId),
   screenshot: Schema.Struct({
     mimeType: Schema.Literal("image/png"),
     data: Schema.String,
@@ -420,7 +558,7 @@ export const MachineToolVmListResult = Schema.Struct({
       domain: Schema.String,
       state: MachineVmState,
       guestOs: Schema.optional(MachineGuestOs),
-      /** The guest has an SSH address, so `machine_exec` can run inside it. */
+      /** The guest's SSH is set up, so `machine_exec` can run inside it. */
       exec: Schema.Boolean,
       /** A VNC display is set up, so `vm_act` can drive it. */
       display: Schema.Boolean,
@@ -490,7 +628,7 @@ export type MachineInputAction = typeof MachineInputAction.Type;
 
 export const MachineToolActInput = Schema.Struct({
   machineId: machineSelector,
-  vmId: vmSelector,
+  vmId: screenSelector,
   actions: Schema.Array(MachineInputAction).check(Schema.isMinLength(1), Schema.isMaxLength(50)),
   screenshot: Schema.optional(
     Schema.Boolean.annotate({
@@ -502,7 +640,7 @@ export type MachineToolActInput = typeof MachineToolActInput.Type;
 
 export const MachineToolActResult = Schema.Struct({
   machineId: MachineId,
-  vmId: MachineVmId,
+  vmId: Schema.optional(MachineVmId),
   actions: Schema.Int,
   screenshot: Schema.optional(MachineToolScreenshotResult.fields.screenshot),
 });
@@ -522,7 +660,8 @@ export type MachineDisplayController = typeof MachineDisplayController.Type;
 
 export const MachineDisplayFrameInput = Schema.Struct({
   machineId: MachineId,
-  vmId: MachineVmId,
+  /** Unset for the machine's own desktop. */
+  vmId: Schema.optional(MachineVmId),
   viewerId: MachineDisplayViewerId,
   /** The last frame's `seq`: waits a little for a newer one and sends no pixels if none came. */
   after: Schema.optional(Schema.Int),
@@ -566,7 +705,8 @@ export type MachineDisplayInputEvent = typeof MachineDisplayInputEvent.Type;
 
 export const MachineDisplayInputInput = Schema.Struct({
   machineId: MachineId,
-  vmId: MachineVmId,
+  /** Unset for the machine's own desktop. */
+  vmId: Schema.optional(MachineVmId),
   viewerId: MachineDisplayViewerId,
   events: Schema.Array(MachineDisplayInputEvent).check(Schema.isMaxLength(500)),
 });
@@ -574,7 +714,8 @@ export type MachineDisplayInputInput = typeof MachineDisplayInputInput.Type;
 
 export const MachineDisplayControlInput = Schema.Struct({
   machineId: MachineId,
-  vmId: MachineVmId,
+  /** Unset for the machine's own desktop. */
+  vmId: Schema.optional(MachineVmId),
   viewerId: MachineDisplayViewerId,
   /** True takes control from an agent or another viewer; false hands it back. */
   take: Schema.Boolean,

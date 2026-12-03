@@ -99,6 +99,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.threadHandoffAdopt]: AuthOrchestrationOperateScope,
   // Powering a machine or a VM on or off acts on hardware, as shutting a device down does.
   [WS_METHODS.machinesWake]: AuthOrchestrationOperateScope,
+  [WS_METHODS.machinesPower]: AuthOrchestrationOperateScope,
   [WS_METHODS.machinesVmAction]: AuthOrchestrationOperateScope,
   // Mouse and keyboard on a VM's screen act inside it, as a terminal does on the server.
   [WS_METHODS.machinesDisplayInput]: AuthOrchestrationOperateScope,

@@ -5,6 +5,8 @@ import * as DateTime from "effect/DateTime";
 import { compactDevBenchMcpToolOutput } from "@devbench/shared/toolOutput";
 
 import {
+  machineToolCall,
+  machineToolPlaces,
   resolveViewedImageAsset,
   resolveWorkEntryToolPresentation,
   summarizeToolGroup,
@@ -447,5 +449,30 @@ describe("summarizeToolGroup approvals", () => {
 
   it("still summarizes a group that only holds an approval", () => {
     expect(summarizeToolGroup([approval]).summary).toBe("Used 1 tool");
+  });
+});
+
+describe("machine tool calls", () => {
+  const call = (tool: string, input: unknown) => ({
+    label: "Tool",
+    toolData: { server: "devbench", tool, input },
+  });
+
+  it("says where a call ran and what it was about", () => {
+    expect(
+      machineToolCall(call("machine_exec", { machineId: "server", vmId: "win", command: "a\nb" })),
+    ).toEqual({ machineId: "server", vmId: "win", subject: "a" });
+    expect(machineToolCall(call("machine_list", {}))).toBeNull();
+    expect(machineToolCall(call("read_issue", { machineId: "server" }))).toBeNull();
+  });
+
+  it("lists each place once", () => {
+    expect(
+      machineToolPlaces([
+        call("machine_exec", { machineId: "server", command: "a" }),
+        call("machine_read_file", { machineId: "server", path: "b" }),
+        call("vm_screenshot", { machineId: "server", vmId: "win" }),
+      ]),
+    ).toEqual([{ machineId: "server" }, { machineId: "server", vmId: "win" }]);
   });
 });

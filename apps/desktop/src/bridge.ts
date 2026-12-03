@@ -45,6 +45,8 @@ interface DesktopShellConfig {
   readonly preferredLanguages: readonly string[];
   readonly localEnvironment: DesktopEnvironmentBootstrap;
   readonly frameless: boolean;
+  /** The window shows one machine's screen, which keeps the app's shortcuts for the machine. */
+  readonly screenWindow: boolean;
   readonly localEnvironmentEnabled: boolean;
   /** WSL-only mode: the primary may run in WSL, named in the URL the shell opens. */
   readonly wslPrimaryRequested: boolean;
@@ -341,6 +343,7 @@ function createBridge(config: DesktopShellConfig): DesktopBridge {
   );
   const shortcuts = installShortcuts({
     platform: config.platform,
+    fullscreenOnly: config.screenWindow,
     quitMode: async () =>
       (
         parseClientSettings(await invoke<string | null>("client_settings_get")) ??
@@ -373,6 +376,8 @@ function createBridge(config: DesktopShellConfig): DesktopBridge {
     onNotificationBadgeClear: (listener) => subscribe(BADGE_CLEAR_EVENT, () => listener()),
     onTrackpadScrollBegin: noSubscription,
     onTrackpadScrollEnd: noSubscription,
+    openScreenWindow: (path, title) => invoke("open_screen_window", { path, title }),
+    toggleFullscreen: () => invoke("window_control", { action: "toggle-fullscreen" }),
     revealWindow: () => invoke("reveal_window"),
     getSystemLocale: () => config.systemLocale,
     getPreferredSystemLanguages: () => config.preferredLanguages,

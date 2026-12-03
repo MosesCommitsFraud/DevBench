@@ -2,6 +2,7 @@ import type { MachineStatus } from "@devbench/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  foundVmDrafts,
   machineDraft,
   machineFromDraft,
   machineState,
@@ -53,6 +54,20 @@ describe("machine drafts", () => {
         agentAccess: { see: true, exec: false, power: false, control: false },
       },
     });
+  });
+
+  it("offers the VMs a check found that are not listed yet", () => {
+    const status: MachineStatus = {
+      machineId: "lab",
+      checkedAt: 0,
+      reachability: "online",
+      vms: [
+        { domain: "win11", state: "running" },
+        { domain: "debian", state: "shut-off" },
+      ],
+    };
+    const draft = { ...newMachineDraft(), vms: [{ ...newVmDraft("a"), domain: "win11" }] };
+    expect(foundVmDrafts(draft, status).map((vm) => vm.domain)).toEqual(["debian"]);
   });
 
   it("keeps a saved VNC password unless a new one is typed or it is cleared", () => {

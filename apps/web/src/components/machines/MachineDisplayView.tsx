@@ -1,12 +1,15 @@
 import type { EnvironmentId } from "@devbench/contracts";
 import { T, useGT } from "gt-react";
-import { MonitorIcon } from "lucide-react";
+import { ExternalLinkIcon, MaximizeIcon, MonitorIcon } from "lucide-react";
 import type { KeyboardEvent, PointerEvent, WheelEvent } from "react";
 
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
+import { toastManager } from "../ui/toast";
 import { CTRL_ALT_DELETE, rfbButtons, screenPoint, wheelEvents } from "./machineDisplay.logic";
+import { openScreenWindow, toggleFullscreen } from "./screenWindow";
 import { useMachineDisplay } from "./useMachineDisplay";
 
 /**
@@ -16,12 +19,16 @@ import { useMachineDisplay } from "./useMachineDisplay";
 export function MachineDisplayView(props: {
   readonly environmentId: EnvironmentId;
   readonly machineId: string;
-  readonly vmId: string;
+  readonly vmId: string | null;
   readonly label: string;
   readonly active: boolean;
   readonly className?: string;
   /** Room for controls the container lays over the toolbar, such as a dialog's close button. */
   readonly toolbarClassName?: string;
+  /** It fills a window of its own, which offers full screen instead of another window. */
+  readonly ownWindow?: boolean;
+  /** Called once the screen shows in its own window. */
+  readonly onPoppedOut?: () => void;
 }) {
   const gt = useGT();
   const { canvasRef, screen, error, driver, loaded, send, takeControl, releaseControl } =
@@ -52,6 +59,18 @@ export function MachineDisplayView(props: {
     event.preventDefault();
     send([{ type: "key", key: event.key, down }]);
   };
+
+  const popOut = async () => {
+    const { environmentId, machineId, vmId, label } = props;
+    const opened = await openScreenWindow({ environmentId, machineId, vmId, label }).catch(
+      () => false,
+    );
+    if (opened) props.onPoppedOut?.();
+    else toastManager.add({ type: "error", title: gt("The window could not be opened") });
+  };
+  const windowAction = props.ownWindow
+    ? { label: gt("Full screen"), icon: <MaximizeIcon />, run: toggleFullscreen }
+    : { label: gt("Open in its own window"), icon: <ExternalLinkIcon />, run: popOut };
 
   const status =
     driver === "you"
@@ -86,6 +105,19 @@ export function MachineDisplayView(props: {
         >
           {inControl ? <T>Release control</T> : <T>Take control</T>}
         </Button>
+        <SharedTooltipTrigger
+          render={
+            <Button
+              size="icon-xs"
+              variant="ghost-muted"
+              aria-label={windowAction.label}
+              onClick={() => void windowAction.run()}
+            />
+          }
+          label={windowAction.label}
+        >
+          {windowAction.icon}
+        </SharedTooltipTrigger>
       </div>
       <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black p-2">
         <canvas

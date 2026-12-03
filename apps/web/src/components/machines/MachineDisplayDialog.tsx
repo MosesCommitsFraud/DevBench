@@ -7,7 +7,7 @@ import { MachineDisplayView } from "./MachineDisplayView";
 export interface MachineDisplayTarget {
   readonly environmentId: EnvironmentId;
   readonly machineId: string;
-  readonly vmId: string;
+  readonly vmId: string | null;
   readonly label: string;
 }
 
@@ -39,6 +39,7 @@ export function MachineDisplayDialog(props: {
             vmId={target.vmId}
             label={target.label}
             active
+            onPoppedOut={props.onClose}
             toolbarClassName="pe-10"
           />
         )}

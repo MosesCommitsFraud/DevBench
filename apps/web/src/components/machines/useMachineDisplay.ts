@@ -52,10 +52,11 @@ async function drawFrame(canvas: HTMLCanvasElement, base64: string) {
 export function useMachineDisplay(target: {
   readonly environmentId: EnvironmentId;
   readonly machineId: string;
-  readonly vmId: string;
+  readonly vmId: string | null;
   readonly active: boolean;
 }) {
-  const { environmentId, machineId, vmId, active } = target;
+  const { environmentId, machineId, active } = target;
+  const vmId = target.vmId ?? undefined;
   const registry = useContext(RegistryContext);
   const [viewerId] = useState(randomUUID);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);

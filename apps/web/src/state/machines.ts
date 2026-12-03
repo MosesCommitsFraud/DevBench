@@ -39,6 +39,12 @@ export const machineEnvironment = {
     scheduler,
     concurrency: perMachine,
   }),
+  power: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:machines:power",
+    tag: WS_METHODS.machinesPower,
+    scheduler,
+    concurrency: perMachine,
+  }),
   vmAction: createEnvironmentRpcCommand(connectionAtomRuntime, {
     label: "environment-data:machines:vm-action",
     tag: WS_METHODS.machinesVmAction,

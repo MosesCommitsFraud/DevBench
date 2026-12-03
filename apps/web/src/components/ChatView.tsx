@@ -1941,6 +1941,7 @@ export default function ChatView(props: ChatViewProps) {
       hasActiveProject: activeProject !== null && !showProviderSubagentBar,
       isGitRepo,
       showEnvironmentIndicator: showComposerEnvironmentIndicator,
+      worksElsewhere: Boolean(activeThread?.workOn),
     });
   const terminalShortcutLabelOptions = {
     context: {

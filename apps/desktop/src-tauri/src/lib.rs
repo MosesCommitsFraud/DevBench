@@ -46,6 +46,14 @@ use storage::Storage;
 use updates::{Channel, Updates};
 
 pub(crate) const MAIN_WINDOW: &str = "main";
+/// Windows that show one machine's screen, opened by `open_screen_window`.
+pub(crate) const SCREEN_WINDOW_PREFIX: &str = "screen-";
+
+/// What a screen window's page needs: the bridge without the main window's chrome and shortcuts.
+pub(crate) struct ScreenWindows {
+    pub script: String,
+    pub app_origins: Vec<String>,
+}
 const APP_SCHEME: &str = "devbench";
 const SPLASH_PAGE: &str = include_str!("../../splash/index.html");
 /// Matches `WSL_RUNTIME_ARCHIVE_NAME` in `@devbench/desktop-core/DesktopWslLaunch`.
@@ -72,6 +80,7 @@ const BRIDGE_PERMISSIONS: &[&str] = &[
     "allow-reveal-window",
     "allow-window-control",
     "allow-window-state",
+    "allow-open-screen-window",
     "allow-set-notification-badge",
     "allow-web-links-set-ready",
     "allow-update-get-state",
@@ -242,7 +251,9 @@ fn origin_of(url: &Url) -> String {
 /// treats the dev URL as local) or the server's own origin in packaged builds. The server keeps
 /// its port across restarts; if the port is lost, the server fails and no new origin is granted.
 fn bridge_capability(server_origin: &str) -> CapabilityBuilder {
-    let capability = CapabilityBuilder::new("main").window(MAIN_WINDOW);
+    let capability = CapabilityBuilder::new("main")
+        .window(MAIN_WINDOW)
+        .window(format!("{SCREEN_WINDOW_PREFIX}*"));
     let capability = if IS_DEV {
         capability.local(true)
     } else {
@@ -279,6 +290,7 @@ fn bridge_script(
     local_environment_enabled: bool,
     wsl_primary: bool,
     zoom_factor: f64,
+    screen_window: bool,
 ) -> String {
     let version = app.package_info().version.to_string();
     let stage = if IS_DEV {
@@ -311,7 +323,8 @@ fn bridge_script(
             "httpBaseUrl": backend.http_base_url(),
             "wsBaseUrl": backend.ws_base_url(),
         },
-        "frameless": FRAMELESS,
+        "frameless": FRAMELESS && !screen_window,
+        "screenWindow": screen_window,
         "localEnvironmentEnabled": local_environment_enabled,
         "wslPrimaryRequested": wsl_primary,
         "zoomFactor": zoom_factor,
@@ -480,14 +493,22 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     };
 
     app.add_capability(bridge_capability(&origin_of(&server_url)))?;
-    let script = bridge_script(
-        app,
-        &backend,
-        &app_origins,
-        startup.local_environment_enabled,
-        wsl_primary,
-        zoom_factor,
-    );
+    let window_script = |screen_window| {
+        bridge_script(
+            app,
+            &backend,
+            &app_origins,
+            startup.local_environment_enabled,
+            wsl_primary,
+            zoom_factor,
+            screen_window,
+        )
+    };
+    let script = window_script(false);
+    app.manage(ScreenWindows {
+        script: window_script(true),
+        app_origins: app_origins.clone(),
+    });
     let splash = splash_script(&app_origins);
     let clipboard_origins = app_origins.clone();
     let message_origins = app_origins.clone();
@@ -782,6 +803,7 @@ pub fn run() {
             commands::reveal_window,
             commands::window_control,
             commands::window_state,
+            commands::open_screen_window,
             commands::set_notification_badge,
             commands::web_links_set_ready,
             commands::update_get_state,
@@ -817,6 +839,14 @@ pub fn run() {
             }
         })
         .on_window_event(|window, event| {
+            // The app ends with its main window, so the screens it opened go with it.
+            if let (MAIN_WINDOW, WindowEvent::Destroyed) = (window.label(), event) {
+                for (label, screen) in window.app_handle().webview_windows() {
+                    if label.starts_with(SCREEN_WINDOW_PREFIX) {
+                        let _ = screen.close();
+                    }
+                }
+            }
             if let WindowEvent::Focused(true) = event {
                 if let Some(webview) = window.app_handle().get_webview_window(window.label()) {
                     commands::clear_notification_badge(window.app_handle(), &webview);
