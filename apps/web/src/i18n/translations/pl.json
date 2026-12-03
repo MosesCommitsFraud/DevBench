@@ -11823,7 +11823,6 @@
   "84176718402270e6": "An agent is using it",
   "215ea1de17791bf1": "Controlled from another window",
   "8df677513627fda9": "Ctrl+Alt+Del",
-  "a8d7a2d42d57e4c2": "No screen access",
   "afee7c360a7a6fef": "QEMU display (libvirt)",
   "67a8b54bfcc98208": "VNC server in the guest",
   "691ea7455b7ed93a": "Screen access",
@@ -11859,12 +11858,16 @@
   "bdd3251422308388": "{machine} nie została zamknięta",
   "a078f978899d6c03": "{machine} nie uruchomiła się ponownie",
   "d7012a7dbc1b9a89": "{vm} nie uruchomiła się ponownie",
-  "927075f46e017e1f": "Wyłączone",
   "c74add1f168fd701": "Przez SSH gościa",
   "3b5027192f9a223a": "Pulpit",
-  "2e8c836ccc279c03": "Opcjonalne. Pulpit samego serwera z działającego na nim serwera VNC (ekran :1 to port 5901). DevBench łączy się przez SSH, więc wystarczy nasłuch lokalny na serwerze.",
   "dd0156c81dac981c": "Wyświetlanie na liście, odczyt stanu oraz zrzuty ekranu maszyny i jej VM.",
   "8d5e9fb00e7eb59d": "Budzenie jej i uruchamianie jej VM. Każde zamknięcie, ponowne uruchomienie i wymuszone wyłączenie zatwierdzasz Ty.",
   "3e29b6f13866016c": "Klikanie, pisanie i naciskanie klawiszy na jej ekranie i ekranach jej VM. W podglądzie możesz w każdej chwili przejąć sterowanie. Zrzuty po działaniu wymagają też uprawnienia do podglądu.",
-  "ace6560db2e2f03a": "Serwer VNC wewnątrz gościa. Bez hosta DevBench łączy się przez SSH gościa, więc wystarczy przyjmować połączenia od samego gościa."
+  "ace6560db2e2f03a": "Serwer VNC wewnątrz gościa. Bez hosta DevBench łączy się przez SSH gościa, więc wystarczy przyjmować połączenia od samego gościa.",
+  "f850d49bf1e5f268": "Nie udało się otworzyć okna",
+  "bae2ec2de83b8e19": "Pełny ekran",
+  "eb23c41c839f367f": "Otwórz w osobnym oknie",
+  "6d0cb7390c17be3b": "Znajdź automatycznie",
+  "4b28903d31a144e9": "Własny pulpit serwera. DevBench sam znajduje działający na nim serwer VNC. Podaj port, aby wybrać konkretny, albo hasło, jeśli je ma.",
+  "fc612b8d1e4d4103": "Znalezione na nim maszyny wirtualne:"
 }

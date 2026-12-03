@@ -9,6 +9,9 @@ import {
   parseVncDisplay,
   vmStatuses,
   vncDisplayCommand,
+  execRun,
+  readFileCommand,
+  windowsScriptExit,
 } from "./machineCommands.ts";
 import { magicPacket, magicPacketTarget } from "./wakeOnLan.ts";
 
@@ -192,5 +195,32 @@ describe("VNC display lookup", () => {
     expect(parseVncDisplay("vnc://[::]:0")).toEqual({ host: "127.0.0.1", port: 5900 });
     expect(parseVncDisplay("spice://127.0.0.1:5930")).toBeNull();
     expect(parseVncDisplay("")).toBeNull();
+  });
+});
+
+describe("screens and files", () => {
+  it("finds the machine's own VNC server and leaves the VMs' out", () => {
+    const status = parseStatusOutput(
+      "virsh|ok\nvm|win11|running\nvmvnc|win11|vnc://127.0.0.1:0\nvnc|5901\nvnc|5900\n",
+    );
+    expect(status.host.screenPort).toBe(5901);
+    expect(status.domains[0]?.screen).toEqual({ mode: "libvirt" });
+    expect(parseStatusOutput("vnc|x\n").host.screenPort).toBeUndefined();
+  });
+
+  it("reads a Windows script's exit code from the end of stderr", () => {
+    expect(windowsScriptExit("oops\r\ndevbench-exit:3\r\n")).toEqual({
+      stderr: "oops\r",
+      exitCode: 3,
+    });
+    expect(windowsScriptExit("ssh died")).toEqual({ stderr: "ssh died" });
+  });
+
+  it("quotes folders and paths, and keeps ~ the home folder", () => {
+    expect(execRun("ls", false, "~/a b").command).toBe("cd -- \"$HOME\"/'a b' || exit 1\nls");
+    expect(readFileCommand("it's", false)).toContain("cat -- 'it'");
+    expect(execRun("dir", true, "C:\\it's").stdin).toBe(
+      "Set-Location -LiteralPath 'C:\\it''s' -ErrorAction Stop\ndir",
+    );
   });
 });

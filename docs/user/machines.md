@@ -10,9 +10,9 @@ Open **Settings → Machines** and choose **Add machine**.
 
 - **SSH target**: an alias from your SSH config or `user@host`, for example `admin@192.0.2.10`. Under **SSH options** you can set a port, an identity file and a jump host.
 - **Wake-on-LAN**: the MAC address of the server's network card, for example `00:00:5E:00:53:01`. The broadcast address defaults to `255.255.255.255` and the port to 9; set the broadcast address of the server's network (such as `192.0.2.255`) if your router does not pass the default.
-- **Desktop**: the port of a VNC server running on the server, to watch and drive its own desktop (see [The server's desktop](#the-servers-desktop)).
+- **Desktop**: usually nothing to enter. DevBench finds a VNC server running on the server by itself (see [The server's desktop](#the-servers-desktop)).
 - **libvirt URI**: defaults to `qemu:///system`.
-- **Virtual machines**: one entry per VM, with a name and its libvirt domain name (what `virsh list --all` shows). Choose **Windows guest** or **Linux guest** to let commands run inside it. Leave the guest's address empty to have DevBench ask libvirt for it each time, which also works when it changes. Choose a **Screen access** to watch and drive its screen (see [A VM's screen](#a-vms-screen)).
+- **Virtual machines**: one entry per VM, with a name and its libvirt domain name (what `virsh list --all` shows). Choose **Windows guest** or **Linux guest** to let commands run inside it. Leave the guest's address empty to have DevBench ask libvirt for it each time, which also works when it changes. After **Test connection**, the VMs DevBench found on the server are offered here to add. Leave **Screen access** on **Find automatically** unless the screen needs a password (see [A VM's screen](#a-vms-screen)).
 
 Choose **Test connection** to check the SSH login, the server's status and libvirt before you save.
 
@@ -29,7 +29,7 @@ DevBench logs in without a password prompt, so the server needs:
 
 To run commands inside a VM, the guest needs its own SSH server and an address the server can reach:
 
-- **Windows**: install and start OpenSSH Server (**Settings → System → Optional features**, then `Start-Service sshd` and `Set-Service sshd -StartupType Automatic`), and put your public key in the user's `.ssh\authorized_keys` (for administrators, `C:\ProgramData\ssh\administrators_authorized_keys`). Commands run in `cmd.exe`; wrap PowerShell as `powershell -NoProfile -Command "..."`.
+- **Windows**: install and start OpenSSH Server (**Settings → System → Optional features**, then `Start-Service sshd` and `Set-Service sshd -StartupType Automatic`), and put your public key in the user's `.ssh\authorized_keys` (for administrators, `C:\ProgramData\ssh\administrators_authorized_keys`). Agents' commands run there as Windows PowerShell 5.1 scripts.
 - **Linux**: install `openssh-server` and add your key as on the server.
 
 DevBench connects to the guest through the server (the server acts as the jump host), so the guest does not need to be reachable from your computer directly. Accept the guest's host key once from a terminal, for example `ssh -J user@host tester@192.0.2.20`.
@@ -38,7 +38,7 @@ Screenshots come from the VM's VNC display when it has one, and otherwise from l
 
 ## A VM's screen
 
-DevBench shows a VM's screen live and passes on your mouse and keyboard over VNC. It connects through SSH to the server and from there to the display, so the display never has to be reachable from your network. Set it up in the VM's entry under **Screen access**:
+DevBench shows a VM's screen live and passes on your mouse and keyboard over VNC. It connects through SSH to the server and from there to the display, so the display never has to be reachable from your network. With **Screen access** on **Find automatically**, DevBench looks for both kinds of display below over SSH and uses the one it finds. Choose one yourself when it needs a password or listens on an unusual address:
 
 - **QEMU display (libvirt)**: the VM's own screen, as QEMU shows it. It works from the firmware and the Windows login on, without anything installed in the guest. Give the domain a VNC display that listens on the server only, with a password of up to 8 characters, for example with `virsh edit win11`:
 
@@ -56,11 +56,13 @@ The **VNC password** is kept in DevBench's secret store, or read from a secret p
 
 ## The server's desktop
 
-A server without a monitor needs a virtual desktop. Install a desktop and a VNC server, for example Xfce and TigerVNC, and start it listening on the server only, for example `Xtigervnc :1 -localhost -SecurityTypes VncAuth -PasswordFile ~/.config/tigervnc/passwd`. Display `:1` is port 5901: enter it under **Desktop** in the machine's settings. DevBench reaches it through SSH.
+A server without a monitor needs a virtual desktop. Install a desktop and a VNC server, for example Xfce and TigerVNC, and start it listening on the server only, for example `Xtigervnc :1 -localhost -SecurityTypes VncAuth -PasswordFile ~/.config/tigervnc/passwd`. DevBench finds it and reaches it through SSH. Under **Desktop** in the machine's settings, enter the password if it has one, or the port (display `:1` is 5901) if several are running.
 
 ## Watch and drive a screen
 
 Open **Machines** in the sidebar, or **Settings → Machines**, and choose **Screen** next to the server or a running VM. From the sidebar it opens as a tab beside the thread you have open, or over the page when no thread is open.
+
+**Open in its own window** moves the screen out of DevBench into a separate window, which you can put on another monitor. There, **Full screen** (or F11 in the desktop app) fills the monitor.
 
 Anyone with the app open can watch. Choose **Take control** to use your mouse, wheel and keyboard there, and **Release control** to hand it back. While you hold control, agents cannot click or type there; they are told to wait. Control ends on its own a few seconds after you close the tab. The browser keeps some shortcuts for itself, so use **Ctrl+Alt+Del** in the toolbar for that combination.
 
@@ -75,9 +77,9 @@ The GPU figures come from `nvidia-smi` or the AMD driver. A card passed through 
 
 ## Have an agent work on a machine
 
-Next to the branch below the message box, **Work on** chooses where a thread's agent does its work: **This computer**, a machine or one of its VMs. Each message then tells the agent to clone or pull the repository there and to edit, build, run and test there with the machine tools. The agent itself still runs in this environment. You can change it at any time, also from the thread's details panel, and it applies from your next message. Agents it delegates to work in the same place.
+Next to the branch below the message box, **Work on** chooses where a thread's agent does its work: **This computer**, a machine or one of its VMs. Each message then tells the agent to treat that machine as its computer: to clone or pull the repository there, and to read and edit files, build, run and test there with the machine tools. The agent itself still runs in this environment. You can change it at any time, also from the thread's details panel, and it applies from your next message. Agents it delegates to work in the same place.
 
-It is an instruction to the agent, not a lock: use a permission mode that asks before commands if it must not touch this computer. The machine needs **Run commands** under **Agent access**, and a VM also needs guest access. Git and other tools the work needs have to be installed and signed in there.
+It is an instruction to the agent, not a lock: use a permission mode that asks before commands if it must not touch this computer. The machine needs **Run commands** under **Agent access**, and a VM also needs guest access. Git and other tools the work needs have to be installed and signed in there. If one is missing, the agent is told to ask you before it installs it.
 
 ## Agent access
 
@@ -86,11 +88,11 @@ Every machine has four switches under **Agent access**, all off by default:
 | Switch                     | Lets agents                                                                                                 |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | **See it**                 | List it, read its status and its VMs' states, and take screenshots of it and its VMs.                       |
-| **Run commands**           | Run shell commands on the server and inside its VMs, as the SSH user you configured.                        |
+| **Run commands**           | Run commands and read and write files on the server and inside its VMs, as the SSH user you configured.     |
 | **Power it on and off**    | Wake it and start its VMs. You approve every shutdown, restart and force off in the app.                    |
 | **Use mouse and keyboard** | Click, drag, scroll, type and press keys on its desktop and the screens of its VMs that have a VNC display. |
 
-Agents get the machine tools (`machine_list`, `machine_status`, `machine_wake`, `machine_power`, `machine_exec`, `vm_list`, `vm_action`, `vm_screenshot`, `vm_act`) in their next session once any machine allows anything. Each call is checked against that machine's switches when it runs, and appears in the thread's activity like any other tool call.
+Agents get the machine tools (`machine_list`, `machine_status`, `machine_wake`, `machine_power`, `machine_exec`, `machine_read_file`, `machine_write_file`, `vm_list`, `vm_action`, `vm_screenshot`, `vm_act`) in their next session once any machine allows anything. Each call is checked against that machine's switches when it runs, and appears in the thread's activity like any other tool call.
 
 **Run commands** gives an agent a shell on the server with the SSH user's rights. Use a user without sudo, or one limited to what you want agents to do.
 

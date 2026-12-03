@@ -101,6 +101,16 @@ const CPU_SAMPLE_SECS = "0.7";
 
 const CPU_TIMES = `awk '/^cpu /{t=0; for(n=2;n<=9;n++) t+=$n; print t, $5+$6; exit}' /proc/stat 2>/dev/null`;
 
+/** Where a VNC server listens: display :0 to :99. */
+const VNC_PORTS = { first: 5900, last: 5999 } as const;
+
+/** Prints the ports VNC servers listen on, told by the greeting they send. */
+const vncScript = [
+  `for p in $(ss -Hltn 2>/dev/null | awk '{n=split($4,a,":"); p=a[n]; if (p>=${VNC_PORTS.first} && p<=${VNC_PORTS.last}) print p}' | sort -nu); do`,
+  '  g=$(timeout 2 bash -c "exec 3<>/dev/tcp/127.0.0.1/$p && head -c 4 <&3" 2>/dev/null); [ "$g" = "RFB " ] && echo "vnc|$p"',
+  "done",
+];
+
 /** Prints memory, disk, GPUs and CPU use; `between` runs while the CPUs are watched. */
 const resourceScript = (between: ReadonlyArray<string> = []): ReadonlyArray<string> => [
   `[ -r /proc/meminfo ] && awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{printf "mem|%.0f|%.0f\\n", t*1024, a*1024}' /proc/meminfo`,
@@ -138,9 +148,11 @@ export function statusScript(machine: MachineConfig): string {
     `    ${virsh(machine)} list --name 2>/dev/null | while IFS= read -r d; do`,
     '      [ -n "$d" ] || continue',
     `      a=$(${addressCommand(machine, '"$d"')}); [ -n "$a" ] && echo "addr|$d|$a"`,
+    `      v=$(${virsh(machine)} domdisplay --type vnc "$d" 2>/dev/null | head -n 1); [ -n "$v" ] && echo "vmvnc|$d|$v"`,
     "    done",
     '  else echo "virsh|error|$(printf %s "$out" | head -n 1)"; fi',
     'else echo "virsh|missing"; fi',
+    ...vncScript,
     ...resourceScript([domainStats(0)]),
     domainStats(1),
     "exit 0",
@@ -149,7 +161,13 @@ export function statusScript(machine: MachineConfig): string {
 }
 
 /** The guest's own figures, run inside a Linux guest. */
-export const linuxGuestScript = ["export LC_ALL=C", ...resourceScript(), "exit 0", ""].join("\n");
+export const linuxGuestScript = [
+  "export LC_ALL=C",
+  ...vncScript,
+  ...resourceScript(),
+  "exit 0",
+  "",
+].join("\n");
 
 const WINDOWS_GUEST_POWERSHELL = [
   "$ProgressPreference='SilentlyContinue'",
@@ -159,14 +177,104 @@ const WINDOWS_GUEST_POWERSHELL = [
   "'disk|{0}|{1}' -f $d.Size,$d.FreeSpace",
   "$c=@(Get-CimInstance Win32_Processor)",
   "'cpu|{0}|{1}' -f $env:NUMBER_OF_PROCESSORS,[int]($c|Measure-Object LoadPercentage -Average).Average",
+  `[Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()|?{$_.Port -ge ${VNC_PORTS.first} -and $_.Port -le ${VNC_PORTS.last}}|%{"vnc|$($_.Port)"}`,
   `if(Get-Command nvidia-smi -ErrorAction SilentlyContinue){nvidia-smi --query-gpu=${NVIDIA_FIELDS} --format=csv,noheader,nounits|%{"nvidia|$_"}}`,
 ].join("\n");
 
 /** Encoded, so it runs the same whether the guest's SSH shell is cmd.exe or PowerShell. */
-export const windowsGuestCommand = `powershell -NoProfile -NonInteractive -EncodedCommand ${Buffer.from(
-  WINDOWS_GUEST_POWERSHELL,
-  "utf16le",
-).toString("base64")}`;
+const encodedPowershell = (script: string) =>
+  `powershell -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand ${Buffer.from(
+    `$ProgressPreference='SilentlyContinue'\n${script}`,
+    "utf16le",
+  ).toString("base64")}`;
+
+export const windowsGuestCommand = encodedPowershell(WINDOWS_GUEST_POWERSHELL);
+
+const EXIT_MARKER = "devbench-exit:";
+
+/**
+ * Runs the script sent on stdin, so neither its length nor its quotes meet a shell. An outer
+ * PowerShell turns every failing exit code into 1, so the real one goes out on stderr.
+ */
+export const windowsScriptCommand = encodedPowershell(
+  [
+    "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)",
+    "$OutputEncoding=[Console]::OutputEncoding",
+    // Python ignores the console's encoding when its output is piped.
+    "$env:PYTHONIOENCODING='utf-8'",
+    "$devbenchScript=[IO.StreamReader]::new([Console]::OpenStandardInput(),[Text.UTF8Encoding]::new($false)).ReadToEnd()",
+    "$global:LASTEXITCODE=0",
+    "try{. ([scriptblock]::Create($devbenchScript))}catch{[Console]::Error.WriteLine(($_|Out-String));$global:LASTEXITCODE=1}",
+    `[Console]::Error.WriteLine("${EXIT_MARKER}$LASTEXITCODE")`,
+    "exit $LASTEXITCODE",
+  ].join("\n"),
+);
+
+/** Takes the exit code `windowsScriptCommand` sent out of stderr. */
+export function windowsScriptExit(stderr: string): {
+  readonly stderr: string;
+  readonly exitCode?: number;
+} {
+  const match = new RegExp(`(?:^|\\n)${EXIT_MARKER}(-?\\d+)\\s*$`).exec(stderr);
+  return match === null
+    ? { stderr }
+    : { stderr: stderr.slice(0, match.index), exitCode: Number(match[1]) };
+}
+
+const powershellQuote = (text: string) => `'${text.replaceAll("'", "''")}'`;
+
+const inFolderPosix = (cwd: string) => `cd -- ${posixPath(cwd)} || exit 1\n`;
+const inFolderWindows = (cwd: string) =>
+  `Set-Location -LiteralPath ${powershellQuote(cwd)} -ErrorAction Stop\n`;
+
+// A quoted ~ would not be the home folder.
+const posixPath = (path: string) =>
+  path === "~"
+    ? '"$HOME"'
+    : path.startsWith("~/")
+      ? `"$HOME"/${shellSingleQuote(path.slice(2))}`
+      : shellSingleQuote(path);
+
+const windowsPath = (path: string) =>
+  `$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath(${powershellQuote(path)})`;
+
+/** A command and what goes to its stdin. */
+export interface RemoteRun {
+  readonly command: string;
+  readonly stdin?: string;
+}
+
+export function execRun(command: string, windows: boolean, cwd: string | undefined): RemoteRun {
+  if (windows) {
+    return {
+      command: windowsScriptCommand,
+      stdin: `${cwd === undefined ? "" : inFolderWindows(cwd)}${command}`,
+    };
+  }
+  return { command: `${cwd === undefined ? "" : inFolderPosix(cwd)}${command}` };
+}
+
+/** Prints the file; a Windows guest prints it as base64, since its shells re-encode output. */
+export const readFileCommand = (path: string, windows: boolean) =>
+  windows
+    ? encodedPowershell(
+        `$ErrorActionPreference='Stop'\n[Convert]::ToBase64String([IO.File]::ReadAllBytes(${windowsPath(path)}))`,
+      )
+    : `cat -- ${posixPath(path)}`;
+
+/** Writes stdin to the file, making its folder. */
+export const writeFileCommand = (path: string, windows: boolean) =>
+  windows
+    ? encodedPowershell(
+        [
+          "$ErrorActionPreference='Stop'",
+          `$p=${windowsPath(path)}`,
+          "[void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($p))",
+          "$f=[IO.File]::Create($p)",
+          "try{[Console]::OpenStandardInput().CopyTo($f)}finally{$f.Close()}",
+        ].join("\n"),
+      )
+    : `p=${posixPath(path)}; mkdir -p -- "$(dirname -- "$p")" && cat > "$p"`;
 
 /** The first IPv4 address libvirt knows for a running domain: its DHCP lease, else its ARP entry. */
 function addressCommand(machine: MachineConfig, quotedDomain: string): string {
@@ -229,6 +337,7 @@ export interface ParsedDomain {
   readonly domain: string;
   readonly state: MachineVmState;
   readonly address?: string;
+  readonly screen?: { readonly mode: "libvirt" };
   readonly resources?: MachineResources;
 }
 
@@ -337,6 +446,17 @@ function parseDomainStats(lines: ReadonlyArray<string>): ReadonlyMap<string, Mac
   );
 }
 
+/** The ports of the `vnc` lines, lowest first. */
+export function parseVncPorts(output: string): ReadonlyArray<number> {
+  return output
+    .split(/\r?\n/)
+    .flatMap((line) => {
+      const port = number(/^vnc\|(\d+)$/.exec(line.trim())?.[1]);
+      return port === undefined ? [] : [port];
+    })
+    .toSorted((left, right) => left - right);
+}
+
 export function parseStatusOutput(output: string): ParsedStatus {
   let hostname = "";
   let os = "";
@@ -348,6 +468,7 @@ export function parseStatusOutput(output: string): ParsedStatus {
   };
   const found: Array<{ domain: string; state: MachineVmState }> = [];
   const addresses = new Map<string, string>();
+  const vmScreens = new Map<string, number>();
   const lines = output.split(/\r?\n/);
   for (const line of lines) {
     const [key, ...fields] = line.split("|");
@@ -379,6 +500,11 @@ export function parseStatusOutput(output: string): ParsedStatus {
       case "vm":
         if (fields[0]) found.push({ domain: fields[0], state: vmState(fields.slice(1).join("|")) });
         break;
+      case "vmvnc": {
+        const display = parseVncDisplay(fields.at(-1) ?? "");
+        if (display !== null) vmScreens.set(fields.slice(0, -1).join("|"), display.port);
+        break;
+      }
       case "addr": {
         const address = parseGuestAddress(fields.at(-1) ?? "");
         if (address !== undefined) addresses.set(fields.slice(0, -1).join("|"), address);
@@ -387,12 +513,15 @@ export function parseStatusOutput(output: string): ParsedStatus {
     }
   }
   const stats = parseDomainStats(lines);
+  const vmPorts = new Set(vmScreens.values());
+  const screenPort = parseVncPorts(output).find((port) => !vmPorts.has(port));
   return {
     host: {
       hostname,
       os,
       uptimeSecs,
       ...(load === undefined ? {} : { load }),
+      ...(screenPort === undefined ? {} : { screenPort }),
       ...parseResources(output),
     },
     libvirt,
@@ -402,6 +531,7 @@ export function parseStatusOutput(output: string): ParsedStatus {
       return {
         ...entry,
         ...(address === undefined ? {} : { address }),
+        ...(vmScreens.has(entry.domain) ? { screen: { mode: "libvirt" as const } } : {}),
         ...(resources === undefined || Object.keys(resources).length === 0 ? {} : { resources }),
       };
     }),

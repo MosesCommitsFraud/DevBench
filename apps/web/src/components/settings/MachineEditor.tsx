@@ -37,6 +37,7 @@ import {
   type MachineDraftTextKey,
   type MachineVmDraft,
   type MachineVmDraftTextKey,
+  foundVmDrafts,
   machineFromDraft,
   machineState,
   newVmDraft,
@@ -122,6 +123,10 @@ function MachineEditorForm(props: {
         : { status: "failed", error: commandFailureMessage(outcome) },
     );
   };
+  const foundVms = check?.status === "done" ? foundVmDrafts(draft, check.result) : [];
+  // Adding one keeps the check, so the next one found can be added too.
+  const addFoundVm = (vm: MachineVmDraft) =>
+    setDraft((current) => ({ ...current, vms: [...current.vms, vm] }));
   const touched = draft.target.trim() !== "";
 
   return (
@@ -192,9 +197,7 @@ function MachineEditorForm(props: {
           </legend>
           <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
             <Field label={<T>VNC host</T>}>{input("desktopHost", "127.0.0.1")}</Field>
-            <Field label={<T>Port</T>}>
-              {input("desktopPort", gt("Off", { $context: "no VNC port set" }))}
-            </Field>
+            <Field label={<T>Port</T>}>{input("desktopPort", gt("Auto"))}</Field>
           </div>
           <PasswordField
             environmentId={props.environmentId}
@@ -206,9 +209,8 @@ function MachineEditorForm(props: {
           />
           <p className="text-xs text-muted-foreground">
             <T>
-              Optional. The server's own desktop, from a VNC server running on it (display :1 is
-              port 5901). DevBench reaches it through SSH, so it can listen on the server's loopback
-              only.
+              The server's own desktop. DevBench finds a VNC server running on it by itself. Enter
+              its port to choose one, or a password if it has one.
             </T>
           </p>
         </fieldset>
@@ -318,6 +320,23 @@ function MachineEditorForm(props: {
             {check?.status === "pending" ? <Spinner size="xs" /> : null} <T>Test connection</T>
           </Button>
         </div>
+        {foundVms.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <T>VMs found on it:</T>
+            {foundVms.map((vm) => (
+              <Button
+                key={vm.key}
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={props.busy}
+                onClick={() => addFoundVm(vm)}
+              >
+                <PlusIcon /> {vm.label}
+              </Button>
+            ))}
+          </div>
+        ) : null}
       </DialogPanel>
       <DialogFooter>
         <Button type="button" variant="ghost" disabled={props.busy} onClick={props.onClose}>
@@ -474,7 +493,7 @@ function DisplayFields(props: {
   const gt = useGT();
   const { vm } = props;
   const modeLabels: Readonly<Record<MachineVmDisplayMode | "", string>> = {
-    "": gt("No screen access"),
+    "": gt("Find automatically"),
     libvirt: gt("QEMU display (libvirt)"),
     guest: gt("VNC server in the guest"),
   };

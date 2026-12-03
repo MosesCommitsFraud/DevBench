@@ -7,6 +7,7 @@ import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerSettings from "../serverSettings.ts";
+import { windowsScriptCommand } from "./machineCommands.ts";
 import * as MachineService from "./MachineService.ts";
 import * as MachineTransport from "./MachineTransport.ts";
 import type { InputStep } from "./vnc/inputPlan.ts";
@@ -151,6 +152,12 @@ const OPERATIONS: ReadonlyArray<readonly [string, keyof MachineAgentAccess, Oper
     "exec in a guest",
     "exec",
     (m) => m.exec("server", { actor: agent, command: "ver", vm: "win", timeoutSecs: 5 }),
+  ],
+  ["read file", "exec", (m) => m.readFile("server", { actor: agent, path: "a.txt" })],
+  [
+    "write file",
+    "exec",
+    (m) => m.writeFile("server", { actor: agent, path: "a.txt", content: "x" }),
   ],
   ["wake", "power", (m) => m.wake("server", { actor: agent, waitSecs: 0 })],
   [
@@ -314,7 +321,10 @@ describe("MachineService guests", () => {
         (m) => m.exec("server", { actor: agent, command: "ver", vm: "win", timeoutSecs: 5 }),
         transport,
       );
-      expect(transport.calls.at(-1)).toEqual({ destination: "192.0.2.77", command: "ver" });
+      expect(transport.calls.at(-1)).toEqual({
+        destination: "192.0.2.77",
+        command: windowsScriptCommand,
+      });
 
       const none = yield* Effect.flip(
         run([unaddressed], (m) =>

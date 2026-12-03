@@ -3,6 +3,10 @@ import type { MachineConfig, ThreadWorkOn } from "@devbench/contracts";
 export interface WorkOnOption {
   readonly value: string;
   readonly label: string;
+  /** The label with the machine a VM runs on, for where the machine is not listed above it. */
+  readonly path: string;
+  /** The machine's first VM, directly below it. */
+  readonly firstVm: boolean;
   readonly kind: "local" | "machine" | "vm";
   /** Why it cannot be chosen: agents may not run commands there, or the VM has no guest SSH. */
   readonly blocked: "agents" | "guest" | null;
@@ -31,19 +35,30 @@ export function workOnOptions(
   labels: { readonly local: string; readonly gone: string },
 ): ReadonlyArray<WorkOnOption> {
   const options: ReadonlyArray<WorkOnOption> = [
-    { value: LOCAL, label: labels.local, kind: "local", blocked: null },
+    {
+      value: LOCAL,
+      label: labels.local,
+      path: labels.local,
+      firstVm: false,
+      kind: "local",
+      blocked: null,
+    },
     ...machines.flatMap((machine): ReadonlyArray<WorkOnOption> => {
       const blocked = machine.agentAccess.exec ? null : "agents";
       return [
         {
           value: workOnValue({ machineId: machine.id }),
           label: machine.label,
+          path: machine.label,
+          firstVm: false,
           kind: "machine",
           blocked,
         },
-        ...machine.vms.map((vm): WorkOnOption => ({
+        ...machine.vms.map((vm, index): WorkOnOption => ({
           value: workOnValue({ machineId: machine.id, vmId: vm.id }),
           label: vm.label,
+          path: `${machine.label} › ${vm.label}`,
+          firstVm: index === 0,
           kind: "vm",
           blocked: blocked ?? (vm.guest === undefined ? "guest" : null),
         })),
@@ -53,5 +68,15 @@ export function workOnOptions(
   const value = workOnValue(current);
   return options.some((option) => option.value === value)
     ? options
-    : [...options, { value, label: labels.gone, kind: "machine", blocked: null }];
+    : [
+        ...options,
+        {
+          value,
+          label: labels.gone,
+          path: labels.gone,
+          firstVm: false,
+          kind: "machine",
+          blocked: null,
+        },
+      ];
 }

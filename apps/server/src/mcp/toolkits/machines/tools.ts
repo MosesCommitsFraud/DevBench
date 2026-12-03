@@ -7,14 +7,18 @@ import {
   MachineToolActResult,
   MachineToolExecInput,
   MachinePowerAction,
+  MachineReadFileResult,
   MachineToolListInput,
   MachineToolPowerInput,
+  MachineToolReadFileInput,
   MachineToolScreenInput,
   MachineToolScreenshotResult,
   MachineToolTargetInput,
   MachineToolVmActionInput,
   MachineToolVmListResult,
   MachineToolWakeInput,
+  MachineToolWriteFileInput,
+  MachineWriteFileResult,
   MachineWakeResult,
   OrchestratorMcpFailure,
 } from "@devbench/contracts";
@@ -106,6 +110,34 @@ const MachineExecTool = Tool.make("machine_exec", {
   .annotate(Tool.OpenWorld, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutMachines);
 
+const MachineReadFileTool = Tool.make("machine_read_file", {
+  description: "Read a text file on a machine or inside one of its VMs.",
+  parameters: MachineToolReadFileInput,
+  success: MachineReadFileResult,
+  failure,
+  dependencies,
+})
+  .annotate(Tool.Title, "Read file on machine")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutMachines);
+
+const MachineWriteFileTool = Tool.make("machine_write_file", {
+  description: "Write or edit a text file on a machine or inside one of its VMs.",
+  parameters: MachineToolWriteFileInput,
+  success: MachineWriteFileResult,
+  failure,
+  dependencies,
+})
+  .annotate(Tool.Title, "Write file on machine")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.Idempotent, false)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutMachines);
+
 const VmListTool = Tool.make("vm_list", {
   description:
     "List a machine's VMs with their libvirt state, whether `machine_exec` can run inside them, and whether `vm_act` can drive their screen (display).",
@@ -171,6 +203,8 @@ export const MachineStandardToolkit = Toolkit.make(
   MachineWakeTool,
   MachinePowerTool,
   MachineExecTool,
+  MachineReadFileTool,
+  MachineWriteFileTool,
   VmListTool,
   VmActionTool,
 );
@@ -185,6 +219,8 @@ export const MachineToolkit = Toolkit.make(
   MachineWakeTool,
   MachinePowerTool,
   MachineExecTool,
+  MachineReadFileTool,
+  MachineWriteFileTool,
   VmListTool,
   VmActionTool,
   VmScreenshotTool,

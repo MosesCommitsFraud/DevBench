@@ -2,11 +2,15 @@ import {
   DEFAULT_GUEST_VNC_PORT,
   type MachineAgentPermission,
   type MachineConfig,
+  type MachineDisplayConfig,
   type MachineDisplayController,
   type MachineDisplayFrame,
   type MachineDisplayInputEvent,
   MachineError,
   type MachineExecResult,
+  type MachineFileEdit,
+  type MachineReadFileResult,
+  type MachineWriteFileResult,
   type MachineInputAction,
   type MachineListEntry,
   type MachineListResult,
@@ -15,6 +19,7 @@ import {
   type MachineToolVmListResult,
   type MachineVmAction,
   type MachineVmConfig,
+  type MachineVmDisplayConfig,
   type MachineWakeResult,
   isMachineError,
   machineAllowsAgents,
@@ -31,6 +36,8 @@ import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
   POWER_MARKER,
+  type RemoteRun,
+  execRun,
   guestAddressCommand,
   guestSsh,
   isOfflineSshFailure,
@@ -40,7 +47,9 @@ import {
   parseResources,
   parseStatusOutput,
   parseVncDisplay,
+  parseVncPorts,
   powerScript,
+  readFileCommand,
   screenshotCommand,
   sshFailureLine,
   statusScript,
@@ -48,8 +57,11 @@ import {
   vmStatuses,
   vncDisplayCommand,
   windowsGuestCommand,
+  windowsScriptExit,
+  writeFileCommand,
 } from "./machineCommands.ts";
 import * as MachineTransport from "./MachineTransport.ts";
+import { editText, textLines } from "./remoteFile.ts";
 import { MAX_SCREENSHOT_EDGE, screenshotToPng } from "./screenshotImage.ts";
 import { DisplayControl } from "./vnc/displayControl.ts";
 import { type CaptureScale, type InputStep, planActions, scaleFor } from "./vnc/inputPlan.ts";
@@ -95,6 +107,11 @@ export interface MachineInputResult {
 }
 
 const EXEC_OUTPUT_LIMIT = 100 * 1024;
+/** Files agents read and edit; a Windows guest sends them a third larger, as base64. */
+const FILE_LIMIT = 2 * 1024 * 1024;
+const FILE_TIMEOUT_MS = 60_000;
+/** How old a status may be that found no screen before a request for one looks again. */
+const SCREEN_LOOKUP_MS = 10_000;
 const STATUS_OUTPUT_LIMIT = 256 * 1024;
 const SCREENSHOT_LIMIT = 64 * 1024 * 1024;
 const WAKE_POLL_INTERVAL = Duration.seconds(5);
@@ -144,9 +161,31 @@ export class MachineService extends Context.Service<
         readonly actor: MachineActor;
         readonly command: string;
         readonly vm?: string | undefined;
+        readonly cwd?: string | undefined;
         readonly timeoutSecs: number;
       },
     ) => Effect.Effect<MachineExecResult, MachineError>;
+    readonly readFile: (
+      machine: string,
+      input: {
+        readonly actor: MachineActor;
+        readonly vm?: string | undefined;
+        readonly path: string;
+        readonly offset?: number | undefined;
+        readonly limit?: number | undefined;
+      },
+    ) => Effect.Effect<MachineReadFileResult, MachineError>;
+    /** Writes the whole file, or replaces parts of it. */
+    readonly writeFile: (
+      machine: string,
+      input: {
+        readonly actor: MachineActor;
+        readonly vm?: string | undefined;
+        readonly path: string;
+        readonly content?: string | undefined;
+        readonly edits?: ReadonlyArray<MachineFileEdit> | undefined;
+      },
+    ) => Effect.Effect<MachineWriteFileResult, MachineError>;
     readonly vmList: (
       machine: string,
       actor: MachineActor,
@@ -309,8 +348,32 @@ const screenIds = ({ machine, vm }: Screen) => ({
   ...(vm === undefined ? {} : { vmId: vm.id }),
 });
 
-const screenDisplay = ({ machine, vm }: Screen) =>
-  vm === undefined ? machine.display : vm.display;
+type ScreenDisplay = MachineDisplayConfig | MachineVmDisplayConfig;
+
+const vmScreen = (status: MachineStatus | undefined, vm: MachineVmConfig) =>
+  status?.vms.find((entry) => entry.vmId === vm.id)?.screen;
+
+/** A screen's display as set up, or else as the last status check found it. */
+function knownDisplay(
+  machine: MachineConfig,
+  vm: MachineVmConfig | undefined,
+  status: MachineStatus | undefined,
+): ScreenDisplay | undefined {
+  if (vm === undefined) {
+    if (machine.display?.port !== undefined) return machine.display;
+    const port = status?.host?.screenPort;
+    return port === undefined ? undefined : { password: "", ...machine.display, port };
+  }
+  if (vm.display !== undefined) return vm.display;
+  const found = vmScreen(status, vm);
+  return found === undefined ? undefined : { ...found, password: "" };
+}
+
+const hasScreen = (
+  machine: MachineConfig,
+  vm: MachineVmConfig | undefined,
+  status: MachineStatus | undefined,
+) => knownDisplay(machine, vm, status) !== undefined;
 
 const make = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService;
@@ -393,7 +456,7 @@ const make = Effect.gen(function* () {
   });
 
   /** What a running guest says it uses, which libvirt cannot see; undefined when it does not answer. */
-  const guestResources = Effect.fn("MachineService.guestResources")(function* (
+  const guestStatus = Effect.fn("MachineService.guestStatus")(function* (
     machine: MachineConfig,
     vm: MachineVmConfig,
     address: string | undefined,
@@ -412,7 +475,8 @@ const make = Effect.gen(function* () {
       machine,
     ).pipe(Effect.orElseSucceed(() => null));
     if (result === null || result.exitCode !== 0) return undefined;
-    return parseResources(new TextDecoder().decode(result.stdout));
+    const output = new TextDecoder().decode(result.stdout);
+    return { resources: parseResources(output), screenPort: parseVncPorts(output)[0] };
   });
 
   const probe = Effect.fn("MachineService.probe")(function* (machine: MachineConfig) {
@@ -452,10 +516,18 @@ const make = Effect.gen(function* () {
         Effect.gen(function* () {
           const vm = machine.vms.find((candidate) => candidate.id === entry.vmId);
           if (vm === undefined || entry.state !== "running") return entry;
-          const inside = yield* guestResources(machine, vm, entry.address);
-          return inside === undefined || Object.keys(inside).length === 0
-            ? entry
-            : { ...entry, resources: { ...entry.resources, ...inside } };
+          const inside = yield* guestStatus(machine, vm, entry.address);
+          if (inside === undefined) return entry;
+          const { resources, screenPort } = inside;
+          return {
+            ...entry,
+            ...(Object.keys(resources).length === 0
+              ? {}
+              : { resources: { ...entry.resources, ...resources } }),
+            ...(entry.screen !== undefined || screenPort === undefined
+              ? {}
+              : { screen: { mode: "guest" as const, port: screenPort } }),
+          };
         }),
       { concurrency: 4 },
     );
@@ -495,14 +567,14 @@ const make = Effect.gen(function* () {
         id: machine.id,
         label: machine.label,
         wakeOnLan: machine.wakeOnLan !== undefined,
-        display: machine.display !== undefined,
+        display: hasScreen(machine, undefined, cached.get(machine.id)),
         agentAccess: machine.agentAccess,
         vms: machine.vms.map((vm) => ({
           id: vm.id,
           label: vm.label,
           domain: vm.domain,
           ...(vm.guest === undefined ? {} : { guestOs: vm.guest.os }),
-          display: vm.display !== undefined,
+          display: hasScreen(machine, vm, cached.get(machine.id)),
         })),
         status: seen(machine) ? (cached.get(machine.id) ?? null) : null,
       })),
@@ -584,17 +656,15 @@ const make = Effect.gen(function* () {
     } satisfies MachineWakeResult;
   });
 
-  const exec = Effect.fn("MachineService.exec")(function* (
+  /** Where an agent's commands and files go: the machine, or a VM's guest. */
+  const workplace = Effect.fn("MachineService.workplace")(function* (
     selector: string,
-    input: {
-      readonly actor: MachineActor;
-      readonly command: string;
-      readonly vm?: string | undefined;
-      readonly timeoutSecs: number;
-    },
+    vmSelector: string | undefined,
+    actor: MachineActor,
   ) {
-    const machine = yield* configured(selector, input.actor, "exec");
-    const vm = input.vm === undefined ? undefined : yield* fromResult(findVm(machine, input.vm));
+    const machine = yield* configured(selector, actor, "exec");
+    const vm =
+      vmSelector === undefined ? undefined : yield* fromResult(findVm(machine, vmSelector));
     const invocation = vm === undefined ? machineSsh(machine) : yield* guestInvocation(machine, vm);
     if (invocation === null) {
       return yield* new MachineError({
@@ -603,15 +673,33 @@ const make = Effect.gen(function* () {
         reason: `${vm?.label ?? "This VM"} has no guest access in Settings > Machines, so commands cannot run inside it.`,
       });
     }
-    yield* record(input.actor, machine, "exec", {
-      ...(vm === undefined ? {} : { vmId: vm.id }),
-      commandLength: input.command.length,
-    });
+    return {
+      machine,
+      vm,
+      invocation,
+      label: vm?.label ?? machine.label,
+      windows: vm?.guest?.os === "windows",
+      ids: vm === undefined ? {} : { vmId: vm.id },
+    };
+  });
+
+  const exec = Effect.fn("MachineService.exec")(function* (
+    selector: string,
+    input: {
+      readonly actor: MachineActor;
+      readonly command: string;
+      readonly vm?: string | undefined;
+      readonly cwd?: string | undefined;
+      readonly timeoutSecs: number;
+    },
+  ) {
+    const { machine, invocation, windows, ids } = yield* workplace(selector, input.vm, input.actor);
+    yield* record(input.actor, machine, "exec", { ...ids, commandLength: input.command.length });
     const started = yield* Clock.currentTimeMillis;
     const result = yield* ssh(
       {
         invocation,
-        command: input.command,
+        ...execRun(input.command, windows, input.cwd),
         timeoutMs: input.timeoutSecs * 1000,
         maxOutputBytes: EXEC_OUTPUT_LIMIT,
       },
@@ -620,15 +708,111 @@ const make = Effect.gen(function* () {
     if (result.exitCode === 255 && isOfflineSshFailure(result.stderr)) {
       return yield* unreachable(machine, result.stderr);
     }
+    const ended = windows ? windowsScriptExit(result.stderr) : { stderr: result.stderr };
     return {
-      exitCode: result.exitCode,
+      exitCode: result.exitCode === null ? null : (ended.exitCode ?? result.exitCode),
       stdout: new TextDecoder().decode(result.stdout),
-      stderr: result.stderr,
+      stderr: ended.stderr,
       stdoutTruncated: result.stdoutTruncated,
       stderrTruncated: result.stderrTruncated,
       timedOut: result.exitCode === null,
       durationMs: (yield* Clock.currentTimeMillis) - started,
     } satisfies MachineExecResult;
+  });
+
+  type Workplace = Effect.Success<ReturnType<typeof workplace>>;
+
+  const fileRun = Effect.fn("MachineService.fileRun")(function* (
+    place: Workplace,
+    path: string,
+    run: RemoteRun,
+    maxOutputBytes: number,
+  ) {
+    const result = yield* ssh(
+      { invocation: place.invocation, ...run, timeoutMs: FILE_TIMEOUT_MS, maxOutputBytes },
+      place.machine,
+    );
+    if (result.exitCode === 255 && isOfflineSshFailure(result.stderr)) {
+      return yield* unreachable(place.machine, result.stderr);
+    }
+    if (result.exitCode !== 0) {
+      return yield* failed(
+        place.machine,
+        `${path} on ${place.label}: ${result.exitCode === null ? "it took too long." : result.stderr.trim().slice(0, 500) || "it failed."}`,
+      );
+    }
+    return result;
+  });
+
+  const fileText = Effect.fn("MachineService.fileText")(function* (place: Workplace, path: string) {
+    const result = yield* fileRun(
+      place,
+      path,
+      { command: readFileCommand(path, place.windows) },
+      FILE_LIMIT,
+    );
+    if (result.stdoutTruncated) {
+      return yield* failed(place.machine, `${path} on ${place.label} is too large.`);
+    }
+    const bytes = place.windows
+      ? Buffer.from(new TextDecoder().decode(result.stdout).trim(), "base64")
+      : result.stdout;
+    return yield* Effect.try({
+      // The byte order mark stays, so an edit writes the file back as it was.
+      try: () => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
+      catch: () => failed(place.machine, `${path} on ${place.label} is not UTF-8 text.`),
+    });
+  });
+
+  const readFile = Effect.fn("MachineService.readFile")(function* (
+    selector: string,
+    input: {
+      readonly actor: MachineActor;
+      readonly vm?: string | undefined;
+      readonly path: string;
+      readonly offset?: number | undefined;
+      readonly limit?: number | undefined;
+    },
+  ) {
+    const place = yield* workplace(selector, input.vm, input.actor);
+    yield* record(input.actor, place.machine, "read-file", place.ids);
+    return textLines(yield* fileText(place, input.path), input, EXEC_OUTPUT_LIMIT);
+  });
+
+  const writeFile = Effect.fn("MachineService.writeFile")(function* (
+    selector: string,
+    input: {
+      readonly actor: MachineActor;
+      readonly vm?: string | undefined;
+      readonly path: string;
+      readonly content?: string | undefined;
+      readonly edits?: ReadonlyArray<MachineFileEdit> | undefined;
+    },
+  ) {
+    const place = yield* workplace(selector, input.vm, input.actor);
+    const { content, edits } = input;
+    const refused = (reason: string) =>
+      new MachineError({ kind: "invalid-request", machineId: place.machine.id, reason });
+    if ((content === undefined) === (edits === undefined)) {
+      return yield* refused("Pass either content or edits.");
+    }
+    yield* record(input.actor, place.machine, "write-file", place.ids);
+    let text = content ?? "";
+    if (edits !== undefined) {
+      const edited = editText(yield* fileText(place, input.path), edits);
+      if (!edited.ok) return yield* refused(`${input.path}: ${edited.reason}`);
+      text = edited.text;
+    }
+    yield* fileRun(
+      place,
+      input.path,
+      { command: writeFileCommand(input.path, place.windows), stdin: text },
+      16 * 1024,
+    );
+    return {
+      path: input.path,
+      bytes: Buffer.byteLength(text),
+    } satisfies MachineWriteFileResult;
   });
 
   const vmList = Effect.fn("MachineService.vmList")(function* (
@@ -648,7 +832,7 @@ const make = Effect.gen(function* () {
         state: states.get(vm.domain) ?? "unknown",
         ...(vm.guest === undefined ? {} : { guestOs: vm.guest.os }),
         exec: vm.guest !== undefined,
-        display: vm.display !== undefined,
+        display: hasScreen(machine, vm, current),
       })),
     } satisfies MachineToolVmListResult;
   });
@@ -792,13 +976,28 @@ const make = Effect.gen(function* () {
     } satisfies MachineScreenshot;
   });
 
+  /** A screen's display, looking for one on the machine when the settings name none. */
+  const shownDisplay = Effect.fn("MachineService.shownDisplay")(function* ({
+    machine,
+    vm,
+  }: Screen) {
+    const cached = (yield* Ref.get(statuses)).get(machine.id);
+    const known = knownDisplay(machine, vm, cached);
+    const now = yield* Clock.currentTimeMillis;
+    if (known !== undefined) return known;
+    if (cached !== undefined && now - cached.checkedAt < SCREEN_LOOKUP_MS) return undefined;
+    return knownDisplay(machine, vm, yield* refresh(machine));
+  });
+
   /** Where a screen's VNC display is, asking libvirt on the machine when the settings leave it open. */
   const displayTarget = Effect.fn("MachineService.displayTarget")(function* (screen: Screen) {
     const { machine, vm } = screen;
-    const display = screenDisplay(screen);
+    const display = yield* shownDisplay(screen).pipe(
+      Effect.mapError((error) => new VncDisplay.VncDisplayError({ reason: error.reason })),
+    );
     if (display === undefined) {
       return yield* new VncDisplay.VncDisplayError({
-        reason: `${screen.label} has no VNC display in Settings > Machines.`,
+        reason: `No VNC server was found for ${screen.label}. Start one there, or enter it in Settings > Machines.`,
       });
     }
     const password = yield* requireSettingsSecret(secrets, display.password).pipe(
@@ -917,10 +1116,11 @@ const make = Effect.gen(function* () {
   const takeCapture = Effect.fn("MachineService.takeCapture")(function* (screen: Screen) {
     const { machine, vm } = screen;
     const overVnc = vncCapture(screen, CAPTURE_SETTLE_MS);
+    const cached = (yield* Ref.get(statuses)).get(machine.id);
     const shot =
       vm === undefined
         ? yield* overVnc.pipe(fromDisplay(machine))
-        : vm.display === undefined
+        : !hasScreen(machine, vm, cached)
           ? yield* virshScreenshot(machine, vm)
           : yield* overVnc.pipe(
               // VNC is the faster way; libvirt still shows the screen when the display fails.
@@ -948,15 +1148,19 @@ const make = Effect.gen(function* () {
   });
 
   const withDisplay = (screen: Screen) =>
-    screenDisplay(screen) === undefined
-      ? Effect.fail(
-          new MachineError({
-            kind: "not-configured",
-            machineId: screen.machine.id,
-            reason: `${screen.label} has no VNC display, so its screen cannot be driven. The user sets one up in Settings > Machines.`,
-          }),
-        )
-      : Effect.void;
+    shownDisplay(screen).pipe(
+      Effect.flatMap((display) =>
+        display === undefined
+          ? Effect.fail(
+              new MachineError({
+                kind: "not-configured",
+                machineId: screen.machine.id,
+                reason: `No VNC server was found for ${screen.label}, so its screen cannot be driven. Start one there, or the user enters it in Settings > Machines.`,
+              }),
+            )
+          : Effect.void,
+      ),
+    );
 
   const capture = Effect.fn("MachineService.capture")(function* (
     selector: string,
@@ -1113,6 +1317,8 @@ const make = Effect.gen(function* () {
     testConnection,
     wake,
     exec,
+    readFile,
+    writeFile,
     vmList,
     power,
     vmAction,

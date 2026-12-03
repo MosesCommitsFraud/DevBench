@@ -83,7 +83,7 @@ export const WorkOnSelector = memo(function WorkOnSelector(props: {
     <Select
       modal={false}
       value={value}
-      items={options}
+      items={options.map((option) => ({ value: option.value, label: option.path }))}
       disabled={!canOperate}
       onValueChange={(next) => void change(next)}
     >
@@ -104,7 +104,7 @@ export const WorkOnSelector = memo(function WorkOnSelector(props: {
             />
           )
         }
-        label={gt("Work on: {place}", { place: selected?.label ?? "" })}
+        label={gt("Work on: {place}", { place: selected?.path ?? "" })}
       >
         <Icon
           className={isPanel ? THREAD_DETAILS_PANEL_ICON_CLASS : "size-3 shrink-0"}
@@ -128,8 +128,21 @@ export const WorkOnSelector = memo(function WorkOnSelector(props: {
                 disabled={option.blocked !== null}
               >
                 <span
-                  className={cn("inline-flex items-center gap-1.5", option.kind === "vm" && "pl-3")}
+                  className={cn(
+                    "inline-flex items-center gap-1.5",
+                    option.kind === "vm" && "relative pl-5",
+                  )}
                 >
+                  {/* An elbow up to the machine's icon: the VM runs on the machine above. */}
+                  {option.kind === "vm" ? (
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "absolute bottom-1/2 left-1.5 w-3 rounded-bl-md border-b border-l border-muted-foreground/60",
+                        option.firstVm ? "h-4" : "h-8",
+                      )}
+                    />
+                  ) : null}
                   <OptionIcon className="size-3" aria-hidden="true" />
                   {option.label}
                   {option.blocked === null ? null : (

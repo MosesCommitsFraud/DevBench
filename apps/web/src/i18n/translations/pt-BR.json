@@ -11816,7 +11816,6 @@
   "84176718402270e6": "An agent is using it",
   "215ea1de17791bf1": "Controlled from another window",
   "8df677513627fda9": "Ctrl+Alt+Del",
-  "a8d7a2d42d57e4c2": "No screen access",
   "afee7c360a7a6fef": "QEMU display (libvirt)",
   "67a8b54bfcc98208": "VNC server in the guest",
   "691ea7455b7ed93a": "Screen access",
@@ -11852,12 +11851,16 @@
   "bdd3251422308388": "{machine} não desligou",
   "a078f978899d6c03": "{machine} não reiniciou",
   "d7012a7dbc1b9a89": "{vm} não reiniciou",
-  "927075f46e017e1f": "Desativado",
   "c74add1f168fd701": "Pelo SSH do convidado",
   "3b5027192f9a223a": "Área de trabalho",
-  "2e8c836ccc279c03": "Opcional. A área de trabalho do próprio servidor, por um servidor VNC em execução nele (a tela :1 é a porta 5901). O DevBench chega por SSH, então ele pode escutar apenas localmente no servidor.",
   "dd0156c81dac981c": "Listar, ler o status e fazer capturas de tela dela e das suas VMs.",
   "8d5e9fb00e7eb59d": "Despertá-la e iniciar suas VMs. Você aprova cada desligamento, reinício e desligamento forçado.",
   "3e29b6f13866016c": "Clicar, digitar e pressionar teclas na tela dela e das suas VMs. Você pode assumir o controle no visualizador a qualquer momento. Capturas após agir também precisam da permissão de ver.",
-  "ace6560db2e2f03a": "Um servidor VNC dentro do convidado. Sem host, o DevBench chega pelo SSH do convidado, então ele pode aceitar conexões apenas do próprio convidado."
+  "ace6560db2e2f03a": "Um servidor VNC dentro do convidado. Sem host, o DevBench chega pelo SSH do convidado, então ele pode aceitar conexões apenas do próprio convidado.",
+  "f850d49bf1e5f268": "Não foi possível abrir a janela",
+  "bae2ec2de83b8e19": "Tela cheia",
+  "eb23c41c839f367f": "Abrir em uma janela própria",
+  "6d0cb7390c17be3b": "Encontrar automaticamente",
+  "4b28903d31a144e9": "A área de trabalho do próprio servidor. O DevBench encontra sozinho um servidor VNC em execução nele. Informe a porta para escolher um, ou a senha, se houver.",
+  "fc612b8d1e4d4103": "VMs encontradas nele:"
 }

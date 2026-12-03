@@ -11823,7 +11823,6 @@
   "84176718402270e6": "An agent is using it",
   "215ea1de17791bf1": "Controlled from another window",
   "8df677513627fda9": "Ctrl+Alt+Del",
-  "a8d7a2d42d57e4c2": "No screen access",
   "afee7c360a7a6fef": "QEMU display (libvirt)",
   "67a8b54bfcc98208": "VNC server in the guest",
   "691ea7455b7ed93a": "Screen access",
@@ -11859,12 +11858,16 @@
   "bdd3251422308388": "{machine} stängdes inte av",
   "a078f978899d6c03": "{machine} startades inte om",
   "d7012a7dbc1b9a89": "{vm} startades inte om",
-  "927075f46e017e1f": "Av",
   "c74add1f168fd701": "Via gästens SSH",
   "3b5027192f9a223a": "Skrivbord",
-  "2e8c836ccc279c03": "Valfritt. Serverns eget skrivbord via en VNC-server som körs på den (skärm :1 är port 5901). DevBench når den via SSH, så den behöver bara lyssna lokalt på servern.",
   "dd0156c81dac981c": "Lista den, läsa dess status och ta skärmbilder av den och dess virtuella datorer.",
   "8d5e9fb00e7eb59d": "Väcka den och starta dess virtuella datorer. Du godkänner varje avstängning, omstart och tvingad avstängning.",
   "3e29b6f13866016c": "Klicka, skriva och trycka på tangenter på dess skärm och dess virtuella datorers skärmar. Du kan när som helst ta över i visaren. Skärmbilder efter en åtgärd kräver också behörighet att se.",
-  "ace6560db2e2f03a": "En VNC-server i gästen. Utan värd når DevBench den via gästens SSH, så den behöver bara ta emot anslutningar från gästen själv."
+  "ace6560db2e2f03a": "En VNC-server i gästen. Utan värd når DevBench den via gästens SSH, så den behöver bara ta emot anslutningar från gästen själv.",
+  "f850d49bf1e5f268": "Fönstret kunde inte öppnas",
+  "bae2ec2de83b8e19": "Helskärm",
+  "eb23c41c839f367f": "Öppna i eget fönster",
+  "6d0cb7390c17be3b": "Hitta automatiskt",
+  "4b28903d31a144e9": "Serverns eget skrivbord. DevBench hittar själv en VNC-server som körs på den. Ange porten för att välja en viss, eller ett lösenord om den har ett.",
+  "fc612b8d1e4d4103": "VM:ar som hittades på den:"
 }

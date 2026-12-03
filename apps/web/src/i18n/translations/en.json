@@ -11823,7 +11823,6 @@
   "84176718402270e6": "An agent is using it",
   "215ea1de17791bf1": "Controlled from another window",
   "8df677513627fda9": "Ctrl+Alt+Del",
-  "a8d7a2d42d57e4c2": "No screen access",
   "afee7c360a7a6fef": "QEMU display (libvirt)",
   "67a8b54bfcc98208": "VNC server in the guest",
   "691ea7455b7ed93a": "Screen access",
@@ -11859,12 +11858,16 @@
   "bdd3251422308388": "{machine} did not shut down",
   "a078f978899d6c03": "{machine} did not restart",
   "d7012a7dbc1b9a89": "{vm} did not restart",
-  "927075f46e017e1f": "Off",
   "c74add1f168fd701": "Through the guest's SSH",
   "3b5027192f9a223a": "Desktop",
-  "2e8c836ccc279c03": "Optional. The server's own desktop, from a VNC server running on it (display :1 is port 5901). DevBench reaches it through SSH, so it can listen on the server's loopback only.",
   "dd0156c81dac981c": "List it, read its status and take screenshots of it and its VMs.",
   "8d5e9fb00e7eb59d": "Wake it and start its VMs. You approve each shutdown, restart and force off.",
   "3e29b6f13866016c": "Click, type and press keys on its screen and its VMs' screens. You can take control in the viewer at any time. Screenshots after acting also need See it.",
-  "ace6560db2e2f03a": "A VNC server running inside the guest. Without a host DevBench reaches it through the guest's SSH, so it can accept connections from the guest itself only."
+  "ace6560db2e2f03a": "A VNC server running inside the guest. Without a host DevBench reaches it through the guest's SSH, so it can accept connections from the guest itself only.",
+  "f850d49bf1e5f268": "The window could not be opened",
+  "bae2ec2de83b8e19": "Full screen",
+  "eb23c41c839f367f": "Open in its own window",
+  "6d0cb7390c17be3b": "Find automatically",
+  "4b28903d31a144e9": "The server's own desktop. DevBench finds a VNC server running on it by itself. Enter its port to choose one, or a password if it has one.",
+  "fc612b8d1e4d4103": "VMs found on it:"
 }

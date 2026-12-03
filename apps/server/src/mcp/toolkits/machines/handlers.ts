@@ -101,7 +101,34 @@ const handlers = {
         actor,
         command: input.command,
         vm: input.vmId,
+        cwd: input.cwd,
         timeoutSecs: input.timeoutSecs ?? DEFAULT_EXEC_TIMEOUT_SECS,
+      });
+    }),
+  ),
+  machine_read_file: McpToolAccess.readsAsCaller((input) =>
+    Effect.gen(function* () {
+      const actor = yield* agent;
+      const machines = yield* MachineService.MachineService;
+      return yield* machines.readFile(input.machineId, {
+        actor,
+        vm: input.vmId,
+        path: input.path,
+        offset: input.offset,
+        limit: input.limit,
+      });
+    }),
+  ),
+  machine_write_file: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const actor = yield* agent;
+      const machines = yield* MachineService.MachineService;
+      return yield* machines.writeFile(input.machineId, {
+        actor,
+        vm: input.vmId,
+        path: input.path,
+        content: input.content,
+        edits: input.edits,
       });
     }),
   ),

@@ -278,6 +278,7 @@ export function RightPanelSurfaceContent(props: {
             vmId={surface.vmId}
             label={surface.title}
             active={visible && props.activeSurfaceId === surface.id}
+            onPoppedOut={() => onCloseSurface(surface)}
           />
         </Suspense>
       );

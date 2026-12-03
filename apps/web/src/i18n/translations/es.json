@@ -11811,7 +11811,6 @@
   "84176718402270e6": "An agent is using it",
   "215ea1de17791bf1": "Controlled from another window",
   "8df677513627fda9": "Ctrl+Alt+Del",
-  "a8d7a2d42d57e4c2": "No screen access",
   "afee7c360a7a6fef": "QEMU display (libvirt)",
   "67a8b54bfcc98208": "VNC server in the guest",
   "691ea7455b7ed93a": "Screen access",
@@ -11847,12 +11846,16 @@
   "bdd3251422308388": "{machine} no se apagó",
   "a078f978899d6c03": "{machine} no se reinició",
   "d7012a7dbc1b9a89": "{vm} no se reinició",
-  "927075f46e017e1f": "Desactivado",
   "c74add1f168fd701": "Por el SSH del invitado",
   "3b5027192f9a223a": "Escritorio",
-  "2e8c836ccc279c03": "Opcional. El escritorio del propio servidor, mediante un servidor VNC que se ejecuta en él (la pantalla :1 es el puerto 5901). DevBench llega por SSH, así que basta con que escuche localmente en el servidor.",
   "dd0156c81dac981c": "Listarla, leer su estado y hacer capturas de pantalla de ella y de sus máquinas virtuales.",
   "8d5e9fb00e7eb59d": "Activarla e iniciar sus máquinas virtuales. Tú apruebas cada apagado, reinicio y apagado forzado.",
   "3e29b6f13866016c": "Hacer clic, escribir y pulsar teclas en su pantalla y en las de sus máquinas virtuales. Puedes tomar el control en el visor en cualquier momento. Las capturas tras actuar también necesitan el permiso de ver.",
-  "ace6560db2e2f03a": "Un servidor VNC dentro del invitado. Sin host, DevBench llega por el SSH del invitado, así que basta con que acepte conexiones del propio invitado."
+  "ace6560db2e2f03a": "Un servidor VNC dentro del invitado. Sin host, DevBench llega por el SSH del invitado, así que basta con que acepte conexiones del propio invitado.",
+  "f850d49bf1e5f268": "No se pudo abrir la ventana",
+  "bae2ec2de83b8e19": "Pantalla completa",
+  "eb23c41c839f367f": "Abrir en su propia ventana",
+  "6d0cb7390c17be3b": "Buscar automáticamente",
+  "4b28903d31a144e9": "El escritorio propio del servidor. DevBench encuentra por sí solo un servidor VNC que se ejecute en él. Introduce su puerto para elegir uno, o una contraseña si la tiene.",
+  "fc612b8d1e4d4103": "VM encontradas en él:"
 }

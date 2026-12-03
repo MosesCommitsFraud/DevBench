@@ -17,6 +17,7 @@ const COMMANDS: &[&str] = &[
     "reveal_window",
     "window_control",
     "window_state",
+    "open_screen_window",
     "set_notification_badge",
     "web_links_set_ready",
     "update_get_state",

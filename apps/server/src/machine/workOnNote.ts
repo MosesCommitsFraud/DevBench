@@ -32,9 +32,13 @@ export function workOnNote(
   const start = machine.agentAccess.power
     ? ` If it is off, start it with machine_wake${vm === undefined ? "" : " and vm_action"}.`
     : " If it is off, ask the user to start it.";
-  const screen =
-    (vm === undefined ? machine.display : vm.display) !== undefined && machine.agentAccess.control
-      ? " Use vm_screenshot and vm_act for its screen."
-      : "";
-  return `[DevBench: The user wants this thread's work done on ${target}. Clone or pull the repository there and edit, build, run and test there with machine_exec. The checkout on this computer is not the working copy; do not change it.${start} Commands time out after 60 seconds by default, so set timeoutSecs or run long ones in the background.${screen} If these tools are missing, tell the user and stop.]`;
+  const ids = `machineId ${machine.id}${vm === undefined ? "" : `, vmId ${vm.id}`}`;
+  const windows = vm?.guest?.os === "windows";
+  const screen = machine.agentAccess.control
+    ? " Use vm_screenshot and vm_act when the work needs its screen, for example to test an app."
+    : "";
+  const long = windows
+    ? "start longer ones detached with Invoke-CimMethod Win32_Process Create, writing to a log file"
+    : "start longer ones detached with nohup, writing to a log file";
+  return `[DevBench: The user wants this thread's work done on ${target}. Treat it as your computer: run every command with machine_exec (${windows ? "Windows PowerShell" : "its login shell"}) and read and edit files with machine_read_file and machine_write_file, always with ${ids}. Use the checkout on this computer only to read its git remote and branch; do not change it. Clone or pull that repository there, and commit and push from there when the user wants it. If a tool the work needs is missing there, ask the user before you install it.${start} Commands time out after 60 seconds unless you set timeoutSecs (at most 600); ${long}.${screen} If these tools are missing, tell the user and stop.]`;
 }

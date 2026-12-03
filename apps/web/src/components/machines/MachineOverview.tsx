@@ -66,7 +66,7 @@ export function MachineOverview(props: {
         </div>
         {busy ? <Spinner size="xs" /> : null}
         <MachineStatusText state={state} />
-        {online && machine.display !== undefined ? (
+        {online && (machine.display?.port ?? status?.host?.screenPort) !== undefined ? (
           <Button
             size="xs"
             variant="outline"
@@ -203,7 +203,7 @@ function VmRow(props: {
         <span className="min-w-0 flex-1 truncate text-sm">{vm.label}</span>
         {busy ? <Spinner size="xs" /> : null}
         {props.machineOnline ? <VmStatusText state={state} /> : null}
-        {running && vm.display !== undefined ? (
+        {running && (vm.display ?? status?.screen) !== undefined ? (
           <Button
             size="xs"
             variant="outline"

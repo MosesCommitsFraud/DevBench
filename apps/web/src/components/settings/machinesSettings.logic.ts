@@ -60,7 +60,7 @@ export interface MachineDraft {
   readonly broadcast: string;
   readonly wakePort: string;
   readonly libvirtUri: string;
-  /** A port turns the machine's own desktop on. */
+  /** Empty finds the VNC server on the machine. */
   readonly desktopPort: string;
   readonly desktopHost: string;
   readonly desktopPassword: DisplayPasswordDraft;
@@ -240,12 +240,14 @@ export function machineFromDraft(
           },
         }),
     ...optional("libvirtUri", trimmed(draft.libvirtUri)),
-    ...(trimmed(draft.desktopPort) === undefined
+    ...(trimmed(draft.desktopPort) === undefined &&
+    trimmed(draft.desktopHost) === undefined &&
+    !passwordOf(draft.desktopPassword, draft.savedDesktopPassword)
       ? {}
       : {
           display: {
-            port: port(draft.desktopPort),
             ...optional("host", trimmed(draft.desktopHost)),
+            ...optional("port", port(draft.desktopPort)),
             password: passwordOf(draft.desktopPassword, draft.savedDesktopPassword),
           },
         }),
@@ -255,6 +257,17 @@ export function machineFromDraft(
   if (Exit.isSuccess(exit)) return { ok: true, machine: exit.value };
   const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
   return { ok: false, message: error?.message ?? String(Cause.squash(exit.cause)) };
+}
+
+/** The VMs a check found that the draft does not list yet, ready to add. */
+export function foundVmDrafts(
+  draft: MachineDraft,
+  status: MachineStatus,
+): ReadonlyArray<MachineVmDraft> {
+  const listed = new Set(draft.vms.map((vm) => vm.domain.trim()));
+  return status.vms
+    .filter((vm) => !listed.has(vm.domain))
+    .map((vm) => ({ ...newVmDraft(vm.domain), label: vm.domain, domain: vm.domain }));
 }
 
 /** Replaces the machine with `machine.id`, or adds it at the end. */

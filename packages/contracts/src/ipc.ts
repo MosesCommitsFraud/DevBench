@@ -636,6 +636,10 @@ export interface DesktopBridge {
    * a notification click's activation token.
    */
   revealWindow: () => Promise<void>;
+  /** Shows the app's `/screen/` route in a window of its own, or brings that window forward. */
+  openScreenWindow: (path: string, title: string) => Promise<void>;
+  /** Full screen for the window that calls it. */
+  toggleFullscreen: () => Promise<void>;
   /**
    * The OS locale as a BCP-47 tag, which the page cannot rely on reading for itself:
    * the webview's `navigator.language` and default `Intl` locale can differ from the OS

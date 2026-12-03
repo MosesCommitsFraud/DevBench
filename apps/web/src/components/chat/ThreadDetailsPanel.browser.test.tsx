@@ -103,6 +103,7 @@ vi.mock(import("~/state/entities"), async (importOriginal) => {
                 EnvironmentId.make("environment"),
                 {
                   scratchWorkspaceRoot: SCRATCH_ROOT,
+                  settings: { machines: [] },
                   environment: { capabilities: { pullRequests: true } },
                 },
               ],

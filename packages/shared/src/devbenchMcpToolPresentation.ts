@@ -348,6 +348,8 @@ const DEVBENCH_MCP_TOOLS: Readonly<Record<string, DevBenchMcpToolDefinition>> = 
   machine_wake: tool(["Wake", "Waking", "Woke", "a machine"], "machine"),
   machine_power: tool(["Power", "Powering", "Powered", "a machine"], "machine"),
   machine_exec: tool(["Run", "Running", "Ran", "a command on a machine"], "machine"),
+  machine_read_file: tool(["Read", "Reading", "Read", "a file on a machine"], "machine"),
+  machine_write_file: tool(["Edit", "Editing", "Edited", "a file on a machine"], "machine"),
   vm_list: tool(["List", "Listing", "Listed", "VMs"], "machine"),
   vm_action: tool(["Power", "Powering", "Powered", "a VM"], "machine"),
   vm_screenshot: tool(

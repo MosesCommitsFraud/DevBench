@@ -11816,7 +11816,6 @@
   "84176718402270e6": "An agent is using it",
   "215ea1de17791bf1": "Controlled from another window",
   "8df677513627fda9": "Ctrl+Alt+Del",
-  "a8d7a2d42d57e4c2": "No screen access",
   "afee7c360a7a6fef": "QEMU display (libvirt)",
   "67a8b54bfcc98208": "VNC server in the guest",
   "691ea7455b7ed93a": "Screen access",
@@ -11852,12 +11851,16 @@
   "bdd3251422308388": "{machine} ne s'est pas éteinte",
   "a078f978899d6c03": "{machine} n'a pas redémarré",
   "d7012a7dbc1b9a89": "{vm} n'a pas redémarré",
-  "927075f46e017e1f": "Désactivé",
   "c74add1f168fd701": "Par le SSH de l'invité",
   "3b5027192f9a223a": "Bureau",
-  "2e8c836ccc279c03": "Facultatif. Le bureau du serveur, via un serveur VNC qui y tourne (l'affichage :1 correspond au port 5901). DevBench y accède par SSH : il peut n'écouter que localement sur le serveur.",
   "dd0156c81dac981c": "La lister, lire son état et prendre des captures d'écran d'elle et de ses VM.",
   "8d5e9fb00e7eb59d": "La réveiller et démarrer ses VM. Vous approuvez chaque arrêt, redémarrage et arrêt forcé.",
   "3e29b6f13866016c": "Cliquer, saisir et appuyer sur des touches sur son écran et ceux de ses VM. Vous pouvez prendre le contrôle à tout moment. Les captures après une action demandent aussi l'autorisation de voir.",
-  "ace6560db2e2f03a": "Un serveur VNC dans l'invité. Sans hôte, DevBench y accède par le SSH de l'invité : il peut n'accepter que les connexions de l'invité lui-même."
+  "ace6560db2e2f03a": "Un serveur VNC dans l'invité. Sans hôte, DevBench y accède par le SSH de l'invité : il peut n'accepter que les connexions de l'invité lui-même.",
+  "f850d49bf1e5f268": "Impossible d’ouvrir la fenêtre",
+  "bae2ec2de83b8e19": "Plein écran",
+  "eb23c41c839f367f": "Ouvrir dans sa propre fenêtre",
+  "6d0cb7390c17be3b": "Détecter automatiquement",
+  "4b28903d31a144e9": "Le bureau du serveur lui-même. DevBench trouve tout seul un serveur VNC qui y tourne. Saisissez son port pour en choisir un, ou un mot de passe s’il en a un.",
+  "fc612b8d1e4d4103": "VM trouvées dessus :"
 }

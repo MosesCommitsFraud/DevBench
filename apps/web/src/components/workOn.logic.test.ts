@@ -46,6 +46,15 @@ describe("where a thread works", () => {
     ).toBe(true);
   });
 
+  it("names the machine a VM runs on", () => {
+    expect(workOnOptions([machine], null, labels).map((option) => option.path)).toEqual([
+      "This computer",
+      "Server",
+      "Server › Windows",
+      "Server › Bare",
+    ]);
+  });
+
   it("still shows a choice whose machine was removed", () => {
     expect(workOnOptions([], { machineId: "server" }, labels).at(-1)).toMatchObject({
       value: "server",

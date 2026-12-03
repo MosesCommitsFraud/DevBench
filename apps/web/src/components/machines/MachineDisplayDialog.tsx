@@ -39,6 +39,7 @@ export function MachineDisplayDialog(props: {
             vmId={target.vmId}
             label={target.label}
             active
+            onPoppedOut={props.onClose}
             toolbarClassName="pe-10"
           />
         )}
