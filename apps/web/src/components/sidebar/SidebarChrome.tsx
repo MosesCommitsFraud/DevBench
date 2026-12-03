@@ -81,6 +81,10 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
       <div
         className={cn(
           "hidden min-w-[var(--workspace-titlebar-content-left)] flex-1 pl-3 md:block",
+          // As wide as the history buttons, so the brand stays centered at the minimum width.
+          isDesktopApp &&
+            !pillLabel &&
+            "min-w-[max(var(--workspace-titlebar-content-left),calc(2*var(--workspace-titlebar-control-size)+0.75rem))]",
           pillLabel && "shrink-[999] basis-31",
         )}
       />
@@ -129,7 +133,14 @@ export function SidebarBrandWidthProbe({
       className="pointer-events-none invisible fixed top-0 left-0 flex w-max border-r border-transparent pr-3"
       ref={observeWidth}
     >
-      <div className="ml-[var(--workspace-titlebar-content-left)] flex">
+      <div
+        className={cn(
+          "flex",
+          isDesktopApp
+            ? "ml-[max(var(--workspace-titlebar-content-left),calc(2*var(--workspace-titlebar-control-size)+0.75rem))]"
+            : "ml-[var(--workspace-titlebar-content-left)]",
+        )}
+      >
         <SidebarBrandMark onBackdrop={false} />
         {isDesktopApp ? (
           <div className="w-[calc(2*var(--workspace-titlebar-control-size))]" />
