@@ -15,7 +15,7 @@ import {
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { cn } from "../../lib/utils";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
-import { DevBenchColorMark, DevBenchMark } from "../DevBenchMark";
+import { DevBenchColorMark } from "../DevBenchMark";
 import {
   resolveEnvironmentIdentificationPillLabel,
   resolveSidebarStageBackdropVariant,
@@ -78,7 +78,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
         />
       </div>
       <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-2">
           <SidebarBrand onBackdrop={backdropVariant !== null} />
           {isDesktopApp ? (
             <div className="hidden items-center md:flex">
@@ -118,7 +118,7 @@ export function SidebarBrandWidthProbe({
       className="pointer-events-none invisible fixed top-0 left-0 flex w-max border-r border-transparent pr-3"
       ref={observeWidth}
     >
-      <div className="ml-[var(--workspace-titlebar-content-left)] flex gap-1">
+      <div className="ml-[var(--workspace-titlebar-content-left)] flex gap-2">
         <SidebarBrandMark onBackdrop={false} />
         {isDesktopApp ? (
           <div className="w-[calc(2*var(--workspace-titlebar-control-size))]" />
@@ -190,12 +190,8 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
 
 function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
   return (
-    <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">
-      {onBackdrop ? (
-        <DevBenchMark aria-hidden className="h-[1cap] w-auto shrink-0" />
-      ) : (
-        <DevBenchColorMark aria-hidden className="h-[1cap] w-auto shrink-0" />
-      )}
+    <span className="inline-flex min-w-0 items-center gap-1 text-sm font-medium tracking-tight">
+      <DevBenchColorMark aria-hidden className="h-[0.85cap] w-auto shrink-0" />
       <span
         className={cn(
           "truncate [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1",
