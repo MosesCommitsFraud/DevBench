@@ -1,3 +1,4 @@
+import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@devbench/contracts";
 import { T, useGT } from "gt-react";
 import { HardDriveIcon, LaptopIcon, MonitorIcon } from "lucide-react";
@@ -11,10 +12,8 @@ import { threadEnvironment } from "../state/threads";
 import { useAtomCommand } from "../state/use-atom-command";
 import { ComposerSelectControl } from "./chat/ComposerControl";
 import { useComposerMenuProps } from "./chat/composerEventScope";
-import {
-  THREAD_DETAILS_PANEL_ICON_CLASS,
-  THREAD_DETAILS_PANEL_ROW_CLASS,
-} from "./chat/threadDetailsPanelStyles";
+import { ThreadDetailsControl } from "./chat/ThreadDetailsControl";
+import { THREAD_DETAILS_PANEL_ICON_CLASS } from "./chat/threadDetailsPanelStyles";
 import { ComposerContextLabel } from "./ComposerContextLabel";
 import { commandFailureMessage } from "./machines/useMachines";
 import {
@@ -90,12 +89,20 @@ export const WorkOnSelector = memo(function WorkOnSelector(props: {
     >
       <SharedTooltipTrigger
         render={
-          <ComposerSelectControl
-            size="xs"
-            className={cn("min-w-0 max-w-full", isPanel && THREAD_DETAILS_PANEL_ROW_CLASS)}
-            aria-label={label}
-            data-composer-context-control
-          />
+          isPanel ? (
+            <SelectPrimitive.Trigger
+              render={<ThreadDetailsControl part="select" />}
+              aria-label={label}
+              data-composer-context-control
+            />
+          ) : (
+            <ComposerSelectControl
+              size="xs"
+              className="min-w-0 max-w-full"
+              aria-label={label}
+              data-composer-context-control
+            />
+          )
         }
         label={gt("Work on: {place}", { place: selected?.label ?? "" })}
       >
