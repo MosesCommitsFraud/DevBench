@@ -19,14 +19,18 @@ import { SidebarMenuButton, SidebarMenuItem } from "../ui/sidebar";
 
 const EMPTY: ReadonlyArray<MachineConfig> = [];
 
+export function useSidebarMachines() {
+  const environment = usePrimaryEnvironment();
+  return { environment, machines: environment?.serverConfig?.settings.machines ?? EMPTY };
+}
+
 /**
  * The primary environment's machines, one click away: what each uses, its screen and power, and
  * the same for its VMs. Its dot is green while a machine is on. Hidden until a machine is set up.
  */
 export const SidebarMachines = memo(function SidebarMachines() {
   const gt = useGT();
-  const environment = usePrimaryEnvironment();
-  const machines = environment?.serverConfig?.settings.machines ?? EMPTY;
+  const { environment, machines } = useSidebarMachines();
   const entries = useMachines(
     machines.length === 0 ? null : (environment?.environmentId ?? null),
   ).machines;

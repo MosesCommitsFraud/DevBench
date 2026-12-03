@@ -48,7 +48,7 @@ Enable **Settings → Labs → Boring sidebar (group by project)** on web/deskto
 
 ### Find an old thread
 
-Open **Settled threads** from the clock icon at the bottom of the sidebar, **View all settled threads** in the Settled section, or the command palette. Search titles and messages, and filter by project, time settled, pull request, or machine. Open a thread to read it, or unsettle, archive, or delete it from its row.
+Open **Settled threads** with **View all settled threads** in the expanded Settled section or from the command palette. Search titles and messages, and filter by project, time settled, pull request, or machine. Open a thread to read it, or unsettle, archive, or delete it from its row.
 
 ### Settlement rules and hooks
 
