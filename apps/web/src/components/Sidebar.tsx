@@ -74,6 +74,7 @@ import {
 import {
   CheckIcon,
   ChevronDownIcon,
+  HistoryIcon,
   FolderIcon,
   FolderPlusIcon,
   PlusIcon,
@@ -3885,6 +3886,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   count: Math.min(hiddenSettledCount, SETTLED_TAIL_PAGE_COUNT),
                                 },
                               )}
+                      </button>
+                    </li>
+                  ) : null}
+                  {settledShelfExpanded && settledCount > 0 ? (
+                    <li className="list-none">
+                      <button
+                        type="button"
+                        data-sidebar-row="settled:all"
+                        data-sidebar-parent="shelf:settled"
+                        onClick={() => {
+                          if (isMobile) setOpenMobile(false);
+                          void router.navigate({ to: "/settled" });
+                        }}
+                        className={REVEAL_ROW_CLASS_NAME}
+                      >
+                        <HistoryIcon aria-hidden className="size-4 shrink-0" />
+                        {gt("View all settled threads")}
                       </button>
                     </li>
                   ) : null}

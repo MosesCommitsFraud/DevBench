@@ -46,6 +46,10 @@ Enable **Settings → Labs → Boring sidebar (group by project)** on web/deskto
 | **Snooze**  | Defer until later    | Hides until wake time (thread keeps working in the background). Wakes early on approvals, questions, errors, or new messages.                |
 | **Archive** | Out of the way       | Leaves sidebar and search; lives in **Settings → Archive**. Refuses new messages (including from agents) until unarchived.                   |
 
+### Find an old thread
+
+Open **Settled threads** from the clock icon at the bottom of the sidebar, **View all settled threads** in the Settled section, or the command palette. Search titles and messages, and filter by project, time settled, pull request, or machine. Open a thread to read it, or unsettle, archive, or delete it from its row.
+
 ### Settlement rules and hooks
 
 - **Automatic settlement**: By default, environments settle threads after 7 days of inactivity or when their linked PR merges/closes (even while your apps are closed). Active work, pending questions/approvals, and waited-on background work block auto-settlement. Configure rules in **Settings → Threads** (per environment or **All environments**), including **Keep threads with a PR**.
