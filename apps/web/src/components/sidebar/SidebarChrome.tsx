@@ -191,7 +191,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
 function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-1 text-sm font-medium tracking-tight">
-      <DevBenchColorMark aria-hidden className="h-[0.85cap] w-auto shrink-0" />
+      <DevBenchColorMark aria-hidden className="h-[1.1cap] w-auto shrink-0 translate-y-[0.025em]" />
       <span
         className={cn(
           "truncate [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1",
