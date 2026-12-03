@@ -1,5 +1,5 @@
 {
-  "iconPath": "assets/dev/blueprint-web-apple-touch-180.png",
+  "iconPath": "assets/brand/app-icon.svg",
   "scripts": [
     {
       "name": "Dev",

@@ -384,9 +384,9 @@ it.layer(layerTest)("ProjectFaviconResolverLive", (it) => {
         yield* writeTextFile(
           cwd,
           "index.html",
-          `<!-- ${" ".repeat(128 * 1024)} --><link rel="icon" href="/brand/logo.svg">`,
+          `<!-- ${" ".repeat(128 * 1024)} --><link rel="icon" href="/brand/mark.svg">`,
         );
-        yield* writeTextFile(cwd, "public/brand/logo.svg", "<svg>brand</svg>");
+        yield* writeTextFile(cwd, "public/brand/mark.svg", "<svg>brand</svg>");
 
         expect(yield* resolver.resolvePath(cwd)).toBeNull();
       }),
@@ -528,5 +528,48 @@ it.layer(layerTest)("ProjectFaviconResolverLive", (it) => {
         expect(resolved).toBeNull();
       }),
     );
+
+    it.effect.each([
+      {
+        name: "a desktop app's icon",
+        files: [
+          "src-tauri/icons/icon.ico",
+          "src-tauri/icons/icon.png",
+          "src-tauri/icons/32x32.png",
+        ],
+        icon: "src-tauri/icons/icon.png",
+      },
+      {
+        name: "a nested app's favicon before a deeper logo",
+        files: ["apps/web/public/favicon.ico", "apps/web/src/img/logo.svg"],
+        icon: "apps/web/public/favicon.ico",
+      },
+      {
+        name: "the plainest of several variants",
+        files: ["resources/app-icon-dark-small.svg", "resources/app-icon-dark.svg"],
+        icon: "resources/app-icon-dark.svg",
+      },
+      {
+        name: "nothing among dependencies, build output and other brands",
+        files: ["node_modules/a/icon.png", "target/icon.png", "public/github-logo.svg"],
+        icon: null,
+      },
+    ])("searches nested folders: $name", ({ files, icon }) =>
+      Effect.gen(function* () {
+        const resolver = yield* ProjectFaviconResolver.ProjectFaviconResolver;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        for (const file of files) yield* writeTextFile(cwd, file, "icon");
+
+        expect(yield* resolver.resolvePath(cwd)).toBe(icon === null ? null : path.join(cwd, icon));
+      }),
+    );
+
+    it("accepts a logo named after the project only", () => {
+      const rank = ProjectFaviconResolver.projectIconNameRank;
+      expect(rank("kladde-logo.svg", "kladde-app")).not.toBeNull();
+      expect(rank("github-logo.svg", "kladde-app")).toBeNull();
+      expect(rank("kladde-logo.txt", "kladde-app")).toBeNull();
+    });
   });
 });
