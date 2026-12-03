@@ -276,6 +276,8 @@ export const MachineVmStatus = Schema.Struct({
     ]),
   ),
   resources: Schema.optional(MachineResources),
+  /** Whether a running guest answered over SSH; unset without guest access. */
+  guestAnswered: Schema.optional(Schema.Boolean),
 });
 export type MachineVmStatus = typeof MachineVmStatus.Type;
 
@@ -311,6 +313,10 @@ export const MachineStatus = Schema.Struct({
 });
 export type MachineStatus = typeof MachineStatus.Type;
 
+/** A power action that has not finished yet. */
+export const MachineActivity = Schema.Literals(["starting", "stopping", "restarting"]);
+export type MachineActivity = typeof MachineActivity.Type;
+
 export const MachineListEntry = Schema.Struct({
   id: MachineId,
   label: Schema.String,
@@ -326,8 +332,10 @@ export const MachineListEntry = Schema.Struct({
       guestOs: Schema.optional(MachineGuestOs),
       /** A VNC display is set up or was found, so its screen can be watched and driven. */
       display: Schema.Boolean,
+      activity: Schema.optional(MachineActivity),
     }),
   ),
+  activity: Schema.optional(MachineActivity),
   /** The last status DevBench read, or null before the first one. */
   status: Schema.NullOr(MachineStatus),
 });
@@ -396,6 +404,12 @@ export type ThreadWorkOn = typeof ThreadWorkOn.Type;
 
 export const MachineIdInput = Schema.Struct({ machineId: MachineId });
 export type MachineIdInput = typeof MachineIdInput.Type;
+
+export const MachinesSubscribeInput = Schema.Struct({
+  /** The figures are on screen: check every few seconds instead of now and then. */
+  live: Schema.optional(Schema.Boolean),
+});
+export type MachinesSubscribeInput = typeof MachinesSubscribeInput.Type;
 
 export const MachineWakeInput = Schema.Struct({
   machineId: MachineId,

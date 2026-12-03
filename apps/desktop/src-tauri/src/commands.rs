@@ -332,6 +332,8 @@ pub async fn open_screen_window(
         .title(title)
         .inner_size(1280.0, 800.0)
         .min_inner_size(480.0, 320.0)
+        .decorations(!crate::FRAMELESS)
+        .shadow(true)
         .zoom_hotkeys_enabled(false)
         .initialization_script(screens.script.clone())
         .on_navigation(move |url| origins.contains(&url.origin().ascii_serialization()))

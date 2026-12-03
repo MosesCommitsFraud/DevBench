@@ -1,4 +1,5 @@
 import {
+  type MachineActivity,
   type MachineAgentAccess,
   MachineConfig,
   type MachineGuestOs,
@@ -280,13 +281,15 @@ export function upsertMachine(
     : [...machines, machine];
 }
 
-export type MachineState = "online" | "asleep" | "offline" | "error" | "unknown";
+export type MachineState = MachineActivity | "online" | "asleep" | "offline" | "error" | "unknown";
 
 /** Asleep only where Wake-on-LAN can wake it; otherwise an unanswered machine is just offline. */
 export function machineState(
   status: MachineStatus | null | undefined,
   wakeOnLan: boolean,
+  activity?: MachineActivity | undefined,
 ): MachineState {
+  if (activity !== undefined) return activity;
   if (status === null || status === undefined) return "unknown";
   if (status.reachability === "online") return "online";
   if (status.reachability === "error") return "error";

@@ -4,6 +4,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerSettings from "../serverSettings.ts";
@@ -207,7 +208,7 @@ describe("MachineService agent permissions", () => {
       const status = yield* run([machine({})], (m) => m.status("Server", MachineService.userActor));
       expect(status.reachability).toBe("online");
       expect(status.vms).toEqual([
-        { domain: "win11", vmId: "win", label: "Windows", state: "running" },
+        { domain: "win11", vmId: "win", label: "Windows", state: "running", guestAnswered: true },
       ]);
     }),
   );
@@ -380,6 +381,77 @@ describe("MachineService.wake", () => {
         run([noWake], (m) => m.wake("server", { actor: agent, waitSecs: 0 })),
       );
       expect(error.kind).toBe("not-configured");
+    }),
+  );
+});
+
+describe("MachineService.changes", () => {
+  it.effect("checks watched machines by itself and follows one that shuts down", () =>
+    Effect.gen(function* () {
+      let online = true;
+      const transport = makeTransport({ online: () => online });
+      yield* run(
+        [machine({})],
+        (m) =>
+          Effect.gen(function* () {
+            const seen: Array<string> = [];
+            yield* m.changes({ live: false }).pipe(
+              Stream.runForEach(({ machines: [entry] }) =>
+                Effect.sync(() => {
+                  seen.push(`${entry?.status?.reachability ?? "none"} ${entry?.activity ?? "-"}`);
+                }),
+              ),
+              Effect.forkChild,
+            );
+            yield* TestClock.adjust("2 seconds");
+            expect(seen.at(-1)).toBe("online -");
+            yield* m.power("server", { actor: MachineService.userActor, action: "shutdown" });
+            yield* TestClock.adjust("4 seconds");
+            expect(seen.at(-1)).toBe("online stopping");
+            online = false;
+            yield* TestClock.adjust("5 seconds");
+            expect(seen.at(-1)).toBe("offline -");
+            online = true;
+            yield* TestClock.adjust("12 seconds");
+            expect(seen.at(-1)).toBe("online -");
+          }),
+        transport,
+      );
+    }),
+  );
+
+  it.effect("stops showing an action that failed", () =>
+    Effect.gen(function* () {
+      const transport = makeTransport({ answer: () => ({ exitCode: 1, stderr: "no" }) });
+      const list = yield* run(
+        [machine({})],
+        (m) =>
+          Effect.flip(
+            m.vmAction("server", "win", { actor: MachineService.userActor, action: "start" }),
+          ).pipe(Effect.andThen(m.list({ actor: MachineService.userActor }))),
+        transport,
+      );
+      expect(list.machines[0]?.vms[0]?.activity).toBeUndefined();
+    }),
+  );
+
+  it.effect("asks a VNC server for its greeting only once", () =>
+    Effect.gen(function* () {
+      const scripts: Array<string> = [];
+      const transport = makeTransport({
+        answer: (command, stdin) => {
+          if (command !== "sh -s") return {};
+          scripts.push(stdin);
+          return { stdout: new TextEncoder().encode("host|server\nvnc|5901\n") };
+        },
+      });
+      yield* run(
+        [machine({})],
+        (m) => Effect.repeat(m.status("server", MachineService.userActor), { times: 1 }),
+        transport,
+      );
+      expect(scripts[0]).not.toContain("5901");
+      expect(scripts[1]).toContain('case " 5901 "');
     }),
   );
 });

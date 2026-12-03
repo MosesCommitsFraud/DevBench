@@ -2,7 +2,7 @@ import { WS_METHODS } from "@devbench/contracts";
 import {
   createAtomCommandScheduler,
   createEnvironmentRpcCommand,
-  createEnvironmentRpcQueryAtomFamily,
+  createEnvironmentRpcSubscriptionAtomFamily,
 } from "@devbench/client-runtime/state/runtime";
 
 import { connectionAtomRuntime } from "../connection/runtime";
@@ -20,12 +20,10 @@ const perMachine = {
   }) => JSON.stringify([environmentId, input.machineId]),
 };
 
-/** Configured machines with the last status the server read; `machines.status` refreshes one. */
-export const machineList = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
+/** The machines and what they are doing; the server keeps checking them while this is read. */
+export const machineList = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
   label: "environment-data:machines:list",
-  tag: WS_METHODS.machinesList,
-  staleTimeMs: 10_000,
-  idleTtlMs: 5 * 60_000,
+  tag: WS_METHODS.subscribeMachines,
 });
 
 export const machineEnvironment = {

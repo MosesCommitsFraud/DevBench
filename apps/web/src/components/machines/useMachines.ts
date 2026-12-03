@@ -2,7 +2,7 @@ import type { EnvironmentId, MachinePowerAction, MachineVmAction } from "@devben
 import { thrownErrorMessage } from "@devbench/client-runtime/errors";
 import { squashAtomCommandFailure } from "@devbench/client-runtime/state/runtime";
 import { useGT, useMessages } from "gt-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import { m as resolveNow } from "../../i18n/messages";
 import { machineEnvironment, machineList } from "../../state/machines";
@@ -10,9 +10,11 @@ import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { toastManager } from "../ui/toast";
 
-/** How long after a live check the next one starts; a machine that is off is asked less often. */
-const LIVE_INTERVAL_MS = 4_000;
-const LIVE_OFFLINE_INTERVAL_MS = 15_000;
+const onVisibilityChange = (listener: () => void) => {
+  document.addEventListener("visibilitychange", listener);
+  return () => document.removeEventListener("visibilitychange", listener);
+};
+const pageVisible = () => document.visibilityState === "visible";
 
 /** What a failed machine command says went wrong. */
 export function commandFailureMessage(
@@ -25,18 +27,23 @@ export function commandFailureMessage(
 }
 
 /**
- * An environment's machines with their last status, and the user's actions on them. Each action
- * refreshes the list when it ends; `busy` holds what is running, as `machine` or `machine/vm`.
- * `watch` names the machines to keep checking while this is on screen.
+ * An environment's machines with their last status, and the user's actions on them. `busy` holds
+ * the commands that are running, as `machine` or `machine/vm`. `live` keeps the figures current
+ * every few seconds while they are on screen.
  */
-export function useMachines(
-  environmentId: EnvironmentId | null,
-  watch: ReadonlyArray<string> = [],
-) {
+export function useMachines(environmentId: EnvironmentId | null, live = false) {
   const gt = useGT();
   const resolve = useMessages();
   const query = useEnvironmentQuery(
     environmentId === null ? null : machineList({ environmentId, input: {} }),
+    resolve,
+  );
+  const visible = useSyncExternalStore(onVisibilityChange, pageVisible);
+  // Only sets the pace; the list above has the data, so hiding the page does not empty it.
+  useEnvironmentQuery(
+    environmentId === null || !live || !visible
+      ? null
+      : machineList({ environmentId, input: { live: true } }),
     resolve,
   );
   const status = useAtomCommand(machineEnvironment.status, { reportFailure: false });
@@ -53,7 +60,6 @@ export function useMachines(
         next.delete(key);
         return next;
       });
-      query.refresh();
     };
     return run().then(
       (value) => {
@@ -80,43 +86,6 @@ export function useMachines(
       void track(machineId, () => status({ environmentId, input: { machineId } }));
     }
   };
-
-  const lastChecked = useRef(new Map<string, number>());
-  const checkWatched = useEffectEvent(async () => {
-    if (environmentId === null || document.visibilityState !== "visible") return;
-    const now = performance.now();
-    const due = watch.filter((machineId) => {
-      const online =
-        query.data?.machines.find((entry) => entry.id === machineId)?.status?.reachability ===
-        "online";
-      const last = lastChecked.current.get(machineId);
-      return last === undefined || online || now - last >= LIVE_OFFLINE_INTERVAL_MS;
-    });
-    if (due.length === 0) return;
-    await Promise.all(
-      due.map(async (machineId) => {
-        await status({ environmentId, input: { machineId } });
-        lastChecked.current.set(machineId, performance.now());
-      }),
-    );
-    query.refresh();
-  });
-  const watching = watch.length === 0 ? null : environmentId;
-  // oxlint-disable-next-line devbench/no-unreasoned-state-sync -- checks the machines over SSH on a timer while they are on screen.
-  useEffect(() => {
-    if (watching === null) return;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const tick = () =>
-      void checkWatched().then(() => {
-        if (!stopped) timer = setTimeout(tick, LIVE_INTERVAL_MS);
-      });
-    tick();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [watching]);
 
   const powerMachine = (machineId: string, label: string, action: MachinePowerAction) => {
     if (environmentId === null) return;
@@ -174,8 +143,6 @@ export function useMachines(
 
   return {
     machines: query.data?.machines ?? [],
-    loaded: query.data !== null,
-    error: query.error,
     busy,
     checkAll,
     wakeMachine,

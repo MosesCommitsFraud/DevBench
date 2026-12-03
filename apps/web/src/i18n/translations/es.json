@@ -11857,5 +11857,8 @@
   "eb23c41c839f367f": "Abrir en su propia ventana",
   "6d0cb7390c17be3b": "Buscar automáticamente",
   "4b28903d31a144e9": "El escritorio propio del servidor. DevBench encuentra por sí solo un servidor VNC que se ejecute en él. Introduce su puerto para elegir uno, o una contraseña si la tiene.",
-  "fc612b8d1e4d4103": "VM encontradas en él:"
+  "fc612b8d1e4d4103": "VM encontradas en él:",
+  "411990922dc45ac0": "Iniciando",
+  "bac654440b2557ee": "Apagando",
+  "2e19919b0a6a43e9": "Reiniciando"
 }

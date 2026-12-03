@@ -11869,5 +11869,8 @@
   "eb23c41c839f367f": "Öppna i eget fönster",
   "6d0cb7390c17be3b": "Hitta automatiskt",
   "4b28903d31a144e9": "Serverns eget skrivbord. DevBench hittar själv en VNC-server som körs på den. Ange porten för att välja en viss, eller ett lösenord om den har ett.",
-  "fc612b8d1e4d4103": "VM:ar som hittades på den:"
+  "fc612b8d1e4d4103": "VM:ar som hittades på den:",
+  "411990922dc45ac0": "Startar",
+  "bac654440b2557ee": "Stänger av",
+  "2e19919b0a6a43e9": "Startar om"
 }

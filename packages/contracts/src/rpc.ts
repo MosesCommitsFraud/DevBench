@@ -389,6 +389,7 @@ import {
   MachineStatus,
   MachineVmActionInput,
   MachineWakeInput,
+  MachinesSubscribeInput,
   MachineWakeResult,
 } from "./machine.ts";
 import {
@@ -744,6 +745,7 @@ export const WS_METHODS = {
   subscribeHtmlPreviewTheme: "subscribeHtmlPreviewTheme",
   subscribeDiscoveredLocalServers: "subscribeDiscoveredLocalServers",
   subscribeDeviceState: "subscribeDeviceState",
+  subscribeMachines: "subscribeMachines",
   subscribeServerConfig: "subscribeServerConfig",
   subscribeServerLifecycle: "subscribeServerLifecycle",
   subscribeAuthAccess: "subscribeAuthAccess",
@@ -2167,6 +2169,13 @@ const WsMachinesListRpc = Rpc.make(WS_METHODS.machinesList, {
   error: Schema.Union([MachineError, EnvironmentAuthorizationError]),
 });
 
+const WsSubscribeMachinesRpc = Rpc.make(WS_METHODS.subscribeMachines, {
+  payload: MachinesSubscribeInput,
+  success: MachineListResult,
+  error: Schema.Union([MachineError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
 const WsMachinesStatusRpc = Rpc.make(WS_METHODS.machinesStatus, {
   payload: MachineIdInput,
   success: MachineStatus,
@@ -2748,6 +2757,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsDeviceActionRpc,
   WsSubscribeDeviceStateRpc,
   WsMachinesListRpc,
+  WsSubscribeMachinesRpc,
   WsMachinesStatusRpc,
   WsMachinesWakeRpc,
   WsMachinesPowerRpc,

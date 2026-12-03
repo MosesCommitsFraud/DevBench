@@ -11862,5 +11862,8 @@
   "eb23c41c839f367f": "Abrir em uma janela própria",
   "6d0cb7390c17be3b": "Encontrar automaticamente",
   "4b28903d31a144e9": "A área de trabalho do próprio servidor. O DevBench encontra sozinho um servidor VNC em execução nele. Informe a porta para escolher um, ou a senha, se houver.",
-  "fc612b8d1e4d4103": "VMs encontradas nele:"
+  "fc612b8d1e4d4103": "VMs encontradas nele:",
+  "411990922dc45ac0": "Iniciando",
+  "bac654440b2557ee": "Desligando",
+  "2e19919b0a6a43e9": "Reiniciando"
 }

@@ -36,10 +36,12 @@ export function MachineOverview(props: {
   const gt = useGT();
   const resolve = useMessages();
   const { machine, live } = props;
-  const status = live.machines.find((entry) => entry.id === machine.id)?.status ?? null;
-  const state = machineState(status, machine.wakeOnLan !== undefined);
+  const entry = live.machines.find((candidate) => candidate.id === machine.id);
+  const status = entry?.status ?? null;
+  const state = machineState(status, machine.wakeOnLan !== undefined, entry?.activity);
   const busy = live.busy.has(machine.id);
-  const online = state === "online";
+  const changing = entry?.activity !== undefined;
+  const online = status?.reachability === "online";
   const power = async (action: "shutdown" | "reboot") => {
     const vms = (status?.vms ?? [])
       .filter((vm) => vm.state === "running")
@@ -64,7 +66,7 @@ export function MachineOverview(props: {
             <p className="truncate text-xs text-muted-foreground">{props.description}</p>
           ) : null}
         </div>
-        {busy ? <Spinner size="xs" /> : null}
+        {busy && !changing ? <Spinner size="xs" /> : null}
         <MachineStatusText state={state} />
         {online && (machine.display?.port ?? status?.host?.screenPort) !== undefined ? (
           <Button
@@ -87,7 +89,7 @@ export function MachineOverview(props: {
           <Button
             size="xs"
             variant="outline"
-            disabled={busy}
+            disabled={busy || changing}
             onClick={() => void power("shutdown")}
           >
             <T>Shut down</T>
@@ -96,7 +98,7 @@ export function MachineOverview(props: {
           <Button
             size="xs"
             variant="outline"
-            disabled={busy}
+            disabled={busy || changing}
             onClick={() => live.wakeMachine(machine.id, machine.label)}
           >
             <T>Wake</T>
@@ -121,7 +123,7 @@ export function MachineOverview(props: {
             </MenuItem>
             <MenuItem
               variant="destructive"
-              disabled={busy || !online}
+              disabled={busy || changing || !online}
               onClick={() => void power("reboot")}
             >
               {gt("Restart", { $context: "verb, restarts a machine" })}
@@ -183,9 +185,9 @@ function VmRow(props: {
 }) {
   const gt = useGT();
   const { vm, machine, live } = props;
-  const status = live.machines
-    .find((entry) => entry.id === machine.id)
-    ?.status?.vms.find((entry) => entry.vmId === vm.id);
+  const entry = live.machines.find((candidate) => candidate.id === machine.id);
+  const status = entry?.status?.vms.find((candidate) => candidate.vmId === vm.id);
+  const activity = entry?.vms.find((candidate) => candidate.id === vm.id)?.activity;
   const state = props.machineOnline ? (status?.state ?? "unknown") : "unknown";
   const running = state === "running";
   const on = state !== "shut-off" && state !== "crashed" && state !== "unknown";
@@ -201,8 +203,8 @@ function VmRow(props: {
     <li className="space-y-1.5">
       <div className="flex min-h-6 items-center gap-2 text-xs">
         <span className="min-w-0 flex-1 truncate text-sm">{vm.label}</span>
-        {busy ? <Spinner size="xs" /> : null}
-        {props.machineOnline ? <VmStatusText state={state} /> : null}
+        {busy && activity === undefined ? <Spinner size="xs" /> : null}
+        {props.machineOnline ? <VmStatusText state={state} activity={activity} /> : null}
         {running && (vm.display ?? status?.screen) !== undefined ? (
           <Button
             size="xs"

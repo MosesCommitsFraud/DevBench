@@ -3,6 +3,7 @@ import { T, useGT } from "gt-react";
 import { ExternalLinkIcon, MaximizeIcon, MonitorIcon } from "lucide-react";
 import type { KeyboardEvent, PointerEvent, WheelEvent } from "react";
 
+import { isDesktopApp } from "../../env";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -86,6 +87,10 @@ export function MachineDisplayView(props: {
       <div
         className={cn(
           "flex h-9 shrink-0 items-center gap-2 border-b border-border/60 px-3 text-xs",
+          // Its window has no frame of its own in the desktop app, so the toolbar is its title bar.
+          props.ownWindow &&
+            "wco:h-(--workspace-topbar-height) wco:pr-(--workspace-native-controls-inset)",
+          props.ownWindow && isDesktopApp && "drag-region select-none",
           props.toolbarClassName,
         )}
       >

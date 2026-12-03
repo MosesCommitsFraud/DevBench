@@ -37,6 +37,12 @@ type State =
   | "normal"
   | "closed";
 
+/** TigerVNC and RealVNC block an address for a while after several logins that did not finish. */
+const refusal = (reason: string) =>
+  /too many (security|authentication) failures/i.test(reason)
+    ? "The VNC server blocks connections for a short while after failed logins. DevBench tries again by itself; if this stays, check the password in Settings > Machines or restart the VNC server."
+    : `The VNC server refused the connection: ${reason}`;
+
 /**
  * One RFB client connection: the handshake, then a framebuffer kept current from the server's
  * updates. Shared, so viewers already on the VM stay connected.
@@ -171,7 +177,7 @@ export class RfbClient {
         if (count === 0) {
           const reason = this.#reason(1);
           if (reason === null) return false;
-          throw new Error(`The VNC server refused the connection: ${reason}`);
+          throw new Error(refusal(reason));
         }
         if (queue.length < 1 + count) return false;
         const offered = Array.from(queue.take(1 + count).subarray(1));
@@ -186,7 +192,7 @@ export class RfbClient {
         if (type === 0) {
           const reason = this.#reason(4);
           if (reason === null) return false;
-          throw new Error(`The VNC server refused the connection: ${reason}`);
+          throw new Error(refusal(reason));
         }
         queue.skip(4);
         this.#chooseSecurity([type]);

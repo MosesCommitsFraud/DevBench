@@ -11861,5 +11861,8 @@
   "eb23c41c839f367f": "In eigenem Fenster öffnen",
   "6d0cb7390c17be3b": "Automatisch finden",
   "4b28903d31a144e9": "Der eigene Desktop des Servers. DevBench findet einen dort laufenden VNC-Server von selbst. Gib den Port ein, um einen bestimmten zu wählen, oder ein Passwort, falls er eines hat.",
-  "fc612b8d1e4d4103": "Darauf gefundene VMs:"
+  "fc612b8d1e4d4103": "Darauf gefundene VMs:",
+  "411990922dc45ac0": "Startet",
+  "bac654440b2557ee": "Fährt herunter",
+  "2e19919b0a6a43e9": "Startet neu"
 }
