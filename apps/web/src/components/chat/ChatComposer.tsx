@@ -125,6 +125,7 @@ import { buildDraftThreadRouteParams, buildThreadRouteParams } from "../../threa
 import { ComposerStashBadge } from "./ComposerStashBadge";
 import { ComposerStashMenu } from "./ComposerStashMenu";
 import { useComposerTriggerState } from "./useComposerTriggerState";
+import { buildIssueReferenceContext } from "../issue/issueChatContext";
 import { useComposerMenuItems } from "./useComposerMenuItems";
 import { useComposerMultilinePrompt } from "./useComposerMultilinePrompt";
 import {
@@ -476,6 +477,7 @@ export interface ChatComposerProps {
   getShortcutContext: (eventTarget: EventTarget | null) => ShortcutMatchContext;
   terminalOpen: boolean;
   gitCwd: string | null;
+  issueProjectId: ProjectId | null;
   pullRequestProjectId: ProjectId | null;
   pullRequestRepository: string | null;
   threadPullRequests: ReadonlyArray<ThreadPullRequestLink> | undefined;
@@ -611,6 +613,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     getShortcutContext,
     terminalOpen,
     gitCwd,
+    issueProjectId,
     pullRequestProjectId,
     pullRequestRepository,
     threadPullRequests,
@@ -1245,6 +1248,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     linkedEnvironments,
     gitCwd,
     activeThreadId,
+    issueProjectId,
     pullRequestProjectId,
     pullRequestRepository,
     threadPullRequests,
@@ -2194,14 +2198,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       }
       return;
     }
-    if (item.type === "pull-request") {
+    if (item.type === "pull-request" || item.type === "issue") {
       if (
-        trigger.kind !== "pull-request" ||
+        (trigger.kind !== "pull-request" && trigger.kind !== "path") ||
         !composerMenuItemsRef.current.some((candidate) => candidate.id === item.id)
       ) {
         return;
       }
-      const comment = buildPullRequestReferenceContext(item.pullRequest);
+      const comment =
+        item.type === "issue"
+          ? buildIssueReferenceContext(item.issue)
+          : buildPullRequestReferenceContext(item.pullRequest);
       const replacement = `${formatInlineContextReference(
         reviewCommentContextReference(comment),
       )} `;
@@ -4030,7 +4037,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 {composerSuggestionsVisible && composerMenuItems.length === 0
                   ? isComposerMenuLoading
                     ? composerTriggerKind === "pull-request"
-                      ? gt("Finding pull request...")
+                      ? gt("Finding issues and pull requests...")
                       : composerTriggerKind === "skill" || composerTriggerKind === "slash-command"
                         ? gt("Searching workspace skills...")
                         : gt("Searching workspace files...")

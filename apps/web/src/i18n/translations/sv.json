@@ -3034,7 +3034,6 @@
   "da13069e7a3a8ffd": "Expandera inmatningsfältet",
   "d3356b4524173b25": "Aktivera en leverantör i Inställningar",
   "3d3f30f1a1c4fc52": "Fråga vad som helst...",
-  "305d6d72f1220d98": "Hittar pull request...",
   "cf855794f7b8ddb5": "Söker färdigheter i arbetsytan...",
   "e159e35b83a86404": "Söker filer i arbetsytan...",
   "c347652bd889e70f": "Meddelande till {title}",
@@ -4491,8 +4490,6 @@
   "ea4a21a729045dd9": "Kör leverantörsfärdighet",
   "e5dadf75ce39439d": "Pull requests är inte tillgängliga för det här projektet.",
   "070d53fb250e2e10": "Pull requests kunde inte läsas för det här projektet.",
-  "49ff70bd86ad6554": "Ingen pull request matchar {query}.",
-  "df212af6691e3607": "Inga pull requests hittades i det här repot.",
   "3fd6afd30a7c5f7e": "Kunde inte återuppta tråden.",
   "911a6569f6186971": "Anteckning bifogad till utkastet",
   "c7f1a1feb620ef35": "Det går inte att skicka just nu. Slutför den aktuella åtgärden och skicka sedan.",
@@ -11900,5 +11897,14 @@
   "afdf5b78e1c57335": "Klara trådar",
   "c175f0780c869bc8": "Det gick inte att söka i meddelandena.",
   "b145934c65a6994f": "Trådar som du markerar som klara visas här.",
-  "3fe9728594a7340c": "Rensa filter"
+  "3fe9728594a7340c": "Rensa filter",
+  "9b9ba4cb98100257": "Visa pull requests bredvid chatten",
+  "dd8ec95ca8f5d034": "Visa ärenden bredvid chatten",
+  "0b65f2ca0727b467": "Ärenden",
+  "87b103ba31ea7b20": "Söker efter ärenden och pull requests...",
+  "a7303d20d4fcfabf": "Ärenden och pull requests",
+  "f62e209e4b92acc7": "Inget ärende eller ingen pull request matchar {query}.",
+  "852fc82e24d84e5d": "Inga ärenden eller pull requests hittades i projektet.",
+  "2ab9aa7d05d6c337": "Pull requests är inte tillgängliga för det här projektet.",
+  "1747f0748c1b263f": "Inga pull requests med dessa filter."
 }

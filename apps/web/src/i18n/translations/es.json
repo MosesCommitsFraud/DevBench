@@ -3034,7 +3034,6 @@
   "da13069e7a3a8ffd": "Expandir el cuadro de mensaje",
   "d3356b4524173b25": "Activa un proveedor en Ajustes",
   "3d3f30f1a1c4fc52": "Pregunta lo que quieras...",
-  "305d6d72f1220d98": "Buscando la pull request...",
   "cf855794f7b8ddb5": "Buscando skills del espacio de trabajo...",
   "e159e35b83a86404": "Buscando archivos del espacio de trabajo...",
   "c347652bd889e70f": "Mensaje para {title}",
@@ -4490,8 +4489,6 @@
   "ea4a21a729045dd9": "Ejecutar skill del proveedor",
   "e5dadf75ce39439d": "Las pull requests no están disponibles para este proyecto.",
   "070d53fb250e2e10": "No se pudieron leer las pull requests de este proyecto.",
-  "49ff70bd86ad6554": "Ninguna pull request coincide con {query}.",
-  "df212af6691e3607": "No se encontraron pull requests en este repositorio.",
   "3fd6afd30a7c5f7e": "No se pudo reanudar el hilo.",
   "911a6569f6186971": "Anotación adjuntada al borrador",
   "c7f1a1feb620ef35": "El envío no está disponible ahora mismo. Termina la acción actual y luego envía.",
@@ -11888,5 +11885,14 @@
   "afdf5b78e1c57335": "Hilos resueltos",
   "c175f0780c869bc8": "No se pudieron buscar los mensajes.",
   "b145934c65a6994f": "Los hilos que resuelvas aparecerán aquí.",
-  "3fe9728594a7340c": "Borrar filtros"
+  "3fe9728594a7340c": "Borrar filtros",
+  "9b9ba4cb98100257": "Mostrar pull requests junto al chat",
+  "dd8ec95ca8f5d034": "Mostrar issues junto al chat",
+  "0b65f2ca0727b467": "Issues",
+  "87b103ba31ea7b20": "Buscando issues y pull requests...",
+  "a7303d20d4fcfabf": "Issues y pull requests",
+  "f62e209e4b92acc7": "Ningún issue o pull request coincide con {query}.",
+  "852fc82e24d84e5d": "No se encontraron issues ni pull requests en este proyecto.",
+  "2ab9aa7d05d6c337": "Las pull requests no están disponibles para este proyecto.",
+  "1747f0748c1b263f": "No hay pull requests con estos filtros."
 }

@@ -1553,6 +1553,32 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
+  if (activeThread !== null && activeThreadServerConfig) {
+    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
+    actionItems.push({
+      kind: "action",
+      value: "action:open-project-pull-requests",
+      searchTerms: ["pull requests", "prs", "beside", "panel", "project"],
+      title: gt("Show pull requests beside chat"),
+      icon: <PullRequestGlyph.pullRequest className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        useRightPanelStore.getState().open(threadRef, "pull-request-list");
+      },
+    });
+    if (activeThreadServerConfig.environment.capabilities.issues === true) {
+      actionItems.push({
+        kind: "action",
+        value: "action:open-project-issues",
+        searchTerms: ["issues", "bugs", "beside", "panel", "project"],
+        title: gt("Show issues beside chat"),
+        icon: <IssueGlyph.issue className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          useRightPanelStore.getState().open(threadRef, "issue-list");
+        },
+      });
+    }
+  }
+
   if (activeThread !== null) {
     const thread = activeThread;
     actionItems.push({

@@ -3,6 +3,7 @@ import {
   ReviewCommentContextRecord,
   type IssueComment,
   type IssueDetail,
+  type IssueListEntry,
   type IssueRef,
 } from "@devbench/contracts";
 import * as Schema from "effect/Schema";
@@ -10,7 +11,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { reviewCommentContextRecord } from "~/lib/composerContextRecords";
 
-import { buildIssueChatContext } from "./issueChatContext";
+import { buildIssueChatContext, buildIssueReferenceContext } from "./issueChatContext";
 
 const isReviewCommentContextRecord = Schema.is(ReviewCommentContextRecord);
 
@@ -62,4 +63,15 @@ describe("buildIssueChatContext", () => {
     expect(text).toContain("1 older comments left out.");
     expect(text).toContain("read_issue");
   });
+});
+
+it("mentions an issue by reference and still links it on send", () => {
+  const record = reviewCommentContextRecord(
+    buildIssueReferenceContext({ ...detail, ...reference, host: "github.com" } as IssueListEntry),
+  );
+  expect(isReviewCommentContextRecord(record)).toBe(true);
+  expect(record.label).toBe("#7 Login fails");
+  expect(record.text).toContain("https://github.com/owner/repo/issues/7");
+  expect(record.text).toContain("read_issue");
+  expect(record.issue).toMatchObject({ projectId: "project-1", host: "github.com", key: "7" });
 });

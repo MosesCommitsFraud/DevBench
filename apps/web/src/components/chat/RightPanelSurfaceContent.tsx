@@ -22,10 +22,12 @@ import {
   type PersistentThreadTerminalPanelProps,
 } from "../PersistentThreadTerminals";
 import { IssueDetailPanel } from "../issue/IssueDetailPanel";
+import { ProjectIssueListPanel } from "../issue/ProjectIssueListPanel";
 import { pullRequestPanelContext } from "../pullRequest/pullRequestDetail.logic";
 import { PullRequestDetailPanel } from "../pullRequest/PullRequestDetailPanel";
 import { PullRequestDetailGhost } from "../pullRequest/PullRequestGhosts";
 import { PullRequestsUnavailableState } from "../pullRequest/PullRequestsUnavailableState";
+import { ProjectPullRequestListPanel } from "../pullRequest/ProjectPullRequestListPanel";
 import { ThreadPullRequestsPanel } from "../pullRequest/ThreadPullRequestsPanel";
 
 const PreviewPanel = lazy(() =>
@@ -228,6 +230,28 @@ export function RightPanelSurfaceContent(props: {
               ...(host ? { host } : {}),
             });
           }}
+        />
+      );
+    case "pull-request-list":
+      if (!props.pullRequest.supported || props.files.projectId === undefined) return null;
+      return (
+        <ProjectPullRequestListPanel
+          key={`${scopedThreadKey(threadRef)}:${props.files.projectId}`}
+          threadRef={threadRef}
+          environmentId={props.environmentId}
+          projectId={props.files.projectId}
+          visible={visible}
+        />
+      );
+    case "issue-list":
+      if (!props.issuesSupported || props.files.projectId === undefined) return null;
+      return (
+        <ProjectIssueListPanel
+          key={`${scopedThreadKey(threadRef)}:${props.files.projectId}`}
+          threadRef={threadRef}
+          environmentId={props.environmentId}
+          projectId={props.files.projectId}
+          visible={visible}
         />
       );
     case "pull-requests":

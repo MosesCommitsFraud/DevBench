@@ -3035,7 +3035,6 @@
   "da13069e7a3a8ffd": "Eingabefeld vergrößern",
   "d3356b4524173b25": "Aktiviere einen Anbieter in den Einstellungen",
   "3d3f30f1a1c4fc52": "Frag einfach...",
-  "305d6d72f1220d98": "Pull Request wird gesucht...",
   "cf855794f7b8ddb5": "Skills im Arbeitsbereich werden durchsucht...",
   "e159e35b83a86404": "Dateien im Arbeitsbereich werden durchsucht...",
   "c347652bd889e70f": "Nachricht an {title}",
@@ -4493,8 +4492,6 @@
   "ea4a21a729045dd9": "Anbieter-Skill ausführen",
   "e5dadf75ce39439d": "Für dieses Projekt sind keine Pull Requests verfügbar.",
   "070d53fb250e2e10": "Die Pull Requests dieses Projekts konnten nicht gelesen werden.",
-  "49ff70bd86ad6554": "Kein Pull Request passt zu {query}.",
-  "df212af6691e3607": "In diesem Repository wurden keine Pull Requests gefunden.",
   "3fd6afd30a7c5f7e": "Thread konnte nicht fortgesetzt werden.",
   "911a6569f6186971": "Anmerkung an Entwurf angehängt",
   "c7f1a1feb620ef35": "Senden ist gerade nicht möglich. Schließe die aktuelle Aktion ab und sende dann.",
@@ -11892,5 +11889,14 @@
   "afdf5b78e1c57335": "Erledigte Threads",
   "c175f0780c869bc8": "Die Nachrichten konnten nicht durchsucht werden.",
   "b145934c65a6994f": "Threads, die du erledigst, erscheinen hier.",
-  "3fe9728594a7340c": "Filter zurücksetzen"
+  "3fe9728594a7340c": "Filter zurücksetzen",
+  "9b9ba4cb98100257": "Pull Requests neben dem Chat anzeigen",
+  "dd8ec95ca8f5d034": "Issues neben dem Chat anzeigen",
+  "0b65f2ca0727b467": "Issues",
+  "87b103ba31ea7b20": "Issues und Pull Requests werden gesucht …",
+  "a7303d20d4fcfabf": "Issues und Pull Requests",
+  "f62e209e4b92acc7": "Kein Issue und kein Pull Request passt zu {query}.",
+  "852fc82e24d84e5d": "In diesem Projekt wurden keine Issues oder Pull Requests gefunden.",
+  "2ab9aa7d05d6c337": "Pull Requests sind für dieses Projekt nicht verfügbar.",
+  "1747f0748c1b263f": "Keine Pull Requests mit diesen Filtern."
 }

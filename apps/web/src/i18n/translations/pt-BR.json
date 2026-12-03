@@ -3034,7 +3034,6 @@
   "da13069e7a3a8ffd": "Expandir o editor de mensagens",
   "d3356b4524173b25": "Ative um provedor nas Configurações",
   "3d3f30f1a1c4fc52": "Pergunte qualquer coisa...",
-  "305d6d72f1220d98": "Procurando o pull request...",
   "cf855794f7b8ddb5": "Pesquisando skills do workspace...",
   "e159e35b83a86404": "Pesquisando arquivos do workspace...",
   "c347652bd889e70f": "Mensagem para {title}",
@@ -4490,8 +4489,6 @@
   "ea4a21a729045dd9": "Executar skill do provedor",
   "e5dadf75ce39439d": "Pull requests não estão disponíveis para este projeto.",
   "070d53fb250e2e10": "Não foi possível ler os pull requests deste projeto.",
-  "49ff70bd86ad6554": "Nenhum pull request corresponde a {query}.",
-  "df212af6691e3607": "Nenhum pull request encontrado neste repositório.",
   "3fd6afd30a7c5f7e": "Não foi possível retomar a thread.",
   "911a6569f6186971": "Anotação anexada ao rascunho",
   "c7f1a1feb620ef35": "Não é possível enviar agora. Termine a ação atual e depois envie.",
@@ -11893,5 +11890,14 @@
   "afdf5b78e1c57335": "Threads concluídas",
   "c175f0780c869bc8": "Não foi possível pesquisar as mensagens.",
   "b145934c65a6994f": "As threads que você concluir aparecem aqui.",
-  "3fe9728594a7340c": "Limpar filtros"
+  "3fe9728594a7340c": "Limpar filtros",
+  "9b9ba4cb98100257": "Mostrar pull requests ao lado do chat",
+  "dd8ec95ca8f5d034": "Mostrar issues ao lado do chat",
+  "0b65f2ca0727b467": "Issues",
+  "87b103ba31ea7b20": "Buscando issues e pull requests...",
+  "a7303d20d4fcfabf": "Issues e pull requests",
+  "f62e209e4b92acc7": "Nenhuma issue ou pull request corresponde a {query}.",
+  "852fc82e24d84e5d": "Nenhuma issue ou pull request encontrada neste projeto.",
+  "2ab9aa7d05d6c337": "Pull requests não estão disponíveis para este projeto.",
+  "1747f0748c1b263f": "Nenhum pull request com esses filtros."
 }

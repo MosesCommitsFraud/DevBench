@@ -3038,7 +3038,6 @@
   "da13069e7a3a8ffd": "展开输入框",
   "d3356b4524173b25": "请在设置中启用一个提供方",
   "3d3f30f1a1c4fc52": "随便问点什么…",
-  "305d6d72f1220d98": "正在查找 pull request…",
   "cf855794f7b8ddb5": "正在搜索工作区技能…",
   "e159e35b83a86404": "正在搜索工作区文件…",
   "c347652bd889e70f": "给 {title} 发消息",
@@ -4496,8 +4495,6 @@
   "ea4a21a729045dd9": "运行提供方技能",
   "e5dadf75ce39439d": "这个项目无法使用 pull request。",
   "070d53fb250e2e10": "无法读取这个项目的 pull request。",
-  "49ff70bd86ad6554": "没有匹配 {query} 的 pull request。",
-  "df212af6691e3607": "这个仓库中没有 pull request。",
   "3fd6afd30a7c5f7e": "无法继续会话。",
   "911a6569f6186971": "标注已附加到草稿",
   "c7f1a1feb620ef35": "现在无法发送。请先完成当前操作再发送。",
@@ -11904,5 +11901,14 @@
   "afdf5b78e1c57335": "已收尾会话",
   "c175f0780c869bc8": "无法搜索消息。",
   "b145934c65a6994f": "收尾的会话会显示在这里。",
-  "3fe9728594a7340c": "清除筛选"
+  "3fe9728594a7340c": "清除筛选",
+  "9b9ba4cb98100257": "在聊天旁显示 pull request",
+  "dd8ec95ca8f5d034": "在聊天旁显示 issue",
+  "0b65f2ca0727b467": "issue",
+  "87b103ba31ea7b20": "正在查找 issue 和 pull request...",
+  "a7303d20d4fcfabf": "issue 和 pull request",
+  "f62e209e4b92acc7": "没有与 {query} 匹配的 issue 或 pull request。",
+  "852fc82e24d84e5d": "在此项目中未找到 issue 或 pull request。",
+  "2ab9aa7d05d6c337": "此项目不支持 pull request。",
+  "1747f0748c1b263f": "没有符合这些筛选条件的 pull request。"
 }

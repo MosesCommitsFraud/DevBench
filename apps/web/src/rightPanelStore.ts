@@ -30,6 +30,8 @@ const RIGHT_PANEL_KINDS = [
   "terminal",
   "pull-request",
   "pull-requests",
+  "pull-request-list",
+  "issue-list",
   "issue",
   "thread",
   "linked-thread",
@@ -90,7 +92,11 @@ export type RightPanelSurface =
       revealUrl?: string;
       detailTab?: PullRequestDetailTab;
     }
+  /** The thread's linked items. */
   | { id: "pull-requests"; kind: "pull-requests" }
+  /** The project's pull requests and issues, browsed beside the thread. */
+  | { id: "pull-request-list"; kind: "pull-request-list" }
+  | { id: "issue-list"; kind: "issue-list" }
   /**
    * An issue opened in the issues list's shared panel, or beside a thread. Like `pull-request`,
    * the reference lives in the id so several issues can stay open as peer tabs.
@@ -343,6 +349,10 @@ const singletonSurface = (
       return { id: "files", kind };
     case "pull-requests":
       return { id: "pull-requests", kind };
+    case "pull-request-list":
+      return { id: "pull-request-list", kind };
+    case "issue-list":
+      return { id: "issue-list", kind };
     case "device":
       return { id: "device", kind };
   }

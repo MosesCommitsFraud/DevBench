@@ -65,6 +65,7 @@ interface RightPanelActionsInput {
   readonly canMaximizeRightPanel: boolean;
   readonly rightPanelMaximized: boolean;
   readonly supportsPullRequests: boolean;
+  readonly supportsIssues: boolean;
   readonly pullRequestsSurfaceAvailable: boolean;
   readonly gitCwd: string | null;
   readonly activeProjectCwd: string | null;
@@ -96,6 +97,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     canMaximizeRightPanel,
     rightPanelMaximized,
     supportsPullRequests,
+    supportsIssues,
     pullRequestsSurfaceAvailable,
     gitCwd,
     activeProjectCwd,
@@ -161,6 +163,14 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     useRightPanelStore.getState().open(activeThreadRef, "pull-requests");
   };
   const addPullRequestsSurfaceStable = useStableCallback(addPullRequestsSurface);
+  const addPullRequestListSurfaceStable = useStableCallback(() => {
+    if (!activeThreadRef || !activeProject || !supportsPullRequests) return;
+    useRightPanelStore.getState().open(activeThreadRef, "pull-request-list");
+  });
+  const addIssueListSurfaceStable = useStableCallback(() => {
+    if (!activeThreadRef || !activeProject || !supportsIssues) return;
+    useRightPanelStore.getState().open(activeThreadRef, "issue-list");
+  });
   const addDeviceSurface = () => {
     if (!activeThreadRef) return;
     if (!deviceState.onboardingCompleted || deviceState.hostStatus === "disabled") {
@@ -348,6 +358,8 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     addFilesSurfaceStable,
     addPullRequestSurfaceStable,
     addPullRequestsSurfaceStable,
+    addPullRequestListSurfaceStable,
+    addIssueListSurfaceStable,
     closePreviewPanelStable,
     copyRightPanelFilePathStable,
     createBrowserSurface,
