@@ -50,6 +50,7 @@ import { openAddProjectToMachine } from "./AddProjectToMachineDialog";
 import { type AddProjectTarget, useAddProjectTargets } from "../hooks/useAddProjectTargets";
 import { BranchToolbarEnvModeSelector } from "./BranchToolbarEnvModeSelector";
 import { PreviousWorktreeItemContent } from "./PreviousWorktreeItemContent";
+import { WorkOnSelector } from "./WorkOnSelector";
 import { WorktreeRepositoriesControl } from "./WorktreeRepositoriesControl";
 import { useWorktreeBaseBranch } from "../worktreeRepositoryChoiceStore";
 import { ThreadDetailsControl } from "./chat/ThreadDetailsControl";
@@ -773,6 +774,13 @@ export const BranchToolbar = memo(function BranchToolbar({
             onAddToMachine={onAddToMachine}
           />
         ) : null}
+        {panelSection !== "branch" ? (
+          <WorkOnSelector
+            displayMode="panel"
+            threadRef={threadRef}
+            draftTarget={isServerThread ? null : (draftId ?? threadRef)}
+          />
+        ) : null}
         {panelSection !== "workspace" ? (
           <BranchToolbarBranchSelector
             displayMode="panel"
@@ -869,6 +877,10 @@ export const BranchToolbar = memo(function BranchToolbar({
         </div>
       ) : null}
 
+      <WorkOnSelector
+        threadRef={threadRef}
+        draftTarget={isServerThread ? null : (draftId ?? threadRef)}
+      />
       {offersRepositoryChoice ? (
         <WorktreeRepositoriesControl
           project={activeProject}

@@ -5,6 +5,7 @@ import {
   CodexSettings,
   EasDeviceHostConfig,
   type MachineConfig,
+  MachineDisplayConfig,
   MachineVmDisplayConfig,
   type ProviderInstanceConfig,
   type ProviderInstanceId,
@@ -48,6 +49,7 @@ const voiceSecretFields = secretSettingsFields(CloudSpeechCredentials);
 const easDeviceHostSecretFields = secretSettingsFields(EasDeviceHostConfig);
 const simlockDeviceHostSecretFields = secretSettingsFields(SimlockDeviceHostConfig);
 const machineDisplaySecretFields = secretSettingsFields(MachineVmDisplayConfig);
+const machineDesktopSecretFields = secretSettingsFields(MachineDisplayConfig);
 const encode = (value: string) => Buffer.from(value, "utf8").toString("base64url");
 
 export interface SettingsSecret {
@@ -246,6 +248,18 @@ function mapSecretFieldGroups(
 
   const machines = settings.machines.map((machine) => ({
     ...machine,
+    ...(machine.display === undefined
+      ? {}
+      : {
+          display: mapFields(
+            machine.display,
+            machineDesktopSecretFields,
+            // Its own prefix: no VM id can make the two names meet.
+            (field, serverHost) =>
+              `machine-desktop-${encode(machine.id)}-${encode(field)}` +
+              (serverHost === null ? "" : `-${encode(serverHost)}`),
+          ) as MachineDisplayConfig,
+        }),
     vms: machine.vms.map((vm) =>
       vm.display === undefined
         ? vm
@@ -361,8 +375,18 @@ export function withoutRedirectedSecrets(
       vm.display?.mode ?? null,
       vm.display?.host ?? null,
       vm.display?.port ?? null,
-      vm.display?.mode === "guest" ? (vm.guest?.address ?? null) : null,
-      vm.display?.mode === "libvirt" ? vm.domain : null,
+      vm.display?.mode === "guest"
+        ? [vm.guest?.address ?? null, vm.guest?.sshUser ?? null, vm.guest?.sshPort ?? null]
+        : null,
+      vm.domain,
+    ]);
+  const desktopDestination = (machine: MachineConfig) =>
+    JSON.stringify([
+      machine.ssh.target,
+      machine.ssh.port ?? null,
+      machine.ssh.jumpHost ?? null,
+      machine.display?.host ?? null,
+      machine.display?.port ?? null,
     ]);
   return {
     ...next,
@@ -403,8 +427,16 @@ export function withoutRedirectedSecrets(
     ),
     machines: next.machines.map((machine) => {
       const saved = savedMachines.get(machine.id);
+      const desktopMoved =
+        machine.display !== undefined &&
+        saved?.display !== undefined &&
+        desktopDestination(machine) !== desktopDestination(saved) &&
+        kept(machine.display.password, saved.display.password);
       return {
         ...machine,
+        ...(machine.display !== undefined && desktopMoved
+          ? { display: { ...machine.display, password: "" } }
+          : {}),
         vms: machine.vms.map((vm) => {
           const previous = saved?.vms.find((entry) => entry.id === vm.id);
           if (vm.display === undefined || saved === undefined || previous?.display === undefined) {

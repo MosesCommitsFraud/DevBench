@@ -16,7 +16,7 @@ import { useMachineDisplay } from "./useMachineDisplay";
 export function MachineDisplayView(props: {
   readonly environmentId: EnvironmentId;
   readonly machineId: string;
-  readonly vmId: string;
+  readonly vmId: string | null;
   readonly label: string;
   readonly active: boolean;
   readonly className?: string;

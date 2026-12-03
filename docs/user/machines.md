@@ -1,6 +1,6 @@
 # Machines
 
-Add a server you own, such as a home server that sleeps until you need it, and DevBench can wake it, show whether it is up, start or stop the virtual machines (VMs) it runs, and show a VM's screen that you can drive with your mouse and keyboard. If you allow it, agents can do the same: run commands on the server and inside its VMs, take screenshots, and click and type in a VM, for example to test in a Windows VM.
+Add a server you own, such as a home server that sleeps until you need it, and DevBench can wake it, show what it uses, shut it down or restart it, start or stop the virtual machines (VMs) it runs, and show its desktop or a VM's screen that you can drive with your mouse and keyboard. If you allow it, agents can do the same: run commands on the server and inside its VMs, take screenshots, and click and type, for example to test in a Windows VM. You can also have a thread do all its work there (see [Have an agent work on a machine](#have-an-agent-work-on-a-machine)).
 
 DevBench reaches every machine over SSH from the environment you add it to. Nothing runs on the server except the commands DevBench sends over SSH.
 
@@ -10,8 +10,9 @@ Open **Settings → Machines** and choose **Add machine**.
 
 - **SSH target**: an alias from your SSH config or `user@host`, for example `admin@192.0.2.10`. Under **SSH options** you can set a port, an identity file and a jump host.
 - **Wake-on-LAN**: the MAC address of the server's network card, for example `00:00:5E:00:53:01`. The broadcast address defaults to `255.255.255.255` and the port to 9; set the broadcast address of the server's network (such as `192.0.2.255`) if your router does not pass the default.
+- **Desktop**: the port of a VNC server running on the server, to watch and drive its own desktop (see [The server's desktop](#the-servers-desktop)).
 - **libvirt URI**: defaults to `qemu:///system`.
-- **Virtual machines**: one entry per VM, with a name and its libvirt domain name (what `virsh list --all` shows). Choose **Windows guest** or **Linux guest** and enter the guest's address to let commands run inside it. Choose a **Screen access** to watch and drive its screen (see [A VM's screen](#a-vms-screen)).
+- **Virtual machines**: one entry per VM, with a name and its libvirt domain name (what `virsh list --all` shows). Choose **Windows guest** or **Linux guest** to let commands run inside it. Leave the guest's address empty to have DevBench ask libvirt for it each time, which also works when it changes. Choose a **Screen access** to watch and drive its screen (see [A VM's screen](#a-vms-screen)).
 
 Choose **Test connection** to check the SSH login, the server's status and libvirt before you save.
 
@@ -21,7 +22,8 @@ DevBench logs in without a password prompt, so the server needs:
 
 1. **SSH key access.** Copy your public key to the server (`ssh-copy-id user@host`) and connect once from a terminal on the machine running the environment to accept the host key. DevBench never accepts host keys for you.
 2. **libvirt without sudo.** Add your user to the `libvirt` group (`sudo usermod -aG libvirt $USER`, then log in again) and check that `virsh -c qemu:///system list --all` works over SSH.
-3. **Wake-on-LAN**, if you want to wake it: turn it on in the server's firmware (BIOS/UEFI) and on its network card, for example with `sudo ethtool -s <interface> wol g` and a NetworkManager or systemd setting that keeps it after a reboot. The magic packet is sent from the machine running the environment, so that machine must be on the same network as the server.
+3. **Power without a password**, if you want to shut it down or restart it: a line such as `admin ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff, /usr/bin/systemctl reboot` in a file under `/etc/sudoers.d` (edit it with `visudo`).
+4. **Wake-on-LAN**, if you want to wake it: turn it on in the server's firmware (BIOS/UEFI) and on its network card, for example with `sudo ethtool -s <interface> wol g` and a NetworkManager or systemd setting that keeps it after a reboot. The magic packet is sent from the machine running the environment, so that machine must be on the same network as the server.
 
 ## Windows and Linux guests
 
@@ -48,30 +50,47 @@ DevBench shows a VM's screen live and passes on your mouse and keyboard over VNC
 
   Shut the VM down and start it again, then check that `virsh domdisplay --type vnc win11` prints `vnc://127.0.0.1:0` or similar. DevBench asks libvirt for the port each time; set **Port** only if you want a fixed one. In virt-manager the same setting is **Display VNC** with the address **Localhost only**.
 
-- **VNC server in the guest**: a VNC server running inside the VM, for example to see a guest's session at another resolution. Install one, set a password, and let it accept connections only from the server's address in its own settings and in the guest's firewall. DevBench connects to the guest's address on port 5900 unless you enter another host or port.
+- **VNC server in the guest**: a VNC server running inside the VM. Use this when a graphics card is passed through to the VM, since QEMU then has no picture of it. DevBench connects through the guest's own SSH to port 5900 on the guest's loopback, so let the VNC server accept connections from the guest itself only (in TightVNC, **Allow loopback connections** and **Accept only loopback connections**). It shows what is signed in, so the guest must be up with its SSH server running. Enter a **VNC host** to connect from the server to that address instead; then set a password and allow only the server in the guest's firewall.
 
 The **VNC password** is kept in DevBench's secret store, or read from a secret provider if you choose one, and never reaches the app. A saved password is dropped when you change where it is sent (the SSH target, the display's host, port or mode), so enter it again then. DevBench speaks VNC without encryption and with the classic VNC password, because the connection runs inside SSH; turn off TLS or VeNCrypt options on the VNC server.
 
-To watch a VM, open **Machines** in the sidebar and choose the screen button next to a running VM. It opens as a tab beside the thread you have open, or over the page when no thread is open. In **Settings → Machines** the **⋮** menu has **Show the screen of** each VM with a display.
+## The server's desktop
 
-Anyone with the app open can watch. Choose **Take control** to use your mouse, wheel and keyboard in the VM, and **Release control** to hand it back. While you hold control, agents cannot click or type in that VM; they are told to wait. Control ends on its own a few seconds after you close the tab. The browser keeps some shortcuts for itself, so use **Ctrl+Alt+Del** in the toolbar for that combination.
+A server without a monitor needs a virtual desktop. Install a desktop and a VNC server, for example Xfce and TigerVNC, and start it listening on the server only, for example `Xtigervnc :1 -localhost -SecurityTypes VncAuth -PasswordFile ~/.config/tigervnc/passwd`. Display `:1` is port 5901: enter it under **Desktop** in the machine's settings. DevBench reaches it through SSH.
+
+## Watch and drive a screen
+
+Open **Machines** in the sidebar, or **Settings → Machines**, and choose **Screen** next to the server or a running VM. From the sidebar it opens as a tab beside the thread you have open, or over the page when no thread is open.
+
+Anyone with the app open can watch. Choose **Take control** to use your mouse, wheel and keyboard there, and **Release control** to hand it back. While you hold control, agents cannot click or type there; they are told to wait. Control ends on its own a few seconds after you close the tab. The browser keeps some shortcuts for itself, so use **Ctrl+Alt+Del** in the toolbar for that combination.
 
 ## Status and quick actions
 
-Once a machine is set up, the sidebar footer shows a **Machines** button. It lists each machine as **Online**, **Asleep** (does not answer and can be woken), **Offline** or **Connection failed**, with **Wake** while it sleeps, and each VM's state with **Start** or **Shut down**. Refresh to check every machine again.
+Once a machine is set up, the sidebar footer shows a **Machines** button. It and **Settings → Machines** show each machine as **Online**, **Asleep** (does not answer and can be woken), **Offline** or **Connection failed**, with its CPU, memory, GPU and disk use, and the same for each VM. The figures refresh every few seconds while they are on screen.
+
+- **Wake**, **Shut down** and, in the **⋮** menu, **Restart** power the machine. Shutting down and restarting first shut its running VMs down. When one does not go down within two minutes, the machine stays on.
+- **Start** and **Shut down** power a VM. Its **⋮** menu has **Restart** and **Force off**, which cuts the power.
+
+The GPU figures come from `nvidia-smi` or the AMD driver. A card passed through to a VM belongs to that VM, so it shows there, read through the guest's SSH. Without guest access a VM shows only what libvirt knows.
+
+## Have an agent work on a machine
+
+Next to the branch below the message box, **Work on** chooses where a thread's agent does its work: **This computer**, a machine or one of its VMs. Each message then tells the agent to clone or pull the repository there and to edit, build, run and test there with the machine tools. The agent itself still runs in this environment. You can change it at any time, also from the thread's details panel, and it applies from your next message. Agents it delegates to work in the same place.
+
+It is an instruction to the agent, not a lock: use a permission mode that asks before commands if it must not touch this computer. The machine needs **Run commands** under **Agent access**, and a VM also needs guest access. Git and other tools the work needs have to be installed and signed in there.
 
 ## Agent access
 
 Every machine has four switches under **Agent access**, all off by default:
 
-| Switch                     | Lets agents                                                                                 |
-| -------------------------- | ------------------------------------------------------------------------------------------- |
-| **See it**                 | List it, read its status and its VMs' states, and take screenshots of its VMs.              |
-| **Run commands**           | Run shell commands on the server and inside its VMs, as the SSH user you configured.        |
-| **Power it on and off**    | Wake it and start its VMs. You approve every VM shutdown, reboot and force off in the app.  |
-| **Use mouse and keyboard** | Click, drag, scroll, type and press keys on the screens of its VMs that have a VNC display. |
+| Switch                     | Lets agents                                                                                                 |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| **See it**                 | List it, read its status and its VMs' states, and take screenshots of it and its VMs.                       |
+| **Run commands**           | Run shell commands on the server and inside its VMs, as the SSH user you configured.                        |
+| **Power it on and off**    | Wake it and start its VMs. You approve every shutdown, restart and force off in the app.                    |
+| **Use mouse and keyboard** | Click, drag, scroll, type and press keys on its desktop and the screens of its VMs that have a VNC display. |
 
-Agents get the machine tools (`machine_list`, `machine_status`, `machine_wake`, `machine_exec`, `vm_list`, `vm_action`, `vm_screenshot`, `vm_act`) in their next session once any machine allows anything. Each call is checked against that machine's switches when it runs, and appears in the thread's activity like any other tool call.
+Agents get the machine tools (`machine_list`, `machine_status`, `machine_wake`, `machine_power`, `machine_exec`, `vm_list`, `vm_action`, `vm_screenshot`, `vm_act`) in their next session once any machine allows anything. Each call is checked against that machine's switches when it runs, and appears in the thread's activity like any other tool call.
 
 **Run commands** gives an agent a shell on the server with the SSH user's rights. Use a user without sudo, or one limited to what you want agents to do.
 

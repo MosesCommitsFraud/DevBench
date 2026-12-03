@@ -7,7 +7,7 @@ import { MachineDisplayView } from "./MachineDisplayView";
 export interface MachineDisplayTarget {
   readonly environmentId: EnvironmentId;
   readonly machineId: string;
-  readonly vmId: string;
+  readonly vmId: string | null;
   readonly label: string;
 }
 

@@ -1,23 +1,21 @@
 import { AuthSettingsWriteScope, type MachineConfig } from "@devbench/contracts";
 import { T, useGT } from "gt-react";
-import { MoreVertical, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { MachineDisplayDialog, type MachineDisplayTarget } from "../machines/MachineDisplayDialog";
-import { MachineStatusText } from "../machines/MachineStatusText";
+import { MachineOverview } from "../machines/MachineOverview";
 import { commandFailureMessage, useMachines } from "../machines/useMachines";
 import { Button } from "../ui/button";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
-import { Spinner } from "../ui/spinner";
+import { MenuItem } from "../ui/menu";
 import { toastManager } from "../ui/toast";
 import { MachineEditor } from "./MachineEditor";
 import {
   type MachineDraft,
   machineDraft,
-  machineState,
   newMachineDraft,
   upsertMachine,
 } from "./machinesSettings.logic";
@@ -44,7 +42,10 @@ function MachinesSettings() {
   const canWrite = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const projectScope = scope.kind === "project" || scope.kind === "checkout";
   const update = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: false });
-  const live = useMachines(environmentId);
+  const live = useMachines(
+    environmentId,
+    machines.map((machine) => machine.id),
+  );
   const [editing, setEditing] = useState<{ draft: MachineDraft; isNew: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [viewing, setViewing] = useState<MachineDisplayTarget | null>(null);
@@ -63,9 +64,6 @@ function MachinesSettings() {
     });
     return false;
   };
-
-  const statusOf = (machineId: string) =>
-    live.machines.find((entry) => entry.id === machineId)?.status ?? null;
 
   return (
     <SettingsSection
@@ -91,95 +89,39 @@ function MachinesSettings() {
         </p>
       ) : null}
       {machines.map((machine) => {
-        const status = statusOf(machine.id);
-        const checking = live.busy.has(machine.id);
-        const state = machineState(status, machine.wakeOnLan !== undefined);
         const access = [
           machine.agentAccess.see ? gt("see") : null,
           machine.agentAccess.exec ? gt("run commands") : null,
           machine.agentAccess.power ? gt("power") : null,
           machine.agentAccess.control ? gt("mouse and keyboard") : null,
         ].filter((entry) => entry !== null);
-        return (
+        return environmentId === null ? null : (
           <div
             key={machine.id}
-            className="flex items-center gap-3 border-t border-border/60 px-3 py-3 first:border-t-0 sm:px-4"
+            className="border-t border-border/60 px-3 py-3 first:border-t-0 sm:px-4"
           >
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{machine.label}</p>
-              <p className="truncate text-xs text-muted-foreground">
-                {[
-                  machine.ssh.target,
-                  gt("{count, plural, one {{count} VM} other {{count} VMs}}", {
-                    count: machine.vms.length,
-                  }),
-                  access.length === 0
-                    ? gt("Agents: no access")
-                    : gt("Agents: {permissions}", { permissions: access.join(", ") }),
-                ].join(" · ")}
-              </p>
-              {state === "error" && status?.reason ? (
-                <p className="mt-1 break-words text-xs text-destructive">{status.reason}</p>
-              ) : null}
-            </div>
-            {checking ? (
-              <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-                <Spinner size="xs" /> <T>Checking…</T>
-              </span>
-            ) : (
-              <MachineStatusText state={state} />
-            )}
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={disabled || editing !== null}
-              onClick={() => setEditing({ draft: machineDraft(machine), isNew: false })}
-            >
-              <T>Edit</T>
-            </Button>
-            <Menu>
-              <MenuTrigger
-                render={
-                  <Button
-                    size="icon-sm"
-                    variant="ghost-muted"
-                    disabled={environmentId === null}
-                    aria-label={gt("More")}
-                  />
-                }
-              >
-                <MoreVertical />
-              </MenuTrigger>
-              <MenuPopup align="end">
-                <MenuItem disabled={checking} onClick={() => live.checkAll([machine.id])}>
-                  <T>Check status</T>
-                </MenuItem>
-                {machine.wakeOnLan !== undefined ? (
-                  <MenuItem
-                    disabled={checking}
-                    onClick={() => live.wakeMachine(machine.id, machine.label)}
-                  >
-                    <T>Wake</T>
-                  </MenuItem>
-                ) : null}
-                {machine.vms
-                  .filter((vm) => vm.display !== undefined)
-                  .map((vm) => (
-                    <MenuItem
-                      key={vm.id}
-                      onClick={() => {
-                        if (environmentId === null) return;
-                        setViewing({
-                          environmentId,
-                          machineId: machine.id,
-                          vmId: vm.id,
-                          label: vm.label,
-                        });
-                      }}
-                    >
-                      {gt("Show the screen of {vm}", { vm: vm.label })}
-                    </MenuItem>
-                  ))}
+            <MachineOverview
+              environmentId={environmentId}
+              machine={machine}
+              live={live}
+              onView={setViewing}
+              description={[
+                machine.ssh.target,
+                access.length === 0
+                  ? gt("Agents: no access")
+                  : gt("Agents: {permissions}", { permissions: access.join(", ") }),
+              ].join(" · ")}
+              actions={
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={disabled || editing !== null}
+                  onClick={() => setEditing({ draft: machineDraft(machine), isNew: false })}
+                >
+                  <T>Edit</T>
+                </Button>
+              }
+              menuItems={
                 <MenuItem
                   variant="destructive"
                   disabled={disabled}
@@ -192,8 +134,8 @@ function MachinesSettings() {
                 >
                   {gt("Remove", { $context: "verb, removes a machine from settings" })}
                 </MenuItem>
-              </MenuPopup>
-            </Menu>
+              }
+            />
           </div>
         );
       })}

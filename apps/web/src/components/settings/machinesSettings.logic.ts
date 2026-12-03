@@ -41,6 +41,9 @@ export type MachineDraftTextKey = {
   [K in keyof MachineDraft]: MachineDraft[K] extends string ? K : never;
 }[keyof MachineDraft];
 
+const passwordOf = (draft: DisplayPasswordDraft, saved: SettingsSecretValue) =>
+  draft.kind === "saved" ? saved : draft.kind === "new" ? draft.value : "";
+
 export type MachineVmDraftTextKey = Exclude<
   keyof MachineVmDraft,
   "key" | "guestOs" | "displayMode" | "displayPassword" | "savedDisplayPassword"
@@ -57,6 +60,11 @@ export interface MachineDraft {
   readonly broadcast: string;
   readonly wakePort: string;
   readonly libvirtUri: string;
+  /** A port turns the machine's own desktop on. */
+  readonly desktopPort: string;
+  readonly desktopHost: string;
+  readonly desktopPassword: DisplayPasswordDraft;
+  readonly savedDesktopPassword: SettingsSecretValue;
   readonly vms: ReadonlyArray<MachineVmDraft>;
   readonly agentAccess: MachineAgentAccess;
 }
@@ -89,6 +97,10 @@ export const newMachineDraft = (): MachineDraft => ({
   broadcast: "",
   wakePort: "",
   libvirtUri: "",
+  desktopPort: "",
+  desktopHost: "",
+  desktopPassword: { kind: "none" },
+  savedDesktopPassword: "",
   vms: [],
   agentAccess: { see: false, exec: false, power: false, control: false },
 });
@@ -107,6 +119,10 @@ export function machineDraft(machine: MachineConfig): MachineDraft {
     broadcast: text(machine.wakeOnLan?.broadcast),
     wakePort: text(machine.wakeOnLan?.port),
     libvirtUri: text(machine.libvirtUri),
+    desktopPort: text(machine.display?.port),
+    desktopHost: text(machine.display?.host),
+    desktopPassword: machine.display?.password ? { kind: "saved" } : { kind: "none" },
+    savedDesktopPassword: machine.display?.password ?? "",
     vms: machine.vms.map((vm) => ({
       key: vm.id,
       id: vm.id,
@@ -180,12 +196,7 @@ function vmInput(draft: MachineVmDraft, taken: ReadonlyArray<string>) {
             mode: draft.displayMode,
             ...optional("host", trimmed(draft.displayHost)),
             ...optional("port", port(draft.displayPort)),
-            password:
-              draft.displayPassword.kind === "saved"
-                ? draft.savedDisplayPassword
-                : draft.displayPassword.kind === "new"
-                  ? draft.displayPassword.value
-                  : "",
+            password: passwordOf(draft.displayPassword, draft.savedDisplayPassword),
           },
         }),
   };
@@ -229,6 +240,15 @@ export function machineFromDraft(
           },
         }),
     ...optional("libvirtUri", trimmed(draft.libvirtUri)),
+    ...(trimmed(draft.desktopPort) === undefined
+      ? {}
+      : {
+          display: {
+            port: port(draft.desktopPort),
+            ...optional("host", trimmed(draft.desktopHost)),
+            password: passwordOf(draft.desktopPassword, draft.savedDesktopPassword),
+          },
+        }),
     vms,
     agentAccess: draft.agentAccess,
   });

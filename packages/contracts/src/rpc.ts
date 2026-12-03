@@ -385,6 +385,7 @@ import {
   MachineError,
   MachineIdInput,
   MachineListResult,
+  MachinePowerInput,
   MachineStatus,
   MachineVmActionInput,
   MachineWakeInput,
@@ -590,6 +591,7 @@ export const WS_METHODS = {
   machinesList: "machines.list",
   machinesStatus: "machines.status",
   machinesWake: "machines.wake",
+  machinesPower: "machines.power",
   machinesVmAction: "machines.vmAction",
   machinesTestConnection: "machines.testConnection",
   machinesDisplayFrame: "machines.displayFrame",
@@ -2177,6 +2179,11 @@ const WsMachinesWakeRpc = Rpc.make(WS_METHODS.machinesWake, {
   error: Schema.Union([MachineError, EnvironmentAuthorizationError]),
 });
 
+const WsMachinesPowerRpc = Rpc.make(WS_METHODS.machinesPower, {
+  payload: MachinePowerInput,
+  error: Schema.Union([MachineError, EnvironmentAuthorizationError]),
+});
+
 const WsMachinesVmActionRpc = Rpc.make(WS_METHODS.machinesVmAction, {
   payload: MachineVmActionInput,
   success: MachineStatus,
@@ -2743,6 +2750,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsMachinesListRpc,
   WsMachinesStatusRpc,
   WsMachinesWakeRpc,
+  WsMachinesPowerRpc,
   WsMachinesVmActionRpc,
   WsMachinesTestConnectionRpc,
   WsMachinesDisplayFrameRpc,

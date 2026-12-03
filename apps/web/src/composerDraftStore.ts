@@ -29,6 +29,7 @@ import {
   type ScopedProjectRef,
   type ScopedThreadRef,
   ThreadId,
+  ThreadWorkOn,
 } from "@devbench/contracts";
 import {
   parseScopedProjectKey,
@@ -419,6 +420,7 @@ const PersistedDraftThreadState = Schema.Struct({
     Schema.Struct({ url: Schema.String, branch: Schema.String }),
   ),
   worktreeRepositories: Schema.optionalKey(Schema.Array(Schema.String)),
+  workOn: Schema.optionalKey(ThreadWorkOn),
   promotedTo: Schema.optionalKey(
     Schema.NullOr(
       Schema.Struct({
@@ -428,6 +430,7 @@ const PersistedDraftThreadState = Schema.Struct({
     ),
   ),
 });
+const isThreadWorkOn = Schema.is(ThreadWorkOn);
 type PersistedDraftThreadState = typeof PersistedDraftThreadState.Type;
 
 const PersistedComposerDraftStoreState = Schema.Struct({
@@ -524,6 +527,8 @@ export interface DraftSessionState {
    * until the user chooses, which leaves the choice to the server's default.
    */
   worktreeRepositories?: ReadonlyArray<string>;
+  /** The machine or VM the new thread's agent works on; absent works on this computer. */
+  workOn?: ThreadWorkOn;
   promotedTo?: ScopedThreadRef | null;
 }
 
@@ -634,6 +639,7 @@ interface ComposerDraftStoreState {
       loadBalancedEnvironmentId?: EnvironmentId | null;
       checkoutPullRequest?: DraftCheckoutPullRequest | null;
       worktreeRepositories?: ReadonlyArray<string> | null;
+      workOn?: ThreadWorkOn | null;
     },
   ) => void;
   clearProjectDraftThreadId: (projectRef: ScopedProjectRef) => void;
@@ -1799,8 +1805,17 @@ function createDraftThreadState(
     ...(!projectChanged && existingThread?.worktreeRepositories !== undefined
       ? { worktreeRepositories: existingThread.worktreeRepositories }
       : {}),
+    // Machines belong to one environment.
+    ...(existingThread?.workOn !== undefined &&
+    existingThread.environmentId === projectRef.environmentId
+      ? { workOn: existingThread.workOn }
+      : {}),
     promotedTo: null,
   };
+}
+
+function workOnEqual(left: ThreadWorkOn | undefined, right: ThreadWorkOn | undefined): boolean {
+  return left?.machineId === right?.machineId && left?.vmId === right?.vmId;
 }
 
 function worktreeRepositoriesEqual(
@@ -1862,6 +1877,7 @@ function draftThreadsEqual(left: DraftThreadState | undefined, right: DraftThrea
     left.workspaceExplicit === right.workspaceExplicit &&
     checkoutPullRequestsEqual(left.checkoutPullRequest, right.checkoutPullRequest) &&
     worktreeRepositoriesEqual(left.worktreeRepositories, right.worktreeRepositories) &&
+    workOnEqual(left.workOn, right.workOn) &&
     scopedThreadRefsEqual(left.promotedTo, right.promotedTo)
   );
 }
@@ -2042,6 +2058,9 @@ function normalizePersistedDraftThreads(
                 (path): path is string => typeof path === "string",
               ),
             }
+          : {}),
+        ...(isThreadWorkOn(candidateDraftThread.workOn)
+          ? { workOn: candidateDraftThread.workOn }
           : {}),
         promotedTo,
       };
@@ -2829,6 +2848,7 @@ function toHydratedDraftThreadState(
     ...(persistedDraftThread.worktreeRepositories
       ? { worktreeRepositories: persistedDraftThread.worktreeRepositories }
       : {}),
+    ...(persistedDraftThread.workOn ? { workOn: persistedDraftThread.workOn } : {}),
     promotedTo: persistedDraftThread.promotedTo
       ? scopeThreadRef(
           persistedDraftThread.promotedTo.environmentId as EnvironmentId,
@@ -3099,6 +3119,12 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                   ? undefined
                   : existing.worktreeRepositories
                 : (options.worktreeRepositories ?? undefined);
+            const workOn =
+              options.workOn === undefined
+                ? nextProjectRef.environmentId === existing.environmentId
+                  ? existing.workOn
+                  : undefined
+                : (options.workOn ?? undefined);
             const nextDraftThread: DraftThreadState = {
               threadId: existing.threadId,
               environmentId: nextProjectRef.environmentId,
@@ -3127,6 +3153,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 : {}),
               ...(checkoutPullRequest ? { checkoutPullRequest } : {}),
               ...(worktreeRepositories ? { worktreeRepositories } : {}),
+              ...(workOn ? { workOn } : {}),
               promotedTo: existing.promotedTo ?? null,
             };
             const isUnchanged =
@@ -3151,6 +3178,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 nextDraftThread.worktreeRepositories,
                 existing.worktreeRepositories,
               ) &&
+              workOnEqual(nextDraftThread.workOn, existing.workOn) &&
               scopedThreadRefsEqual(nextDraftThread.promotedTo, existing.promotedTo);
             if (isUnchanged) {
               return state;

@@ -29,6 +29,7 @@ const popoverPopupWidthClassName = {
   sm: "w-64",
   md: "w-80",
   lg: "w-96",
+  xl: "w-120",
 } as const;
 
 const popoverViewportPaddingClassName = {

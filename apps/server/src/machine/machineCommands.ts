@@ -1,7 +1,10 @@
 import {
   DEFAULT_LIBVIRT_URI,
   type MachineConfig,
+  type MachineGpuStats,
   type MachineHostStats,
+  type MachinePowerAction,
+  type MachineResources,
   type MachineVmAction,
   type MachineVmConfig,
   type MachineVmState,
@@ -57,9 +60,12 @@ export function guestSsh(
   machine: MachineConfig,
   vm: MachineVmConfig,
   connectTimeoutSecs = 10,
+  /** What libvirt reports, for a guest without an address in settings. */
+  reportedAddress?: string | undefined,
 ): SshInvocation | null {
   const guest = vm.guest;
-  if (guest?.address === undefined) return null;
+  const address = guest?.address ?? reportedAddress;
+  if (guest === undefined || address === undefined) return null;
   const proxy = [
     sshCommand,
     "-o",
@@ -81,18 +87,42 @@ export function guestSsh(
       ...(guest.sshPort === undefined ? [] : ["-p", String(guest.sshPort)]),
       ...(guest.identityFile === undefined ? [] : ["-i", guest.identityFile]),
     ],
-    destination: guest.sshUser === undefined ? guest.address : `${guest.sshUser}@${guest.address}`,
+    destination: guest.sshUser === undefined ? address : `${guest.sshUser}@${address}`,
   };
 }
 
 const virsh = (machine: MachineConfig) =>
   `virsh -c ${shellSingleQuote(machine.libvirtUri ?? DEFAULT_LIBVIRT_URI)}`;
 
+const NVIDIA_FIELDS = "name,utilization.gpu,memory.used,memory.total,temperature.gpu";
+
+/** How long the status script watches the CPUs to tell how busy they are. */
+const CPU_SAMPLE_SECS = "0.7";
+
+const CPU_TIMES = `awk '/^cpu /{t=0; for(n=2;n<=9;n++) t+=$n; print t, $5+$6; exit}' /proc/stat 2>/dev/null`;
+
+/** Prints memory, disk, GPUs and CPU use; `between` runs while the CPUs are watched. */
+const resourceScript = (between: ReadonlyArray<string> = []): ReadonlyArray<string> => [
+  `[ -r /proc/meminfo ] && awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{printf "mem|%.0f|%.0f\\n", t*1024, a*1024}' /proc/meminfo`,
+  `df -Pk / 2>/dev/null | awk 'NR==2{printf "disk|%.0f|%.0f\\n", $2*1024, $4*1024}'`,
+  `command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi --query-gpu=${NVIDIA_FIELDS} --format=csv,noheader,nounits 2>/dev/null | sed 's/^/nvidia|/'`,
+  "for d in /sys/class/drm/card[0-9]*/device; do",
+  '  [ -r "$d/gpu_busy_percent" ] && echo "amdgpu|$(cat "$d/gpu_busy_percent")|$(cat "$d/mem_info_vram_used" 2>/dev/null)|$(cat "$d/mem_info_vram_total" 2>/dev/null)"',
+  "done",
+  `cpu0=$(${CPU_TIMES})`,
+  ...between,
+  `sleep ${CPU_SAMPLE_SECS}`,
+  `cpu1=$(${CPU_TIMES})`,
+  `echo "cpu|$(getconf _NPROCESSORS_ONLN 2>/dev/null)|$(echo "$cpu0 $cpu1" | awk 'NF==4 && $3>$1 {printf "%.1f", 100*(1-($4-$2)/($3-$1))}')"`,
+];
+
 /**
  * One round trip for the status: each line is `key|value...`, so a missing tool or an
  * unreadable file leaves its line out instead of failing the whole check.
  */
 export function statusScript(machine: MachineConfig): string {
+  const domainStats = (sample: 0 | 1) =>
+    `[ "$vms" = ok ] && { echo "domtime|${sample}|$(date +%s%N)"; ${virsh(machine)} domstats --cpu-total --vcpu --balloon 2>/dev/null | sed -n "s/^ *//; /^Domain:/p; /^cpu.time=/p; /^vcpu.current=/p; /^balloon.\\(current\\|unused\\|usable\\)=/p" | sed 's/^/dom|${sample}|/'; }`;
   return [
     "export LC_ALL=C",
     'echo "host|$(hostname 2>/dev/null)"',
@@ -100,15 +130,83 @@ export function statusScript(machine: MachineConfig): string {
     '[ -r /etc/os-release ] && . /etc/os-release; echo "os|${PRETTY_NAME:-$(uname -s)}"',
     '[ -r /proc/uptime ] && echo "up|$(cut -d. -f1 /proc/uptime)"',
     '[ -r /proc/loadavg ] && echo "load|$(cut -d" " -f1-3 /proc/loadavg | tr " " "|")"',
-    `[ -r /proc/meminfo ] && awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{printf "mem|%.0f|%.0f\\n", t*1024, a*1024}' /proc/meminfo`,
-    `df -Pk / 2>/dev/null | awk 'NR==2{printf "disk|%.0f|%.0f\\n", $2*1024, $4*1024}'`,
+    "vms=no",
     "if command -v virsh >/dev/null 2>&1; then",
     `  if out=$(${virsh(machine)} list --all 2>&1); then`,
-    '    echo "virsh|ok"',
+    '    vms=ok; echo "virsh|ok"',
     `    printf '%s\\n' "$out" | awk 'NR>2 && NF>=3 {name=$2; $1=""; $2=""; sub(/^ +/, ""); print "vm|" name "|" $0}'`,
+    `    ${virsh(machine)} list --name 2>/dev/null | while IFS= read -r d; do`,
+    '      [ -n "$d" ] || continue',
+    `      a=$(${addressCommand(machine, '"$d"')}); [ -n "$a" ] && echo "addr|$d|$a"`,
+    "    done",
     '  else echo "virsh|error|$(printf %s "$out" | head -n 1)"; fi',
     'else echo "virsh|missing"; fi',
+    ...resourceScript([domainStats(0)]),
+    domainStats(1),
     "exit 0",
+    "",
+  ].join("\n");
+}
+
+/** The guest's own figures, run inside a Linux guest. */
+export const linuxGuestScript = ["export LC_ALL=C", ...resourceScript(), "exit 0", ""].join("\n");
+
+const WINDOWS_GUEST_POWERSHELL = [
+  "$ProgressPreference='SilentlyContinue'",
+  "$o=Get-CimInstance Win32_OperatingSystem",
+  "'mem|{0}|{1}' -f ([int64]$o.TotalVisibleMemorySize*1024),([int64]$o.FreePhysicalMemory*1024)",
+  "$d=Get-CimInstance Win32_LogicalDisk -Filter \"DeviceID='$($env:SystemDrive)'\"",
+  "'disk|{0}|{1}' -f $d.Size,$d.FreeSpace",
+  "$c=@(Get-CimInstance Win32_Processor)",
+  "'cpu|{0}|{1}' -f $env:NUMBER_OF_PROCESSORS,[int]($c|Measure-Object LoadPercentage -Average).Average",
+  `if(Get-Command nvidia-smi -ErrorAction SilentlyContinue){nvidia-smi --query-gpu=${NVIDIA_FIELDS} --format=csv,noheader,nounits|%{"nvidia|$_"}}`,
+].join("\n");
+
+/** Encoded, so it runs the same whether the guest's SSH shell is cmd.exe or PowerShell. */
+export const windowsGuestCommand = `powershell -NoProfile -NonInteractive -EncodedCommand ${Buffer.from(
+  WINDOWS_GUEST_POWERSHELL,
+  "utf16le",
+).toString("base64")}`;
+
+/** The first IPv4 address libvirt knows for a running domain: its DHCP lease, else its ARP entry. */
+function addressCommand(machine: MachineConfig, quotedDomain: string): string {
+  const from = (source: string) =>
+    `${virsh(machine)} domifaddr --source ${source} ${quotedDomain} 2>/dev/null`;
+  return `{ ${from("lease")}; ${from("arp")}; } | awk '$3=="ipv4"{split($4,a,"/"); print a[1]; exit}'`;
+}
+
+export const guestAddressCommand = (machine: MachineConfig, vm: MachineVmConfig) =>
+  addressCommand(machine, shellSingleQuote(vm.domain));
+
+/** An address libvirt reported, or undefined: it goes into an ssh command line. */
+export function parseGuestAddress(output: string): string | undefined {
+  const text = output.trim();
+  return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(text) ? text : undefined;
+}
+
+/** Printed once every VM is down and the machine is about to go. */
+export const POWER_MARKER = "devbench-power-now";
+/** How long the VMs get to shut down before the machine stays on. */
+const VM_SHUTDOWN_WAIT_SECS = 120;
+
+/**
+ * Shuts the running VMs down, waits for them, then powers the machine. It stays on when a VM
+ * does not go down, since cutting it off could damage the guest's disk.
+ */
+export function powerScript(machine: MachineConfig, action: MachinePowerAction): string {
+  const verb = action === "shutdown" ? "poweroff" : "reboot";
+  return [
+    "export LC_ALL=C",
+    `running() { ${virsh(machine)} list --name 2>/dev/null | sed '/^$/d'; }`,
+    "if command -v virsh >/dev/null 2>&1; then",
+    `  running | while IFS= read -r d; do ${virsh(machine)} shutdown "$d" >/dev/null 2>&1; done`,
+    "  i=0",
+    `  while [ -n "$(running)" ] && [ $i -lt ${VM_SHUTDOWN_WAIT_SECS} ]; do sleep 1; i=$((i + 1)); done`,
+    "  left=$(running)",
+    '  [ -z "$left" ] || { echo "Still running: $(echo "$left" | tr "\\n" " ")" >&2; exit 7; }',
+    "fi",
+    `echo ${POWER_MARKER}`,
+    `sudo -n systemctl ${verb} 2>/dev/null || systemctl --no-ask-password ${verb}`,
     "",
   ].join("\n");
 }
@@ -127,10 +225,17 @@ const VM_STATES: Readonly<Record<string, MachineVmState>> = {
 
 const vmState = (text: string): MachineVmState => VM_STATES[text.trim().toLowerCase()] ?? "unknown";
 
+export interface ParsedDomain {
+  readonly domain: string;
+  readonly state: MachineVmState;
+  readonly address?: string;
+  readonly resources?: MachineResources;
+}
+
 export interface ParsedStatus {
   readonly host: MachineHostStats;
   readonly libvirt: { readonly available: boolean; readonly reason?: string };
-  readonly domains: ReadonlyArray<{ readonly domain: string; readonly state: MachineVmState }>;
+  readonly domains: ReadonlyArray<ParsedDomain>;
 }
 
 const number = (text: string | undefined) => {
@@ -138,19 +243,113 @@ const number = (text: string | undefined) => {
   return text !== undefined && text.trim() !== "" && Number.isFinite(value) ? value : undefined;
 };
 
+const MIB = 1024 * 1024;
+
+/** Only the entries that have a value. */
+const known = <T extends object>(values: T) =>
+  Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined)) as {
+    readonly [K in keyof T]?: Exclude<T[K], undefined>;
+  };
+
+/** Reads the `cpu`, `mem`, `disk` and GPU lines of the status and guest scripts. */
+export function parseResources(output: string): MachineResources {
+  const resources: MachineResources = {};
+  const gpus: Array<MachineGpuStats> = [];
+  for (const line of output.split(/\r?\n/)) {
+    const [key, ...fields] = line.split("|");
+    const [first, second, third] = fields.map(number);
+    if (key === "cpu") {
+      Object.assign(resources, known({ cpuCount: first, cpuPercent: second }));
+    } else if (key === "mem") {
+      Object.assign(resources, known({ memoryTotalBytes: first, memoryAvailableBytes: second }));
+    } else if (key === "disk") {
+      Object.assign(resources, known({ diskTotalBytes: first, diskFreeBytes: second }));
+    } else if (key === "amdgpu") {
+      gpus.push({
+        name: "AMD GPU",
+        ...known({ percent: first, memoryUsedBytes: second, memoryTotalBytes: third }),
+      });
+    } else if (key === "nvidia") {
+      const [name, ...values] = fields.join("|").split(",");
+      const [percent, used, total, temperatureC] = values.map(number);
+      gpus.push({
+        name: name?.trim() || "NVIDIA GPU",
+        ...known({
+          percent,
+          memoryUsedBytes: used === undefined ? undefined : used * MIB,
+          memoryTotalBytes: total === undefined ? undefined : total * MIB,
+          temperatureC: temperatureC === undefined ? undefined : Math.round(temperatureC),
+        }),
+      });
+    }
+  }
+  return gpus.length === 0 ? resources : { ...resources, gpus };
+}
+
+/** CPU and memory per domain from the two `domstats` samples. */
+function parseDomainStats(lines: ReadonlyArray<string>): ReadonlyMap<string, MachineResources> {
+  const times: Array<number | undefined> = [];
+  const samples: Array<Map<string, Record<string, number>>> = [new Map(), new Map()];
+  const current: Array<Record<string, number> | undefined> = [];
+  for (const line of lines) {
+    const [key, sampleText, ...rest] = line.split("|");
+    const sample = sampleText === "0" ? 0 : sampleText === "1" ? 1 : undefined;
+    if (sample === undefined) continue;
+    const text = rest.join("|");
+    if (key === "domtime") {
+      times[sample] = number(text);
+      continue;
+    }
+    if (key !== "dom") continue;
+    const name = /^Domain: '(.*)'$/.exec(text)?.[1];
+    if (name !== undefined) {
+      current[sample] = {};
+      samples[sample]!.set(name, current[sample]);
+      continue;
+    }
+    const [field, value] = text.split("=");
+    const parsed = number(value);
+    if (field !== undefined && parsed !== undefined && current[sample]) {
+      current[sample][field] = parsed;
+    }
+  }
+  const elapsed = (times[1] ?? 0) - (times[0] ?? 0);
+  return new Map(
+    [...samples[1]!].map(([name, stats]) => {
+      const before = samples[0]!.get(name)?.["cpu.time"];
+      const after = stats["cpu.time"];
+      const cpuCount = stats["vcpu.current"];
+      const total = stats["balloon.current"];
+      const free = stats["balloon.usable"] ?? stats["balloon.unused"];
+      return [
+        name,
+        known({
+          cpuCount,
+          cpuPercent:
+            before === undefined || after === undefined || !cpuCount || elapsed <= 0
+              ? undefined
+              : Math.min(100, Math.max(0, ((after - before) / elapsed / cpuCount) * 100)),
+          memoryTotalBytes: total === undefined ? undefined : total * 1024,
+          memoryAvailableBytes: free === undefined ? undefined : free * 1024,
+        }) as MachineResources,
+      ];
+    }),
+  );
+}
+
 export function parseStatusOutput(output: string): ParsedStatus {
   let hostname = "";
   let os = "";
   let uptimeSecs = 0;
   let load: readonly [number, number, number] | undefined;
-  let memory: { total?: number | undefined; available?: number | undefined } = {};
-  let disk: { total?: number | undefined; free?: number | undefined } = {};
   let libvirt: ParsedStatus["libvirt"] = {
     available: false,
     reason: "virsh did not answer.",
   };
-  const domains: Array<{ domain: string; state: MachineVmState }> = [];
-  for (const line of output.split(/\r?\n/)) {
+  const found: Array<{ domain: string; state: MachineVmState }> = [];
+  const addresses = new Map<string, string>();
+  const lines = output.split(/\r?\n/);
+  for (const line of lines) {
     const [key, ...fields] = line.split("|");
     switch (key) {
       case "host":
@@ -169,12 +368,6 @@ export function parseStatusOutput(output: string): ParsedStatus {
         }
         break;
       }
-      case "mem":
-        memory = { total: number(fields[0]), available: number(fields[1]) };
-        break;
-      case "disk":
-        disk = { total: number(fields[0]), free: number(fields[1]) };
-        break;
       case "virsh":
         libvirt =
           fields[0] === "ok"
@@ -184,24 +377,34 @@ export function parseStatusOutput(output: string): ParsedStatus {
               : { available: false, reason: fields.slice(1).join("|").trim() || "virsh failed." };
         break;
       case "vm":
-        if (fields[0])
-          domains.push({ domain: fields[0], state: vmState(fields.slice(1).join("|")) });
+        if (fields[0]) found.push({ domain: fields[0], state: vmState(fields.slice(1).join("|")) });
         break;
+      case "addr": {
+        const address = parseGuestAddress(fields.at(-1) ?? "");
+        if (address !== undefined) addresses.set(fields.slice(0, -1).join("|"), address);
+        break;
+      }
     }
   }
+  const stats = parseDomainStats(lines);
   return {
     host: {
       hostname,
       os,
       uptimeSecs,
       ...(load === undefined ? {} : { load }),
-      ...(memory.total === undefined ? {} : { memoryTotalBytes: memory.total }),
-      ...(memory.available === undefined ? {} : { memoryAvailableBytes: memory.available }),
-      ...(disk.total === undefined ? {} : { diskTotalBytes: disk.total }),
-      ...(disk.free === undefined ? {} : { diskFreeBytes: disk.free }),
+      ...parseResources(output),
     },
     libvirt,
-    domains,
+    domains: found.map((entry) => {
+      const resources = entry.state === "running" ? stats.get(entry.domain) : undefined;
+      const address = addresses.get(entry.domain);
+      return {
+        ...entry,
+        ...(address === undefined ? {} : { address }),
+        ...(resources === undefined || Object.keys(resources).length === 0 ? {} : { resources }),
+      };
+    }),
   };
 }
 
@@ -211,20 +414,16 @@ export function vmStatuses(
   domains: ParsedStatus["domains"],
   libvirtAvailable: boolean,
 ): ReadonlyArray<MachineVmStatus> {
-  const byDomain = new Map(domains.map((entry) => [entry.domain, entry.state]));
+  const byDomain = new Map(domains.map((entry) => [entry.domain, entry]));
   const configured = machine.vms.map((vm): MachineVmStatus => ({
     domain: vm.domain,
+    state: "unknown",
+    ...(libvirtAvailable ? byDomain.get(vm.domain) : undefined),
     vmId: vm.id,
     label: vm.label,
-    state: libvirtAvailable ? (byDomain.get(vm.domain) ?? "unknown") : "unknown",
   }));
-  const known = new Set(machine.vms.map((vm) => vm.domain));
-  return [
-    ...configured,
-    ...domains
-      .filter((entry) => !known.has(entry.domain))
-      .map((entry): MachineVmStatus => ({ domain: entry.domain, state: entry.state })),
-  ];
+  const configuredDomains = new Set(machine.vms.map((vm) => vm.domain));
+  return [...configured, ...domains.filter((entry) => !configuredDomains.has(entry.domain))];
 }
 
 export function vmActionCommand(

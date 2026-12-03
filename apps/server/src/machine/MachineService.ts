@@ -10,6 +10,7 @@ import {
   type MachineInputAction,
   type MachineListEntry,
   type MachineListResult,
+  type MachinePowerAction,
   type MachineStatus,
   type MachineToolVmListResult,
   type MachineVmAction,
@@ -29,17 +30,24 @@ import * as Ref from "effect/Ref";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
+  POWER_MARKER,
+  guestAddressCommand,
   guestSsh,
   isOfflineSshFailure,
+  linuxGuestScript,
   machineSsh,
+  parseGuestAddress,
+  parseResources,
   parseStatusOutput,
   parseVncDisplay,
+  powerScript,
   screenshotCommand,
   sshFailureLine,
   statusScript,
   vmActionCommand,
   vmStatuses,
   vncDisplayCommand,
+  windowsGuestCommand,
 } from "./machineCommands.ts";
 import * as MachineTransport from "./MachineTransport.ts";
 import { MAX_SCREENSHOT_EDGE, screenshotToPng } from "./screenshotImage.ts";
@@ -67,7 +75,8 @@ export type MachineConfirm = (input: {
 
 export interface MachineScreenshot {
   readonly machineId: string;
-  readonly vmId: string;
+  /** Unset for the machine's own desktop. */
+  readonly vmId?: string;
   readonly png: Uint8Array;
   readonly width: number;
   readonly height: number;
@@ -79,7 +88,7 @@ export interface MachineScreenshot {
 
 export interface MachineInputResult {
   readonly machineId: string;
-  readonly vmId: string;
+  readonly vmId?: string;
   readonly actions: number;
   /** Unset when not asked for, or when the agent may not see the machine. */
   readonly screenshot?: MachineScreenshot;
@@ -89,6 +98,8 @@ const EXEC_OUTPUT_LIMIT = 100 * 1024;
 const STATUS_OUTPUT_LIMIT = 256 * 1024;
 const SCREENSHOT_LIMIT = 64 * 1024 * 1024;
 const WAKE_POLL_INTERVAL = Duration.seconds(5);
+const POWER_TIMEOUT_MS = 150_000;
+const GUEST_STATUS_TIMEOUT_MS = 12_000;
 /** Shutdown and reboot are requests a guest may refuse; destroy cuts power. All three end work. */
 const CONFIRMED_VM_ACTIONS: ReadonlySet<MachineVmAction> = new Set([
   "shutdown",
@@ -99,8 +110,8 @@ const CONFIRMED_VM_ACTIONS: ReadonlySet<MachineVmAction> = new Set([
 const PERMISSION_TEXT: Readonly<Record<MachineAgentPermission, string>> = {
   see: "see the status and screen of",
   exec: "run commands on",
-  power: "wake, start or stop VMs on",
-  control: "use the mouse and keyboard on the VMs of",
+  power: "wake, restart, shut down, or start or stop VMs on",
+  control: "use the mouse and keyboard on",
 };
 
 /** How long a capture waits for the screen to redraw: longer right after input. */
@@ -140,6 +151,15 @@ export class MachineService extends Context.Service<
       machine: string,
       actor: MachineActor,
     ) => Effect.Effect<MachineToolVmListResult, MachineError>;
+    /** Shuts the machine's running VMs down, then powers it off or restarts it. */
+    readonly power: (
+      machine: string,
+      input: {
+        readonly actor: MachineActor;
+        readonly action: MachinePowerAction;
+        readonly confirm?: MachineConfirm | undefined;
+      },
+    ) => Effect.Effect<void, MachineError>;
     readonly vmAction: (
       machine: string,
       vm: string,
@@ -149,29 +169,32 @@ export class MachineService extends Context.Service<
         readonly confirm?: MachineConfirm | undefined;
       },
     ) => Effect.Effect<MachineStatus, MachineError>;
-    /** Over VNC when the VM has a display set up, else with `virsh screenshot`. */
-    readonly vmCapture: (
+    /**
+     * Over VNC when a display is set up, else a VM's with `virsh screenshot`. Without a VM, the
+     * machine's own desktop.
+     */
+    readonly capture: (
       machine: string,
-      vm: string,
+      vm: string | undefined,
       actor: MachineActor,
     ) => Effect.Effect<MachineScreenshot, MachineError>;
     /**
-     * Mouse and keyboard on the VM's VNC display. Coordinates are pixels of the last capture of
-     * this VM, scaled back to the screen.
+     * Mouse and keyboard on a VNC display. Coordinates are pixels of its last capture, scaled
+     * back to the screen.
      */
-    readonly vmInput: (
+    readonly input: (
       machine: string,
-      vm: string,
+      vm: string | undefined,
       input: {
         readonly actor: MachineActor;
         readonly actions: ReadonlyArray<MachineInputAction>;
         readonly capture: boolean;
       },
     ) => Effect.Effect<MachineInputResult, MachineError>;
-    /** The user's live view; agents watch through `vmCapture`. */
+    /** The user's live view; agents watch through `capture`. */
     readonly displayFrame: (input: {
       readonly machineId: string;
-      readonly vmId: string;
+      readonly vmId?: string | undefined;
       readonly viewerId: string;
       readonly after?: number | undefined;
       readonly maxEdge?: number | undefined;
@@ -179,13 +202,13 @@ export class MachineService extends Context.Service<
     /** Raw input from the viewer holding control, in screen pixels. */
     readonly displayInput: (input: {
       readonly machineId: string;
-      readonly vmId: string;
+      readonly vmId?: string | undefined;
       readonly viewerId: string;
       readonly events: ReadonlyArray<MachineDisplayInputEvent>;
     }) => Effect.Effect<void, MachineError>;
     readonly displayControl: (input: {
       readonly machineId: string;
-      readonly vmId: string;
+      readonly vmId?: string | undefined;
       readonly viewerId: string;
       readonly take: boolean;
     }) => Effect.Effect<MachineDisplayController, MachineError>;
@@ -266,10 +289,28 @@ const unreachable = (machine: MachineConfig, stderr: string) =>
     }`,
   });
 
-/** The host part of the guest's SSH address, which may be written `user@host`. */
-const guestHost = (vm: MachineVmConfig) => vm.guest?.address?.split("@").at(-1);
+/** A screen to watch or drive: a VM's, or without one the machine's own desktop. */
+interface Screen {
+  readonly machine: MachineConfig;
+  readonly vm: MachineVmConfig | undefined;
+  readonly key: string;
+  readonly label: string;
+}
 
-const displayKey = (machine: MachineConfig, vm: MachineVmConfig) => `${machine.id}/${vm.id}`;
+const screenOf = (machine: MachineConfig, vm: MachineVmConfig | undefined): Screen => ({
+  machine,
+  vm,
+  key: vm === undefined ? machine.id : `${machine.id}/${vm.id}`,
+  label: vm === undefined ? machine.label : vm.label,
+});
+
+const screenIds = ({ machine, vm }: Screen) => ({
+  machineId: machine.id,
+  ...(vm === undefined ? {} : { vmId: vm.id }),
+});
+
+const screenDisplay = ({ machine, vm }: Screen) =>
+  vm === undefined ? machine.display : vm.display;
 
 const make = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService;
@@ -321,6 +362,59 @@ const make = Effect.gen(function* () {
       ...fields,
     });
 
+  /** The guest's SSH, asking libvirt for an address the settings leave out; null without one. */
+  const guestInvocation = Effect.fn("MachineService.guestInvocation")(function* (
+    machine: MachineConfig,
+    vm: MachineVmConfig,
+  ) {
+    if (vm.guest === undefined || vm.guest.address !== undefined) {
+      return guestSsh(transport.sshCommand, machine, vm);
+    }
+    const result = yield* ssh(
+      {
+        invocation: machineSsh(machine),
+        command: guestAddressCommand(machine, vm),
+        timeoutMs: 20_000,
+        maxOutputBytes: 4096,
+      },
+      machine,
+    );
+    if (result.exitCode === 255 && isOfflineSshFailure(result.stderr)) {
+      return yield* unreachable(machine, result.stderr);
+    }
+    const address = parseGuestAddress(new TextDecoder().decode(result.stdout));
+    if (address === undefined) {
+      return yield* failed(
+        machine,
+        `libvirt knows no address for ${vm.label}. Is it running? Otherwise enter its address in Settings > Machines.`,
+      );
+    }
+    return guestSsh(transport.sshCommand, machine, vm, 10, address);
+  });
+
+  /** What a running guest says it uses, which libvirt cannot see; undefined when it does not answer. */
+  const guestResources = Effect.fn("MachineService.guestResources")(function* (
+    machine: MachineConfig,
+    vm: MachineVmConfig,
+    address: string | undefined,
+  ) {
+    const invocation = guestSsh(transport.sshCommand, machine, vm, 5, address);
+    if (invocation === null) return undefined;
+    const result = yield* ssh(
+      {
+        invocation,
+        ...(vm.guest?.os === "windows"
+          ? { command: windowsGuestCommand }
+          : { command: "sh -s", stdin: linuxGuestScript }),
+        timeoutMs: GUEST_STATUS_TIMEOUT_MS,
+        maxOutputBytes: STATUS_OUTPUT_LIMIT,
+      },
+      machine,
+    ).pipe(Effect.orElseSucceed(() => null));
+    if (result === null || result.exitCode !== 0) return undefined;
+    return parseResources(new TextDecoder().decode(result.stdout));
+  });
+
   const probe = Effect.fn("MachineService.probe")(function* (machine: MachineConfig) {
     const checkedAt = yield* Clock.currentTimeMillis;
     const result = yield* ssh(
@@ -352,12 +446,25 @@ const make = Effect.gen(function* () {
       } satisfies MachineStatus;
     }
     const parsed = parseStatusOutput(new TextDecoder().decode(result.stdout));
+    const vms = yield* Effect.forEach(
+      vmStatuses(machine, parsed.domains, parsed.libvirt.available),
+      (entry) =>
+        Effect.gen(function* () {
+          const vm = machine.vms.find((candidate) => candidate.id === entry.vmId);
+          if (vm === undefined || entry.state !== "running") return entry;
+          const inside = yield* guestResources(machine, vm, entry.address);
+          return inside === undefined || Object.keys(inside).length === 0
+            ? entry
+            : { ...entry, resources: { ...entry.resources, ...inside } };
+        }),
+      { concurrency: 4 },
+    );
     return {
       ...base,
       reachability: "online",
       host: parsed.host,
       libvirt: parsed.libvirt,
-      vms: vmStatuses(machine, parsed.domains, parsed.libvirt.available),
+      vms,
     } satisfies MachineStatus;
   });
 
@@ -388,6 +495,7 @@ const make = Effect.gen(function* () {
         id: machine.id,
         label: machine.label,
         wakeOnLan: machine.wakeOnLan !== undefined,
+        display: machine.display !== undefined,
         agentAccess: machine.agentAccess,
         vms: machine.vms.map((vm) => ({
           id: vm.id,
@@ -487,13 +595,12 @@ const make = Effect.gen(function* () {
   ) {
     const machine = yield* configured(selector, input.actor, "exec");
     const vm = input.vm === undefined ? undefined : yield* fromResult(findVm(machine, input.vm));
-    const invocation =
-      vm === undefined ? machineSsh(machine) : guestSsh(transport.sshCommand, machine, vm);
+    const invocation = vm === undefined ? machineSsh(machine) : yield* guestInvocation(machine, vm);
     if (invocation === null) {
       return yield* new MachineError({
         kind: "not-configured",
         machineId: machine.id,
-        reason: `${vm?.label ?? "This VM"} has no guest SSH address in Settings > Machines, so commands cannot run inside it.`,
+        reason: `${vm?.label ?? "This VM"} has no guest access in Settings > Machines, so commands cannot run inside it.`,
       });
     }
     yield* record(input.actor, machine, "exec", {
@@ -540,10 +647,63 @@ const make = Effect.gen(function* () {
         domain: vm.domain,
         state: states.get(vm.domain) ?? "unknown",
         ...(vm.guest === undefined ? {} : { guestOs: vm.guest.os }),
-        exec: vm.guest?.address !== undefined,
+        exec: vm.guest !== undefined,
         display: vm.display !== undefined,
       })),
     } satisfies MachineToolVmListResult;
+  });
+
+  const power = Effect.fn("MachineService.power")(function* (
+    selector: string,
+    input: {
+      readonly actor: MachineActor;
+      readonly action: MachinePowerAction;
+      readonly confirm?: MachineConfirm | undefined;
+    },
+  ) {
+    const machine = yield* configured(selector, input.actor, "power");
+    const words = input.action === "shutdown" ? "shut down" : "restart";
+    if (input.actor.kind === "agent") {
+      if (input.confirm === undefined) {
+        return yield* new MachineError({
+          kind: "declined",
+          machineId: machine.id,
+          reason: `Only the user can ${words} ${machine.label} from here; ask them to do it in DevBench.`,
+        });
+      }
+      yield* input.confirm({
+        state: `machine-${input.action}:${machine.id}`,
+        question: `An agent wants to ${words} ${machine.label} and the VMs running on it.`,
+      });
+    }
+    yield* record(input.actor, machine, `machine-${input.action}`);
+    const result = yield* ssh(
+      {
+        invocation: machineSsh(machine),
+        command: "sh -s",
+        stdin: powerScript(machine, input.action),
+        timeoutMs: POWER_TIMEOUT_MS,
+        maxOutputBytes: 16 * 1024,
+      },
+      machine,
+    );
+    const leaving = new TextDecoder().decode(result.stdout).includes(POWER_MARKER);
+    // Going down may cut the SSH connection before systemctl's answer arrives.
+    if (result.exitCode === 0 || (leaving && (result.exitCode === 255 || result.exitCode === null)))
+      return;
+    if (result.exitCode === 255 && isOfflineSshFailure(result.stderr)) {
+      return yield* unreachable(machine, result.stderr);
+    }
+    if (!leaving) {
+      return yield* failed(
+        machine,
+        `${machine.label} stays on because its VMs did not shut down in time. ${sshFailureLine(result.stderr)} Force them off or try again.`,
+      );
+    }
+    return yield* failed(
+      machine,
+      `${machine.label} did not ${words}: ${sshFailureLine(result.stderr)} Its SSH user needs sudo without a password for systemctl poweroff and systemctl reboot.`,
+    );
   });
 
   const vmAction = Effect.fn("MachineService.vmAction")(function* (
@@ -632,15 +792,13 @@ const make = Effect.gen(function* () {
     } satisfies MachineScreenshot;
   });
 
-  /** Where the VM's VNC display is, asking libvirt on the machine when the settings leave it open. */
-  const displayTarget = Effect.fn("MachineService.displayTarget")(function* (
-    machine: MachineConfig,
-    vm: MachineVmConfig,
-  ) {
-    const display = vm.display;
+  /** Where a screen's VNC display is, asking libvirt on the machine when the settings leave it open. */
+  const displayTarget = Effect.fn("MachineService.displayTarget")(function* (screen: Screen) {
+    const { machine, vm } = screen;
+    const display = screenDisplay(screen);
     if (display === undefined) {
       return yield* new VncDisplay.VncDisplayError({
-        reason: `${vm.label} has no VNC display in Settings > Machines.`,
+        reason: `${screen.label} has no VNC display in Settings > Machines.`,
       });
     }
     const password = yield* requireSettingsSecret(secrets, display.password).pipe(
@@ -649,17 +807,37 @@ const make = Effect.gen(function* () {
       ),
     );
     const invocation = machineSsh(machine);
+    if (vm === undefined || !("mode" in display)) {
+      return {
+        invocation,
+        host: display.host ?? "127.0.0.1",
+        port: display.port ?? DEFAULT_GUEST_VNC_PORT,
+        password,
+      } satisfies VncDisplay.DisplayTarget;
+    }
     if (display.mode === "guest") {
-      const host = display.host ?? guestHost(vm);
-      if (host === undefined) {
+      const port = display.port ?? DEFAULT_GUEST_VNC_PORT;
+      if (display.host !== undefined) {
+        return {
+          invocation,
+          host: display.host,
+          port,
+          password,
+        } satisfies VncDisplay.DisplayTarget;
+      }
+      // Through the guest's own SSH, so its VNC server can listen on its loopback only.
+      const guest = yield* guestInvocation(machine, vm).pipe(
+        Effect.mapError((error) => new VncDisplay.VncDisplayError({ reason: error.reason })),
+      );
+      if (guest === null) {
         return yield* new VncDisplay.VncDisplayError({
-          reason: `${vm.label}'s display is a VNC server in the guest, but neither the display nor the guest has an address in Settings > Machines.`,
+          reason: `${vm.label}'s display is a VNC server in the guest. Set up guest access or a VNC host for it in Settings > Machines.`,
         });
       }
       return {
-        invocation,
-        host,
-        port: display.port ?? DEFAULT_GUEST_VNC_PORT,
+        invocation: guest,
+        host: "127.0.0.1",
+        port,
         password,
       } satisfies VncDisplay.DisplayTarget;
     }
@@ -711,17 +889,15 @@ const make = Effect.gen(function* () {
     );
 
   const vncCapture = Effect.fn("MachineService.vncCapture")(function* (
-    machine: MachineConfig,
-    vm: MachineVmConfig,
+    screen: Screen,
     settleMs: number,
   ) {
-    const shot = yield* displays.capture(displayKey(machine, vm), displayTarget(machine, vm), {
+    const shot = yield* displays.capture(screen.key, displayTarget(screen), {
       maxEdge: MAX_SCREENSHOT_EDGE,
       settleMs,
     });
     return {
-      machineId: machine.id,
-      vmId: vm.id,
+      ...screenIds(screen),
       png: shot.png,
       width: shot.width,
       height: shot.height,
@@ -730,61 +906,74 @@ const make = Effect.gen(function* () {
     } satisfies MachineScreenshot;
   });
 
-  const remember = (machine: MachineConfig, vm: MachineVmConfig, shot: MachineScreenshot) =>
+  const remember = (screen: Screen, shot: MachineScreenshot) =>
     Effect.sync(() => {
-      captures.set(displayKey(machine, vm), {
+      captures.set(screen.key, {
         image: { width: shot.width, height: shot.height },
         screen: shot.screen,
       });
     });
 
-  const capture = Effect.fn("MachineService.capture")(function* (
-    machine: MachineConfig,
-    vm: MachineVmConfig,
-  ) {
+  const takeCapture = Effect.fn("MachineService.takeCapture")(function* (screen: Screen) {
+    const { machine, vm } = screen;
+    const overVnc = vncCapture(screen, CAPTURE_SETTLE_MS);
     const shot =
-      vm.display === undefined
-        ? yield* virshScreenshot(machine, vm)
-        : yield* vncCapture(machine, vm, CAPTURE_SETTLE_MS).pipe(
-            // VNC is the faster way; libvirt still shows the screen when the display fails.
-            Effect.catch((error) =>
-              Effect.logWarning("VNC capture failed; using virsh screenshot.", {
-                machineId: machine.id,
-                vmId: vm.id,
-                reason: error.reason,
-              }).pipe(Effect.andThen(virshScreenshot(machine, vm))),
-            ),
-          );
-    yield* remember(machine, vm, shot);
+      vm === undefined
+        ? yield* overVnc.pipe(fromDisplay(machine))
+        : vm.display === undefined
+          ? yield* virshScreenshot(machine, vm)
+          : yield* overVnc.pipe(
+              // VNC is the faster way; libvirt still shows the screen when the display fails.
+              Effect.catch((error) =>
+                Effect.logWarning("VNC capture failed; using virsh screenshot.", {
+                  machineId: machine.id,
+                  vmId: vm.id,
+                  reason: error.reason,
+                }).pipe(
+                  Effect.andThen(virshScreenshot(machine, vm)),
+                  // A VM without a QEMU screen has only the VNC error worth telling.
+                  Effect.mapError(() => failed(machine, error.reason)),
+                ),
+              ),
+            );
+    yield* remember(screen, shot);
     return shot;
   });
 
-  const vmCapture = Effect.fn("MachineService.vmCapture")(function* (
-    selector: string,
-    vmSelector: string,
-    actor: MachineActor,
+  const selectScreen = Effect.fn("MachineService.selectScreen")(function* (
+    machine: MachineConfig,
+    vm: string | undefined,
   ) {
-    const machine = yield* configured(selector, actor, "see");
-    const vm = yield* fromResult(findVm(machine, vmSelector));
-    const shot = yield* capture(machine, vm);
-    yield* record(actor, machine, "vm-screenshot", { vmId: vm.id, source: shot.source });
-    return shot;
+    return screenOf(machine, vm === undefined ? undefined : yield* fromResult(findVm(machine, vm)));
   });
 
-  const withDisplay = (machine: MachineConfig, vm: MachineVmConfig) =>
-    vm.display === undefined
+  const withDisplay = (screen: Screen) =>
+    screenDisplay(screen) === undefined
       ? Effect.fail(
           new MachineError({
             kind: "not-configured",
-            machineId: machine.id,
-            reason: `${vm.label} has no VNC display, so its mouse and keyboard cannot be driven. The user sets one up in Settings > Machines.`,
+            machineId: screen.machine.id,
+            reason: `${screen.label} has no VNC display, so its screen cannot be driven. The user sets one up in Settings > Machines.`,
           }),
         )
       : Effect.void;
 
-  const vmInput = Effect.fn("MachineService.vmInput")(function* (
+  const capture = Effect.fn("MachineService.capture")(function* (
     selector: string,
-    vmSelector: string,
+    vmSelector: string | undefined,
+    actor: MachineActor,
+  ) {
+    const machine = yield* configured(selector, actor, "see");
+    const screen = yield* selectScreen(machine, vmSelector);
+    if (screen.vm === undefined) yield* withDisplay(screen);
+    const shot = yield* takeCapture(screen);
+    yield* record(actor, machine, "screenshot", { vmId: shot.vmId, source: shot.source });
+    return shot;
+  });
+
+  const sendInput = Effect.fn("MachineService.input")(function* (
+    selector: string,
+    vmSelector: string | undefined,
     input: {
       readonly actor: MachineActor;
       readonly actions: ReadonlyArray<MachineInputAction>;
@@ -792,21 +981,21 @@ const make = Effect.gen(function* () {
     },
   ) {
     const machine = yield* configured(selector, input.actor, "control");
-    const vm = yield* fromResult(findVm(machine, vmSelector));
-    yield* withDisplay(machine, vm);
-    const key = displayKey(machine, vm);
+    const selected = yield* selectScreen(machine, vmSelector);
+    yield* withDisplay(selected);
+    const key = selected.key;
     if (input.actor.kind === "agent") {
       const now = yield* Clock.currentTimeMillis;
       if (!control.agentMayAct(key, now)) {
         return yield* new MachineError({
           kind: "declined",
           machineId: machine.id,
-          reason: `The user has taken control of ${vm.label}'s screen. Wait until they hand it back, or ask them.`,
+          reason: `The user has taken control of ${selected.label}'s screen. Wait until they hand it back, or ask them.`,
         });
       }
       control.agentActed(key, input.actor.threadId, now);
     }
-    const target = displayTarget(machine, vm);
+    const target = displayTarget(selected);
     const screen = yield* displays.screenSize(key, target).pipe(fromDisplay(machine));
     const steps = planActions(
       input.actions,
@@ -819,44 +1008,44 @@ const make = Effect.gen(function* () {
         reason: steps,
       });
     }
-    yield* record(input.actor, machine, "vm-input", {
-      vmId: vm.id,
+    yield* record(input.actor, machine, "screen-input", {
+      vmId: selected.vm?.id,
       actions: input.actions.length,
     });
     yield* displays.send(key, target, steps).pipe(fromDisplay(machine));
     if (input.actor.kind === "agent") {
       control.agentActed(key, input.actor.threadId, yield* Clock.currentTimeMillis);
     }
-    const result = { machineId: machine.id, vmId: vm.id, actions: input.actions.length };
+    const result = { ...screenIds(selected), actions: input.actions.length };
     if (!input.capture || checkAgentAccess(machine, "see", input.actor) !== undefined) {
       return result satisfies MachineInputResult;
     }
-    const shot = yield* vncCapture(machine, vm, ACTED_SETTLE_MS).pipe(fromDisplay(machine));
-    yield* remember(machine, vm, shot);
+    const shot = yield* vncCapture(selected, ACTED_SETTLE_MS).pipe(fromDisplay(machine));
+    yield* remember(selected, shot);
     return { ...result, screenshot: shot } satisfies MachineInputResult;
   });
 
   const userDisplay = Effect.fn("MachineService.userDisplay")(function* (
     machineId: string,
-    vmId: string,
+    vmId: string | undefined,
   ) {
-    const machine = yield* configured(machineId, userActor, undefined);
-    const vm = yield* fromResult(findVm(machine, vmId));
-    yield* withDisplay(machine, vm);
-    return { machine, vm, key: displayKey(machine, vm) };
+    const screen = yield* selectScreen(yield* configured(machineId, userActor, undefined), vmId);
+    yield* withDisplay(screen);
+    return screen;
   });
 
   const displayFrame = Effect.fn("MachineService.displayFrame")(function* (input: {
     readonly machineId: string;
-    readonly vmId: string;
+    readonly vmId?: string | undefined;
     readonly viewerId: string;
     readonly after?: number | undefined;
     readonly maxEdge?: number | undefined;
   }) {
-    const { machine, vm, key } = yield* userDisplay(input.machineId, input.vmId);
+    const screen = yield* userDisplay(input.machineId, input.vmId);
+    const { machine, key } = screen;
     control.renew(key, input.viewerId, yield* Clock.currentTimeMillis);
     const frame = yield* displays
-      .frame(key, displayTarget(machine, vm), {
+      .frame(key, displayTarget(screen), {
         after: input.after ?? -1,
         waitMs: input.after === undefined ? 0 : FRAME_WAIT_MS,
         maxEdge: input.maxEdge ?? DEFAULT_FRAME_EDGE,
@@ -880,16 +1069,17 @@ const make = Effect.gen(function* () {
 
   const displayInput = Effect.fn("MachineService.displayInput")(function* (input: {
     readonly machineId: string;
-    readonly vmId: string;
+    readonly vmId?: string | undefined;
     readonly viewerId: string;
     readonly events: ReadonlyArray<MachineDisplayInputEvent>;
   }) {
-    const { machine, vm, key } = yield* userDisplay(input.machineId, input.vmId);
+    const screen = yield* userDisplay(input.machineId, input.vmId);
+    const { machine, key } = screen;
     if (!control.renew(key, input.viewerId, yield* Clock.currentTimeMillis)) {
       return yield* new MachineError({
         kind: "declined",
         machineId: machine.id,
-        reason: `Take control of ${vm.label}'s screen first.`,
+        reason: `Take control of ${screen.label}'s screen first.`,
       });
     }
     const steps = input.events.flatMap((event): ReadonlyArray<InputStep> => {
@@ -897,21 +1087,22 @@ const make = Effect.gen(function* () {
       const keysym = keyKeysym(event.key);
       return keysym === null ? [] : [{ type: "key", keysym, down: event.down }];
     });
-    yield* displays.send(key, displayTarget(machine, vm), steps).pipe(fromDisplay(machine));
+    yield* displays.send(key, displayTarget(screen), steps).pipe(fromDisplay(machine));
   });
 
   const displayControl = Effect.fn("MachineService.displayControl")(function* (input: {
     readonly machineId: string;
-    readonly vmId: string;
+    readonly vmId?: string | undefined;
     readonly viewerId: string;
     readonly take: boolean;
   }) {
-    const { machine, vm, key } = yield* userDisplay(input.machineId, input.vmId);
+    const screen = yield* userDisplay(input.machineId, input.vmId);
+    const { machine, key } = screen;
     const now = yield* Clock.currentTimeMillis;
     if (input.take) control.take(key, input.viewerId, now);
     else control.release(key, input.viewerId);
     yield* record(userActor, machine, input.take ? "display-take" : "display-release", {
-      vmId: vm.id,
+      vmId: screen.vm?.id,
     });
     return control.controller(key, now);
   });
@@ -923,9 +1114,10 @@ const make = Effect.gen(function* () {
     wake,
     exec,
     vmList,
+    power,
     vmAction,
-    vmCapture,
-    vmInput,
+    capture,
+    input: sendInput,
     displayFrame,
     displayInput,
     displayControl,

@@ -2162,6 +2162,7 @@ export const layerWsRpc = (
                         modelSelection: input.modelSelection,
                         runtimeMode: input.runtimeMode,
                         interactionMode: input.interactionMode,
+                        ...(input.workOn === undefined ? {} : { workOn: input.workOn }),
                         workspaceStrategy,
                         ...(input.initialMessage === undefined
                           ? {}
@@ -3427,6 +3428,11 @@ export const layerWsRpc = (
           machines.wake(input.machineId, {
             actor: MachineService.userActor,
             waitSecs: input.waitSecs ?? 0,
+          }),
+        [WS_METHODS.machinesPower]: (input) =>
+          machines.power(input.machineId, {
+            actor: MachineService.userActor,
+            action: input.action,
           }),
         [WS_METHODS.machinesVmAction]: (input) =>
           machines.vmAction(input.machineId, input.vmId, {

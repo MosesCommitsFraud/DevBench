@@ -81,6 +81,58 @@ describe("status output", () => {
     ]);
   });
 
+  it("reads CPU, GPU and each VM's use and address", () => {
+    const parsed = parseStatusOutput(
+      [
+        "virsh|ok",
+        "vm|win11|running",
+        "vm|lab|shut off",
+        "addr|win11|192.0.2.20",
+        "addr|lab|-oProxyCommand=x",
+        "nvidia|NVIDIA RTX, 12, 1024, 8192, 41.6",
+        "amdgpu|7|100|200",
+        "domtime|0|1000000000",
+        "dom|0|Domain: 'win11'",
+        "dom|0|cpu.time=500000000",
+        "cpu|16|3.5",
+        "domtime|1|2000000000",
+        "dom|1|Domain: 'win11'",
+        "dom|1|cpu.time=1500000000",
+        "dom|1|vcpu.current=4",
+        "dom|1|balloon.current=2048",
+        "dom|1|balloon.usable=1024",
+      ].join("\n"),
+    );
+    expect(parsed.host).toMatchObject({
+      cpuCount: 16,
+      cpuPercent: 3.5,
+      gpus: [
+        {
+          name: "NVIDIA RTX",
+          percent: 12,
+          memoryUsedBytes: 1024 * 1024 * 1024,
+          memoryTotalBytes: 8192 * 1024 * 1024,
+          temperatureC: 42,
+        },
+        { name: "AMD GPU", percent: 7, memoryUsedBytes: 100, memoryTotalBytes: 200 },
+      ],
+    });
+    expect(parsed.domains).toEqual([
+      {
+        domain: "win11",
+        state: "running",
+        address: "192.0.2.20",
+        resources: {
+          cpuCount: 4,
+          cpuPercent: 25,
+          memoryTotalBytes: 2048 * 1024,
+          memoryAvailableBytes: 1024 * 1024,
+        },
+      },
+      { domain: "lab", state: "shut-off" },
+    ]);
+  });
+
   it("says why libvirt is unavailable and leaves out what the host did not report", () => {
     expect(parseStatusOutput("virsh|missing\n")).toEqual({
       host: { hostname: "", os: "", uptimeSecs: 0 },

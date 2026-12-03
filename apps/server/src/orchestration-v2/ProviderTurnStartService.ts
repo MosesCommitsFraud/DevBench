@@ -23,6 +23,7 @@ import {
   RunAttemptId,
   NodeId,
   ThreadId,
+  type ThreadWorkOn,
 } from "@devbench/contracts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -47,6 +48,7 @@ import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
+import { workOnNote } from "../machine/workOnNote.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
   makeRestoreMissingWorktree,
@@ -424,6 +426,7 @@ export const layer: Layer.Layer<
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const projects = yield* ProjectService.ProjectService;
+    const serverSettings = yield* ServerSettings.ServerSettingsService;
     const setupScripts = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
     const providerAuth = yield* ProviderAuthService.ProviderAuthService;
     const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
@@ -433,6 +436,15 @@ export const layer: Layer.Layer<
     const restoreMissingWorktree = yield* makeRestoreMissingWorktree;
     const worktreeRestore = yield* ThreadWorktreeRestore;
     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
+
+    // Settings are read only for a thread that chose a machine, so a failed read leaves other turns alone.
+    const workOnText = (workOn: ThreadWorkOn | null | undefined) =>
+      workOn === undefined
+        ? Effect.succeed(null)
+        : serverSettings.getSettings.pipe(
+            Effect.map((settings) => workOnNote(workOn, settings.machines)),
+            Effect.orElseSucceed(() => workOnNote(workOn, [])),
+          );
 
     // Build draining callbacks outside startup scope so they cannot retain full thread history.
     const makeRunControls = (input: {
@@ -1353,10 +1365,13 @@ export const layer: Layer.Layer<
         session.providerSession.capabilities.turns.supportsNativeGoals === true;
       const goalCommand = goalDriver && parseGoalCommand(providerMessage) !== null;
       // Part of the user text, so every way a turn starts carries it, after the user's own words.
+      const ownWords = goalCommand || isProviderCommand(providerMessage) || messageText === "";
+      const workOn = ownWords ? null : yield* workOnText(projection.thread.workOn);
+      const placedText = workOn === null ? messageText : `${messageText}\n\n${workOn}`;
       const userText =
         run.outputSchema === undefined || goalCommand || isProviderCommand(providerMessage)
-          ? messageText
-          : `${messageText}\n\n${outputInstructions(run.outputSchema)}`;
+          ? placedText
+          : `${placedText}\n\n${outputInstructions(run.outputSchema)}`;
       // The provider turn marks cancellation work delivered; restart continuations use their own text or resume natively.
       const noteContinuation = isRestartNoteContinuation(
         run,

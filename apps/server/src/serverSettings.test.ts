@@ -2209,11 +2209,39 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         "cloudSpeechCredentials.openrouter",
         "easDeviceHosts.[].accessToken",
         "simlockDeviceHosts.[].agentToken",
+        "machines.[].display.password",
         "machines.[].vms.[].display.password",
         "usageLimitSources.*.managementKey",
         "textGenerators.*.apiKey",
       ]);
     }),
+  );
+
+  it.effect("keeps a machine's desktop password secret and drops it when the desktop moves", () =>
+    Effect.gen(function* () {
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const machine = (port: number, password: SettingsSecretValue) => ({
+        id: "server",
+        label: "Server",
+        ssh: { target: "admin@192.0.2.10" },
+        display: { port, password },
+        vms: [],
+        agentAccess: { see: false, exec: false, power: false, control: false },
+      });
+      const saved = yield* service.updateSettings({ machines: [machine(5901, "desk-pass")] });
+      assert.equal(saved.machines[0]?.display?.password, "desk-pass");
+      assert.notInclude(yield* fs.readFileString(config.settingsPath), "desk-pass");
+      const redacted = ServerSettingsModule.redactServerSettingsForClient(saved, {
+        secretReferences: true,
+      }).machines[0]!.display!.password;
+      assert.notEqual(redacted, "desk-pass");
+      const kept = yield* service.updateSettings({ machines: [machine(5901, redacted)] });
+      assert.equal(kept.machines[0]?.display?.password, "desk-pass");
+      const moved = yield* service.updateSettings({ machines: [machine(5902, redacted)] });
+      assert.equal(moved.machines[0]?.display?.password, "");
+    }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
   );
 
   it.effect("keeps a VM's VNC password in the secret store and sends it only to its display", () =>

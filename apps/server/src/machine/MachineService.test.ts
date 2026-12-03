@@ -36,7 +36,12 @@ const STATUS = "host|server\nos|Ubuntu\nup|60\nvirsh|ok\nvm|win11|running\n";
 const PPM = new Uint8Array([...new TextEncoder().encode("P6 1 1 255\n"), 1, 2, 3]);
 
 /** Answers each ssh run by what it asks for, and remembers every call it got. */
-const makeTransport = (options: { readonly online?: () => boolean } = {}) => {
+const makeTransport = (
+  options: {
+    readonly online?: () => boolean;
+    readonly answer?: (command: string, stdin: string) => Partial<MachineTransport.SshRunResult>;
+  } = {},
+) => {
   const calls: Array<{ readonly destination: string; readonly command: string }> = [];
   const packets: Array<string> = [];
   const transport = MachineTransport.MachineTransport.of({
@@ -56,7 +61,14 @@ const makeTransport = (options: { readonly online?: () => boolean } = {}) => {
         const stdout = input.command.includes("screenshot")
           ? PPM
           : new TextEncoder().encode(input.command === "sh -s" ? STATUS : "done\n");
-        return { exitCode: 0, stdout, stderr: "", stdoutTruncated: false, stderrTruncated: false };
+        return {
+          exitCode: 0,
+          stdout,
+          stderr: "",
+          stdoutTruncated: false,
+          stderrTruncated: false,
+          ...options.answer?.(input.command, input.stdin ?? ""),
+        };
       }),
     tunnel: () => Effect.die("The tests use a fake VNC display."),
     sendWakePacket: (target) => Effect.sync(() => void packets.push(target.address)),
@@ -128,11 +140,11 @@ type Operation = (
 const OPERATIONS: ReadonlyArray<readonly [string, keyof MachineAgentAccess, Operation]> = [
   ["status", "see", (m) => m.status("server", agent)],
   ["vm list", "see", (m) => m.vmList("server", agent)],
-  ["vm screenshot", "see", (m) => m.vmCapture("server", "win", agent)],
+  ["vm screenshot", "see", (m) => m.capture("server", "win", agent)],
   [
     "vm act",
     "control",
-    (m) => m.vmInput("server", "win", { actor: agent, actions: [click], capture: false }),
+    (m) => m.input("server", "win", { actor: agent, actions: [click], capture: false }),
   ],
   ["exec", "exec", (m) => m.exec("server", { actor: agent, command: "uptime", timeoutSecs: 5 })],
   [
@@ -141,6 +153,11 @@ const OPERATIONS: ReadonlyArray<readonly [string, keyof MachineAgentAccess, Oper
     (m) => m.exec("server", { actor: agent, command: "ver", vm: "win", timeoutSecs: 5 }),
   ],
   ["wake", "power", (m) => m.wake("server", { actor: agent, waitSecs: 0 })],
+  [
+    "machine shutdown",
+    "power",
+    (m) => m.power("server", { actor: agent, action: "shutdown", confirm: () => Effect.void }),
+  ],
   ["vm start", "power", (m) => m.vmAction("server", "win", { actor: agent, action: "start" })],
 ];
 
@@ -234,6 +251,93 @@ describe("MachineService agent permissions", () => {
   );
 });
 
+const power = (answer: Partial<MachineTransport.SshRunResult>) =>
+  run(
+    [machine({})],
+    (m) => m.power("server", { actor: MachineService.userActor, action: "shutdown" }),
+    makeTransport({
+      answer: (_command, stdin) => (stdin.includes("systemctl poweroff") ? answer : {}),
+    }),
+  );
+const leaving = new TextEncoder().encode("devbench-power-now\n");
+
+describe("MachineService.power", () => {
+  it.effect("asks the user before an agent powers a machine", () =>
+    Effect.gen(function* () {
+      const transport = makeTransport();
+      const error = yield* Effect.flip(
+        run(
+          [machine({ power: true })],
+          (m) => m.power("server", { actor: agent, action: "reboot" }),
+          transport,
+        ),
+      );
+      expect(error.kind).toBe("declined");
+      expect(transport.calls).toEqual([]);
+    }),
+  );
+
+  it.effect("counts the connection going down with the machine as done", () =>
+    power({ exitCode: 255, stdout: leaving, stderr: "Connection to server closed." }),
+  );
+
+  it.effect("says when a VM keeps the machine on, and when sudo is missing", () =>
+    Effect.gen(function* () {
+      const kept = yield* Effect.flip(
+        power({ exitCode: 7, stdout: new Uint8Array(), stderr: "Still running: win11" }),
+      );
+      expect(kept.reason).toContain("stays on");
+      expect(kept.reason).toContain("win11");
+      const refused = yield* Effect.flip(
+        power({ exitCode: 1, stdout: leaving, stderr: "Interactive authentication required." }),
+      );
+      expect(refused.reason).toContain("sudo");
+    }),
+  );
+});
+
+describe("MachineService guests", () => {
+  const base = machine({ exec: true, see: true });
+  const unaddressed: MachineConfig = {
+    ...base,
+    vms: [{ ...base.vms[0]!, guest: { os: "windows" }, display: { mode: "guest", password: "" } }],
+  };
+
+  it.effect("asks libvirt for a guest's address when the settings have none", () =>
+    Effect.gen(function* () {
+      const transport = makeTransport({
+        answer: (command) =>
+          command.includes("domifaddr") ? { stdout: new TextEncoder().encode("192.0.2.77\n") } : {},
+      });
+      yield* run(
+        [unaddressed],
+        (m) => m.exec("server", { actor: agent, command: "ver", vm: "win", timeoutSecs: 5 }),
+        transport,
+      );
+      expect(transport.calls.at(-1)).toEqual({ destination: "192.0.2.77", command: "ver" });
+
+      const none = yield* Effect.flip(
+        run([unaddressed], (m) =>
+          m.exec("server", { actor: agent, command: "ver", vm: "win", timeoutSecs: 5 }),
+        ),
+      );
+      expect(none.reason).toContain("no address");
+    }),
+  );
+
+  it.effect("captures the machine's own desktop only when one is set up", () =>
+    Effect.gen(function* () {
+      const missing = yield* Effect.flip(run([base], (m) => m.capture("server", undefined, agent)));
+      expect(missing.kind).toBe("not-configured");
+      const shot = yield* run([{ ...base, display: { port: 5901, password: "" } }], (m) =>
+        m.capture("server", undefined, agent),
+      );
+      expect(shot.vmId).toBeUndefined();
+      expect(shot.source).toBe("vnc");
+    }),
+  );
+});
+
 const declinedError = new MachineError({ kind: "declined", reason: "No." });
 
 describe("MachineService.wake", () => {
@@ -276,7 +380,7 @@ describe("MachineService screen", () => {
       const vnc = makeTransport();
       const shot = yield* run(
         [machine({ see: true })],
-        (m) => m.vmCapture("server", "win", agent),
+        (m) => m.capture("server", "win", agent),
         vnc,
       );
       expect(shot.source).toBe("vnc");
@@ -285,7 +389,7 @@ describe("MachineService screen", () => {
       const fallback = makeTransport();
       const fallen = yield* run(
         [machine({ see: true })],
-        (m) => m.vmCapture("server", "win", agent),
+        (m) => m.capture("server", "win", agent),
         fallback,
         makeDisplay({ fail: "The VNC server did not accept the password." }),
       );
@@ -297,11 +401,11 @@ describe("MachineService screen", () => {
       const { display: _, ...noDisplay } = plain.vms[0]!;
       const without = { ...plain, vms: [noDisplay] };
       const virsh = makeTransport();
-      const shotWithout = yield* run([without], (m) => m.vmCapture("server", "win", agent), virsh);
+      const shotWithout = yield* run([without], (m) => m.capture("server", "win", agent), virsh);
       expect(shotWithout.source).toBe("libvirt");
       const error = yield* Effect.flip(
         run([without], (m) =>
-          m.vmInput("server", "win", { actor: agent, actions: [click], capture: true }),
+          m.input("server", "win", { actor: agent, actions: [click], capture: true }),
         ),
       );
       expect(error.kind).toBe("not-configured");
@@ -315,10 +419,10 @@ describe("MachineService screen", () => {
         [machine({ see: true, control: true })],
         (m) =>
           m
-            .vmCapture("server", "win", agent)
+            .capture("server", "win", agent)
             .pipe(
               Effect.andThen(
-                m.vmInput("server", "win", { actor: agent, actions: [click], capture: true }),
+                m.input("server", "win", { actor: agent, actions: [click], capture: true }),
               ),
             ),
         makeTransport(),
@@ -334,7 +438,7 @@ describe("MachineService screen", () => {
   it.effect("returns no screenshot after acting unless agents may also see the machine", () =>
     Effect.gen(function* () {
       const result = yield* run([machine({ control: true })], (m) =>
-        m.vmInput("server", "win", { actor: agent, actions: [click], capture: true }),
+        m.input("server", "win", { actor: agent, actions: [click], capture: true }),
       );
       expect(result.actions).toBe(1);
       expect(result.screenshot).toBeUndefined();
@@ -360,7 +464,7 @@ describe("MachineService screen", () => {
                 viewerId: "viewer-1",
               });
               const blocked = yield* Effect.flip(
-                m.vmInput("server", "win", { actor: agent, actions: [click], capture: false }),
+                m.input("server", "win", { actor: agent, actions: [click], capture: false }),
               );
               expect(blocked.kind).toBe("declined");
               expect(blocked.reason).toContain("taken control");
@@ -377,7 +481,7 @@ describe("MachineService screen", () => {
                 { type: "key", keysym: 0xff0d, down: true },
               ]);
               expect(yield* m.displayControl({ ...target, take: false })).toEqual({ kind: "none" });
-              yield* m.vmInput("server", "win", { actor: agent, actions: [click], capture: false });
+              yield* m.input("server", "win", { actor: agent, actions: [click], capture: false });
               const frame = yield* m.displayFrame({ ...target, after: 0 });
               expect(frame.controller).toEqual({ kind: "agent", threadId: "thread-1" });
             }),

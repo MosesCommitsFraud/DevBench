@@ -28,6 +28,7 @@ import {
   type RuntimeRequestId,
   type ThreadId,
   type ThreadToolOverrides,
+  type ThreadWorkOn,
   type ThreadEnvMode,
   type UploadChatAttachment,
 } from "@devbench/contracts";
@@ -175,6 +176,10 @@ export interface SetThreadToolOverridesInput extends ThreadCommandInput {
   readonly toolOverrides: ThreadToolOverrides;
 }
 
+export interface SetThreadWorkOnInput extends ThreadCommandInput {
+  readonly workOn: ThreadWorkOn | null;
+}
+
 interface StartThreadBootstrap {
   readonly createThread?: {
     readonly projectId: ProjectId;
@@ -185,6 +190,7 @@ interface StartThreadBootstrap {
     readonly branch: string | null;
     readonly worktreePath: string | null;
     readonly createdAt: string;
+    readonly workOn?: ThreadWorkOn;
   };
   readonly prepareWorktree?: {
     readonly requireWorktree?: boolean;
@@ -774,6 +780,18 @@ export const setThreadToolOverrides = Effect.fn("EnvironmentCommands.setThreadTo
     });
   },
 );
+
+export const setThreadWorkOn = Effect.fn("EnvironmentCommands.setThreadWorkOn")(function* (
+  input: SetThreadWorkOnInput,
+) {
+  return yield* dispatch({
+    type: "thread.work-on.set",
+    commandId: yield* allocateCommandId(input),
+    threadId: input.threadId,
+    workOn: input.workOn,
+  });
+});
+
 // Servers without native resume dispatch command.text verbatim; newer ones clear
 // it when manualContinuationOfRunId is set.
 const MANUAL_CONTINUATION_FALLBACK_TEXT = "Continue where you left off.";
@@ -835,6 +853,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
       modelSelection: input.modelSelection ?? thread.modelSelection,
       runtimeMode: input.runtimeMode,
       interactionMode: input.interactionMode,
+      ...(bootstrap?.workOn === undefined ? {} : { workOn: bootstrap.workOn }),
       workspaceStrategy,
       initialMessage: {
         messageId: input.message.messageId,

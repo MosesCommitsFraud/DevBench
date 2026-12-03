@@ -49,7 +49,7 @@ export type RightPanelSurface =
   | { id: `browser:${string}`; kind: "preview"; resourceId: string }
   | { id: "browser:new"; kind: "preview"; resourceId: null }
   | { id: "device" | `device:${string}`; kind: "device"; target?: DeviceTabTarget; title?: string }
-  /** A VM's screen, from the machines of `environmentId`. */
+  /** The screen of a machine or VM, from the machines of `environmentId`. */
   | MachineSurface
   | {
       id: `terminal:${string}`;
@@ -119,8 +119,9 @@ export type ThreadSurface = { id: `thread:${string}`; kind: "thread"; threadId: 
 export interface MachineDisplayTarget {
   environmentId: string;
   machineId: string;
-  vmId: string;
-  /** The VM's name when the tab opened. */
+  /** Null for the machine's own desktop. */
+  vmId: string | null;
+  /** Its name when the tab opened. */
   title: string;
 }
 
@@ -128,7 +129,7 @@ export type MachineSurface = MachineDisplayTarget & { id: `machine:${string}`; k
 
 function machineSurface(target: MachineDisplayTarget): MachineSurface {
   return {
-    id: `machine:${encodeURIComponent(target.environmentId)}:${encodeURIComponent(target.machineId)}:${encodeURIComponent(target.vmId)}`,
+    id: `machine:${encodeURIComponent(target.environmentId)}:${encodeURIComponent(target.machineId)}:${encodeURIComponent(target.vmId ?? "")}`,
     kind: "machine",
     environmentId: target.environmentId,
     machineId: target.machineId,
@@ -142,7 +143,7 @@ export function decodeMachineSurface(surface: object): MachineSurface | null {
   const { environmentId, machineId, vmId, title } = surface as Record<string, unknown>;
   return typeof environmentId === "string" &&
     typeof machineId === "string" &&
-    typeof vmId === "string" &&
+    (typeof vmId === "string" || vmId === null) &&
     typeof title === "string"
     ? machineSurface({ environmentId, machineId, vmId, title })
     : null;

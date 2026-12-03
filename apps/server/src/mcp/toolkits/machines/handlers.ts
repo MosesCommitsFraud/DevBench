@@ -81,6 +81,18 @@ const handlers = {
       });
     }),
   ),
+  machine_power: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const actor = yield* agent;
+      const machines = yield* MachineService.MachineService;
+      yield* machines.power(input.machineId, {
+        actor,
+        action: input.action,
+        confirm: confirmWithUser,
+      });
+      return { machineId: input.machineId, action: input.action };
+    }),
+  ),
   machine_exec: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
       const actor = yield* agent;
@@ -115,22 +127,26 @@ const handlers = {
     Effect.gen(function* () {
       const actor = yield* agent;
       const machines = yield* MachineService.MachineService;
-      const shot = yield* machines.vmCapture(input.machineId, input.vmId, actor);
-      return { machineId: shot.machineId, vmId: shot.vmId, screenshot: imageOf(shot) };
+      const shot = yield* machines.capture(input.machineId, input.vmId, actor);
+      return {
+        machineId: shot.machineId,
+        ...(shot.vmId === undefined ? {} : { vmId: shot.vmId }),
+        screenshot: imageOf(shot),
+      };
     }),
   ),
   vm_act: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
       const actor = yield* agent;
       const machines = yield* MachineService.MachineService;
-      const result = yield* machines.vmInput(input.machineId, input.vmId, {
+      const result = yield* machines.input(input.machineId, input.vmId, {
         actor,
         actions: input.actions,
         capture: input.screenshot ?? true,
       });
       return {
         machineId: result.machineId,
-        vmId: result.vmId,
+        ...(result.vmId === undefined ? {} : { vmId: result.vmId }),
         actions: result.actions,
         ...(result.screenshot === undefined ? {} : { screenshot: imageOf(result.screenshot) }),
       };
