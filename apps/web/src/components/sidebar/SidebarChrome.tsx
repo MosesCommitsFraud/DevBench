@@ -15,7 +15,7 @@ import {
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { cn } from "../../lib/utils";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
-import { DevBenchColorMark, DevBenchMark } from "../DevBenchMark";
+import { DevBenchColorMark } from "../DevBenchMark";
 import {
   resolveEnvironmentIdentificationPillLabel,
   resolveSidebarStageBackdropVariant,
@@ -65,7 +65,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   return (
     <div
       className={cn(
-        "relative flex h-[var(--workspace-topbar-height)] shrink-0 flex-row items-center",
+        "relative flex h-[var(--workspace-topbar-height)] shrink-0 flex-row items-center gap-2 pr-3",
         isDesktopApp && "drag-region",
       )}
     >
@@ -77,33 +77,18 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
           aria-label={gt("Toggle main sidebar")}
         />
       </div>
-      {/* Equal side columns center the brand; they hold their controls' width in a narrow sidebar. */}
-      <div
-        className={cn(
-          "hidden min-w-[var(--workspace-titlebar-content-left)] flex-1 pl-3 md:block",
-          // As wide as the history buttons, so the brand stays centered at the minimum width.
-          isDesktopApp &&
-            !pillLabel &&
-            "min-w-[max(var(--workspace-titlebar-content-left),calc(2*var(--workspace-titlebar-control-size)+0.75rem))]",
-          pillLabel && "shrink-[999] basis-31",
-        )}
-      />
-      <SidebarBrand onBackdrop={backdropVariant !== null} />
-      <div
-        className={cn(
-          "relative z-10 flex h-8 flex-1 flex-row-reverse flex-wrap content-start items-center gap-x-1 overflow-hidden py-0.5 pr-3",
-          pillLabel && "md:basis-31",
-          isDesktopApp && "md:min-w-[calc(2*var(--workspace-titlebar-control-size)+0.75rem)]",
-        )}
-      >
-        {isDesktopApp ? (
-          <div className="hidden shrink-0 items-center md:flex">
-            <HistoryNavigationButton direction="back" onBackdrop={backdropVariant !== null} />
-            <HistoryNavigationButton direction="forward" onBackdrop={backdropVariant !== null} />
-          </div>
-        ) : null}
+      <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">
+        <div className="flex shrink-0 items-center gap-2">
+          <SidebarBrand onBackdrop={backdropVariant !== null} />
+          {isDesktopApp ? (
+            <div className="hidden items-center md:flex">
+              <HistoryNavigationButton direction="back" onBackdrop={backdropVariant !== null} />
+              <HistoryNavigationButton direction="forward" onBackdrop={backdropVariant !== null} />
+            </div>
+          ) : null}
+        </div>
         {pillLabel ? (
-          <div className="flex h-7 items-center">
+          <div className="ml-1 flex h-7 items-center">
             <Badge data-environment-identification="pill" size="sm" variant="secondary">
               {pillLabel}
             </Badge>
@@ -133,14 +118,7 @@ export function SidebarBrandWidthProbe({
       className="pointer-events-none invisible fixed top-0 left-0 flex w-max border-r border-transparent pr-3"
       ref={observeWidth}
     >
-      <div
-        className={cn(
-          "flex",
-          isDesktopApp
-            ? "ml-[max(var(--workspace-titlebar-content-left),calc(2*var(--workspace-titlebar-control-size)+0.75rem))]"
-            : "ml-[var(--workspace-titlebar-content-left)]",
-        )}
-      >
+      <div className="ml-[var(--workspace-titlebar-content-left)] flex gap-2">
         <SidebarBrandMark onBackdrop={false} />
         {isDesktopApp ? (
           <div className="w-[calc(2*var(--workspace-titlebar-control-size))]" />
@@ -200,7 +178,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
     <Link
       aria-label={gt("DevBench home")}
       className={cn(
-        "relative z-10 hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex",
+        "relative z-10 ml-[var(--workspace-titlebar-content-left)] hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex",
         onBackdrop ? "text-white" : "text-foreground",
       )}
       to="/"
@@ -212,16 +190,12 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
 
 function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
   return (
-    <span className="inline-flex min-w-0 items-center gap-2 text-sm font-medium tracking-tight">
-      {onBackdrop ? (
-        <DevBenchMark aria-hidden className="h-4.5 w-auto shrink-0" />
-      ) : (
-        <DevBenchColorMark aria-hidden className="h-4.5 w-auto shrink-0" />
-      )}
+    <span className="inline-flex min-w-0 items-center gap-1 text-sm font-medium tracking-tight">
+      <DevBenchColorMark aria-hidden className="h-[1.1cap] w-auto shrink-0 translate-y-[0.025em]" />
       <span
         className={cn(
           "truncate [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1",
-          onBackdrop ? "text-white/70" : "text-foreground",
+          onBackdrop ? "text-white/70" : "text-muted-foreground",
         )}
       >
         {"DevBench"}
