@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import "~/fonts/openmono/openmono.css";
 import "~/index.css";
-import { applyAppearanceFontVariables } from "./appearanceFonts";
+import {
+  applyAppearanceFontVariables,
+  DEFAULT_CODE_FONT_STACK,
+  resolveDefaultFamilyLabel,
+} from "./appearanceFonts";
 
 function renderedFontSize(style: (probe: HTMLElement) => void): string {
   const probe = document.createElement("div");
@@ -86,6 +91,18 @@ describe("applyAppearanceFontVariables", () => {
     } finally {
       if (style === null) root.removeAttribute("style");
       else root.setAttribute("style", style);
+    }
+  });
+});
+
+describe("default code font", () => {
+  it("is the bundled OpenMono, named before and after it loads", async () => {
+    expect(resolveDefaultFamilyLabel(DEFAULT_CODE_FONT_STACK)).toBe("OpenMono");
+    const token = getComputedStyle(document.documentElement).getPropertyValue("--font-mono");
+    expect(token.trim()).toMatch(/^"?OpenMono"?,/);
+    for (const variant of ["normal 400", "italic 400", "normal 700", "italic 700"]) {
+      const faces = await document.fonts.load(`${variant} 16px OpenMono`);
+      expect(faces.map((face) => face.status)).toEqual(["loaded"]);
     }
   });
 });
