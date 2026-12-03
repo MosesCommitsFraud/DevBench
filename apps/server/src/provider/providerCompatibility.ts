@@ -123,6 +123,41 @@ export function brokenRuntimeError(input: {
     : new ProviderSetupError({ instanceId: input.instanceId, operation: "runtime", detail });
 }
 
+/** Why one-click update cannot reach a supported version, and what the user can do instead. */
+function manualUpdateGuidance(
+  snapshot: ServerProvider,
+  advisory: ServerProviderCompatibilityAdvisory,
+  latestStatus: ServerProviderCompatibilityAdvisory["status"] | undefined,
+): string | null {
+  const versions = snapshot.versionAdvisory;
+  if (!advisory.message || !versions) return null;
+  if (advisory.recommendedVersion && versions.canInstallVersion) return null;
+  if (
+    snapshot.driver === "opencode" &&
+    advisory.status === "graceful" &&
+    snapshot.version &&
+    satisfiesSemverRange(snapshot.version, "<2.0.0")
+  ) {
+    const reason =
+      "OpenCode 2 is a separate package and converts the shared database on first run, so DevBench does not switch to it for you.";
+    const npm = /^npm install -g ((?:--prefix (?:'(?:[^']|'')*'|\S+) )?)/.exec(
+      versions.updateCommand ?? "",
+    );
+    return npm
+      ? `${reason} To switch, close OpenCode and run npm uninstall -g ${npm[1]}opencode-ai, then npm install -g ${npm[1]}--allow-scripts=@opencode/cli @opencode/cli@latest`
+      : `${reason} To switch, replace OpenCode 1 using the tool that installed it.`;
+  }
+  if (!versions.canUpdate) {
+    return (
+      versions.message ??
+      "DevBench cannot update this installation. Update it with the app or tool that installed it."
+    );
+  }
+  return versions.status === "current" && latestStatus !== "supported"
+    ? `This installer has no newer version than ${versions.latestVersion}.`
+    : null;
+}
+
 export function applyProviderCompatibility(
   snapshot: ServerProvider,
   policies: ReadonlyArray<ProviderCompatibilityPolicy> | undefined,
@@ -142,6 +177,7 @@ export function applyProviderCompatibility(
     updateCommand?.startsWith("brew upgrade ") &&
     (advisory?.status === "unsupported" || advisory?.status === "broken") &&
     (latestAdvisory?.status === "unsupported" || latestAdvisory?.status === "broken");
+  const guidance = advisory && manualUpdateGuidance(snapshot, advisory, latestAdvisory?.status);
   return advisory
     ? {
         ...base,
@@ -149,7 +185,9 @@ export function applyProviderCompatibility(
           ...advisory,
           message: needsHomebrewRefresh
             ? `${advisory.message} Homebrew's local package metadata may be stale. Run brew update && ${updateCommand} on this environment's host, then refresh provider status.`
-            : advisory.message,
+            : guidance
+              ? `${advisory.message} ${guidance}`
+              : advisory.message,
           ...(latestAdvisory ? { latestVersionStatus: latestAdvisory.status } : {}),
         },
       }

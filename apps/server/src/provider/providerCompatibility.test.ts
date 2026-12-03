@@ -57,6 +57,60 @@ const provider: ServerProvider = {
 };
 
 describe("provider compatibility", () => {
+  it("says how to reach a supported version when one-click update cannot", () => {
+    const policies = decodeCompatibilityPolicies(bundledManifest.compatibility);
+    const advisory = {
+      status: "current" as const,
+      currentVersion: "1.18.35",
+      latestVersion: "1.18.35",
+      updateCommand:
+        "npm install -g --prefix 'C:/My Tools/npm' --allow-scripts=opencode-ai opencode-ai@latest",
+      canUpdate: true,
+      checkedAt: provider.checkedAt,
+      message: null,
+    };
+    const messageOf = (change: Partial<ServerProvider>) =>
+      applyProviderCompatibility({ ...provider, ...change }, policies, []).compatibilityAdvisory
+        ?.message;
+    const opencode = ProviderDriverKind.make("opencode");
+    const viaNpm = messageOf({ driver: opencode, version: "1.18.35", versionAdvisory: advisory });
+    assert.include(viaNpm, "npm uninstall -g --prefix 'C:/My Tools/npm' opencode-ai, then");
+    assert.include(
+      viaNpm,
+      "npm install -g --prefix 'C:/My Tools/npm' --allow-scripts=@opencode/cli @opencode/cli@latest",
+    );
+    const viaCurl = messageOf({
+      driver: opencode,
+      version: "1.18.35",
+      versionAdvisory: { ...advisory, updateCommand: "opencode upgrade --method curl" },
+    });
+    assert.include(viaCurl, "using the tool that installed it");
+    assert.notInclude(viaCurl, "npm");
+
+    const claude = ProviderDriverKind.make("claudeAgent");
+    const behind = {
+      ...advisory,
+      status: "behind_latest" as const,
+      currentVersion: "2.1.200",
+      latestVersion: "2.1.335",
+      updateCommand: null,
+      canUpdate: false,
+      message: "DevBench runs a manual install.",
+    };
+    assert.include(
+      messageOf({ driver: claude, version: "2.1.200", versionAdvisory: behind }),
+      behind.message,
+    );
+    assert.notInclude(
+      messageOf({
+        driver: claude,
+        version: "2.1.200",
+        versionAdvisory: { ...behind, canUpdate: true },
+      }),
+      behind.message,
+    );
+  });
+
   it("keeps releases before V2 on the OpenCode 1 policy they shipped with", () => {
     // Older builds fetch main's manifest; their V1 orchestrator cannot drive OpenCode 2.
     const opencode = ProviderDriverKind.make("opencode");
