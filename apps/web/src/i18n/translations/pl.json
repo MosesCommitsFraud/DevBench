@@ -3033,7 +3033,6 @@
   "da13069e7a3a8ffd": "Rozwiń kompozytor",
   "d3356b4524173b25": "Włącz dostawcę w Ustawieniach",
   "3d3f30f1a1c4fc52": "Zapytaj o cokolwiek...",
-  "305d6d72f1220d98": "Znajdowanie pull requesta...",
   "cf855794f7b8ddb5": "Przeszukiwanie umiejętności obszaru roboczego...",
   "e159e35b83a86404": "Przeszukiwanie plików obszaru roboczego...",
   "c347652bd889e70f": "Wiadomość do {title}",
@@ -4455,8 +4454,6 @@
   "ea4a21a729045dd9": "Uruchom umiejętność dostawcy",
   "e5dadf75ce39439d": "Pull requesty nie są dostępne dla tego projektu.",
   "070d53fb250e2e10": "Nie udało się odczytać pull requestów dla tego projektu.",
-  "49ff70bd86ad6554": "Żaden pull request nie pasuje do {query}.",
-  "df212af6691e3607": "Nie znaleziono pull requestów w tym repozytorium.",
   "3fd6afd30a7c5f7e": "Nie udało się wznowić wątku.",
   "911a6569f6186971": "Adnotacja dołączona do wersji roboczej",
   "c7f1a1feb620ef35": "Wysyłanie jest teraz niedostępne. Zakończ bieżącą akcję i wyślij.",
@@ -11900,5 +11897,14 @@
   "afdf5b78e1c57335": "Dokończone wątki",
   "c175f0780c869bc8": "Nie udało się przeszukać wiadomości.",
   "b145934c65a6994f": "Tutaj pojawią się dokończone wątki.",
-  "3fe9728594a7340c": "Wyczyść filtry"
+  "3fe9728594a7340c": "Wyczyść filtry",
+  "9b9ba4cb98100257": "Pokaż pull requesty obok czatu",
+  "dd8ec95ca8f5d034": "Pokaż zgłoszenia obok czatu",
+  "0b65f2ca0727b467": "Zgłoszenia",
+  "87b103ba31ea7b20": "Wyszukiwanie zgłoszeń i pull requestów...",
+  "a7303d20d4fcfabf": "Zgłoszenia i pull requesty",
+  "f62e209e4b92acc7": "Żadne zgłoszenie ani pull request nie pasuje do {query}.",
+  "852fc82e24d84e5d": "Nie znaleziono zgłoszeń ani pull requestów w tym projekcie.",
+  "2ab9aa7d05d6c337": "Pull requesty nie są dostępne dla tego projektu.",
+  "1747f0748c1b263f": "Brak pull requestów przy tych filtrach."
 }

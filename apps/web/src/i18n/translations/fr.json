@@ -3034,7 +3034,6 @@
   "da13069e7a3a8ffd": "Agrandir la zone de saisie",
   "d3356b4524173b25": "Activez un fournisseur dans les Paramètres",
   "3d3f30f1a1c4fc52": "Demandez ce que vous voulez...",
-  "305d6d72f1220d98": "Recherche de la pull request...",
   "cf855794f7b8ddb5": "Recherche des skills de l’espace de travail...",
   "e159e35b83a86404": "Recherche des fichiers de l’espace de travail...",
   "c347652bd889e70f": "Message à {title}",
@@ -4491,8 +4490,6 @@
   "ea4a21a729045dd9": "Exécuter un skill du fournisseur",
   "e5dadf75ce39439d": "Les pull requests ne sont pas disponibles pour ce projet.",
   "070d53fb250e2e10": "Impossible de lire les pull requests de ce projet.",
-  "49ff70bd86ad6554": "Aucune pull request ne correspond à {query}.",
-  "df212af6691e3607": "Aucune pull request trouvée dans ce dépôt.",
   "3fd6afd30a7c5f7e": "Impossible de reprendre le fil.",
   "911a6569f6186971": "Annotation jointe au brouillon",
   "c7f1a1feb620ef35": "L’envoi est indisponible pour le moment. Terminez l’action en cours, puis envoyez.",
@@ -11893,5 +11890,14 @@
   "afdf5b78e1c57335": "Fils clos",
   "c175f0780c869bc8": "Impossible de rechercher dans les messages.",
   "b145934c65a6994f": "Les fils que vous clôturez apparaissent ici.",
-  "3fe9728594a7340c": "Effacer les filtres"
+  "3fe9728594a7340c": "Effacer les filtres",
+  "9b9ba4cb98100257": "Afficher les pull requests à côté du chat",
+  "dd8ec95ca8f5d034": "Afficher les issues à côté du chat",
+  "0b65f2ca0727b467": "Tickets",
+  "87b103ba31ea7b20": "Recherche des issues et des pull requests...",
+  "a7303d20d4fcfabf": "Issues et pull requests",
+  "f62e209e4b92acc7": "Aucune issue ou pull request ne correspond à {query}.",
+  "852fc82e24d84e5d": "Aucune issue ou pull request trouvée dans ce projet.",
+  "2ab9aa7d05d6c337": "Les pull requests ne sont pas disponibles pour ce projet.",
+  "1747f0748c1b263f": "Aucune pull request avec ces filtres."
 }

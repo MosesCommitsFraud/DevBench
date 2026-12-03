@@ -111,6 +111,8 @@ describe("RightPanelTabs", () => {
           onAddFiles={noop}
           onAddPullRequest={noop}
           onAddPullRequests={noop}
+          onAddPullRequestList={noop}
+          onAddIssueList={noop}
           onAddDevice={noop}
           browserAvailable={false}
           terminalAvailable
@@ -118,6 +120,8 @@ describe("RightPanelTabs", () => {
           filesAvailable={false}
           pullRequestAvailable={false}
           pullRequestsAvailable={false}
+          pullRequestListAvailable={false}
+          issueListAvailable={false}
           deviceAvailable={false}
         >
           {null}
@@ -184,6 +188,8 @@ function panel(activeSurface: RightPanelSurface) {
     onAddFiles: noop,
     onAddPullRequest: noop,
     onAddPullRequests: noop,
+    onAddPullRequestList: noop,
+    onAddIssueList: noop,
     onAddDevice: noop,
     browserAvailable: true,
     terminalAvailable: true,
@@ -191,6 +197,8 @@ function panel(activeSurface: RightPanelSurface) {
     filesAvailable: true,
     pullRequestAvailable: true,
     pullRequestsAvailable: true,
+    pullRequestListAvailable: true,
+    issueListAvailable: true,
     deviceAvailable: true,
     children: (
       <div data-testid="surface-content">
@@ -365,6 +373,8 @@ describe("add surface launcher", () => {
         filesAvailable={false}
         pullRequestAvailable={false}
         pullRequestsAvailable={false}
+        pullRequestListAvailable={false}
+        issueListAvailable={false}
         deviceAvailable={false}
         onAddSideChat={() => {}}
         sideChatAvailable={sideChatAvailable}

@@ -7,6 +7,7 @@ import {
 import {
   type EnvironmentId,
   type EnvironmentMachineKind,
+  type IssueListEntry,
   type ProjectEntry,
   type ProviderDriverKind,
   type ProviderInstanceId,
@@ -36,6 +37,7 @@ import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ComposerBanner } from "./ComposerBanner";
+import { issueStatePresentation } from "../issue/issuePresentation";
 import { resolvePullRequestState } from "../pullRequest/pullRequestPresentation";
 
 export type ComposerCommandItem =
@@ -75,6 +77,13 @@ export type ComposerCommandItem =
       id: string;
       type: "pull-request";
       pullRequest: PullRequestContextMetadata;
+      label: string;
+      description: string;
+    }
+  | {
+      id: string;
+      type: "issue";
+      issue: IssueListEntry;
       label: string;
       description: string;
     }
@@ -196,7 +205,7 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
                 ? props.triggerKind === "skill" || props.triggerKind === "slash-command"
                   ? gt("Searching workspace skills...")
                   : props.triggerKind === "pull-request"
-                    ? gt("Finding pull request...")
+                    ? gt("Finding issues and pull requests...")
                     : gt("Searching workspace files...")
                 : (props.emptyStateText ??
                   (props.triggerKind === "skill"
@@ -229,6 +238,8 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
     props.triggerKind === "slash-command" && props.item.type === "skill" ? props.item.skill : null;
   const pullRequestPresentation =
     props.item.type === "pull-request" ? resolvePullRequestState(props.item.pullRequest, m) : null;
+  const issuePresentation =
+    props.item.type === "issue" ? issueStatePresentation(props.item.issue.state) : null;
   const descriptionRef = useRef<HTMLSpanElement>(null);
   const [descriptionTruncated, setDescriptionTruncated] = useState(false);
   // oxlint-disable-next-line devbench/no-unreasoned-state-sync -- measures the rendered description so only cut-off text gets a tooltip
@@ -290,6 +301,13 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
           className={cn("size-4 shrink-0", pullRequestPresentation.toneClassName)}
         />
       ) : null}
+      {issuePresentation ? (
+        <issuePresentation.Icon
+          role="img"
+          aria-label={issuePresentation.label}
+          className={cn("size-4 shrink-0", issuePresentation.toneClassName)}
+        />
+      ) : null}
       <span className="flex min-w-0 flex-1 items-center gap-2">
         <span className="min-w-0 max-w-[45%] shrink-0 truncate font-sans text-xs font-medium">
           {isSlashSkill ? (
@@ -333,7 +351,7 @@ export function composerSuggestionOptionId(listId: string, itemId: string): stri
 
 const LISTBOX_LABEL_BY_TRIGGER: Record<ComposerTriggerKind, string> = {
   path: msg("Files and folders"),
-  "pull-request": msg("Pull requests"),
+  "pull-request": msg("Issues and pull requests"),
   "slash-command": msg("Commands"),
   skill: msg("Skills"),
 };

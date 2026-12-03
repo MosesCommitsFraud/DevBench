@@ -167,6 +167,8 @@ export interface RightPanelTabsProps {
   onAddFiles: () => void;
   onAddPullRequest: () => void;
   onAddPullRequests: () => void;
+  onAddPullRequestList: () => void;
+  onAddIssueList: () => void;
   onAddDevice: () => void;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
@@ -176,6 +178,8 @@ export interface RightPanelTabsProps {
   filesAvailable: boolean;
   pullRequestAvailable: boolean;
   pullRequestsAvailable: boolean;
+  pullRequestListAvailable: boolean;
+  issueListAvailable: boolean;
   deviceAvailable: boolean;
   sideChatAvailable?: boolean;
   /** Overrides the default reason while side chats are available but cannot start. */
@@ -205,6 +209,8 @@ const SURFACE_DISABLED_REASONS = {
   diff: msg("Diff is only available for server threads in Git repositories."),
   pullRequest: msg("This thread's branch has no pull request yet."),
   pullRequests: msg("This thread has no linked items."),
+  pullRequestList: msg("Available when a project is open."),
+  issueList: msg("Available when a project is open."),
   device: msg("Devices are only available from a thread."),
   sideChat: msg("Side chats start after the first message."),
 } as const;
@@ -230,6 +236,8 @@ const SURFACE_UNAVAILABLE_HINTS = {
   diff: msg("Available for Git repositories."),
   pullRequest: msg("No pull request on this branch yet."),
   pullRequests: msg("No linked items available."),
+  pullRequestList: msg("Available when a project is open."),
+  issueList: msg("Available when a project is open."),
   device: msg("Available from a thread."),
   sideChat: msg("Available after the first message."),
 } as const;
@@ -322,6 +330,8 @@ function RightPanelEmptyState(props: {
   onAddFiles: () => void;
   onAddPullRequest: () => void;
   onAddPullRequests: () => void;
+  onAddPullRequestList: () => void;
+  onAddIssueList: () => void;
   onAddDevice: () => void;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
@@ -331,6 +341,8 @@ function RightPanelEmptyState(props: {
   filesAvailable: boolean;
   pullRequestAvailable: boolean;
   pullRequestsAvailable: boolean;
+  pullRequestListAvailable: boolean;
+  issueListAvailable: boolean;
   deviceAvailable: boolean;
   sideChatAvailable: boolean;
   sideChatDisabledReason: string | null;
@@ -387,6 +399,22 @@ function RightPanelEmptyState(props: {
       available: props.pullRequestsAvailable,
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.pullRequests),
       onClick: props.onAddPullRequests,
+    },
+    {
+      label: msg("Pull requests"),
+      icon: PullRequestGlyph.pullRequest,
+      shortcut: "R",
+      available: props.pullRequestListAvailable,
+      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.pullRequestList),
+      onClick: props.onAddPullRequestList,
+    },
+    {
+      label: msg("Issues", { $context: "page title, list of issues" }),
+      icon: CircleDotIcon,
+      shortcut: "I",
+      available: props.issueListAvailable,
+      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.issueList),
+      onClick: props.onAddIssueList,
     },
     {
       label: msg("Device"),
@@ -597,6 +625,10 @@ function surfaceTitle(
       return `#${surface.number}`;
     case "pull-requests":
       return resolve(msg("Linked items"));
+    case "pull-request-list":
+      return resolve(msg("Pull requests"));
+    case "issue-list":
+      return resolve(msg("Issues", { $context: "page title, list of issues" }));
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
@@ -685,6 +717,10 @@ function SurfaceIcon({
       );
     case "pull-requests":
       return <PullRequestGlyph.link className="size-3 shrink-0" />;
+    case "pull-request-list":
+      return <PullRequestGlyph.pullRequest className="size-3 shrink-0" />;
+    case "issue-list":
+      return <CircleDotIcon className="size-3 shrink-0" />;
     case "issue":
       return <IssueSurfaceIcon surface={surface} environmentId={environmentId} />;
     case "thread":
@@ -1234,6 +1270,22 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       onClick: props.onAddPullRequests,
     },
     {
+      label: msg("Pull requests"),
+      icon: PullRequestGlyph.pullRequest,
+      shortcut: "R",
+      available: props.pullRequestListAvailable,
+      disabledReason: messages(SURFACE_DISABLED_REASONS.pullRequestList),
+      onClick: props.onAddPullRequestList,
+    },
+    {
+      label: msg("Issues", { $context: "page title, list of issues" }),
+      icon: CircleDotIcon,
+      shortcut: "I",
+      available: props.issueListAvailable,
+      disabledReason: messages(SURFACE_DISABLED_REASONS.issueList),
+      onClick: props.onAddIssueList,
+    },
+    {
       label: msg("Device"),
       icon: Smartphone,
       shortcut: "M",
@@ -1711,6 +1763,8 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             onAddFiles={props.onAddFiles}
             onAddPullRequest={props.onAddPullRequest}
             onAddPullRequests={props.onAddPullRequests}
+            onAddPullRequestList={props.onAddPullRequestList}
+            onAddIssueList={props.onAddIssueList}
             onAddDevice={props.onAddDevice}
             onAddSideChat={props.onAddSideChat}
             browserAvailable={props.browserAvailable}
@@ -1719,6 +1773,8 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             filesAvailable={props.filesAvailable}
             pullRequestAvailable={props.pullRequestAvailable}
             pullRequestsAvailable={props.pullRequestsAvailable}
+            pullRequestListAvailable={props.pullRequestListAvailable}
+            issueListAvailable={props.issueListAvailable}
             deviceAvailable={props.deviceAvailable}
             sideChatAvailable={props.sideChatAvailable === true}
             sideChatDisabledReason={props.sideChatDisabledReason ?? null}

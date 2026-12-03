@@ -19,7 +19,6 @@ import type {
   IssueListCursors,
   IssueListInput,
   IssueListSort,
-  IssueListState,
   IssueTrackerKind,
   IssueTrackerSummary,
   ProjectId,
@@ -29,9 +28,7 @@ import {
   ArrowDownUpIcon,
   AtSignIcon,
   CalendarArrowDownIcon,
-  CircleCheckIcon,
   ClockIcon,
-  LayersIcon,
   PenLineIcon,
   Plug2Icon,
   PlusIcon,
@@ -75,6 +72,7 @@ import {
 } from "~/components/pullRequest/PullRequestListFilters";
 import { m, type MessageResolver } from "~/i18n/messages";
 import { resolveFilterOptions } from "../pullRequest/pullRequestListOptions";
+import { ISSUE_STATE_TABS } from "./issueListOptions";
 import { IssueFiltersMenu } from "./IssueListFilterPickers";
 import { issueFilterProjects, issueListTargets, issueProjectKeys } from "./issuesSearch.logic";
 import { ISSUE_SAVED_VIEWS } from "./issueSavedViews";
@@ -130,12 +128,6 @@ export interface IssuesSearch extends IssueListPreferences {
   readonly scope?: string | undefined;
   readonly key?: string | undefined;
 }
-
-const STATE_TABS = [
-  { value: "open", label: msg("Open", { $context: "issue state" }), Icon: IssueGlyph.issue },
-  { value: "closed", label: msg("Closed", { $context: "issue state" }), Icon: CircleCheckIcon },
-  { value: "all", label: msg("All", { $context: "issue filter" }), Icon: LayersIcon },
-] as const satisfies ReadonlyArray<PullRequestFilterOption<IssueListState>>;
 
 const INVOLVEMENT_TABS = [
   { value: "all", label: msg("Everyone", { $context: "issue filter" }), Icon: UsersIcon },
@@ -790,7 +782,7 @@ export function IssuesPage() {
                 />
                 <IssueFiltersMenu
                   state={search.status}
-                  stateOptions={resolveFilterOptions(STATE_TABS, resolve)}
+                  stateOptions={resolveFilterOptions(ISSUE_STATE_TABS, resolve)}
                   onState={(status) => updateSearch({ status })}
                   involvement={search.who}
                   involvementOptions={resolveFilterOptions(INVOLVEMENT_TABS, resolve)}
@@ -920,6 +912,8 @@ export function IssuesPage() {
             onAddFiles={() => undefined}
             onAddPullRequest={() => undefined}
             onAddPullRequests={() => undefined}
+            onAddPullRequestList={() => undefined}
+            onAddIssueList={() => undefined}
             onAddDevice={() => undefined}
             browserAvailable={false}
             terminalAvailable={false}
@@ -927,6 +921,8 @@ export function IssuesPage() {
             filesAvailable={false}
             pullRequestAvailable={false}
             pullRequestsAvailable={false}
+            pullRequestListAvailable={false}
+            issueListAvailable={false}
             deviceAvailable={false}
           >
             <PullRequestMarkdownPanelContext value={rightPanelRef}>
