@@ -9,7 +9,8 @@ export const CLI_RELEASE_CHECKSUMS_FILE = "SHA256SUMS";
 export const CLI_RELEASE_BASE_URL_ENV = "DEVBENCH_RELEASE_BASE_URL";
 
 // Keep archive keys aligned with the SSH runner's host check in packages/ssh/src/tunnel.ts and
-// scripts/install.sh. release.yml publishes linux-x64 and darwin-arm64 (docs/operations/03_release.md).
+// scripts/install.sh. release.yml publishes linux-x64 and darwin-arm64 only
+// (docs/operations/03_release.md).
 // Node single-executables do not support darwin-x64 and segfault at startup.
 const CLI_ARCHIVE_PLATFORM_KEYS = [
   "darwin-arm64",
