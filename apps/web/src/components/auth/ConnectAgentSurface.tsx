@@ -351,7 +351,7 @@ function McpConsent({
             />
             <p className="text-xs text-muted-foreground">
               <T>
-                Get one from Use DevBench in another app (MCP), Settings → Sharing & access, or{" "}
+                Get one from Use DevBench in another app (MCP), Settings → Remote access, or{" "}
                 <code>devbench auth pairing create</code> on this machine.
               </T>
             </p>

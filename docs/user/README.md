@@ -57,7 +57,7 @@ DevBench is an open-source control plane for coding agents. It gives the coding 
 ### Workspace tools & media
 
 - [Built-in browser](./browser.md) — Preview tabs, profiles, viewports, recordings, and agent browser access.
-- [Devices](./devices.md) — Live iOS Simulators, Android Emulators, physical Android devices, SSH device hosts, and Simlock pools.
+- [Devices](./devices.md) — Live iOS Simulators, Android Emulators, physical Android devices, and SSH device hosts.
 - [Machines](./machines.md) — Wake a home server, see its status and VMs, and let agents run commands and take VM screenshots there.
 - [Visual replies and MCP apps](./html-renders.md) — Inline HTML charts/diagrams/mockups and interactive MCP Apps.
 - [Prompt links](./prompt-links.md) — Shareable prefilled draft links and thread links.
@@ -67,7 +67,7 @@ DevBench is an open-source control plane for coding agents. It gives the coding 
 - [Settings and project overrides](./project-settings.md) — Scope inheritance, pinning/archiving projects, and worktree cleanup.
 - [Project configuration (`devbench.json`) and actions](./devbench-json.md) — Checked-in repo config, setup/dev/settle scripts, and schema reference.
 - [Projects with several repositories](./multi-repo-projects.md) — Multi-repo folders, external folders, submodules, and custom worktree layouts.
-- [Workflows](./workflows.md) — Durable multi-stage TypeScript workflows (Labs) with schedules, webhooks, and approvals.
+- [Workflows](./workflows.md) — Durable multi-stage TypeScript workflows with schedules, webhooks, and approvals.
 - [Text generation models](./text-generation.md) — Fast/cheap API models for titles, commits, and PR descriptions.
 - [MCP servers and skills](./tools.md) — Adding MCP servers to agent sessions and hiding skills, in `settings.json`.
 - [Appearance and themes](./appearance.md) — Built-in themes, custom palettes/CSS, background images, LaTeX math, and environment themes.
@@ -100,7 +100,7 @@ DevBench is an open-source control plane for coding agents. It gives the coding 
 - [Running DevBench in the background](./background-service.md) — Background user service, `service.env`, Linux OOM protection, and `devbench doctor`.
 - [Updating DevBench](./updating.md) — Updating desktop, servers, providers, Stable/Nightly tracks, and restart continuation.
 - [Usage and limits](./usage.md) — Token/cost tracking, custom model pricing, pooled subscription quotas, CLIProxyAPI hubs, and HTTP quota sources.
-- [Maintenance, power, and diagnostics](./diagnostics.md) — Background activity profiles, keep awake, Diagnostics UI, and `devbench trace`.
+- [Background activity, power, and diagnostics](./diagnostics.md) — Background activity profiles, keep awake, Diagnostics UI, and `devbench trace`.
 - [CLI reference (`devbench`)](./cli.md) — Complete overview of `devbench` subcommands.
 - [Managed policy](./managed-policy.md) — Machine-wide enterprise configuration via JSON, macOS profiles, and Windows GPO/registry.
 - [Open source licenses](./open-source-licenses.md) — Viewing third-party license notices in the app.

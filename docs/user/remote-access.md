@@ -4,7 +4,7 @@ Drive DevBench from a browser or another desktop app while your agents run on a 
 
 ## Pair over a LAN or private network
 
-- **Desktop host**: Enable **Settings → Sharing & access → Network access** (restarts the desktop app's server) and create a one-time pairing link.
+- **Desktop host**: Enable **Settings → Remote access → Network access** (restarts the desktop app's server) and create a one-time pairing link.
 - **CLI host**: Run `devbench up --lan` (background service) or `devbench serve --lan` (foreground), then run `devbench pair` to generate a QR code / pairing URL (`devbench://pair` opens directly in the desktop app).
 - **Browsers**: Open the pairing URL in a browser to use the host's own web app. Features that need a secure context (such as OAuth sign-ins) require HTTPS, for example [Tailscale HTTPS](#tailscale-https).
 - **Session lifetime**: Paired devices stay signed in while active; sessions unused for 30 days must re-pair.
@@ -17,7 +17,7 @@ A host can have multiple routes (LAN, Tailscale, VPN, public URL, SSH). DevBench
 
 Join both devices to a tailnet with [MagicDNS and HTTPS certificates](https://tailscale.com/docs/how-to/set-up-https-certificates) enabled (on Linux, grant [operator permission](https://tailscale.com/docs/reference/troubleshooting/linux/linux-operator-permission)).
 
-- **Desktop**: Enable **Settings → Sharing & access → Tailscale HTTPS**.
+- **Desktop**: Enable **Settings → Remote access → Tailscale HTTPS**.
 - **CLI**: Run `devbench serve --tailscale-serve` or `devbench pair --tailscale` (use `--tailscale-serve-port` if 443 is taken; remove with `tailscale serve --https=443 --set-path=/ off`).
 
 ### Balance new threads across machines
@@ -30,7 +30,7 @@ In the desktop app, open **Settings → Environments → Add environment → SSH
 
 - Provider CLIs must be on a non-interactive login shell's `PATH` (check with `ssh user@example.com 'sh -lc "command -v claude codex"'`).
 - For 2FA/Duo hosts on macOS/Linux, enable SSH `ControlMaster` in `~/.ssh/config` and open a terminal SSH session first.
-- Revoke unused SSH sessions in **Settings → Sharing & access** or `devbench auth session revoke <id>`.
+- Revoke unused SSH sessions in **Settings → Remote access** or `devbench auth session revoke <id>`.
 
 ## Browser on a remote environment
 
@@ -54,9 +54,9 @@ This installs an AppArmor profile for Chrome's sandbox plus missing libraries an
 
 Link two DevBench machines (beta) so agents on one can launch, message, delegate to, and manage threads on the other.
 
-1. Enable **Settings → Labs → Linked environments** on **both** machines (or `"linkedEnvironmentsEnabled": true` in `userdata/settings.json`).
+1. Enable **Settings → Remote access → Linked environments** on **both** machines (or `"linkedEnvironmentsEnabled": true` in `userdata/settings.json`).
 2. On the source machine, open **Settings → Environments → Linked environments → Link** (or drag from one machine's `+` to another on the Environments map, or run `devbench environment link <address> --pairing-code <code> --access <mode>`). Use **Link several…** or `--from <file>` for batch linking.
-3. Links are one-way (tick **Also link … back** for two-way) and do not chain. Links expire after 30 days of inactivity and can be revoked in **Settings → Sharing & access** or **Forget**.
+3. Links are one-way (tick **Also link … back** for two-way) and do not chain. Links expire after 30 days of inactivity and can be revoked in **Settings → Remote access** or **Forget**.
 
 - **Access boundary**: Agents never get more permissions on the target than the link's access level or their own thread mode. Below Full access, linked agents can only modify threads they started and skip project setup scripts.
 - **Delegation**: Agents can target a linked machine with `delegate_task`, or ask you to link an unlinked machine via an in-thread approval card.
@@ -81,7 +81,7 @@ Over a link with less than full access, the thread arrives limited the way that 
 
 ## Manage or revoke access
 
-Manage pairing links and active client sessions in **Settings → Sharing & access** or via `devbench auth --help`.
+Manage pairing links and active client sessions in **Settings → Remote access** or via `devbench auth --help`.
 
 - **Scoped tokens**: Pass `--scope <scope>` (repeatable) to `devbench pair`, `devbench auth pairing create`, or `devbench auth session issue` to restrict permissions (e.g. `orchestration:read`, `source-control:write`, `filesystem:read`, `filesystem:write`, `terminal:operate`). Re-pair with a fresh link to change an existing client's scopes.
 - Treat pairing URLs and codes as passwords—never paste them into logs or screenshots.

@@ -18,7 +18,6 @@ import {
   UsageLimitSourceConfig,
   UsageLimitSourceId,
   type SettingsSecretValue,
-  type SimlockDeviceHostConfig,
 } from "@devbench/contracts";
 import { createModelSelection } from "@devbench/shared/model";
 import { assert, it } from "@effect/vitest";
@@ -1833,10 +1832,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           provider: SecretProviderId.make("personal"),
           reference: "op://Private/Expo/token",
         };
-        const simlockReference = {
-          provider: SecretProviderId.make("personal"),
-          reference: "op://Private/Simlock/token",
-        };
         const antigravityReference = {
           provider: SecretProviderId.make("personal"),
           reference: "op://Private/Gemini/key",
@@ -1884,17 +1879,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
               maxConcurrentSessions: 2,
             },
           ],
-          simlockDeviceHosts: [
-            {
-              kind: "simlock",
-              id: "pool",
-              label: "Device pool",
-              gatewayUrl: "https://simlock.test:4700",
-              agentToken: simlockReference,
-              maxLeases: 2,
-              maxLeaseMinutes: 60,
-            },
-          ],
           providerInstances: {
             [antigravity]: {
               driver: ProviderDriverKind.make("antigravity"),
@@ -1927,7 +1911,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         );
         assert.equal(legacy.textGenerators[router]?.apiKey, SECRET_REDACTED);
         assert.equal(legacy.easDeviceHosts[0]?.accessToken, SECRET_REDACTED);
-        assert.equal(legacy.simlockDeviceHosts[0]?.agentToken, SECRET_REDACTED);
         const configOf = (settings: ServerSettings, id: ProviderInstanceId) =>
           settings.providerInstances[id]?.config as Record<string, unknown> | undefined;
         assert.equal(configOf(legacy, antigravity)?.apiKey, SECRET_REDACTED);
@@ -1937,7 +1920,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           usageLimitSources: legacy.usageLimitSources,
           textGenerators: legacy.textGenerators,
           easDeviceHosts: legacy.easDeviceHosts,
-          simlockDeviceHosts: legacy.simlockDeviceHosts,
           providerInstances: legacy.providerInstances,
         });
         assert.deepEqual(echoed.sourceControlHosts.bitbucket?.accessToken, reference);
@@ -1949,28 +1931,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         assert.equal(echoed.usageLimitSources[quota]?.kind, "http");
         assert.deepEqual(echoed.textGenerators[router]?.apiKey, usageReference);
         assert.deepEqual(echoed.easDeviceHosts[0]?.accessToken, easReference);
-        assert.deepEqual(echoed.simlockDeviceHosts[0]?.agentToken, simlockReference);
         assert.deepEqual(configOf(echoed, antigravity)?.apiKey, antigravityReference);
         assert.deepEqual(configOf(echoed, openCode)?.serverPassword, openCodeReference);
         assert.isTrue(Option.isSome(yield* stored("github", "tokens", "ghe.acme.test")));
-        // A saved token goes only to the gateway it was saved for, however it is echoed.
-        const moved = (agentToken: SimlockDeviceHostConfig["agentToken"]) =>
-          serverSettings.updateSettings({
-            simlockDeviceHosts: [
-              {
-                ...echoed.simlockDeviceHosts[0]!,
-                gatewayUrl: "https://elsewhere.test",
-                agentToken,
-              },
-            ],
-          });
-        assert.equal((yield* moved(SECRET_REDACTED)).simlockDeviceHosts[0]?.agentToken, "");
-        yield* serverSettings.updateSettings({ simlockDeviceHosts: echoed.simlockDeviceHosts });
-        assert.equal((yield* moved(simlockReference)).simlockDeviceHosts[0]?.agentToken, "");
-        assert.equal(
-          (yield* moved("typed-token")).simlockDeviceHosts[0]?.agentToken,
-          "typed-token",
-        );
       }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
   );
 
@@ -2191,7 +2154,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       // Shipped clients decode these as strings. Each must be covered by the older-client case above.
       assert.deepEqual(strictSecretReferencePaths(ServerSettings.ast), [
         "easDeviceHosts.[].accessToken",
-        "simlockDeviceHosts.[].agentToken",
         "machines.[].display.password",
         "machines.[].vms.[].display.password",
         "usageLimitSources.*.managementKey",

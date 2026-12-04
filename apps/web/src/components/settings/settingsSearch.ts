@@ -35,8 +35,6 @@ export type SettingsPath =
   | "/settings/connections"
   | "/settings/access"
   | "/settings/secrets"
-  | "/settings/maintenance"
-  | "/settings/labs"
   | "/settings/about"
   | "/settings/archived";
 
@@ -67,7 +65,6 @@ export interface SettingsSearchItem {
   readonly primaryEnvironmentOnly?: boolean;
   readonly wslAvailableOnly?: boolean;
   readonly peerLinksOnly?: boolean;
-  readonly fastWorktreeCheckoutOnly?: boolean;
   readonly textGeneratorsOnly?: boolean;
   readonly secondary?: boolean;
   readonly requiresThreadAutoSettlement?: boolean;
@@ -81,7 +78,6 @@ export interface SettingsSearchAvailability {
   readonly isWslSettingsRowVisible: boolean;
   readonly hasThreadAutoSettlement: boolean;
   readonly hasPeerLinkHost?: boolean;
-  readonly hasFastWorktreeCheckoutEnvironment?: boolean;
   /** An environment without a provider allow-list, which hides text generators. */
   readonly hasTextGeneratorsEnvironment?: boolean;
   readonly hasPrimaryEnvironment?: boolean;
@@ -104,10 +100,8 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/source-control": msg("Source control & issues"),
   "/settings/worktrees": msg("Worktrees"),
   "/settings/connections": msg("Environments"),
-  "/settings/access": msg("Sharing & access"),
+  "/settings/access": msg("Remote access"),
   "/settings/secrets": msg("Secrets"),
-  "/settings/maintenance": msg("Maintenance"),
-  "/settings/labs": msg("Labs"),
   "/settings/about": msg("About"),
   "/settings/archived": msg("Archive"),
 };
@@ -118,7 +112,7 @@ export const SETTINGS_NAV_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/source-control": msg("Source control & issues", {
     $context: "settings navigation item",
   }),
-  "/settings/access": msg("Sharing & access", { $context: "settings navigation item" }),
+  "/settings/access": msg("Remote access", { $context: "settings navigation item" }),
 };
 
 type SettingsNavGroup = {
@@ -161,7 +155,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   {
     heading: msg("More"),
     headingHidden: true,
-    paths: ["/settings/maintenance", "/settings/labs", "/settings/about", "/settings/archived"],
+    paths: ["/settings/about", "/settings/archived"],
   },
 ];
 
@@ -256,7 +250,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "storage-delete-now",
     title: msg("Delete now"),
-    to: "/settings/maintenance",
+    to: "/settings/worktrees",
     scope: "environment-defaults",
     searchTerms: [msg("storage cleanup run now results report removed kept failed")],
   },
@@ -282,7 +276,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "storage-artifacts",
     title: msg("Artifacts and logs"),
-    to: "/settings/maintenance",
+    to: "/settings/worktrees",
     scope: "environment-defaults",
     searchTerms: [
       msg(
@@ -512,13 +506,13 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "boring-sidebar",
     title: msg("Boring sidebar (group by project)"),
-    to: "/settings/labs",
+    to: "/settings/general",
     searchTerms: [msg("beta folders project tree classic sidebar")],
   },
   {
     id: "boring-sidebar-multiline",
     title: msg("Two-line folder rows"),
-    to: "/settings/labs",
+    to: "/settings/general",
     // Shown inside the boring sidebar row only while it is on, so search lands on the parent.
     targetId: "boring-sidebar",
     searchTerms: [msg("beta boring sidebar folder rows multiline branch pull request details")],
@@ -557,43 +551,26 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "linked-environments-beta",
     title: msg("Linked environments"),
-    to: "/settings/labs",
-    scope: "environment",
+    to: "/settings/access",
     searchTerms: [msg("beta link another machine vps peer agents work there delegate")],
   },
   {
     id: "workflows-beta",
     title: msg("Workflows"),
-    to: "/settings/labs",
+    to: "/settings/threads",
     scope: "environment",
     searchTerms: [msg("beta workflow durable runs automation steps schedule webhook folder")],
   },
   {
     id: "workflow-skipped-runs",
     title: msg("Skipped runs kept"),
-    to: "/settings/labs",
+    to: "/settings/threads",
     // Shown only while workflows are on, so search lands on the switch that turns them on.
     targetId: "workflows-beta",
     scope: "environment",
     searchTerms: [msg("workflow history retention delete old skipped runs webhook")],
   },
-  {
-    id: "simlock-hosts",
-    title: msg("Simlock device hosts (alpha)"),
-    to: "/settings/labs",
-    scope: "environment",
-    searchTerms: [
-      msg("beta alpha simlock callstack simulator emulator ios android pool lease gateway"),
-    ],
-  },
-  {
-    id: "worktree-fast-checkout",
-    title: msg("Fast worktree checkout"),
-    to: "/settings/labs",
-    scope: "environment",
-    fastWorktreeCheckoutOnly: true,
-    searchTerms: [msg("beta fast worktree checkout clone apfs copy-on-write cache macos speed")],
-  },
+
   {
     id: "auto-settle-inactive-threads",
     title: msg("Auto-settle inactive threads"),
@@ -733,7 +710,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "provider-update-checks",
     title: msg("Provider update checks"),
-    to: "/settings/maintenance",
+    to: "/settings/providers",
     searchTerms: [
       msg("installed cli versions newer available codex claude cursor grok fx kiro opencode"),
     ],
@@ -742,7 +719,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "continue-threads-after-server-update",
     title: msg("Continue threads after restarts"),
-    to: "/settings/maintenance",
+    to: "/settings/threads",
     scope: "project-defaults",
     searchTerms: [
       msg(
@@ -753,14 +730,14 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "keep-awake-while-agents-work",
     title: msg("Keep awake while agents work"),
-    to: "/settings/maintenance",
+    to: "/settings/threads",
     scope: "environment-defaults",
     searchTerms: [msg("caffeinate sleep prevent stay awake power laptop lid inhibit")],
   },
   {
     id: "background-activity",
     title: msg("Background activity"),
-    to: "/settings/maintenance",
+    to: "/settings/threads",
     scope: "environment-defaults",
     searchTerms: [
       msg(
@@ -878,7 +855,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "diagnostics",
     title: msg("Diagnostics"),
-    to: "/settings/maintenance",
+    to: "/settings/about",
     searchTerms: [
       msg("logs traces processes resource history failures spans cpu memory"),
       msg("Live Processes"),
@@ -968,7 +945,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/devices",
     searchTerms: [
       msg(
-        "device hosts ssh remote mac mini identity key connection eas expo cloud simlock pool gateway local simulators",
+        "device hosts ssh remote mac mini identity key connection eas expo cloud local simulators",
       ),
     ],
   },
@@ -1096,7 +1073,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "git-fetch-interval",
     title: msg("Git fetch interval"),
-    to: "/settings/maintenance",
+    to: "/settings/threads",
     targetId: "background-activity",
     searchTerms: [
       msg("automatic remote branch refresh background credentials security keys seconds off"),
@@ -1333,16 +1310,16 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/connections": "connections",
   "/settings/access": "connections",
   "/settings/secrets": null,
-  "/settings/maintenance": null,
-  "/settings/labs": null,
   "/settings/about": null,
   "/settings/archived": "project-defaults",
 };
 
 const RENAMED_SETTINGS_PATHS: Readonly<Record<string, SettingsPath>> = {
   "/settings/integrations": "/settings/browser",
-  "/settings/storage": "/settings/maintenance",
-  "/settings/beta": "/settings/labs",
+  "/settings/storage": "/settings/worktrees",
+  "/settings/beta": "/settings/general",
+  "/settings/labs": "/settings/general",
+  "/settings/maintenance": "/settings/threads",
 };
 const SPLIT_SETTINGS_PATHS: ReadonlySet<string> = new Set([
   "/settings/general",
@@ -1468,8 +1445,6 @@ export function filterAvailableSettingsSearchItems(
       (!item.wslAvailableOnly || availability.isWslSettingsRowVisible) &&
       (!item.requiresThreadAutoSettlement || availability.hasThreadAutoSettlement) &&
       (!item.peerLinksOnly || availability.hasPeerLinkHost === true) &&
-      (!item.fastWorktreeCheckoutOnly ||
-        availability.hasFastWorktreeCheckoutEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
       (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true),
   );

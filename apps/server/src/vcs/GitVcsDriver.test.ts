@@ -3433,3 +3433,54 @@ it.effect("GitVcsDriver reads an absent checkpoint ref as absent despite a Git w
     assert.isFalse(yield* driver.checkpoints.hasCheckpointRef({ cwd, checkpointRef }));
   }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
 );
+
+it.effect("discards the named files to HEAD, deletes new ones, and leaves the rest", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const driver = yield* GitVcsDriver.GitVcsDriver;
+    const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "devbench-discard-" });
+    const write = (file: string, text: string) =>
+      fileSystem
+        .makeDirectory(path.dirname(path.join(root, file)), { recursive: true })
+        .pipe(Effect.andThen(fileSystem.writeFileString(path.join(root, file), text)));
+    yield* runGit(root, ["init"]);
+    yield* runGit(root, ["config", "user.email", "test@test.com"]);
+    yield* runGit(root, ["config", "user.name", "Test"]);
+    yield* write("src/a.ts", "a\n");
+    yield* write("[k]eep.ts", "glob\n");
+    yield* write("keep.ts", "keep\n");
+    yield* runGit(root, ["add", "."]);
+    yield* runGit(root, ["commit", "-m", "init"]);
+
+    yield* write("src/a.ts", "changed\n");
+    yield* write("[k]eep.ts", "changed\n");
+    yield* write("keep.ts", "changed\n");
+    yield* write("src/new.ts", "new\n");
+    yield* write("staged-new.ts", "new\n");
+    yield* runGit(root, ["add", "src/a.ts", "staged-new.ts"]);
+
+    // From a subfolder: paths stay relative to the checkout's root.
+    yield* driver.discardChanges({
+      cwd: path.join(root, "src"),
+      paths: ["src/a.ts", "[k]eep.ts", "src/new.ts", "staged-new.ts"],
+    });
+
+    assert.strictEqual(yield* fileSystem.readFileString(path.join(root, "src/a.ts")), "a\n");
+    assert.strictEqual(yield* fileSystem.readFileString(path.join(root, "[k]eep.ts")), "glob\n");
+    assert.strictEqual(yield* fileSystem.readFileString(path.join(root, "keep.ts")), "changed\n");
+    assert.isFalse(yield* fileSystem.exists(path.join(root, "src/new.ts")));
+    assert.isFalse(yield* fileSystem.exists(path.join(root, "staged-new.ts")));
+    const status = yield* driver.execute({
+      operation: "test",
+      cwd: root,
+      args: ["status", "--porcelain"],
+    });
+    assert.strictEqual(status.stdout.trim(), "M keep.ts");
+
+    const refused = yield* Effect.flip(
+      driver.discardChanges({ cwd: root, paths: ["../outside.txt"] }),
+    );
+    assert.strictEqual(refused._tag, "GitCommandError");
+  }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
+);

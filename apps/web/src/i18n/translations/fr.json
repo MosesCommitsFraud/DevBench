@@ -98,7 +98,6 @@
   "605a491783d18b3f": "Impossible de lire ce fil via {via}",
   "50f19209548b70d9": "{via} a peut-être besoin d’une mise à jour pour lire les fils associés.",
   "3d624e57d675358c": "Les environnements associés sont désactivés sur {via}",
-  "01b2231effdb835f": "Activez-les dans Paramètres → Labs de {via} pour lire les fils des machines qui lui sont associées.",
   "e767e8901a0a3f35": "{via} n’est plus associé à {label}",
   "df3cd6ccd77084b4": "Associez-le à nouveau dans Paramètres → Connexions de {via} pour lire ses fils d’ici.",
   "3920637506407ca0": "L’association de {via} à {label} a expiré",
@@ -445,7 +444,6 @@
   "91ca7e48f40bfa3c": "{host} n’a pas répondu pendant la configuration de la connexion.",
   "8e611f2e7c10956b": "{host} n’a pas répondu à une vérification de l’état de la connexion.",
   "2222cd66b3042a25": "Échec de la capture d’écran ({status}). Réessayez.",
-  "ee7280c70a0a47e4": "Bail de l’appareil terminé : {reason}",
   "a4c27ea78603f9cb": "Aucune vidéo reçue de l’appareil. Reconnectez-vous pour réessayer.",
   "454d991748636c68": "Impossible de recevoir le flux de l’appareil. Reconnectez-vous pour réessayer.",
   "5355fd14f3405783": "Impossible d’afficher le flux de l’appareil. Reconnectez-vous pour réessayer.",
@@ -455,7 +453,6 @@
   "6455b55413c6e15a": "Ce navigateur ne peut pas lire le flux WebRTC de cet appareil.",
   "272d5e3ea0716dba": "Ce Device Hub ne fournit pas de flux d’affichage Duo fixes.",
   "a8b09bd3dc399e3f": "Le flux de l’appareil ne reçoit plus de vidéo. Reconnexion…",
-  "471b6601d245aa9e": "Ce navigateur ne peut pas décoder le flux {codec} de cet appareil.",
   "fdd5163fabebf7fd": "Ce navigateur ne peut pas décoder le flux {codec} du panneau Duo.",
   "c6927e5acb56657d": "Le décodeur vidéo a pris du retard. Reconnexion…",
   "355234f96f858555": "Le flux de l’appareil est bloqué. Reconnexion…",
@@ -465,10 +462,8 @@
   "c5a9ce61ab77276b": "Le flux de l’appareil a renvoyé une réponse non valide. Nouvelle tentative…",
   "e25e5c200b5bfdb3": "Passage à WebRTC.",
   "4e8856f68b5f3cf8": "La saisie sur le simulateur est indisponible",
-  "86116be7917add78": "terminé",
   "20f09d67a1095bc6": "Ce navigateur ne peut pas recevoir le flux WebRTC de l’appareil.",
   "49907227ef347b64": "Ce navigateur ne peut pas décoder le flux Android (WebCodecs indisponible).",
-  "0108edbdb5f27c83": "Ce navigateur ne peut pas décoder le flux de cet appareil (WebCodecs indisponible).",
   "c039a54c8238eafe": "Il est peut-être surchargé, en veille ou hors réseau.",
   "3c4391a7f6421455": "{host} n’a pas confirmé le message dans les 60 secondes.",
   "204ac030de627c0a": "URL Git",
@@ -1976,7 +1971,6 @@
   "dd2ac2de2ccbf08b": "Démarrer sans projet",
   "d95275127354650e": "Les autorisations de {label} ont changé",
   "c87e4484112112e3": "Cette connexion utilise encore les anciennes autorisations ; certaines actions peuvent donc ne plus être disponibles. Appairez-la à nouveau avec un nouveau lien qui a les autorisations nécessaires.",
-  "41ef5fd3a5051f37": "Ouvrir Partage et accès",
   "5f1f54e42cd5b57a": "Worktree précédent",
   "b11375ba00e506b5": "Clonage de {name}",
   "00ad8aeed0a6c461": "Annuler",
@@ -2856,16 +2850,6 @@
   ],
   "c54cc9c75db9dc58": "N’approuvez qu’une connexion que vous venez de lancer.",
   "e9f4b93c4ec30453": "Code de connexion",
-  "0ccd5e21759da997": [
-    "Obtenez-en un via Utiliser DevBench dans une autre app (MCP), Paramètres → Partage et accès, ou",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "devbench auth pairing create"
-    },
-    " sur cette machine."
-  ],
   "49e3cf16b3ac3e5f": "Accès",
   "9699d255b374e215": "Ce qu’il peut faire",
   "86f5769278f5fa4d": "Au-delà de la lecture seule, il peut démarrer, arrêter des fils et leur envoyer des messages, et aucun ne peut s’exécuter avec plus que le mode que vous choisissez.",
@@ -3274,7 +3258,6 @@
   "24d18b1cd3e6109b": "Vérifier l’association…",
   "1138f95b01382016": "Associer une machine",
   "ea745611e41bb8b5": "Associer {targetName}",
-  "022755e40ab2938b": "Les agents d’ici pourront alors lancer des fils là-bas, leur envoyer des messages et les attendre. Révoquez l’accès dans Partage et accès sur cette machine.",
   "54994ff111229ca5": "Machine",
   "4bad519bd9c46c7a": "Accès",
   "57a631f659db8c6b": "Collez le code",
@@ -3296,16 +3279,6 @@
     " aucune adresse joignable par une autre machine. Saisissez son adresse https ou Tailscale."
   ],
   "7ebb23e6bf9b19e8": "Code d’appairage",
-  "e8235ebb43ad7228": "Créez un lien sur une machine : Paramètres → Partage et accès → Clients autorisés → Créer un lien, puis collez son code ici.",
-  "a974e6c3c613e452": [
-    "Créez un lien sur ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " : Paramètres → Partage et accès → Clients autorisés → Créer un lien, puis collez son code ici."
-  ],
   "c205277bd4ab61d2": [
     "Cet environnement est déjà associé à ",
     {
@@ -4575,7 +4548,6 @@
   "9d3f0671145613a4": "Capture d’écran en cours",
   "1d850045fd3402df": "Enregistrer la capture d’écran",
   "5fe055936de3e41a": "Plus d’actions sur l’appareil",
-  "eef612e277a12aef": "Rendre l’appareil au pool",
   "cc5b6cf4203d7a7b": "Éteindre l’appareil",
   "214a9bfe872966ea": "Vue 3D",
   "251447c6c1883a57": "Vue à plat",
@@ -6522,7 +6494,6 @@
   "8a333daf9b7fd03f": "Se connecter à {environment}",
   "7662025844bf543f": "Ajouter un environnement",
   "65b1d784a5e84254": "Appairez à nouveau cette machine via une autre adresse, comme son nom Tailscale. Elle rejoint les routes existantes au lieu d’ajouter une deuxième machine.",
-  "3f5d0c721da26e25": "Créez un code d’appairage sur {environment}, dans ses Paramètres → Partage et accès ou avec `devbench auth pairing create`, puis saisissez-le ici.",
   "1bea4864d46d70d0": "Appairez un autre environnement à ce client.",
   "9b24ef052b321e57": "Saisissez un hôte de backend et un code d’appairage.",
   "3e20f17f71edf0ad": "Utiliser la configuration SSH locale, l’agent et les tunnels pour le backend.",
@@ -7159,8 +7130,6 @@
   "f9d7d13d92fb2c04": "Hôte d’appareils non enregistré",
   "d8f531360d6eb502": "Hôte Expo non supprimé partout",
   "a2cdf3c98f80e7a5": "Hôte Expo non enregistré partout",
-  "06d3dd3b4f85daa1": "Hôte Simlock non enregistré partout",
-  "9ac6c3975fac0571": "Hôte Simlock non supprimé partout",
   "47e268d13e7fb905": "{count, plural, one {{host} : {count} environnement sur {total} en échec} other {{host} : {count} environnements sur {total} en échec}}",
   "35c439dfea3196e7": "{host} : vérifications de connexion réussies",
   "2f9bff43b16ad241": "échec",
@@ -7184,7 +7153,6 @@
   "b35256ca61016104": "Ajouter une source",
   "3b20ef0670ae4b0b": "Machine via SSH",
   "121ccffacb6b8c6d": "Expo Simulators",
-  "130b55a1410a8030": "Pool Simlock (alpha)",
   "46b5cfb18a8ce12c": "L’API Presse-papiers n’est pas disponible pour copier l’ID de trace.",
   "3c3bf5c85bacf2ab": "Impossible de copier l’ID de trace dans le presse-papiers.",
   "1533ba0027a59b0d": "Sous-processus",
@@ -7423,7 +7391,6 @@
   "398cee23ca4dabec": "{count, plural, =0 {Aucune machine connue n’est associée ici} one {Associé depuis # machine} other {Associé depuis # machines}}",
   "da2990354cbe0fab": "Connue uniquement par une association",
   "dfaeed73f86107ea": "Non connectée, ses associations ne sont donc pas affichées.",
-  "2ff64d143a690a99": "Pour associer depuis {label}, activez Environnements associés dans ses réglages Labs.",
   "eb3226bab4946cfa": "Cette app n’est pas autorisée à lire les associations de {label}.",
   "59bb2a50641eb2a9": "Impossible de charger les associations de {label} : {error}",
   "58cb9c075da185fb": "Chargement des environnements associés…",
@@ -7698,46 +7665,13 @@
   "e56a8d51219efaa0": "Aucun raccourci clavier ne correspond à votre recherche.",
   "90a258fff61fd77e": "Désactivé",
   "e88c9d8769544731": "Automatique",
-  "45fa271ea0e1ac8e": "Bêta",
   "3a678332fc7142f7": "Regroupe les fils de la barre latérale dans des dossiers de projet. Les fils épinglés restent en haut, les fils reportés et clos restent sous les dossiers.",
   "e4e91d155cb6a9b4": "Barre latérale classique (regrouper par projet)",
   "ac1e5c94d1ad3c6a": "Lignes de dossier sur deux lignes",
   "f0e853acd2006d53": "Environnements associés",
   "679a872dee133387": "Exécutez des workflows en plusieurs étapes à partir des fichiers du dossier workflows du répertoire DevBench de ce serveur. Ouvrez-les depuis la palette de commandes. Tant que c'est désactivé, rien dans ce dossier ne s'exécute ; les exécutions attendent sa réactivation.",
   "2dadb2359422121c": "Workflows",
-  "298c7150a7621c80": "Hôtes d’appareils Simlock",
-  "210f7d5267fc0612": "Sur Mac, clone les nouveaux worktrees depuis une copie en cache dans le dossier DevBench home au lieu d’écrire chaque fichier. Utilise le checkout Git normal quand ce n’est pas possible. La désactivation supprime le cache.",
-  "f9904f78d3003f58": "Checkout rapide des worktrees",
   "d52b3d6bf9f2a013": "Mixte",
-  "bff0033ea41eb38e": [
-    "Permet aux agents d’ici de travailler sur vos autres machines, et aux leurs de travailler ici. Activez l’option sur chaque machine, puis associez-les dans",
-    " ",
-    {
-      "t": "Link",
-      "i": 1,
-      "c": "Connexions"
-    },
-    ". Tant qu’elle est désactivée, rien de nouveau ne démarre via une association ; les tâches en cours se terminent."
-  ],
-  "c1630fa26505e0bb": [
-    "Permet au panneau Appareils de louer des simulateurs et des émulateurs depuis votre propre pool",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "Simlock"
-    },
-    ",",
-    " ",
-    "ajouté dans",
-    " ",
-    {
-      "t": "Link",
-      "i": 2,
-      "c": "Appareils"
-    },
-    ". Une version alpha susceptible de changer ou de casser. DevBench n’installe jamais Simlock."
-  ],
   "3836976622328d61": "Ce que les agents d’ici peuvent faire là-bas",
   "b20c269e7ad96f42": "Un agent n’a jamais plus d’accès là-bas que son propre mode ici. Sans accès complet, il ne peut modifier que les fils lancés par cette association, pas les fils, projets ou paramètres propres à cette machine.",
   "4474db19bf5700c9": "Autre adresse…",
@@ -7764,7 +7698,6 @@
   "35d59319f62bd505": "{count, plural, one {# machine reste associée dans un seul sens.} other {# machines restent associées dans un seul sens.}}",
   "d2fbaffe08b6cf60": "{count, plural, one {Associer # machine} other {Associer # machines}}",
   "8e3378b526d615f4": "Associer plusieurs…",
-  "b550d04490078bda": "Les agents d’ici pourront alors lancer des fils sur chaque machine choisie, leur envoyer des messages et les attendre. Chaque association apparaît sous Clients autorisés dans Partage et accès de la machine concernée, où elle peut être révoquée.",
   "e1c2c3bd84d7bcd7": "Cette app n’est connectée à aucune des machines choisies.",
   "c2553b323479499a": "Cette app ne connaît aucune autre machine. Ajoutez-les d’abord dans Environnements.",
   "18b1d4d42b945b34": "Machines",
@@ -7780,15 +7713,12 @@
   "ca4e4015b89ed9a8": "Impossible d’associer {target} en retour à {source}",
   "64ac3d1579ca9f5b": "Associer {source} à {target}",
   "5f2e20c62a4fece3": "{via} est lié à {target} en accès complet et récupère donc le code d’appairage. Aucun code à coller.",
-  "1814c36c4ffc6c65": "Depuis Partage et accès sur cette machine, ou devbench pair",
   "1e3fee7084791773": "Associer aussi {target} en retour à {source}",
   "ea34a190b0bd804c": "Les agents de {target} pourront alors aussi travailler sur {source}.",
   "974f8c65e8b5f492": "Oublier {label} ? Les agents d’ici cessent d’y travailler, et leur session sur {label} prend fin aussi s’il répond.",
   "6cf9e3083b15614f": "{label} n’a pas répondu",
-  "8c6f51f9c6275c83": "Révoquez « DevBench · … » dans Partage et accès sur {label} pour y fermer aussi la session.",
   "81c9796bf61b306a": "Impossible d’oublier l’association",
   "130e51beb6cf5aad": "Associer un environnement",
-  "122c3e355699e69d": "Les agents d’ici pourront alors lancer des fils là-bas, leur envoyer des messages et les attendre. L’association apparaît sous Clients autorisés dans Partage et accès de cet environnement, où elle peut être révoquée.",
   "dc9a0b68d101e904": "Déjà associé. Associer à nouveau renouvelle l’association avec l’accès que vous choisissez.",
   "2fbcbe2d8c56a245": "Privilégier",
   "479a7eeae96511fc": "Normal",
@@ -8278,7 +8208,6 @@
   "909f245bc73b0f32": "Cette instance de fournisseur n’est plus disponible sur cet appareil.",
   "daf14fa8c7bedb74": "Aucun fournisseur configuré.",
   "2757a250104b4b7e": "Avancé",
-  "c90bd517f29d4a2c": "Cet intervalle se configure ici, puis la règle commune d’activité en arrière-plan décide si les sondes du fournisseur peuvent s’exécuter quand le minuteur se déclenche. Les intervalles personnalisés apparaissent comme Avancé dans les paramètres de maintenance.",
   "08b2d74b51b081f6": "Actualise en arrière-plan le statut, les versions et les modèles des fournisseurs. Réglez sur 0 pour désactiver.",
   "627008c04bca33bc": "Réinitialiser l’intervalle de vérification de l’état des fournisseurs à la valeur par défaut",
   "0e6c155d1fa85649": "Diminuer l’intervalle de vérification de l’état des fournisseurs",
@@ -8791,7 +8720,6 @@
   "6560b4e16da91b06": "Modèle de génération de texte non enregistré",
   "9aa7262bf9fbe4ad": "Les cibles sélectionnées utilisent des modes d’affichage progressif différents.",
   "6d906218686b3dd9": "Réinitialiser le streaming des réponses à la valeur par défaut",
-  "e48e93f44d89ea86": "Mises à jour",
   "e6267e91cd042010": "Vérifie si des versions plus récentes des CLI de fournisseurs installées sont disponibles et récupère les mises à jour du catalogue de modèles. Désactivé, les nouveaux modèles peuvent ne pas apparaître.",
   "2bc0086d479dff21": "Réinitialiser la vérification des mises à jour des fournisseurs à la valeur par défaut",
   "615928bec4a7836f": "Vérifier les versions des fournisseurs",
@@ -8800,7 +8728,6 @@
   "6febe9cf5aaf097b": "Réinitialiser la reprise des fils après un redémarrage à la valeur par défaut",
   "8d8e7e07dbcf1f8d": "Empêche l’ordinateur de se mettre en veille pendant que les agents travaillent, puis le laisse se mettre en veille quand ils ont terminé. Fermer le capot d’un portable le met quand même en veille.",
   "b5c1ee7965c5561d": "Réinitialiser le maintien en éveil pendant que les agents travaillent à la valeur par défaut",
-  "8f0f33564b6f67d3": "Inspectez les processus, l’utilisation des ressources et les journaux de cet environnement.",
   "414e240899c5f148": "Inspectez les processus, l’utilisation des ressources et les journaux d’un environnement à la fois.",
   "6ebd73c7bfb58bb7": "App",
   "6939d310de8dfe5b": "Organisation",
@@ -8814,7 +8741,6 @@
   "cbf6a6bbc17e75e1": "Affiche une notification quand un autre fil se termine, échoue ou attend une réponse ou une approbation pendant que l’app est active.",
   "83ca942c7163904f": "Regroupe les dépôts identiques de tous les environnements.",
   "609da998ca13521e": "Ordre des projets dans le sélecteur de la barre latérale et dans la palette de commandes.",
-  "b4c541137a76b351": "Regroupe les fils en cours et en surveillance dans une section En cours. Ils reviennent en haut de la boîte de réception quand ils ont besoin de vous. La barre latérale classique de Labs n’a pas de section En cours.",
   "e815f49e5abedcfd": "Demande confirmation avant de désépingler un fil.",
   "41210f99adeeba78": "Exige un second clic sur le bouton d’archivage du fil avant de l’archiver.",
   "84f3d2cefc8d2a74": "Demande confirmation avant de supprimer un fil et son historique de discussion.",
@@ -9022,68 +8948,6 @@
   "fed2d32de2b0c566": "Effacer la recherche dans les paramètres",
   "833639e235c97484": "Résultats de la recherche dans les paramètres",
   "be82bbfef472ab44": "Aucun paramètre trouvé",
-  "4e811ba442250819": "Ajouter un hôte Simlock",
-  "0c9fe2452393d9d1": "Modifier l’hôte Simlock",
-  "184e65faa37982d1": "Le serveur de chaque environnement sélectionné loue des appareils à votre passerelle Simlock avec son propre jeton d’agent, et les libère à leur fermeture.",
-  "2f97b7a79056ac40": "Le serveur de l’environnement loue des appareils à votre passerelle Simlock et les libère à leur fermeture.",
-  "943a5c361f1c7dfd": "Jeton d’agent · {label}",
-  "fbf34edfc46f8720": "Jeton d’agent",
-  "564c073d97e860d9": "Appareils simultanés",
-  "b8952a33c47e0d80": "Minutes de location",
-  "00bbdee334d36f89": "Une location se termine après le nombre de minutes de location, même en cours d’utilisation.",
-  "ab1e58615fdcde6a": "Une location se termine après le nombre de minutes de location, même en cours d’utilisation. L’enregistrement redémarre cet hôte, ce qui libère ses appareils.",
-  "c8aeee3a7cb590dc": "Utilise le jeton agent-device de cette machine ({signedInAs}).",
-  "dfb6fb6533b364ec": "Accepté en tant que {signedInAs}.",
-  "559c94e83ecc754a": "Effacer le jeton d’agent",
-  "5e2462b7cffbb1ec": "URL de la passerelle",
-  "421783b2de6419f4": [
-    "Loue, pilote et diffuse les appareils. Créez-en un par environnement avec",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "simlock --gateway token create --role agent"
-    },
-    ", ou laissez vide pour l’ajouter plus tard. Un jeton vide utilise la variable",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN"
-    },
-    " de la machine quand sa variable",
-    " ",
-    {
-      "t": "code",
-      "i": 3,
-      "c": "AGENT_DEVICE_DAEMON_BASE_URL"
-    },
-    " pointe vers cette passerelle."
-  ],
-  "74f3dd9df612bf6b": [
-    "Loue, pilote et diffuse les appareils. Créez-en un avec",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "simlock --gateway token create --role agent"
-    },
-    ", ou laissez vide pour l’ajouter plus tard. Un jeton vide utilise la variable",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN"
-    },
-    " de la machine quand sa variable",
-    " ",
-    {
-      "t": "code",
-      "i": 3,
-      "c": "AGENT_DEVICE_DAEMON_BASE_URL"
-    },
-    " pointe vers cette passerelle."
-  ],
   "988358208ad49792": "{count, plural, one {minute} other {minutes}}",
   "07b142ed9cc5e3f6": "{count, plural, one {heure} other {heures}}",
   "26184a346ce1c1dc": "{count, plural, one {jour} other {jours}}",
@@ -9931,12 +9795,8 @@
   "4beeab8d1814b251": "Diffs et pull requests",
   "3b958faa12d54484": "Raccourcis clavier",
   "0a59e086514a62a9": "Gestion de versions et tickets",
-  "1de0df2b8a4fb96e": "Partage et accès",
   "4c70e3e7b3e6c493": "Secrets",
-  "79b768229c9ef672": "Maintenance",
-  "54b188d65247e42f": "Labs",
   "4ec62c39ca3192bf": "Versions et tickets",
-  "f2bf529f85e05494": "Partage et accès",
   "7cf24feddad00a5e": "Préférences",
   "58058320796d28f6": "Code",
   "1a07e4d043f5df4e": "Connexions",
@@ -9993,9 +9853,6 @@
   "f172d7e5deb24f75": "Rétablir la valeur par défaut des exécutions ignorées conservées",
   "ba94015389f327bc": "Exécutions ignorées conservées",
   "4b2669dcdb7d3776": "workflow historique rétention supprimer anciennes exécutions ignorées webhook history retention skipped runs",
-  "fea2dc36585c4a20": "Hôtes d’appareils Simlock (alpha)",
-  "9d834d178130180e": "bêta alpha simlock callstack simulateur émulateur ios android pool bail passerelle",
-  "bcb520297a9ae143": "bêta rapide worktree extraction clone apfs copie sur écriture cache macos vitesse",
   "582c604a40a4548a": "barre latérale inactivité jours aucune activité automatiquement",
   "a5ff7e3accfdebf2": "claude contexte compactage inactif cache jetons utilisation résumé reprendre",
   "cb147525a3215d7c": "pull request fusion fermée automatiquement barre latérale",
@@ -10049,7 +9906,6 @@
   "f2b07faba1229ce7": "Intervalle de vérification de l’état",
   "5c9dc9970db79fe2": "actualiser disponibilité versions état d’authentification modèles sondes en arrière-plan secondes désactivé",
   "056ba6a180d114b5": "autoriser désactiver activer ouvrir piloter aperçu outils sessions remplacement par projet",
-  "345075be6cacc171": "appareil hôtes ssh distant mac mini identité clé connexion eas expo cloud simlock pool passerelle simulateurs locaux",
   "a6b742430b05d6cc": "Les agents peuvent utiliser les appareils",
   "1d5d7418a83575c2": "autoriser simulateur émulateur ios android piloter outils sessions",
   "60f0825756e404dc": "Utiliser les appareils",
@@ -10101,10 +9957,6 @@
   "ddd5990f613aebb4": "nouveau coffre 1password op cli compte",
   "b9b1dccabd2ed00d": "Fils archivés",
   "f505371f6f6fd624": "restaurer rouvrir supprimés historique projets",
-  "2ed592dc3ae2e382": "Donnez un libellé à l’hôte.",
-  "19d903b8896fe379": "Saisissez l’origine de la passerelle, comme https://gateway.example.ts.net:4700.",
-  "6d5780d28245d946": "Gardez les limites dans les plages indiquées.",
-  "08dca6b15e367d9d": "{count, plural, one {Jusqu’à {count} appareil à la fois, libéré après {minutes} min} other {Jusqu’à {count} appareils à la fois, chacun libéré après {minutes} min}}",
   "723f1d6ed0fb2e43": "Le canal de mise à jour n’a pas changé.",
   "21c031f098816505": "Cette app a trouvé {found}, plus ancien que {version}. Réessayez dans quelques minutes.",
   "2cab93b017be4113": "Cette app n’a trouvé aucun build de {version} à installer.",
@@ -10782,16 +10634,6 @@
   "2d6107cb78382d08": "Workflows",
   "16f7df687349b399": "Définitions",
   "f0a212aadfe1257b": "Chargement de l’éditeur…",
-  "20f194e003885e95": [
-    "Activez-les pour ce serveur dans",
-    " ",
-    {
-      "t": "Link",
-      "i": 1,
-      "c": "Paramètres → Labs"
-    },
-    "."
-  ],
   "8367779e149f723b": "La requête vers l’environnement principal a échoué pendant {operation} (HTTP {status}).",
   "c5cd027743a2b5a6": "Jeton d’appairage non valide. Vérifiez le jeton et réessayez.",
   "0e4b49c8203aae81": "Délai dépassé en attendant la session authentifiée après l’amorçage.",
@@ -11444,6 +11286,64 @@
   "852fc82e24d84e5d": "Aucune issue ou pull request trouvée dans ce projet.",
   "2ab9aa7d05d6c337": "Les pull requests ne sont pas disponibles pour ce projet.",
   "1747f0748c1b263f": "Aucune pull request avec ces filtres.",
+  "677f27c0999ffe10": "device hosts ssh remote mac mini identity key connection eas expo cloud local simulators",
+  "0ff06715883551dd": "Activez-les dans Paramètres → Accès à distance de {via} pour lire les fils des machines qui lui sont associées.",
+  "61efbe77ceaf3229": "Ouvrir Accès à distance",
+  "2a43d1b6c9e243a5": [
+    "Obtenez-en un via Utiliser DevBench dans une autre app (MCP), Paramètres → Accès à distance, ou",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "devbench auth pairing create"
+    },
+    " sur cette machine."
+  ],
+  "8e34854b1d193c06": "Les agents d’ici pourront alors lancer des fils là-bas, leur envoyer des messages et les attendre. Révoquez l’accès dans Accès à distance sur cette machine.",
+  "beb1c8bb585f6fde": "Créez un lien sur une machine : Paramètres → Accès à distance → Clients autorisés → Créer un lien, puis collez son code ici.",
+  "dc9c2285e5f268e1": [
+    "Créez un lien sur ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " : Paramètres → Accès à distance → Clients autorisés → Créer un lien, puis collez son code ici."
+  ],
+  "f624cd8c8c914c30": "Créez un code d’appairage sur {environment}, dans ses Paramètres → Accès à distance ou avec `devbench auth pairing create`, puis saisissez-le ici.",
+  "f20f2bcc7ecb43f7": [
+    "Permet aux agents d’ici de travailler sur vos autres machines, et aux leurs de travailler ici. Activez l’option sur chaque machine, puis associez-les dans",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Environnements"
+    },
+    ". Tant qu’elle est désactivée, rien de nouveau ne démarre via une association ; les tâches en cours se terminent."
+  ],
+  "8ae3d6cabd0ab2c3": "Pour associer depuis {label}, activez Environnements associés dans ses réglages Accès à distance.",
+  "c40aaaac4a1db41b": "Depuis Accès à distance sur cette machine, ou devbench pair",
+  "e22d2e9ce15034c1": "Révoquez « DevBench · … » dans Accès à distance sur {label} pour y fermer aussi la session.",
+  "aa2e6ad10fb809cd": "Les agents d’ici pourront alors lancer des fils là-bas, leur envoyer des messages et les attendre. L’association apparaît sous Clients autorisés dans Accès à distance de cet environnement, où elle peut être révoquée.",
+  "987d0a24bd7a476d": "Les agents d’ici pourront alors lancer des fils sur chaque machine choisie, leur envoyer des messages et les attendre. Chaque association apparaît sous Clients autorisés dans Accès à distance de la machine concernée, où elle peut être révoquée.",
+  "297d48611bfcd986": "Cet intervalle se configure ici, puis la règle commune d’activité en arrière-plan décide si les sondes du fournisseur peuvent s’exécuter quand le minuteur se déclenche. Les intervalles personnalisés apparaissent comme Avancé dans Activité en arrière-plan, sous Conversations.",
+  "0cf3c686e5da7f56": "Regroupe les fils en cours et en surveillance dans une section En cours. Ils reviennent en haut de la boîte de réception quand ils ont besoin de vous. Les dossiers de projet n’ont pas de section En cours.",
+  "01a394b897c45b5a": "Accès à distance",
+  "38d84ec6e46270b7": "Accès à distance",
+  "7ed9b9eb18aa3962": [
+    "Activez-les pour ce serveur dans",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Paramètres → Conversations"
+    },
+    "."
+  ],
+  "66128469a4ba18e3": "Confirmer l’abandon",
+  "2f884a7cf7a54a2c": "Abandonner ?",
+  "1391cf7598d41f86": "Impossible d’abandonner les modifications de {path}",
+  "d949199d32166dd7": "Git l’a refusé.",
   "761c4f3cd0c4ed7e": [
     "Échec dans",
     " ",

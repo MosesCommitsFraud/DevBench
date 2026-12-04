@@ -1,4 +1,4 @@
-import { T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { useAtomValue } from "@effect/atom-react";
 import type { FileDiffContentsLoader, FileDiffMetadata } from "@pierre/diffs";
@@ -78,6 +78,7 @@ import {
 } from "../state/entities";
 import { useClientSettings, updateClientSettings } from "../hooks/useSettings";
 import { formatRelativeTimeLabel, formatShortTimestamp } from "../timestampFormat";
+import { DiffFileDiscardButton } from "./DiffFileDiscardButton";
 import { DiffFilePathCopyButton } from "./DiffFilePathCopyButton";
 import { DiffPanelLoadingState, DiffPanelShell, type DiffPanelMode } from "./DiffPanelShell";
 import { DiffStatLabel } from "./chat/DiffStatLabel";
@@ -111,6 +112,9 @@ import {
 } from "./ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import { toastManager } from "./ui/toast";
+import { readableFailure } from "./pullRequest/pullRequestDetail.logic";
+import { m } from "~/i18n/messages";
 import { useEnvironmentQuery, useEnvironmentQueryRefresh } from "../state/query";
 import { useAtomCommand } from "../state/use-atom-command";
 import { serverEnvironment } from "../state/server";
@@ -208,6 +212,7 @@ function DiffFileHeaderSuffix({
   error,
   truncated,
   onRetry,
+  discard,
 }: {
   filePath: string;
   workspaceRoot: string | undefined;
@@ -215,12 +220,23 @@ function DiffFileHeaderSuffix({
   error: boolean;
   truncated: boolean;
   onRetry: (path: string) => void;
+  /** Only for uncommitted changes. */
+  discard: { readonly pending: boolean; readonly run: (path: string) => void } | null;
 }) {
   return (
     <>
       <span data-diff-copy-path className="inline-flex">
         <DiffFilePathCopyButton filePath={filePath} workspaceRoot={workspaceRoot} />
       </span>
+      {discard === null ? null : (
+        <span className="inline-flex">
+          <DiffFileDiscardButton
+            filePath={filePath}
+            disabled={discard.pending}
+            onDiscard={discard.run}
+          />
+        </span>
+      )}
       {hasStat ? (
         <DiffFileStatus error={error} truncated={truncated} retry={() => onRetry(filePath)} />
       ) : null}
@@ -484,7 +500,41 @@ export default function DiffPanel({
         )
       : null;
   const branchDiffPreview = useEnvironmentQuery(branchDiffPreviewAtom, messages);
-  const branchDiffPreviewIsPending = useEnvironmentQueryRefresh(branchDiffPreviewAtom).isPending;
+  const branchDiffPreviewRefresh = useEnvironmentQueryRefresh(branchDiffPreviewAtom);
+  const branchDiffPreviewIsPending = branchDiffPreviewRefresh.isPending;
+  const canDiscardChanges = useAtomValue(
+    vcsEnvironment.discardChanges.permissionAtom(activeThread?.environmentId ?? null),
+  );
+  const discardChanges = useAtomCommand(vcsEnvironment.discardChanges, { reportFailure: false });
+  const [discardingPath, setDiscardingPath] = useState<string | null>(null);
+  const discardFile =
+    canDiscardChanges &&
+    activeThread &&
+    gitCwd &&
+    selectedGitScope === "unstaged" &&
+    selectedCommitSha === null &&
+    selectedRunId === null &&
+    toolCallSelection === null
+      ? async (path: string) => {
+          setDiscardingPath(path);
+          const result = await discardChanges({
+            environmentId: activeThread.environmentId,
+            input: { cwd: gitCwd, paths: [path] },
+          });
+          setDiscardingPath(null);
+          branchDiffPreviewRefresh.refresh();
+          if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+            toastManager.add({
+              type: "error",
+              title: m(msg("Could not discard the changes to {path}", { path })),
+              description: readableFailure(
+                squashAtomCommandFailure(result),
+                m(msg("Git refused it.")),
+              ),
+            });
+          }
+        }
+      : null;
   const branchCommitsQuery = useEnvironmentQuery(
     visible && isGitRepo && canReadFiles && activeThread && gitCwd
       ? reviewEnvironment.branchCommits({
@@ -1790,6 +1840,14 @@ export default function DiffPanel({
                           error={state?.error ?? false}
                           truncated={state?.truncated ?? false}
                           onRetry={retry}
+                          discard={
+                            discardFile === null
+                              ? null
+                              : {
+                                  pending: discardingPath !== null,
+                                  run: (target) => void discardFile(target),
+                                }
+                          }
                         />
                       );
                     }}

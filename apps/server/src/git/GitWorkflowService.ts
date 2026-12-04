@@ -7,6 +7,7 @@ import {
   GitManagerError,
   GitCommandError,
   type VcsSwitchRefInput,
+  type VcsDiscardChangesInput,
   type VcsSwitchRefResult,
   type VcsCreateRefInput,
   type VcsCreateRefResult,
@@ -146,6 +147,9 @@ export class GitWorkflowService extends Context.Service<
     readonly switchRef: (
       input: VcsSwitchRefInput,
     ) => Effect.Effect<VcsSwitchRefResult, GitCommandError>;
+    readonly discardChanges: (
+      input: VcsDiscardChangesInput,
+    ) => Effect.Effect<void, GitCommandError>;
     readonly renameBranch: (input: {
       readonly exactName?: boolean;
       readonly cwd: string;
@@ -541,6 +545,13 @@ export const make = Effect.gen(function* () {
           input.switchRef
             ? withCheckoutLease(handle.repository.rootPath, git.createRef(input))
             : git.createRef(input),
+        ),
+      );
+    }),
+    discardChanges: Effect.fn("GitWorkflowService.discardChanges")(function (input) {
+      return ensureGitCommand("GitWorkflowService.discardChanges", input.cwd).pipe(
+        Effect.flatMap((handle) =>
+          withCheckoutLease(handle.repository.rootPath, git.discardChanges(input)),
         ),
       );
     }),
