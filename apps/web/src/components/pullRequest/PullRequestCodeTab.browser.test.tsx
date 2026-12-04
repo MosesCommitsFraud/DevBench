@@ -224,6 +224,7 @@ const tab = (
   revealRequest: { readonly path: string; readonly nonce: number } | null = null,
   revealUrl?: string,
   onRevealSettled?: (url: string) => void,
+  onRevealMissed?: (path: string) => void,
 ) => (
   <PullRequestCodeTab
     scrollerRef={() => {}}
@@ -239,6 +240,7 @@ const tab = (
     onRefresh={() => {}}
     refreshToken={refreshToken}
     revealRequest={revealRequest}
+    onRevealMissed={onRevealMissed}
     revealUrl={revealUrl}
     onRevealSettled={onRevealSettled}
   />
@@ -397,6 +399,19 @@ it("pages forward to a file asked for that is not loaded yet, then scrolls to it
   await expectFileHeaderShown(screen, container, "early-0.ts");
   await screen.rerender(tab(0, { path: "early-0.ts", nonce: 1 }, url, settled));
   await expectFileHeaderShown(screen, container, "late.test.ts");
+});
+
+it("reports a file asked for that no page of the diff has", async () => {
+  setup({ paged: true });
+  const missed = vi.fn();
+  await using screen = await render(
+    tab(0, { path: "src/untouched.ts", nonce: 1 }, undefined, undefined, missed),
+    { container: pagedContainer() },
+  );
+
+  await vi.waitFor(() => expect(missed).toHaveBeenCalledWith("src/untouched.ts"));
+  expect(missed).toHaveBeenCalledTimes(1);
+  await expect.element(screen.getByText("early-0.ts", { exact: true }).first()).toBeVisible();
 });
 
 it("keeps a linked test file expanded when a refresh changes the rest of the diff", async () => {

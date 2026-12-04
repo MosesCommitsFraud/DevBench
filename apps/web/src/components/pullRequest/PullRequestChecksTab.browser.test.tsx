@@ -29,6 +29,7 @@ vi.mock(import("~/state/pullRequests"), async (original) => {
     "pnpm typecheck",
     "##[endgroup]",
     "src/a.ts(3,1): error TS2322: Type 'string' is not assignable to type 'number'.",
+    "src/b.ts(9,2): error TS2304: Cannot find name 'x'.",
     "##[error]Process completed with exit code 2.",
   ].join("\n");
   const logs = Atom.family((check: string) =>
@@ -101,7 +102,7 @@ const detail = {
   ],
 } as unknown as PullRequestDetailView;
 
-const tab = (onFixFinding = vi.fn()) => (
+const tab = (onFixFinding = vi.fn(), onOpenLocation?: (path: string, line?: number) => void) => (
   <PullRequestChecksTab
     scrollerRef={() => {}}
     environmentId={EnvironmentId.make("environment")}
@@ -112,6 +113,7 @@ const tab = (onFixFinding = vi.fn()) => (
     pendingFinding={null}
     fixCheckLabel="Fix"
     onFixFinding={onFixFinding}
+    onOpenLocation={onOpenLocation}
     onRefreshChecks={() => {}}
   />
 );
@@ -174,4 +176,23 @@ it("shows a passing check the reader picks, without offering a fix", async () =>
   expect(screen.container.querySelector("ul button[aria-current]")?.textContent).toContain("unit");
   expect(screen.container.innerText).toContain("The host keeps no log for this check.");
   expect(screen.container.innerText).not.toContain("Re-run");
+});
+
+it("names the failed step and opens the files and lines the check points at", async () => {
+  setup();
+  const onOpenLocation = vi.fn();
+  await using screen = await render(tab(vi.fn(), onOpenLocation));
+  await expect.element(screen.getByText("Run pnpm typecheck")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "src/a.ts:3" }));
+  expect(onOpenLocation).toHaveBeenLastCalledWith("src/a.ts", 3);
+  // Named in the log but not annotated.
+  await userEvent.click(screen.getByRole("button", { name: "src/b.ts:9" }));
+  expect(onOpenLocation).toHaveBeenLastCalledWith("src/b.ts", 9);
+});
+
+it("shows file locations as text where the host serves no diff", async () => {
+  setup();
+  await using screen = await render(tab());
+  await expect.element(screen.getByText("src/a.ts:3")).toBeVisible();
+  expect(screen.container.querySelector("button.font-mono")).toBeNull();
 });

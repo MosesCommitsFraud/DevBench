@@ -11351,5 +11351,16 @@
   "66128469a4ba18e3": "Confirm discard",
   "2f884a7cf7a54a2c": "Discard?",
   "1391cf7598d41f86": "Could not discard the changes to {path}",
-  "d949199d32166dd7": "Git refused it."
+  "d949199d32166dd7": "Git refused it.",
+  "761c4f3cd0c4ed7e": [
+    "Failed in",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "8e00f8f7e859e185": "Files named where it failed",
+  "d669326969c98269": "This change does not touch {path}"
 }

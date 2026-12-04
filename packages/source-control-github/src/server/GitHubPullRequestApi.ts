@@ -3027,25 +3027,12 @@ export const make = Effect.gen(function* () {
       // A job that never started (billing block, skipped) or whose log expired has no log;
       // its check run (an Actions job id is its check run id) says why.
       const missingLog = (check: ProviderCheckReference, jobId: string, fallback: string) =>
-        Effect.all(
-          [
-            readCheckRun(`repos/${owner}/${name}/check-runs/${jobId}`, decodeCheckRun),
-            readCheckRun(
-              `repos/${owner}/${name}/check-runs/${jobId}/annotations?per_page=50`,
-              decodeCheckRunAnnotations,
-            ),
-          ],
-          { concurrency: 2 },
-        ).pipe(
-          Effect.map(([run, annotations]) =>
+        readCheckRun(`repos/${owner}/${name}/check-runs/${jobId}`, decodeCheckRun).pipe(
+          Effect.map((run) =>
             [
               `GitHub returned no log for this job${run.conclusion ? `; it concluded ${run.conclusion}` : ""}.`,
               run.output?.title,
               run.output?.summary,
-              ...annotations.map(
-                (annotation) =>
-                  `${annotation.annotation_level ? `${annotation.annotation_level}: ` : ""}${annotation.message}`,
-              ),
             ]
               .filter((line) => typeof line === "string" && line.trim() !== "")
               .join("\n"),
@@ -3120,10 +3107,9 @@ export const make = Effect.gen(function* () {
                 GitHubApiResponseError: (error) => missingLog(check, jobId, error.message),
               }),
             );
-          // A missing log already carries the annotations in its detail.
           return Effect.all([log, annotations], { concurrency: 2 }).pipe(
             Effect.map(([read, found]) =>
-              read.log === null || found.length === 0 ? read : { ...read, annotations: found },
+              found.length === 0 ? read : { ...read, annotations: found },
             ),
           );
         },

@@ -11339,5 +11339,16 @@
   "66128469a4ba18e3": "Confirmar descarte",
   "2f884a7cf7a54a2c": "¿Descartar?",
   "1391cf7598d41f86": "No se pudieron descartar los cambios en {path}",
-  "d949199d32166dd7": "Git lo rechazó."
+  "d949199d32166dd7": "Git lo rechazó.",
+  "761c4f3cd0c4ed7e": [
+    "Falló en",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "8e00f8f7e859e185": "Archivos mencionados donde falló",
+  "d669326969c98269": "Este cambio no toca {path}"
 }

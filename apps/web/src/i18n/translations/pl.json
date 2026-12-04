@@ -11351,5 +11351,16 @@
   "66128469a4ba18e3": "Potwierdź odrzucenie",
   "2f884a7cf7a54a2c": "Odrzucić?",
   "1391cf7598d41f86": "Nie udało się odrzucić zmian w {path}",
-  "d949199d32166dd7": "Git odmówił."
+  "d949199d32166dd7": "Git odmówił.",
+  "761c4f3cd0c4ed7e": [
+    "Niepowodzenie w",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "8e00f8f7e859e185": "Pliki wymienione w miejscu błędu",
+  "d669326969c98269": "Ta zmiana nie dotyczy {path}"
 }

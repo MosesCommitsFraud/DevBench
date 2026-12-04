@@ -3,6 +3,8 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   checkLogExcerptRanges,
   checkLogExcerptText,
+  checkLogFailingStep,
+  checkLogLocations,
   checkLogLines,
   isCheckLogFailureLine,
   orderPullRequestChecks,
@@ -140,5 +142,55 @@ describe("check selection", () => {
       "https://gitlab.com/g/p/-/merge_requests/3/pipelines",
     );
     expect(pullRequestChecksUrl("not a url")).toBe("not a url");
+  });
+});
+
+describe("checkLogFailingStep", () => {
+  it("names the step whose group holds the error", () => {
+    expect(
+      checkLogFailingStep([
+        "##[group]Run pnpm install",
+        "##[endgroup]",
+        "##[group]Run pnpm typecheck",
+        "src/a.ts(3,1): error TS2322: nope",
+        "##[error]Process completed with exit code 2.",
+      ]),
+    ).toBe("Run pnpm typecheck");
+  });
+
+  it("names nothing in a log without step markers", () => {
+    expect(checkLogFailingStep(["Error: boom"])).toBeNull();
+  });
+});
+
+describe("checkLogLocations", () => {
+  const whole = (lines: ReadonlyArray<string>) => [{ start: 0, end: lines.length }];
+
+  it("reads repository files and lines from failing lines, once each", () => {
+    const lines = [
+      "src/a.ts(3,1): error TS2322: first",
+      "src/a.ts(3,1): error TS2322: again",
+      " FAIL  apps/web/src/b.test.ts:12:5 > adds",
+      "Error: at /home/runner/work/repo/repo/packages/c/index.js:40:2",
+      String.raw`error in D:\a\repo\repo\scripts\run.mjs:7`,
+      "Error: Cannot find module ./lib/util.js",
+      "src/ok.ts:1:1 passes",
+    ];
+    expect(checkLogLocations(lines, whole(lines))).toEqual([
+      { path: "src/a.ts", line: 3 },
+      { path: "apps/web/src/b.test.ts", line: 12 },
+      { path: "packages/c/index.js", line: 40 },
+      { path: "scripts/run.mjs", line: 7 },
+    ]);
+  });
+
+  it("leaves out dependencies, paths outside the checkout and host names", () => {
+    const lines = [
+      "Error: at node_modules/pkg/index.js:1:1",
+      "Error: at /usr/lib/node/x.js:2:1",
+      "Error: connect ECONNREFUSED example.com:443",
+      "Error: at ../outside/x.ts:3",
+    ];
+    expect(checkLogLocations(lines, whole(lines))).toEqual([]);
   });
 });

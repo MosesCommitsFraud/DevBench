@@ -11343,5 +11343,16 @@
   "66128469a4ba18e3": "Confirmer l’abandon",
   "2f884a7cf7a54a2c": "Abandonner ?",
   "1391cf7598d41f86": "Impossible d’abandonner les modifications de {path}",
-  "d949199d32166dd7": "Git l’a refusé."
+  "d949199d32166dd7": "Git l’a refusé.",
+  "761c4f3cd0c4ed7e": [
+    "Échec dans",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "8e00f8f7e859e185": "Fichiers cités là où ça a échoué",
+  "d669326969c98269": "Cette modification ne touche pas {path}"
 }

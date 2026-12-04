@@ -10,7 +10,7 @@ import type {
 } from "@devbench/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { ExternalLinkIcon, HammerIcon, RotateCwIcon } from "lucide-react";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useState } from "react";
 
 import { useOpenLink } from "~/browser/useOpenLink";
@@ -26,11 +26,14 @@ import { toastManager } from "../ui/toast";
 import {
   checkLogExcerptRanges,
   checkLogExcerptText,
+  checkLogFailingStep,
   checkLogLines,
+  checkLogLocations,
   isCheckLogFailureLine,
   orderPullRequestChecks,
   pullRequestCheckHasLog,
   selectPullRequestCheck,
+  type CheckLogLocation,
   type CheckLogRange,
 } from "./pullRequestCheckLog.logic";
 import {
@@ -50,6 +53,8 @@ const LOG_LINES = 1000;
 const isFailing = (check: PullRequestCheck) =>
   check.status === "failure" || check.status === "cancelled";
 
+type OpenLocation = (path: string, line?: number) => void;
+
 /** Every check of the head, and the log and annotations of the one picked. */
 export function PullRequestChecksTab({
   scrollerRef,
@@ -61,6 +66,7 @@ export function PullRequestChecksTab({
   pendingFinding,
   fixCheckLabel,
   onFixFinding,
+  onOpenLocation,
   onRefreshChecks,
 }: {
   scrollerRef: (node: HTMLDivElement | null) => void;
@@ -72,6 +78,8 @@ export function PullRequestChecksTab({
   pendingFinding: string | null;
   fixCheckLabel: string;
   onFixFinding?: ((finding: PullRequestFinding) => void) | undefined;
+  /** Shows a file of the change at a line; absent where the host serves no diff. */
+  onOpenLocation?: OpenLocation | undefined;
   onRefreshChecks: () => void;
 }) {
   const resolve = useMessages();
@@ -147,6 +155,7 @@ export function PullRequestChecksTab({
           pendingFinding={pendingFinding}
           fixCheckLabel={fixCheckLabel}
           onFixFinding={onFixFinding}
+          onOpenLocation={onOpenLocation}
         />
       )}
     </div>
@@ -162,6 +171,7 @@ function PullRequestCheckDetail({
   pendingFinding,
   fixCheckLabel,
   onFixFinding,
+  onOpenLocation,
 }: {
   environmentId: EnvironmentId;
   threadRef: ScopedThreadRef | null;
@@ -171,6 +181,7 @@ function PullRequestCheckDetail({
   pendingFinding: string | null;
   fixCheckLabel: string;
   onFixFinding?: ((finding: PullRequestFinding) => void) | undefined;
+  onOpenLocation?: OpenLocation | undefined;
 }) {
   const gt = useGT();
   const resolve = useMessages();
@@ -202,6 +213,7 @@ function PullRequestCheckDetail({
   const lines = log?.log == null ? [] : checkLogLines(log.log);
   const ranges = checkLogExcerptRanges(lines);
   const failing = isFailing(check);
+  const failedStep = failing ? checkLogFailingStep(lines) : null;
   const finding: PullRequestFinding = {
     kind: "check",
     check,
@@ -264,6 +276,16 @@ function PullRequestCheckDetail({
               ? `${pullRequestCheckStatusLabel(check, resolve)} · ${check.description}`
               : pullRequestCheckStatusLabel(check, resolve)}
           </p>
+          {failedStep === null ? null : (
+            <p className="text-xs text-muted-foreground wrap-anywhere">
+              <T>
+                Failed in{" "}
+                <Var>
+                  <span className="font-mono text-foreground">{failedStep}</span>
+                </Var>
+              </T>
+            </p>
+          )}
         </div>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1">
@@ -334,6 +356,7 @@ function PullRequestCheckDetail({
           ranges={ranges}
           refreshing={logQuery.isPending}
           onRefresh={logQuery.refresh}
+          onOpenLocation={onOpenLocation}
         />
       )}
     </section>
@@ -346,16 +369,24 @@ function CheckLogBody({
   ranges,
   refreshing,
   onRefresh,
+  onOpenLocation,
 }: {
   log: PullRequestCheckLog;
   lines: ReadonlyArray<string>;
   ranges: ReadonlyArray<CheckLogRange>;
   refreshing: boolean;
   onRefresh: () => void;
+  onOpenLocation?: OpenLocation | undefined;
 }) {
   const gt = useGT();
   const [full, setFull] = useState(false);
   const annotations = log.annotations ?? [];
+  const annotated = new Set(
+    annotations.map((annotation) => `${annotation.path}:${annotation.startLine ?? ""}`),
+  );
+  const mentioned = checkLogLocations(lines, ranges).filter(
+    (location) => !annotated.has(`${location.path}:${location.line ?? ""}`),
+  );
   const excerptIsWhole =
     ranges.length === 1 && ranges[0]?.start === 0 && ranges[0]?.end === lines.length;
   return (
@@ -378,17 +409,32 @@ function CheckLogBody({
                 />
                 <span className="min-w-0 flex-1">
                   {annotation.path === null ? null : (
-                    <span className="font-mono text-muted-foreground">
-                      {annotation.startLine === null
-                        ? annotation.path
-                        : `${annotation.path}:${annotation.startLine}`}{" "}
-                    </span>
+                    <>
+                      <CheckLogLocationLink
+                        location={{ path: annotation.path, line: annotation.startLine }}
+                        onOpen={onOpenLocation}
+                      />{" "}
+                    </>
                   )}
                   <span className="wrap-anywhere whitespace-pre-wrap">
                     {annotation.title ? `${annotation.title}: ` : ""}
                     {annotation.message}
                   </span>
                 </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {mentioned.length > 0 ? (
+        <div className="flex flex-col">
+          <h4 className="pb-1 text-xs font-medium text-muted-foreground">
+            <T>Files named where it failed</T>
+          </h4>
+          <ul className="flex flex-col gap-0.5 text-xs">
+            {mentioned.map((location) => (
+              <li key={`${location.path}:${location.line ?? ""}`} className="min-w-0">
+                <CheckLogLocationLink location={location} onOpen={onOpenLocation} />
               </li>
             ))}
           </ul>
@@ -427,6 +473,28 @@ function CheckLogBody({
         </div>
       )}
     </div>
+  );
+}
+
+function CheckLogLocationLink({
+  location,
+  onOpen,
+}: {
+  location: CheckLogLocation;
+  onOpen?: OpenLocation | undefined;
+}) {
+  const label = location.line === null ? location.path : `${location.path}:${location.line}`;
+  if (onOpen === undefined) {
+    return <span className="font-mono wrap-anywhere text-muted-foreground">{label}</span>;
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(location.path, location.line ?? undefined)}
+      className="cursor-pointer font-mono wrap-anywhere text-muted-foreground underline decoration-muted-foreground/40 underline-offset-2 hover:text-foreground hover:decoration-foreground"
+    >
+      {label}
+    </button>
   );
 }
 

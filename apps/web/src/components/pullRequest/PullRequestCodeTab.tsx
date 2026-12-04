@@ -454,6 +454,7 @@ function PullRequestCodeTab({
   refreshToken = 0,
   backgroundRefreshToken = 0,
   revealRequest = null,
+  onRevealMissed,
   revealUrl,
   onRevealSettled,
 }: {
@@ -476,7 +477,13 @@ function PullRequestCodeTab({
   /** A clicked link to a file or line range, until onRevealSettled reports it shown. */
   revealUrl?: string | undefined;
   onRevealSettled?: ((revealUrl: string) => void) | undefined;
-  revealRequest?: { readonly path: string; readonly nonce: number } | null;
+  revealRequest?: {
+    readonly path: string;
+    readonly line?: number | undefined;
+    readonly nonce: number;
+  } | null;
+  /** The requested file is not among the pull request's changed files. */
+  onRevealMissed?: ((path: string) => void) | undefined;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -1835,12 +1842,24 @@ function PullRequestCodeTab({
   // positions it when it renders it.
   const answerReveal = useEffectEvent(() => {
     if (revealRequest === null || answeredRevealNonce.current === revealRequest.nonce) return;
-    if (!items.some((item) => resolveFileDiffPath(item.fileDiff) === revealRequest.path)) {
+    const item = items.find((entry) => resolveFileDiffPath(entry.fileDiff) === revealRequest.path);
+    if (item === undefined) {
       if (canLoadNextSlice) loadNextSlice();
+      else if (loadedSlices.length > 0 && nextCursor === null) {
+        answeredRevealNonce.current = revealRequest.nonce;
+        onRevealMissed?.(revealRequest.path);
+      }
       return;
     }
     answeredRevealNonce.current = revealRequest.nonce;
-    revealFile(revealRequest.path);
+    const { line } = revealRequest;
+    // A line outside every hunk is not on screen, so the file opens at its top.
+    revealFile(
+      revealRequest.path,
+      line !== undefined && isLineInFileDiff(item.fileDiff, "right", line)
+        ? { start: line, end: line, side: "additions", endSide: "additions" }
+        : undefined,
+    );
   });
   // oxlint-disable-next-line devbench/no-unreasoned-state-sync -- scrolls the code view to a requested file once loaded, or pages forward until it arrives
   useEffect(() => {

@@ -11351,5 +11351,16 @@
   "66128469a4ba18e3": "Bekräfta kassering",
   "2f884a7cf7a54a2c": "Kassera?",
   "1391cf7598d41f86": "Kunde inte kassera ändringarna i {path}",
-  "d949199d32166dd7": "Git vägrade."
+  "d949199d32166dd7": "Git vägrade.",
+  "761c4f3cd0c4ed7e": [
+    "Misslyckades i",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "8e00f8f7e859e185": "Filer som nämns där det misslyckades",
+  "d669326969c98269": "Den här ändringen rör inte {path}"
 }

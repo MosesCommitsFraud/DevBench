@@ -91,6 +91,63 @@ export function checkLogExcerptRanges(
   return ranges;
 }
 
+/** The name of the GitHub Actions step that failed, as its group header writes it. */
+export function checkLogFailingStep(lines: ReadonlyArray<string>): string | null {
+  const step = failingStep(lines);
+  const header = lines[step.start] ?? "";
+  if (!STEP_START.test(header)) return null;
+  return header.replace(STEP_START, "").trim() || null;
+}
+
+export interface CheckLogLocation {
+  readonly path: string;
+  readonly line: number | null;
+}
+
+// `path:line[:col]` and `path(line,col)`; a path may start at the root or a drive letter.
+const LOCATION =
+  /(?:^|[\s'"`(<[=])((?:[A-Za-z]:[\\/]|\/)?(?:[\w.@+-]+[\\/])*[\w@+-][\w.@+-]*\.[A-Za-z][\w]{0,9})(?::(\d+)(?::\d+)?|\((\d+)(?:,\d+)?\))/g;
+// Where hosted runners check a repository out: `<root>/<repo>/<repo>/`.
+const RUNNER_CHECKOUT =
+  /^(?:\/home\/runner\/work|\/Users\/runner\/work|\/__w|[A-Za-z]:\/a)\/[^/]+\/[^/]+\//;
+const NOT_SOURCE = /^(?:com|org|net|io|dev|app|local)$/i;
+
+function repositoryPath(raw: string): string | null {
+  const path = raw.replaceAll("\\", "/").replace(RUNNER_CHECKOUT, "").replace(/^\.\//, "");
+  if (path.startsWith("/") || /^[A-Za-z]:\//.test(path)) return null;
+  if (path.split("/").some((part) => part === ".." || part === "node_modules")) return null;
+  if (NOT_SOURCE.test(path.slice(path.lastIndexOf(".") + 1))) return null;
+  return path;
+}
+
+/**
+ * The repository files and lines the failing lines of an excerpt point at, in order, without
+ * repeats. Paths outside the checkout and dependencies are left out.
+ */
+export function checkLogLocations(
+  lines: ReadonlyArray<string>,
+  ranges: ReadonlyArray<CheckLogRange>,
+  limit = 20,
+): ReadonlyArray<CheckLogLocation> {
+  const found = new Map<string, CheckLogLocation>();
+  for (const range of ranges) {
+    for (let index = range.start; index < range.end; index += 1) {
+      const line = lines[index] ?? "";
+      if (!isCheckLogFailureLine(line)) continue;
+      for (const match of line.matchAll(LOCATION)) {
+        const path = repositoryPath(match[1] ?? "");
+        if (path === null) continue;
+        const number = Number(match[2] ?? match[3]);
+        const location = { path, line: Number.isSafeInteger(number) && number > 0 ? number : null };
+        const key = `${location.path}:${location.line ?? ""}`;
+        if (!found.has(key)) found.set(key, location);
+        if (found.size >= limit) return [...found.values()];
+      }
+    }
+  }
+  return [...found.values()];
+}
+
 /** The excerpt as plain text, with the gaps between its ranges marked, for an agent's prompt. */
 export function checkLogExcerptText(
   lines: ReadonlyArray<string>,
