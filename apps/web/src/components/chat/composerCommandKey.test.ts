@@ -68,8 +68,6 @@ function setup(prompt: string, composerRichTextEnabled: boolean) {
     readComposerSnapshot: () => ({ value: prompt }),
     applyPromptReplacement,
     submitComposer,
-    promptSuggestion: null,
-    dismissPromptSuggestion: vi.fn(),
   };
   return {
     onKey: composerCommandKeyHandler(input),
