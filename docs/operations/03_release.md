@@ -112,8 +112,8 @@ that already updated keep that version. Check which release GitHub marks latest 
   them), attaches the files and only then publishes it, marked latest for stable versions. So
   the feed never offers a release without its installer. Next to the installer files it attaches
   the CLI archives and `SHA256SUMS`, written with `sha256sum` (`<hash>  <file>`), which SSH
-  environments, `install.sh` and `devbench update` look the archive up in. A rerun after a failed upload finishes
-  the existing draft. A published release is never changed. A dry run skips this job.
+  environments, `install.sh` and `devbench update` look the archive up in. A rerun after a
+  failed upload finishes the existing draft. A published release is never changed. A dry run skips this job.
 
 ## Prereleases and nightlies
 
