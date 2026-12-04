@@ -154,7 +154,9 @@ jobs:
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
           set -euo pipefail
-          pnpm exec node scripts/build-cli-archive.ts --platform linux --arch x64             --version "$VERSION" --output-dir wsl-runtime --resource-monitor-dir "$RUNNER_TEMP/resource-monitor"             --without-client
+          pnpm exec node scripts/build-cli-archive.ts --platform linux --arch x64 \
+            --version "$VERSION" --output-dir wsl-runtime \
+            --resource-monitor-dir "$RUNNER_TEMP/resource-monitor" --without-client
           ls -l wsl-runtime
 
       # A remote server serves the web app to browsers, so the release archive carries it.
@@ -164,7 +166,9 @@ jobs:
         run: |
           set -euo pipefail
           pnpm exec vp run --filter devbench build
-          pnpm exec node scripts/build-cli-archive.ts --platform linux --arch x64             --version "$VERSION" --output-dir release-cli --resource-monitor-dir "$RUNNER_TEMP/resource-monitor"
+          pnpm exec node scripts/build-cli-archive.ts --platform linux --arch x64 \
+            --version "$VERSION" --output-dir release-cli \
+            --resource-monitor-dir "$RUNNER_TEMP/resource-monitor"
           ls -l release-cli
 
       # The same checks the SSH launcher and install.sh make before they mark a runtime ready.
