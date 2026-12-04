@@ -47,7 +47,7 @@ function IssueRowImpl({
         "flex items-center rounded-md [content-visibility:auto] [contain-intrinsic-block-size:56.5px]",
         // The browser anchors scrolling on the selected row; a write that moves it to the top
         // would drag the list there with it.
-        selected ? "bg-accent [overflow-anchor:none]" : "hover:bg-accent/60",
+        selected ? "bg-foreground/10 [overflow-anchor:none]" : "hover:bg-foreground/6",
       )}
     >
       <button

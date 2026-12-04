@@ -799,7 +799,7 @@ function TimelineRow({
         className={cn(
           "pointer-events-none absolute inset-y-0 end-0 rounded-lg",
           "start-6",
-          selected ? "bg-accent" : "group-hover/row:bg-accent/60",
+          selected ? "bg-foreground/10" : "group-hover/row:bg-foreground/6",
         )}
       />
       {sub ? (
