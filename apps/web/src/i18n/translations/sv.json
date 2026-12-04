@@ -98,7 +98,6 @@
   "605a491783d18b3f": "Det gick inte att läsa den här tråden via {via}",
   "50f19209548b70d9": "{via} kan behöva uppdateras innan den kan läsa länkade trådar.",
   "3d624e57d675358c": "Länkade miljöer är avstängt på {via}",
-  "01b2231effdb835f": "Slå på det i Inställningar → Labs på {via} för att läsa trådar på maskinerna den länkar till.",
   "e767e8901a0a3f35": "{via} är inte längre länkad till {label}",
   "df3cd6ccd77084b4": "Länka den igen i Inställningar → Anslutningar på {via} för att läsa dess trådar härifrån.",
   "3920637506407ca0": "Länken från {via} till {label} har gått ut",
@@ -1972,7 +1971,6 @@
   "dd2ac2de2ccbf08b": "Starta utan projekt",
   "d95275127354650e": "Behörigheterna har ändrats för {label}",
   "c87e4484112112e3": "Den här anslutningen använder fortfarande de gamla behörigheterna, så vissa åtgärder kanske inte längre är tillgängliga. Parkoppla igen med en ny länk med de behörigheter du behöver.",
-  "41ef5fd3a5051f37": "Öppna Delning och åtkomst",
   "5f1f54e42cd5b57a": "Föregående worktree",
   "b11375ba00e506b5": "Klonar {name}",
   "00ad8aeed0a6c461": "Avbryt",
@@ -2852,16 +2850,6 @@
   ],
   "c54cc9c75db9dc58": "Godkänn bara en inloggning som du själv precis har startat.",
   "e9f4b93c4ec30453": "Inloggningskod",
-  "0ccd5e21759da997": [
-    "Hämta en från Använd DevBench i en annan app (MCP), Inställningar → Delning och åtkomst eller",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "devbench auth pairing create"
-    },
-    " på den här datorn."
-  ],
   "49e3cf16b3ac3e5f": "Åtkomst",
   "9699d255b374e215": "Vad den får göra",
   "86f5769278f5fa4d": "Utöver endast läsning kan den starta, skicka meddelanden till och stoppa trådar, och ingen av dem kan köras med mer än det läge du väljer.",
@@ -3270,7 +3258,6 @@
   "24d18b1cd3e6109b": "Granska länk…",
   "1138f95b01382016": "Länka en dator",
   "ea745611e41bb8b5": "Länka {targetName}",
-  "022755e40ab2938b": "Agenter här kan då starta, skicka meddelanden till och vänta på trådar där. Återkalla det under Delning och åtkomst på den datorn.",
   "54994ff111229ca5": "Dator",
   "4bad519bd9c46c7a": "Åtkomst",
   "57a631f659db8c6b": "Klistra in koden",
@@ -3292,16 +3279,6 @@
     " som en annan dator kan nå. Ange dess https- eller Tailscale-adress."
   ],
   "7ebb23e6bf9b19e8": "Parkopplingskod",
-  "e8235ebb43ad7228": "Skapa en länk på en dator: Inställningar → Delning och åtkomst → Auktoriserade klienter → Skapa länk, och klistra sedan in koden här.",
-  "a974e6c3c613e452": [
-    "Skapa en länk på ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    ": Inställningar → Delning och åtkomst → Auktoriserade klienter → Skapa länk och klistra sedan in dess kod här."
-  ],
   "c205277bd4ab61d2": [
     "Den här miljön är redan länkad till ",
     {
@@ -6522,7 +6499,6 @@
   "8a333daf9b7fd03f": "Anslut till {environment}",
   "7662025844bf543f": "Lägg till miljö",
   "65b1d784a5e84254": "Parkoppla den här datorn igen via en annan adress, till exempel dess Tailscale-namn. Den ansluter till de befintliga rutterna i stället för att lägga till en andra dator.",
-  "3f5d0c721da26e25": "Skapa en parkopplingskod på {environment}, i dess Inställningar → Delning och åtkomst eller med `devbench auth pairing create`, och ange den här.",
   "1bea4864d46d70d0": "Parkoppla en annan miljö med den här klienten.",
   "9b24ef052b321e57": "Ange en backend-värd och en parkopplingskod.",
   "3e20f17f71edf0ad": "Använd lokal SSH-konfiguration, agent och tunnlar för backenden.",
@@ -7422,7 +7398,6 @@
   "398cee23ca4dabec": "{count, plural, =0 {Ingen känd dator länkar hit} one {Länkad från # dator} other {Länkad från # datorer}}",
   "da2990354cbe0fab": "Känd endast via en länk",
   "dfaeed73f86107ea": "Inte ansluten, så dess länkar visas inte.",
-  "2ff64d143a690a99": "Slå på Länkade miljöer i Labs-inställningarna på {label} för att länka därifrån.",
   "eb3226bab4946cfa": "Den här appen får inte läsa länkarna som {label} har.",
   "59bb2a50641eb2a9": "Kunde inte läsa in länkarna som {label} har: {error}",
   "58cb9c075da185fb": "Läser in länkade miljöer…",
@@ -7697,26 +7672,13 @@
   "e56a8d51219efaa0": "Inga kortkommandon matchar sökningen.",
   "90a258fff61fd77e": "Av",
   "e88c9d8769544731": "Automatisk",
-  "45fa271ea0e1ac8e": "Beta",
   "3a678332fc7142f7": "Gruppera trådar i sidofältet i projektmappar. Fästa trådar ligger överst, och Snoozade och Klara ligger under mapparna.",
   "e4e91d155cb6a9b4": "Enkelt sidofält (gruppera per projekt)",
   "ac1e5c94d1ad3c6a": "Mapprader på två rader",
   "f0e853acd2006d53": "Länkade miljöer",
   "679a872dee133387": "Kör arbetsflöden i flera steg från filer i mappen workflows i serverns DevBench-hemkatalog. Öppna dem från kommandopaletten. När det är av körs inget i mappen; körningar väntar tills det slås på igen.",
   "2dadb2359422121c": "Arbetsflöden",
-  "210f7d5267fc0612": "På en Mac klonas nya worktrees från en utcheckning som cachas i DevBench-hemmappen i stället för att varje fil skrivs. Använder Gits vanliga utcheckning när det inte går. Om du stänger av det tas cachen bort.",
-  "f9904f78d3003f58": "Snabb utcheckning av worktree",
   "d52b3d6bf9f2a013": "Blandat",
-  "bff0033ea41eb38e": [
-    "Låt agenter här arbeta på dina andra datorer, och deras här. Aktivera det på varje dator och länka dem sedan under",
-    " ",
-    {
-      "t": "Link",
-      "i": 1,
-      "c": "Anslutningar"
-    },
-    ". När det är av startar inget nytt via en länk; pågående uppgifter slutförs."
-  ],
   "3836976622328d61": "Vad agenter här får göra där",
   "b20c269e7ad96f42": "En agent får aldrig mer åtkomst där än sitt eget läge här. Utan full åtkomst kan den bara ändra trådar som den här länken startade, inte den datorns egna trådar, projekt eller inställningar.",
   "4474db19bf5700c9": "En annan adress…",
@@ -7743,7 +7705,6 @@
   "35d59319f62bd505": "{count, plural, one {# maskin förblir länkad åt ett håll.} other {# maskiner förblir länkade åt ett håll.}}",
   "d2fbaffe08b6cf60": "{count, plural, one {Länka # dator} other {Länka # datorer}}",
   "8e3378b526d615f4": "Länka flera…",
-  "b550d04490078bda": "Agenter här kan sedan starta, skicka meddelanden till och vänta på trådar på varje dator du väljer. Varje länk visas under Auktoriserade klienter i den datorns Delning och åtkomst, där den kan återkallas.",
   "e1c2c3bd84d7bcd7": "Den här appen är inte ansluten till någon av datorerna du valde.",
   "c2553b323479499a": "Den här appen känner inte till några andra datorer. Lägg först till dem under Miljöer.",
   "18b1d4d42b945b34": "Datorer",
@@ -7759,15 +7720,12 @@
   "ca4e4015b89ed9a8": "Kunde inte länka {target} tillbaka till {source}",
   "64ac3d1579ca9f5b": "Länka {source} till {target}",
   "5f2e20c62a4fece3": "{via} är länkad till {target} med full åtkomst och hämtar därför parkopplingskoden. Ingen kod att klistra in.",
-  "1814c36c4ffc6c65": "Från Delning och åtkomst där, eller devbench pair",
   "1e3fee7084791773": "Länka även {target} tillbaka till {source}",
   "ea34a190b0bd804c": "Agenter på {target} kan då också arbeta på {source}.",
   "974f8c65e8b5f492": "Glöm {label}? Agenter här slutar arbeta där, och deras session på {label} avslutas också om den svarar.",
   "6cf9e3083b15614f": "{label} svarade inte",
-  "8c6f51f9c6275c83": "Återkalla ”DevBench · …” under Delning och åtkomst på {label} för att avsluta sessionen där också.",
   "81c9796bf61b306a": "Kunde inte glömma länken",
   "130e51beb6cf5aad": "Länka en miljö",
-  "122c3e355699e69d": "Agenter här kan sedan starta, skicka meddelanden till och vänta på trådar där. Den visas under Auktoriserade klienter i miljöns Delning och åtkomst, där den kan återkallas.",
   "dc9a0b68d101e904": "Redan länkad. Om du länkar igen förnyas den med den åtkomst du väljer.",
   "2fbcbe2d8c56a245": "Föredra",
   "479a7eeae96511fc": "Normal",
@@ -8257,7 +8215,6 @@
   "909f245bc73b0f32": "Leverantörsinstansen är inte längre tillgänglig på den här enheten.",
   "daf14fa8c7bedb74": "Inga leverantörer konfigurerade.",
   "2757a250104b4b7e": "Avancerat",
-  "c90bd517f29d4a2c": "Intervallet konfigureras här, och sedan avgör den gemensamma policyn för bakgrundsaktivitet om leverantörskontroller får köras när timern löser ut. Anpassade intervall visas som Avancerat i underhållsinställningarna.",
   "08b2d74b51b081f6": "Uppdatera leverantörsstatus, versioner och modeller i bakgrunden. Ange 0 för att inaktivera.",
   "627008c04bca33bc": "Återställ intervall för leverantörens hälsokontroll till standard",
   "0e6c155d1fa85649": "Minska intervall för leverantörens hälsokontroll",
@@ -8772,7 +8729,6 @@
   "6560b4e16da91b06": "Modellen för textgenerering sparades inte",
   "9aa7262bf9fbe4ad": "De valda målen använder olika strömningslägen.",
   "6d906218686b3dd9": "Återställ strömning av svar till standard",
-  "e48e93f44d89ea86": "Uppdateringar",
   "e6267e91cd042010": "Sök efter nyare versioner av installerade leverantörs-CLI:er och hämta uppdateringar av modellkatalogen. När det är avstängt visas nya modeller kanske inte.",
   "2bc0086d479dff21": "Återställ uppdateringskontroller för leverantörer till standard",
   "615928bec4a7836f": "Kontrollera leverantörsversioner",
@@ -8781,7 +8737,6 @@
   "6febe9cf5aaf097b": "Återställ fortsätt trådar efter omstarter till standard",
   "8d8e7e07dbcf1f8d": "Hindra datorn från att gå i viloläge medan agenter arbetar, och låt den vila när de är klara. Att stänga locket på en bärbar dator försätter den ändå i viloläge.",
   "b5c1ee7965c5561d": "Återställ håll vaken medan agenter arbetar till standard",
-  "8f0f33564b6f67d3": "Granska processer, resursanvändning och loggar i den här miljön.",
   "414e240899c5f148": "Granska processer, resursanvändning och loggar i en miljö i taget.",
   "6ebd73c7bfb58bb7": "App",
   "6939d310de8dfe5b": "Organisation",
@@ -8795,7 +8750,6 @@
   "cbf6a6bbc17e75e1": "Visa ett popup-meddelande när en annan tråd blir klar, misslyckas eller behöver indata eller godkännande medan appen har fokus.",
   "83ca942c7163904f": "Slå ihop matchande repon från olika miljöer.",
   "609da998ca13521e": "Ordningen på projekt i sidofältets projektväljare och kommandopaletten.",
-  "b4c541137a76b351": "Fäll in arbetande och övervakande trådar i avsnittet Arbetar. De återvänder överst i inkorgen när de behöver dig. Det enkla sidofältet i Labs har inget avsnitt Arbetar.",
   "e815f49e5abedcfd": "Fråga innan en tråd lossas från avsnittet för fästa trådar.",
   "41210f99adeeba78": "Kräv ett andra klick på arkiveringsåtgärden innan en tråd arkiveras.",
   "84f3d2cefc8d2a74": "Fråga innan en tråd och dess chatthistorik tas bort.",
@@ -9850,12 +9804,8 @@
   "4beeab8d1814b251": "Diffar och pull requests",
   "3b958faa12d54484": "Kortkommandon",
   "0a59e086514a62a9": "Versionshantering och ärenden",
-  "1de0df2b8a4fb96e": "Delning och åtkomst",
   "4c70e3e7b3e6c493": "Hemligheter",
-  "79b768229c9ef672": "Underhåll",
-  "54b188d65247e42f": "Labs",
   "4ec62c39ca3192bf": "Versioner och ärenden",
-  "f2bf529f85e05494": "Delning och åtkomst",
   "7cf24feddad00a5e": "Inställningar",
   "58058320796d28f6": "Kod",
   "1a07e4d043f5df4e": "Anslutningar",
@@ -9912,7 +9862,6 @@
   "f172d7e5deb24f75": "Återställ antal sparade överhoppade körningar till standard",
   "ba94015389f327bc": "Sparade överhoppade körningar",
   "4b2669dcdb7d3776": "arbetsflöde historik lagring ta bort gamla överhoppade körningar webhook workflow history retention skipped runs",
-  "bcb520297a9ae143": "beta snabb worktree utcheckning klon apfs copy-on-write cache macos hastighet",
   "582c604a40a4548a": "sidofält inaktivitet dagar ingen aktivitet automatiskt",
   "a5ff7e3accfdebf2": "claude kontext komprimering inaktiv cache token användning sammanfattning återuppta",
   "cb147525a3215d7c": "pull request merge stängd automatiskt sidofält",
@@ -10694,16 +10643,6 @@
   "2d6107cb78382d08": "Arbetsflöden",
   "16f7df687349b399": "Definitioner",
   "f0a212aadfe1257b": "Läser in redigeraren…",
-  "20f194e003885e95": [
-    "Slå på dem för den här servern i",
-    " ",
-    {
-      "t": "Link",
-      "i": 1,
-      "c": "Inställningar → Labs"
-    },
-    "."
-  ],
   "8367779e149f723b": "Begäran till den primära miljön misslyckades under {operation} (HTTP {status}).",
   "c5cd027743a2b5a6": "Ogiltig parkopplingstoken. Kontrollera token och försök igen.",
   "0e4b49c8203aae81": "Tidsgränsen överskreds i väntan på en autentiserad session efter uppstart.",
@@ -11356,6 +11295,59 @@
   "2ab9aa7d05d6c337": "Pull requests är inte tillgängliga för det här projektet.",
   "1747f0748c1b263f": "Inga pull requests med dessa filter.",
   "677f27c0999ffe10": "device hosts ssh remote mac mini identity key connection eas expo cloud local simulators",
+  "0ff06715883551dd": "Slå på det i Inställningar → Fjärråtkomst på {via} för att läsa trådar på maskinerna den länkar till.",
+  "61efbe77ceaf3229": "Öppna Fjärråtkomst",
+  "2a43d1b6c9e243a5": [
+    "Hämta en från Använd DevBench i en annan app (MCP), Inställningar → Fjärråtkomst eller",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "devbench auth pairing create"
+    },
+    " på den här datorn."
+  ],
+  "8e34854b1d193c06": "Agenter här kan då starta, skicka meddelanden till och vänta på trådar där. Återkalla det under Fjärråtkomst på den datorn.",
+  "beb1c8bb585f6fde": "Skapa en länk på en dator: Inställningar → Fjärråtkomst → Auktoriserade klienter → Skapa länk, och klistra sedan in koden här.",
+  "dc9c2285e5f268e1": [
+    "Skapa en länk på ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ": Inställningar → Fjärråtkomst → Auktoriserade klienter → Skapa länk och klistra sedan in dess kod här."
+  ],
+  "f624cd8c8c914c30": "Skapa en parkopplingskod på {environment}, i dess Inställningar → Fjärråtkomst eller med `devbench auth pairing create`, och ange den här.",
+  "f20f2bcc7ecb43f7": [
+    "Låt agenter här arbeta på dina andra datorer, och deras här. Aktivera det på varje dator och länka dem sedan under",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Miljöer"
+    },
+    ". När det är av startar inget nytt via en länk; pågående uppgifter slutförs."
+  ],
+  "8ae3d6cabd0ab2c3": "Slå på Länkade miljöer i Fjärråtkomst-inställningarna på {label} för att länka därifrån.",
+  "c40aaaac4a1db41b": "Från Fjärråtkomst där, eller devbench pair",
+  "e22d2e9ce15034c1": "Återkalla ”DevBench · …” under Fjärråtkomst på {label} för att avsluta sessionen där också.",
+  "aa2e6ad10fb809cd": "Agenter här kan sedan starta, skicka meddelanden till och vänta på trådar där. Den visas under Auktoriserade klienter i miljöns Fjärråtkomst, där den kan återkallas.",
+  "987d0a24bd7a476d": "Agenter här kan sedan starta, skicka meddelanden till och vänta på trådar på varje dator du väljer. Varje länk visas under Auktoriserade klienter i den datorns Fjärråtkomst, där den kan återkallas.",
+  "297d48611bfcd986": "Intervallet konfigureras här, och sedan avgör den gemensamma policyn för bakgrundsaktivitet om leverantörskontroller får köras när timern löser ut. Anpassade intervall visas som Avancerat under Bakgrundsaktivitet på sidan Trådar.",
+  "0cf3c686e5da7f56": "Fäll in arbetande och övervakande trådar i avsnittet Arbetar. De återvänder överst i inkorgen när de behöver dig. Projektmappar har inget avsnitt Arbetar.",
+  "01a394b897c45b5a": "Fjärråtkomst",
+  "38d84ec6e46270b7": "Fjärråtkomst",
+  "7ed9b9eb18aa3962": [
+    "Slå på dem för den här servern i",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Inställningar → Trådar"
+    },
+    "."
+  ],
   "66128469a4ba18e3": "Bekräfta kassering",
   "2f884a7cf7a54a2c": "Kassera?",
   "1391cf7598d41f86": "Kunde inte kassera ändringarna i {path}",

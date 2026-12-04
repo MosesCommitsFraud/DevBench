@@ -98,7 +98,6 @@
   "605a491783d18b3f": "Dieser Thread konnte nicht über {via} gelesen werden",
   "50f19209548b70d9": "{via} braucht möglicherweise ein Update, bevor es verknüpfte Threads lesen kann.",
   "3d624e57d675358c": "Verknüpfte Umgebungen ist auf {via} deaktiviert",
-  "01b2231effdb835f": "Aktiviere es in den Einstellungen → Labs von {via}, um Threads auf den damit verknüpften Rechnern zu lesen.",
   "e767e8901a0a3f35": "{via} ist nicht mehr mit {label} verknüpft",
   "df3cd6ccd77084b4": "Verknüpfe es erneut in den Einstellungen → Verbindungen von {via}, um seine Threads von hier aus zu lesen.",
   "3920637506407ca0": "Die Verknüpfung von {via} zu {label} ist abgelaufen",
@@ -1972,7 +1971,6 @@
   "dd2ac2de2ccbf08b": "Ohne Projekt starten",
   "d95275127354650e": "Die Berechtigungen für {label} haben sich geändert",
   "c87e4484112112e3": "Diese Verbindung verwendet noch die alten Berechtigungen, daher sind einige Aktionen möglicherweise nicht mehr verfügbar. Kopple erneut über einen neuen Link mit den benötigten Berechtigungen.",
-  "41ef5fd3a5051f37": "Freigabe & Zugriff öffnen",
   "5f1f54e42cd5b57a": "Vorheriger Worktree",
   "b11375ba00e506b5": "{name} wird geklont",
   "00ad8aeed0a6c461": "Abbrechen",
@@ -2853,16 +2851,6 @@
   ],
   "c54cc9c75db9dc58": "Genehmige nur eine Anmeldung, die du gerade selbst gestartet hast.",
   "e9f4b93c4ec30453": "Anmeldecode",
-  "0ccd5e21759da997": [
-    "Hol dir einen über „DevBench in einer anderen App verwenden (MCP)“, Einstellungen → Freigabe & Zugriff oder",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "devbench auth pairing create"
-    },
-    " auf diesem Rechner."
-  ],
   "49e3cf16b3ac3e5f": "Zugriff",
   "9699d255b374e215": "Was es tun darf",
   "86f5769278f5fa4d": "Über das reine Lesen hinaus kann es Threads starten, Nachrichten senden und Threads stoppen, und keiner davon kann mit mehr als dem gewählten Modus laufen.",
@@ -3271,7 +3259,6 @@
   "24d18b1cd3e6109b": "Verknüpfung prüfen…",
   "1138f95b01382016": "Rechner verknüpfen",
   "ea745611e41bb8b5": "{targetName} verknüpfen",
-  "022755e40ab2938b": "Agenten hier können dann dort Threads starten, ihnen Nachrichten senden und auf sie warten. Widerrufe das unter Freigabe & Zugriff auf diesem Rechner.",
   "54994ff111229ca5": "Rechner",
   "4bad519bd9c46c7a": "Zugriff",
   "57a631f659db8c6b": "Code einfügen",
@@ -3293,16 +3280,6 @@
     ", die ein anderer Rechner erreichen kann. Gib die https- oder Tailscale-Adresse ein."
   ],
   "7ebb23e6bf9b19e8": "Kopplungscode",
-  "e8235ebb43ad7228": "Erstelle auf einem Rechner einen Link: Einstellungen → Freigabe & Zugriff → Autorisierte Clients → Link erstellen, und füge dann seinen Code hier ein.",
-  "a974e6c3c613e452": [
-    "Erstelle einen Link auf ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    ": Einstellungen → Freigabe & Zugriff → Autorisierte Clients → Link erstellen, und füge den Code dann hier ein."
-  ],
   "c205277bd4ab61d2": [
     "Diese Umgebung ist bereits mit ",
     {
@@ -6516,7 +6493,6 @@
   "8a333daf9b7fd03f": "Mit {environment} verbinden",
   "7662025844bf543f": "Umgebung hinzufügen",
   "65b1d784a5e84254": "Kopple diesen Rechner erneut über eine andere Adresse, etwa seinen Tailscale-Namen. Er wird den vorhandenen Routen hinzugefügt, statt einen zweiten Rechner anzulegen.",
-  "3f5d0c721da26e25": "Erstelle auf {environment} einen Kopplungscode, in dessen Einstellungen → Freigabe & Zugriff oder mit `devbench auth pairing create`, und gib ihn hier ein.",
   "1bea4864d46d70d0": "Eine weitere Umgebung mit diesem Client koppeln.",
   "9b24ef052b321e57": "Gib einen Backend-Host und einen Kopplungscode ein.",
   "3e20f17f71edf0ad": "Lokale SSH-Konfiguration, Agent und Tunnel für das Backend verwenden.",
@@ -7415,7 +7391,6 @@
   "398cee23ca4dabec": "{count, plural, =0 {Kein bekannter Rechner ist hierher verknüpft} one {Von # Rechner verknüpft} other {Von # Rechnern verknüpft}}",
   "da2990354cbe0fab": "Nur über eine Verknüpfung bekannt",
   "dfaeed73f86107ea": "Nicht verbunden, daher werden die Verknüpfungen nicht angezeigt.",
-  "2ff64d143a690a99": "Um von {label} aus zu verknüpfen, schalte dort in den Labs-Einstellungen „Verknüpfte Umgebungen“ ein.",
   "eb3226bab4946cfa": "Diese App darf die Verknüpfungen von {label} nicht lesen.",
   "59bb2a50641eb2a9": "Verknüpfungen von {label} konnten nicht geladen werden: {error}",
   "58cb9c075da185fb": "Verknüpfte Umgebungen werden geladen…",
@@ -7690,26 +7665,13 @@
   "e56a8d51219efaa0": "Keine Tastenkürzel entsprechen deiner Suche.",
   "90a258fff61fd77e": "Aus",
   "e88c9d8769544731": "Automatisch",
-  "45fa271ea0e1ac8e": "Beta",
   "3a678332fc7142f7": "Threads in der Seitenleiste in Projektordnern gruppieren. Angeheftete Threads bleiben oben, Zurückgestellte und Erledigte bleiben unter den Ordnern.",
   "e4e91d155cb6a9b4": "Schlichte Seitenleiste (nach Projekt gruppieren)",
   "ac1e5c94d1ad3c6a": "Zweizeilige Ordnerzeilen",
   "f0e853acd2006d53": "Verknüpfte Umgebungen",
   "679a872dee133387": "Führe mehrstufige Workflows aus Dateien im Ordner workflows des DevBench-Home dieses Servers aus. Öffne sie über die Befehlspalette. Solange es aus ist, läuft nichts aus diesem Ordner; Läufe warten, bis es wieder an ist.",
   "2dadb2359422121c": "Workflows",
-  "210f7d5267fc0612": "Auf einem Mac neue Worktrees aus einem im DevBench-Home-Ordner zwischengespeicherten Checkout klonen, statt jede Datei zu schreiben. Verwendet den normalen Git-Checkout, wenn das nicht geht. Beim Ausschalten wird der Cache gelöscht.",
-  "f9904f78d3003f58": "Schneller Worktree-Checkout",
   "d52b3d6bf9f2a013": "Gemischt",
-  "bff0033ea41eb38e": [
-    "Lass Agenten hier auf deinen anderen Rechnern arbeiten und deren Agenten hier. Schalte es für jeden Rechner ein und verknüpfe sie dann unter",
-    " ",
-    {
-      "t": "Link",
-      "i": 1,
-      "c": "Verbindungen"
-    },
-    ". Solange es aus ist, startet nichts Neues über eine Verknüpfung; laufende Aufgaben werden beendet."
-  ],
   "3836976622328d61": "Was Agenten von hier dort tun dürfen",
   "b20c269e7ad96f42": "Ein Agent bekommt dort nie mehr Zugriff als sein eigener Modus hier. Unterhalb von Vollzugriff kann er nur Threads ändern, die diese Verknüpfung gestartet hat, nicht die eigenen Threads, Projekte oder Einstellungen dieses Rechners.",
   "4474db19bf5700c9": "Andere Adresse…",
@@ -7736,7 +7698,6 @@
   "35d59319f62bd505": "{count, plural, one {# Rechner bleibt einseitig verknüpft.} other {# Rechner bleiben einseitig verknüpft.}}",
   "d2fbaffe08b6cf60": "{count, plural, one {# Rechner verknüpfen} other {# Rechner verknüpfen}}",
   "8e3378b526d615f4": "Mehrere verknüpfen…",
-  "b550d04490078bda": "Agenten hier können dann auf jedem ausgewählten Rechner Threads starten, ihnen Nachrichten senden und auf sie warten. Jede Verknüpfung erscheint unter „Autorisierte Clients“ in „Freigabe & Zugriff“ des jeweiligen Rechners und kann dort widerrufen werden.",
   "e1c2c3bd84d7bcd7": "Diese App ist mit keinem der ausgewählten Rechner verbunden.",
   "c2553b323479499a": "Diese App kennt keine anderen Rechner. Füge sie zuerst unter „Umgebungen“ hinzu.",
   "18b1d4d42b945b34": "Rechner",
@@ -7752,15 +7713,12 @@
   "ca4e4015b89ed9a8": "{target} konnte nicht zurück mit {source} verknüpft werden",
   "64ac3d1579ca9f5b": "{source} mit {target} verknüpfen",
   "5f2e20c62a4fece3": "{via} ist mit Vollzugriff mit {target} verknüpft und holt daher den Kopplungscode. Kein Code zum Einfügen nötig.",
-  "1814c36c4ffc6c65": "Unter „Freigabe & Zugriff“ dort oder mit devbench pair",
   "1e3fee7084791773": "Auch {target} zurück mit {source} verknüpfen",
   "ea34a190b0bd804c": "Agenten auf {target} können dann auch auf {source} arbeiten.",
   "974f8c65e8b5f492": "{label} vergessen? Agenten hier arbeiten dort nicht mehr, und ihre Sitzung auf {label} endet ebenfalls, wenn es antwortet.",
   "6cf9e3083b15614f": "{label} hat nicht geantwortet",
-  "8c6f51f9c6275c83": "Widerrufe „DevBench · …“ unter „Freigabe & Zugriff“ auf {label}, um die Sitzung auch dort zu beenden.",
   "81c9796bf61b306a": "Verknüpfung konnte nicht vergessen werden",
   "130e51beb6cf5aad": "Umgebung verknüpfen",
-  "122c3e355699e69d": "Agenten hier können dort dann Threads starten, ihnen Nachrichten senden und auf sie warten. Sie erscheint unter „Autorisierte Clients“ in „Freigabe & Zugriff“ dieser Umgebung und kann dort widerrufen werden.",
   "dc9a0b68d101e904": "Bereits verknüpft. Erneutes Verknüpfen verlängert sie mit dem gewählten Zugriff.",
   "2fbcbe2d8c56a245": "Bevorzugen",
   "479a7eeae96511fc": "Normal",
@@ -8250,7 +8208,6 @@
   "909f245bc73b0f32": "Diese Anbieterinstanz ist auf diesem Gerät nicht mehr verfügbar.",
   "daf14fa8c7bedb74": "Keine Anbieter konfiguriert.",
   "2757a250104b4b7e": "Erweitert",
-  "c90bd517f29d4a2c": "Dieses Intervall wird hier konfiguriert; danach entscheidet die gemeinsame Richtlinie für Hintergrundaktivität, ob Anbieterprüfungen beim Ablauf des Timers laufen dürfen. Benutzerdefinierte Intervalle erscheinen in den Wartungseinstellungen als „Erweitert“.",
   "08b2d74b51b081f6": "Anbieterstatus, Versionen und Modelle im Hintergrund aktualisieren. 0 deaktiviert das.",
   "627008c04bca33bc": "Intervall der Anbieter-Zustandsprüfung auf Standard zurücksetzen",
   "0e6c155d1fa85649": "Intervall der Anbieter-Zustandsprüfung verringern",
@@ -8764,7 +8721,6 @@
   "6560b4e16da91b06": "Modell für Textgenerierung nicht gespeichert",
   "9aa7262bf9fbe4ad": "Die ausgewählten Ziele verwenden unterschiedliche Streaming-Modi.",
   "6d906218686b3dd9": "Antwort-Streaming auf Standard zurücksetzen",
-  "e48e93f44d89ea86": "Updates",
   "e6267e91cd042010": "Installierte Anbieter-CLIs auf neuere Versionen prüfen und Aktualisierungen des Modellkatalogs abrufen. Wenn aus, erscheinen neue Modelle eventuell nicht.",
   "2bc0086d479dff21": "Update-Prüfung für Anbieter auf Standard zurücksetzen",
   "615928bec4a7836f": "Anbieterversionen prüfen",
@@ -8773,7 +8729,6 @@
   "6febe9cf5aaf097b": "Threads nach Neustarts fortsetzen auf Standard zurücksetzen",
   "8d8e7e07dbcf1f8d": "Verhindern, dass der Computer in den Ruhezustand wechselt, während Agenten arbeiten, und ihn danach wieder schlafen lassen. Das Zuklappen eines Laptops versetzt ihn trotzdem in den Ruhezustand.",
   "b5c1ee7965c5561d": "Wach halten, während Agenten arbeiten auf Standard zurücksetzen",
-  "8f0f33564b6f67d3": "Prozesse, Ressourcennutzung und Logs in dieser Umgebung untersuchen.",
   "414e240899c5f148": "Prozesse, Ressourcennutzung und Logs jeweils einer Umgebung untersuchen.",
   "6ebd73c7bfb58bb7": "App",
   "6939d310de8dfe5b": "Organisation",
@@ -8787,7 +8742,6 @@
   "cbf6a6bbc17e75e1": "Einen Hinweis anzeigen, wenn ein anderer Thread fertig ist, fehlschlägt oder auf Eingabe oder Genehmigung wartet, während die App aktiv ist.",
   "83ca942c7163904f": "Gleiche Repositorys aus verschiedenen Umgebungen zusammenfassen.",
   "609da998ca13521e": "Reihenfolge der Projekte in der Projektauswahl der Seitenleiste und in der Befehlspalette.",
-  "b4c541137a76b351": "Laufende und überwachende Threads im Bereich „In Arbeit“ bündeln. Sie rücken im Posteingang wieder nach oben, sobald sie dich brauchen. Die schlichte Seitenleiste unter Labs hat keinen Bereich „In Arbeit“.",
   "e815f49e5abedcfd": "Vor dem Loslösen eines Threads aus dem Bereich „Angeheftet“ nachfragen.",
   "41210f99adeeba78": "Einen zweiten Klick auf die Archivieren-Aktion verlangen, bevor ein Thread archiviert wird.",
   "84f3d2cefc8d2a74": "Vor dem Löschen eines Threads samt Chatverlauf nachfragen.",
@@ -9842,12 +9796,8 @@
   "4beeab8d1814b251": "Diffs & Pull Requests",
   "3b958faa12d54484": "Tastenkürzel",
   "0a59e086514a62a9": "Versionskontrolle & Issues",
-  "1de0df2b8a4fb96e": "Freigabe & Zugriff",
   "4c70e3e7b3e6c493": "Geheimnisse",
-  "79b768229c9ef672": "Wartung",
-  "54b188d65247e42f": "Labs",
   "4ec62c39ca3192bf": "Versionskontrolle & Issues",
-  "f2bf529f85e05494": "Freigabe & Zugriff",
   "7cf24feddad00a5e": "Präferenzen",
   "58058320796d28f6": "Code",
   "1a07e4d043f5df4e": "Verbindungen",
@@ -9904,7 +9854,6 @@
   "f172d7e5deb24f75": "Behaltene übersprungene Läufe auf Standard zurücksetzen",
   "ba94015389f327bc": "Behaltene übersprungene Läufe",
   "4b2669dcdb7d3776": "workflow verlauf aufbewahrung löschen alte übersprungene läufe webhook history retention skipped runs",
-  "bcb520297a9ae143": "beta schneller worktree checkout klonen apfs copy-on-write cache macos geschwindigkeit",
   "582c604a40a4548a": "seitenleiste inaktivität tage keine aktivität automatisch",
   "a5ff7e3accfdebf2": "claude kontext komprimierung inaktiv cache tokens nutzung zusammenfassung fortsetzen",
   "cb147525a3215d7c": "pull request merge geschlossen automatisch seitenleiste",
@@ -10686,16 +10635,6 @@
   "2d6107cb78382d08": "Workflows",
   "16f7df687349b399": "Definitionen",
   "f0a212aadfe1257b": "Editor wird geladen…",
-  "20f194e003885e95": [
-    "Aktiviere sie für diesen Server in den",
-    " ",
-    {
-      "t": "Link",
-      "i": 1,
-      "c": "Einstellungen → Labs"
-    },
-    "."
-  ],
   "8367779e149f723b": "Anfrage an die primäre Umgebung während {operation} fehlgeschlagen (HTTP {status}).",
   "c5cd027743a2b5a6": "Ungültiges Kopplungstoken. Prüfe das Token und versuch es erneut.",
   "0e4b49c8203aae81": "Zeitüberschreitung beim Warten auf eine authentifizierte Sitzung nach dem Bootstrap.",
@@ -11347,6 +11286,59 @@
   "2ab9aa7d05d6c337": "Pull Requests sind für dieses Projekt nicht verfügbar.",
   "1747f0748c1b263f": "Keine Pull Requests mit diesen Filtern.",
   "677f27c0999ffe10": "device hosts ssh remote mac mini identity key connection eas expo cloud local simulators",
+  "0ff06715883551dd": "Aktiviere es in den Einstellungen → Fernzugriff von {via}, um Threads auf den damit verknüpften Rechnern zu lesen.",
+  "61efbe77ceaf3229": "Fernzugriff öffnen",
+  "2a43d1b6c9e243a5": [
+    "Hol dir einen über „DevBench in einer anderen App verwenden (MCP)“, Einstellungen → Fernzugriff oder",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "devbench auth pairing create"
+    },
+    " auf diesem Rechner."
+  ],
+  "8e34854b1d193c06": "Agenten hier können dann dort Threads starten, ihnen Nachrichten senden und auf sie warten. Widerrufe das unter Fernzugriff auf diesem Rechner.",
+  "beb1c8bb585f6fde": "Erstelle auf einem Rechner einen Link: Einstellungen → Fernzugriff → Autorisierte Clients → Link erstellen, und füge dann seinen Code hier ein.",
+  "dc9c2285e5f268e1": [
+    "Erstelle einen Link auf ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ": Einstellungen → Fernzugriff → Autorisierte Clients → Link erstellen, und füge den Code dann hier ein."
+  ],
+  "f624cd8c8c914c30": "Erstelle auf {environment} einen Kopplungscode, in dessen Einstellungen → Fernzugriff oder mit `devbench auth pairing create`, und gib ihn hier ein.",
+  "f20f2bcc7ecb43f7": [
+    "Lass Agenten hier auf deinen anderen Rechnern arbeiten und deren Agenten hier. Schalte es für jeden Rechner ein und verknüpfe sie dann unter",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Umgebungen"
+    },
+    ". Solange es aus ist, startet nichts Neues über eine Verknüpfung; laufende Aufgaben werden beendet."
+  ],
+  "8ae3d6cabd0ab2c3": "Um von {label} aus zu verknüpfen, schalte dort unter „Fernzugriff“ „Verknüpfte Umgebungen“ ein.",
+  "c40aaaac4a1db41b": "Unter „Fernzugriff“ dort oder mit devbench pair",
+  "e22d2e9ce15034c1": "Widerrufe „DevBench · …“ unter „Fernzugriff“ auf {label}, um die Sitzung auch dort zu beenden.",
+  "aa2e6ad10fb809cd": "Agenten hier können dort dann Threads starten, ihnen Nachrichten senden und auf sie warten. Sie erscheint unter „Autorisierte Clients“ in „Fernzugriff“ dieser Umgebung und kann dort widerrufen werden.",
+  "987d0a24bd7a476d": "Agenten hier können dann auf jedem ausgewählten Rechner Threads starten, ihnen Nachrichten senden und auf sie warten. Jede Verknüpfung erscheint unter „Autorisierte Clients“ in „Fernzugriff“ des jeweiligen Rechners und kann dort widerrufen werden.",
+  "297d48611bfcd986": "Dieses Intervall wird hier konfiguriert; danach entscheidet die gemeinsame Richtlinie für Hintergrundaktivität, ob Anbieterprüfungen beim Ablauf des Timers laufen dürfen. Benutzerdefinierte Intervalle erscheinen unter Threads → Hintergrundaktivität als „Erweitert“.",
+  "0cf3c686e5da7f56": "Laufende und überwachende Threads im Bereich „In Arbeit“ bündeln. Sie rücken im Posteingang wieder nach oben, sobald sie dich brauchen. Projektordner haben keinen Bereich „In Arbeit“.",
+  "01a394b897c45b5a": "Fernzugriff",
+  "38d84ec6e46270b7": "Fernzugriff",
+  "7ed9b9eb18aa3962": [
+    "Aktiviere sie für diesen Server in den",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Einstellungen → Threads"
+    },
+    "."
+  ],
   "66128469a4ba18e3": "Verwerfen bestätigen",
   "2f884a7cf7a54a2c": "Verwerfen?",
   "1391cf7598d41f86": "Die Änderungen an {path} konnten nicht verworfen werden",

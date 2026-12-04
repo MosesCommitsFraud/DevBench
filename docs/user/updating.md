@@ -19,7 +19,7 @@ In the desktop app, change **Settings → About → Update track** to switch con
 
 ## Continue threads after restarts
 
-**Settings → Maintenance → Continue threads after restarts** is enabled by default. After an update, crash, or reboot (once DevBench starts again), supported active threads automatically resume—and threads waiting on subagents or monitors are woken and notified that background work stopped.
+**Settings → Threads → Continue threads after restarts** is enabled by default. After an update, crash, or reboot (once DevBench starts again), supported active threads automatically resume—and threads waiting on subagents or monitors are woken and notified that background work stopped.
 
 - Threads waiting for your approval/answer/secret—or archived, snoozed, or settled—are not auto-resumed.
 - After 3 consecutive crash recoveries of an unfinished turn, the thread waits for your next message.
@@ -37,7 +37,7 @@ Each server checks for updates using its own proxy settings.
 
 ## Update providers
 
-Open **Settings → Providers** and click **Update now** on individual providers or **Update all** across connected environments. Running chats keep using their current CLI until they end; new sessions and model catalogs refresh automatically. (Provider update checks in **Settings → Maintenance** must be enabled to fetch model catalog updates.)
+Open **Settings → Providers** and click **Update now** on individual providers or **Update all** across connected environments. Running chats keep using their current CLI until they end; new sessions and model catalogs refresh automatically. (Provider update checks in **Settings → Providers → Advanced** must be enabled to fetch model catalog updates.)
 
 ## Troubleshooting
 

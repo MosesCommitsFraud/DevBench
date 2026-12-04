@@ -235,7 +235,7 @@ const environmentLinkCommand = Command.make("link", {
   ),
 }).pipe(
   Command.withDescription(
-    "Link another DevBench environment, so agents here can work there. It shows up there under Authorized clients in Settings → Sharing & access, where it can be revoked.",
+    "Link another DevBench environment, so agents here can work there. It shows up there under Authorized clients in Settings → Remote access, where it can be revoked.",
   ),
   Command.withHandler((flags) =>
     Effect.gen(function* () {
@@ -311,7 +311,7 @@ const environmentUnlinkCommand = Command.make("unlink", {
             ? `No linked environment ${flags.environmentId}.\n`
             : endedThere
               ? `Forgot ${flags.environmentId} and ended its session there.\n`
-              : `Forgot ${flags.environmentId}. It did not answer, so revoke it in that environment's Sharing & access to end its session there.\n`,
+              : `Forgot ${flags.environmentId}. It did not answer, so revoke it in that environment's Remote access to end its session there.\n`,
         );
       }),
     ),

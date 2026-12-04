@@ -24,11 +24,11 @@
   "954f3b7fd09f5bd0": "Wersja {version}. DevBench spróbuje ponownie w tle. Dzienniki: {logDir}",
   "b5435aa5b470bafd": "Nie udało się uruchomić backendu WSL",
   "895f988b9de16f88": "Backend WSL nadal jest niedostępny",
-  "0f27b125bfbcb9d6": "Przechodzimy na backend Windows, aby DevBench mógł się otworzyć. Po naprawieniu dystrybucji WSL włącz ponownie backend WSL w Ustawienia > Udostępnianie i dostęp.",
   "73091b24ffafc4ac": "Przy tym uruchomieniu DevBench użyje backendu Windows i spróbuje ponownie z WSL przy następnym starcie aplikacji.",
   "2630e7b58f5f271b": "Kontynuuj",
   "1c00ffe7e9a74340": "Ten katalog domowy DevBench jest niedostępny",
   "e87494a41bdce51e": "Bez środowiska lokalnego DevBench otwiera się bez własnego serwera, a z działającym serwerem możesz się sparować w Ustawieniach.",
   "6e31320d4a15b46c": "Zatrzymaj ten serwer",
-  "df533cf8dedfea5c": "Otwórz bez środowiska lokalnego"
+  "df533cf8dedfea5c": "Otwórz bez środowiska lokalnego",
+  "210c47835b41373a": "Przechodzimy na backend Windows, aby DevBench mógł się otworzyć. Po naprawieniu dystrybucji WSL włącz ponownie backend WSL w Ustawienia > Dostęp zdalny."
 }

@@ -98,7 +98,6 @@
   "605a491783d18b3f": "Nie udało się odczytać tego wątku przez {via}",
   "50f19209548b70d9": "{via} może wymagać aktualizacji, aby móc odczytywać powiązane wątki.",
   "3d624e57d675358c": "Powiązane środowiska są wyłączone na {via}",
-  "01b2231effdb835f": "Włącz tę opcję w Ustawieniach {via} → Laboratorium, aby odczytywać wątki na komputerach, z którymi się łączy.",
   "e767e8901a0a3f35": "{via} nie jest już powiązane z {label}",
   "df3cd6ccd77084b4": "Powiąż go ponownie w Ustawieniach {via} → Połączenia, aby odczytywać jego wątki stąd.",
   "3920637506407ca0": "Powiązanie od {via} do {label} wygasło",
@@ -1972,7 +1971,6 @@
   "dd2ac2de2ccbf08b": "Zacznij bez projektu",
   "d95275127354650e": "Uprawnienia dla {label} uległy zmianie",
   "c87e4484112112e3": "To połączenie nadal używa starych uprawnień, więc niektóre działania mogą już być niedostępne. Sparuj ponownie, używając nowego linku z potrzebnymi uprawnieniami.",
-  "41ef5fd3a5051f37": "Otwórz Udostępnianie i dostęp",
   "5f1f54e42cd5b57a": "Poprzedni katalog roboczy",
   "b11375ba00e506b5": "Klonowanie {name}",
   "00ad8aeed0a6c461": "Anuluj",
@@ -2851,16 +2849,6 @@
   ],
   "c54cc9c75db9dc58": "Zatwierdzaj tylko logowanie, które właśnie rozpocząłeś.",
   "e9f4b93c4ec30453": "Kod logowania",
-  "0ccd5e21759da997": [
-    "Uzyskaj go w opcji Użyj DevBench w innej aplikacji (MCP), w Ustawienia → Udostępnianie i dostęp albo po wykonaniu",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "devbench auth pairing create"
-    },
-    " na tym komputerze."
-  ],
   "49e3cf16b3ac3e5f": "Dostęp",
   "9699d255b374e215": "Co może robić",
   "86f5769278f5fa4d": "Poza tylko odczytem może uruchamiać wątki, wysyłać im wiadomości i zatrzymywać je, a żaden z nich nie może działać z uprawnieniami większymi niż wybrany tryb.",
@@ -3269,7 +3257,6 @@
   "24d18b1cd3e6109b": "Przejrzyj powiązanie…",
   "1138f95b01382016": "Powiąż komputer",
   "ea745611e41bb8b5": "Powiąż {targetName}",
-  "022755e40ab2938b": "Agenci tutaj mogą wtedy uruchamiać, wysyłać wiadomości i czekać na wątki tam. Cofnij to w sekcji Udostępnianie i dostęp tamtego komputera.",
   "54994ff111229ca5": "Komputer",
   "4bad519bd9c46c7a": "Dostęp",
   "57a631f659db8c6b": "Wklej kod",
@@ -3291,16 +3278,6 @@
     " osiągalnego z innego komputera. Podaj jej adres https lub Tailscale."
   ],
   "7ebb23e6bf9b19e8": "Kod parowania",
-  "e8235ebb43ad7228": "Utwórz link parowania na komputerze: Ustawienia → Udostępnianie i dostęp → Autoryzowani klienci → Utwórz link parowania, a potem wklej tutaj jego kod.",
-  "a974e6c3c613e452": [
-    "Utwórz link parowania na ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    ": Ustawienia → Udostępnianie i dostęp → Autoryzowani klienci → Utwórz link parowania, a potem wklej tutaj jego kod."
-  ],
   "c205277bd4ab61d2": [
     "To środowisko jest już powiązane z ",
     {
@@ -6486,7 +6463,6 @@
   "8a333daf9b7fd03f": "Połącz z {environment}",
   "7662025844bf543f": "Dodaj środowisko",
   "65b1d784a5e84254": "Sparuj ten komputer ponownie przez inny adres, na przykład jego nazwę Tailscale. Dołączy do istniejących tras zamiast dodawać drugi komputer.",
-  "3f5d0c721da26e25": "Utwórz kod parowania na {environment}, w jego Ustawienia → Udostępnianie i dostęp albo poleceniem `devbench auth pairing create`, i wprowadź go tutaj.",
   "1bea4864d46d70d0": "Sparuj inne środowisko z tym klientem.",
   "9b24ef052b321e57": "Wprowadź host backendu i kod parowania.",
   "3e20f17f71edf0ad": "Użyj lokalnej konfiguracji SSH, agenta i tuneli dla backendu.",
@@ -7385,7 +7361,6 @@
   "398cee23ca4dabec": "{count, plural, =0 {Brak znanych powiązań komputerów tutaj} one {Powiązanie od # komputera} few {Powiązania od # komputerów} many {Powiązań od # komputerów} other {Powiązań od # komputerów}}",
   "da2990354cbe0fab": "Znany tylko z powiązania",
   "dfaeed73f86107ea": "Nie jest połączony, więc jego powiązania nie są pokazane.",
-  "2ff64d143a690a99": "Aby powiązać z {label}, włącz Powiązane środowiska w jego ustawieniach Laboratorium.",
   "eb3226bab4946cfa": "Ta aplikacja może nie mieć prawa odczytać powiązań {label}.",
   "59bb2a50641eb2a9": "Nie udało się wczytać powiązań {label}: {error}",
   "58cb9c075da185fb": "Wczytywanie powiązanych środowisk…",
@@ -7660,26 +7635,13 @@
   "e56a8d51219efaa0": "Żaden skrót nie pasuje do Twojego wyszukiwania.",
   "90a258fff61fd77e": "Wyłączone",
   "e88c9d8769544731": "Automatyczne",
-  "45fa271ea0e1ac8e": "Beta",
   "3a678332fc7142f7": "Grupuj wątki panelu bocznego w foldery projektów. Przypięte wątki zostają na górze, a Uśpione i Dokończone pod folderami.",
   "e4e91d155cb6a9b4": "Nieciekawy panel boczny (grupowanie po projekcie)",
   "ac1e5c94d1ad3c6a": "Wiersze folderów w dwóch liniach",
   "f0e853acd2006d53": "Powiązane środowiska",
   "679a872dee133387": "Uruchamiaj wieloetapowe przepływy pracy z plików w folderze workflows w katalogu domowym DevBench tego serwera. Otwieraj je z palety poleceń. Gdy wyłączone, nic w tym folderze się nie uruchamia; uruchomienia czekają, aż zostanie włączone ponownie.",
   "2dadb2359422121c": "Przepływy pracy",
-  "210f7d5267fc0612": "Na Macu nowe worktree są klonowane z checkoutu przechowywanego w folderze katalogu domowego DevBench, zamiast zapisywać każdy plik po kolei. Gdy nie jest to możliwe, używany jest zwykły checkout gita. Wyłączenie usuwa ten cache.",
-  "f9904f78d3003f58": "Szybki checkout worktree",
   "d52b3d6bf9f2a013": "Mieszane",
-  "bff0033ea41eb38e": [
-    "Pozwól agentom tutaj pracować na Twoich innych komputerach i odwrotnie. Włącz to osobno na każdym komputerze, po czym powiąż je w",
-    " ",
-    {
-      "t": "Link",
-      "i": 1,
-      "c": "Połączenia"
-    },
-    ". Dopóki jest wyłączone, przez powiązanie nic nowego się nie uruchamia; działające zadania kończą się."
-  ],
   "3836976622328d61": "Co agenci tutaj mogą robić tam",
   "b20c269e7ad96f42": "Agent nigdy nie uzyska tam więcej dostępu niż wynika z jego trybu tutaj. Poniżej pełnego dostępu może zmieniać tylko wątki rozpoczęte przez to powiązanie, a nie własne wątki, projekty ani ustawienia tamtego komputera.",
   "4474db19bf5700c9": "Inny adres…",
@@ -7706,7 +7668,6 @@
   "35d59319f62bd505": "{count, plural, one {# komputer pozostaje jednokierunkowy.} few {# komputery pozostają jednokierunkowe.} many {# komputerów pozostaje jednokierunkowych.} other {# komputerów pozostaje jednokierunkowych.}}",
   "d2fbaffe08b6cf60": "{count, plural, one {Powiąż # komputer} few {Powiąż # komputery} many {Powiąż # komputerów} other {Powiąż # komputerów}}",
   "8e3378b526d615f4": "Powiąż kilka…",
-  "b550d04490078bda": "Agenci tutaj będą wtedy mogli uruchamiać wątki na każdym wybranym komputerze, wysyłać wiadomości i czekać na nie. Każdy pojawi się w sekcji Autoryzowani klienci w Udostępnianiu i dostępie tamtego komputera, gdzie można to unieważnić.",
   "e1c2c3bd84d7bcd7": "Ta aplikacja nie jest połączona z żadnym z wybranych komputerów.",
   "c2553b323479499a": "Ta aplikacja nie zna innych komputerów. Najpierw dodaj je w sekcji Środowiska.",
   "18b1d4d42b945b34": "Komputery",
@@ -7722,15 +7683,12 @@
   "ca4e4015b89ed9a8": "Nie udało się powiązać {target} z powrotem z {source}",
   "64ac3d1579ca9f5b": "Powiąż {source} z {target}",
   "5f2e20c62a4fece3": "{via} łączy się z {target} z pełnym dostępem, więc to on dostaje kod parowania. Brak kodu do wklejenia.",
-  "1814c36c4ffc6c65": "Tam w sekcji Udostępnianie i dostęp, albo devbench pair",
   "1e3fee7084791773": "Powiąż także {target} z powrotem z {source}",
   "ea34a190b0bd804c": "Agenci na {target} będą wtedy mogli też pracować na {source}.",
   "974f8c65e8b5f492": "Zapomnić {label}? Agenci tutaj przestaną tam pracować, a ich sesja na {label} również się zakończy, jeśli odpowiada.",
   "6cf9e3083b15614f": "{label} nie odpowiedział",
-  "8c6f51f9c6275c83": "Odwołaj \"DevBench · …\" w Udostępnianiu i dostępie {label}''s, aby tam też zakończyć sesję.",
   "81c9796bf61b306a": "Nie udało się zapomnieć powiązania",
   "130e51beb6cf5aad": "Powiąż środowisko",
-  "122c3e355699e69d": "Agenci tutaj będą wtedy mogli uruchamiać wątki tam, wysyłać wiadomości i czekać na nie. Pojawi się w sekcji Autoryzowani klienci w Udostępnianiu i dostępie tamtego środowiska, gdzie można to unieważnić.",
   "dc9a0b68d101e904": "Już powiązane. Ponowne powiązanie odnawia go z wybranym dostępem.",
   "2fbcbe2d8c56a245": "Preferuj",
   "479a7eeae96511fc": "Normalnie",
@@ -8220,7 +8178,6 @@
   "909f245bc73b0f32": "Ta instancja dostawcy nie jest już dostępna na tym urządzeniu.",
   "daf14fa8c7bedb74": "Brak skonfigurowanych dostawców.",
   "2757a250104b4b7e": "Zaawansowane",
-  "c90bd517f29d4a2c": "Ten interwał konfiguruje się tutaj, a następnie współdzielona zasada aktywności w tle decyduje, czy sondy dostawców mogą działać, gdy uruchomi się licznik. Niestandardowe interwały pojawiają się jako Zaawansowane w ustawieniach utrzymania.",
   "08b2d74b51b081f6": "Odświeża w tle status, wersje i modele dostawców. Ustaw 0, aby wyłączyć.",
   "627008c04bca33bc": "Przywróć domyślny interwał sprawdzania kondycji dostawcy",
   "0e6c155d1fa85649": "Zmniejsz interwał sprawdzania kondycji dostawcy",
@@ -8735,7 +8692,6 @@
   "6560b4e16da91b06": "Nie zapisano modelu generowania tekstu",
   "9aa7262bf9fbe4ad": "Wybrane cele używają różnych trybów streamowania.",
   "6d906218686b3dd9": "Zresetuj streamowanie odpowiedzi do domyślnego",
-  "e48e93f44d89ea86": "Aktualizacje",
   "e6267e91cd042010": "Sprawdzaj, czy dla zainstalowanych CLI dostawców są nowsze wersje, i pobieraj aktualizacje katalogu modeli. Gdy wyłączone, nowe modele mogą się nie pojawiać.",
   "2bc0086d479dff21": "Zresetuj sprawdzanie aktualizacji dostawców do domyślnego",
   "615928bec4a7836f": "Sprawdzaj wersje dostawców",
@@ -8744,7 +8700,6 @@
   "6febe9cf5aaf097b": "Zresetuj kontynuowanie wątków po restartach do domyślnego",
   "8d8e7e07dbcf1f8d": "Nie pozwalaj komputerowi przechodzić w tryb uśpienia, gdy agenci pracują, i pozwól mu zasnąć po ich zakończeniu. Zamknięcie pokrywy laptopa nadal go usypia.",
   "b5c1ee7965c5561d": "Zresetuj nieusypianie podczas pracy agentów do domyślnego",
-  "8f0f33564b6f67d3": "Sprawdzaj procesy, użycie zasobów i logi w tym środowisku.",
   "414e240899c5f148": "Sprawdzaj procesy, użycie zasobów i logi w jednym środowisku naraz.",
   "6ebd73c7bfb58bb7": "Aplikacja",
   "6939d310de8dfe5b": "Organizacja",
@@ -8758,7 +8713,6 @@
   "cbf6a6bbc17e75e1": "Pokazuj powiadomienie, gdy inny wątek kończy się, kończy się niepowodzeniem lub wymaga danych wejściowych lub zatwierdzenia, gdy ta aplikacja ma fokus.",
   "83ca942c7163904f": "Łącz pasujące repozytoria między środowiskami.",
   "609da998ca13521e": "Kolejność projektów w selektorze projektów na pasku bocznym i palecie poleceń.",
-  "b4c541137a76b351": "Zwiń wątki robocze i monitorowane do sekcji roboczej. Wracają na górę skrzynki odbiorczej, gdy potrzebują Cię. Nudny pasek boczny w Laboratorium nie ma sekcji roboczej.",
   "e815f49e5abedcfd": "Pytaj przed odpięciem wątku z sekcji przypiętych.",
   "41210f99adeeba78": "Wymagaj drugiego kliknięcia akcji archiwizacji w wierszu, zanim wątek zostanie zarchiwizowany.",
   "84f3d2cefc8d2a74": "Pytaj przed usunięciem wątku i jego historii czatu.",
@@ -9813,12 +9767,8 @@
   "4beeab8d1814b251": "Diffy i pull requesty",
   "3b958faa12d54484": "Skróty klawiszowe",
   "0a59e086514a62a9": "Kontrola wersji i zgłoszenia",
-  "1de0df2b8a4fb96e": "Udostępnianie i dostęp",
   "4c70e3e7b3e6c493": "Sekrety",
-  "79b768229c9ef672": "Konserwacja",
-  "54b188d65247e42f": "Laboratorium",
   "4ec62c39ca3192bf": "Kontrola wersji i zgłoszenia",
-  "f2bf529f85e05494": "Udostępnianie i dostęp",
   "7cf24feddad00a5e": "Preferencje",
   "58058320796d28f6": "Kod",
   "1a07e4d043f5df4e": "Połączenia",
@@ -9875,7 +9825,6 @@
   "f172d7e5deb24f75": "Przywróć domyślną liczbę przechowywanych pominiętych uruchomień",
   "ba94015389f327bc": "Przechowywane pominięte uruchomienia",
   "4b2669dcdb7d3776": "workflow przepływ pracy historia retencja usuwanie stare pominięte uruchomienia webhook",
-  "bcb520297a9ae143": "beta szybki worktree checkout klon apfs copy-on-write pamięć podręczna macos szybkość",
   "582c604a40a4548a": "panel boczny bezczynność dni brak aktywności automatycznie",
   "a5ff7e3accfdebf2": "claude kontekst kompakcja bezczynność pamięć podręczna tokeny użycie podsumowanie wznow",
   "cb147525a3215d7c": "pull request scalenie zamknięty automatycznie panel boczny",
@@ -10657,16 +10606,6 @@
   "2d6107cb78382d08": "Workflowy",
   "16f7df687349b399": "Definicje",
   "f0a212aadfe1257b": "Wczytywanie edytora…",
-  "20f194e003885e95": [
-    "Włącz je dla tego serwera w",
-    " ",
-    {
-      "t": "Link",
-      "i": 1,
-      "c": "Ustawienia → Laboratorium"
-    },
-    "."
-  ],
   "8367779e149f723b": "Żądanie do głównego środowiska nie powiodło się podczas {operation} (HTTP {status}).",
   "c5cd027743a2b5a6": "Nieprawidłowy token parowania. Sprawdź token i spróbuj ponownie.",
   "0e4b49c8203aae81": "Przekroczono limit czasu oczekiwania na uwierzytelnioną sesję po bootstrapie.",
@@ -11356,6 +11295,59 @@
   "2ab9aa7d05d6c337": "Pull requesty nie są dostępne dla tego projektu.",
   "1747f0748c1b263f": "Brak pull requestów przy tych filtrach.",
   "677f27c0999ffe10": "device hosts ssh remote mac mini identity key connection eas expo cloud local simulators",
+  "0ff06715883551dd": "Włącz tę opcję w Ustawieniach {via} → Dostęp zdalny, aby odczytywać wątki na komputerach, z którymi się łączy.",
+  "61efbe77ceaf3229": "Otwórz Dostęp zdalny",
+  "2a43d1b6c9e243a5": [
+    "Uzyskaj go w opcji Użyj DevBench w innej aplikacji (MCP), w Ustawienia → Dostęp zdalny albo po wykonaniu",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "devbench auth pairing create"
+    },
+    " na tym komputerze."
+  ],
+  "8e34854b1d193c06": "Agenci tutaj mogą wtedy uruchamiać, wysyłać wiadomości i czekać na wątki tam. Cofnij to w sekcji Dostęp zdalny tamtego komputera.",
+  "beb1c8bb585f6fde": "Utwórz link parowania na komputerze: Ustawienia → Dostęp zdalny → Autoryzowani klienci → Utwórz link parowania, a potem wklej tutaj jego kod.",
+  "dc9c2285e5f268e1": [
+    "Utwórz link parowania na ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ": Ustawienia → Dostęp zdalny → Autoryzowani klienci → Utwórz link parowania, a potem wklej tutaj jego kod."
+  ],
+  "f624cd8c8c914c30": "Utwórz kod parowania na {environment}, w jego Ustawienia → Dostęp zdalny albo poleceniem `devbench auth pairing create`, i wprowadź go tutaj.",
+  "f20f2bcc7ecb43f7": [
+    "Pozwól agentom tutaj pracować na Twoich innych komputerach i odwrotnie. Włącz to osobno na każdym komputerze, po czym powiąż je w",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Środowiska"
+    },
+    ". Dopóki jest wyłączone, przez powiązanie nic nowego się nie uruchamia; działające zadania kończą się."
+  ],
+  "8ae3d6cabd0ab2c3": "Aby powiązać z {label}, włącz Powiązane środowiska w jego ustawieniach Dostęp zdalny.",
+  "c40aaaac4a1db41b": "Tam w sekcji Dostęp zdalny, albo devbench pair",
+  "e22d2e9ce15034c1": "Odwołaj \"DevBench · …\" w Dostępie zdalnym {label}''s, aby tam też zakończyć sesję.",
+  "aa2e6ad10fb809cd": "Agenci tutaj będą wtedy mogli uruchamiać wątki tam, wysyłać wiadomości i czekać na nie. Pojawi się w sekcji Autoryzowani klienci w Dostępie zdalnym tamtego środowiska, gdzie można to unieważnić.",
+  "987d0a24bd7a476d": "Agenci tutaj będą wtedy mogli uruchamiać wątki na każdym wybranym komputerze, wysyłać wiadomości i czekać na nie. Każdy pojawi się w sekcji Autoryzowani klienci w Dostępie zdalnym tamtego komputera, gdzie można to unieważnić.",
+  "297d48611bfcd986": "Ten interwał konfiguruje się tutaj, a następnie współdzielona zasada aktywności w tle decyduje, czy sondy dostawców mogą działać, gdy uruchomi się licznik. Niestandardowe interwały pojawiają się jako Zaawansowane w sekcji Aktywność w tle na stronie Wątki.",
+  "0cf3c686e5da7f56": "Zwiń wątki robocze i monitorowane do sekcji roboczej. Wracają na górę skrzynki odbiorczej, gdy potrzebują Cię. Foldery projektów nie mają sekcji roboczej.",
+  "01a394b897c45b5a": "Dostęp zdalny",
+  "38d84ec6e46270b7": "Dostęp zdalny",
+  "7ed9b9eb18aa3962": [
+    "Włącz je dla tego serwera w",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Ustawienia → Wątki"
+    },
+    "."
+  ],
   "66128469a4ba18e3": "Potwierdź odrzucenie",
   "2f884a7cf7a54a2c": "Odrzucić?",
   "1391cf7598d41f86": "Nie udało się odrzucić zmian w {path}",

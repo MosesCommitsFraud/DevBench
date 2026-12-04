@@ -24,11 +24,11 @@
   "954f3b7fd09f5bd0": "Versión {version}. DevBench lo vuelve a intentar en segundo plano. Registros: {logDir}",
   "b5435aa5b470bafd": "No se pudo iniciar el backend de WSL",
   "895f988b9de16f88": "El backend de WSL sigue sin estar disponible",
-  "0f27b125bfbcb9d6": "Se usa el backend de Windows para que DevBench pueda abrirse. Vuelve a activar el backend de WSL en Ajustes > Compartir y acceso cuando la distro de WSL esté arreglada.",
   "73091b24ffafc4ac": "DevBench usará el backend de Windows en este inicio y volverá a intentar WSL la próxima vez que se abra la app.",
   "2630e7b58f5f271b": "Continuar",
   "1c00ffe7e9a74340": "Este directorio de DevBench no está disponible",
   "e87494a41bdce51e": "Sin el entorno local, DevBench se abre sin su propio servidor y puedes vincularte con el que está en ejecución desde Configuración.",
   "6e31320d4a15b46c": "Detener ese servidor",
-  "df533cf8dedfea5c": "Abrir sin el entorno local"
+  "df533cf8dedfea5c": "Abrir sin el entorno local",
+  "210c47835b41373a": "Se usa el backend de Windows para que DevBench pueda abrirse. Vuelve a activar el backend de WSL en Ajustes > Acceso remoto cuando la distro de WSL esté arreglada."
 }

@@ -3,7 +3,9 @@
 Releases are GitHub releases of this repository, built and published by
 `.github/workflows/release.yml`. Installed desktop apps update from them through the Tauri
 updater. Today the workflow builds the Windows x64 installer of the
-[desktop app](../internals/18_desktop.md) (`apps/desktop`) only.
+[desktop app](../internals/18_desktop.md) (`apps/desktop`) and the Linux x64 and macOS arm64
+CLI archives that remote servers (SSH environments, `scripts/install.sh`, `devbench update`)
+install and update from.
 
 ## Before the first release
 
@@ -38,7 +40,8 @@ release without update signatures would leave installs unable to update.
    does not treat it as an update; the workflow refuses it. Plain `X.Y.Z` is a stable release.
 2. Optionally make a dry run: run **Release** from the Actions tab with the version and **dry
    run** checked. It builds and checks everything and keeps the installer, its `.sig` and
-   `latest.json` as the run's `desktop-windows-x64` artifact, without a tag or a release.
+   `latest.json` as the run's `desktop-windows-x64` artifact and the CLI archives as
+   `cli-linux-x64` and `cli-darwin-arm64`, without a tag or a release.
 3. Tag the commit and push the tag:
 
    ```sh
@@ -68,10 +71,21 @@ that already updated keep that version. Check which release GitHub marks latest 
 - **Resolve version** reads the version from the tag or the input, decides whether it is a
   prerelease (see below), refuses a tag on another commit and a version that is not above every
   stable tag.
-- **WSL runtime Linux x64** runs on `ubuntu-24.04` and builds the Linux x64 CLI archive
-  (`scripts/build-cli-archive.ts --platform linux --without-client`, with libatomic and patchelf
-  from apt) that
-  the app installs into WSL distros. Only a Linux host can build it.
+- **CLI Linux x64** runs on `ubuntu-24.04` (only a Linux host can bundle libatomic and set the
+  executable's RUNPATH with patchelf) and builds the executable once, then two archives with the
+  same name, `devbench-<version>-linux-x64.tar.gz`, kept apart as two artifacts:
+  - `wsl-runtime-linux-x64`, built `--without-client`, the runtime the app installs into WSL
+    distros. The app's own server serves the page there, and the web client would double its
+    share of the installer.
+  - `cli-linux-x64`, with the web client (`vp run --filter devbench build`), the release asset.
+    A remote server serves the web app to browsers, so it needs the client.
+    `.github/scripts/check-cli-archive.sh` unpacks it and checks that it has the client and that
+    the executable runs and reports the release version.
+- **CLI macOS arm64** runs on `macos-15` (Apple silicon) and builds and checks
+  `devbench-<version>-darwin-arm64.tar.gz` the same way, as `cli-darwin-arm64`. Its binaries are
+  signed ad hoc: Apple silicon runs only signed code, and curl, wget and Node's fetch set no
+  quarantine flag, so Gatekeeper never asks the download for a Developer ID. The same archive
+  downloaded with a browser is quarantined and blocked.
 - **Desktop Windows x64** runs on `windows-latest` and hands that archive to the build as
   `DEVBENCH_DESKTOP_WSL_RUNTIME`. It stops at once without the signing key
   (unless it is a dry run), writes the version into the `package.json` files, prepares code
@@ -102,8 +116,10 @@ that already updated keep that version. Check which release GitHub marks latest 
 - **Publish GitHub release** creates the release as a draft with GitHub's generated notes,
   writes `latest.json` again with those notes (without authors and links, as the app lists
   them), attaches the files and only then publishes it, marked latest for stable versions. So
-  the feed never offers a release without its installer. A rerun after a failed upload finishes
-  the existing draft. A published release is never changed. A dry run skips this job.
+  the feed never offers a release without its installer. Next to the installer files it attaches
+  the CLI archives and `SHA256SUMS`, written with `sha256sum` (`<hash>  <file>`), which SSH
+  environments, `install.sh` and `devbench update` look the archive up in. A rerun after a
+  failed upload finishes the existing draft. A published release is never changed. A dry run skips this job.
 
 ## Prereleases and nightlies
 
@@ -230,6 +246,15 @@ version in its `package.json`, which is enough for this test.
   signing and notarization secrets to be installable; Linux needs the WebKitGTK packages on the
   runner, and the shell's Linux code paths are not built in CI yet.
 - **Windows arm64.** Another installer and a `windows-aarch64` entry.
-- **CLI archives.** Remote servers update by downloading `devbench-<version>-<platform>` archives
-  and `SHA256SUMS` from the release (`packages/shared/src/cliRelease.ts`). The workflow does not
-  publish them yet, so remote servers cannot follow a release on their own.
+- **CLI archives for other platforms.** Only `linux-x64` and `darwin-arm64` are published. SSH
+  environments, `install.sh` and `devbench update` also know `linux-arm64`
+  (`packages/shared/src/cliRelease.ts`), and `devbench update` on Windows `win32-x64` and
+  `win32-arm64`; those hosts find no archive and fail to download it. Each is another job that
+  uploads a `cli-<platform>` artifact, which the publish job adds to `SHA256SUMS`: `linux-arm64`
+  must build natively on an arm64 runner (`build-exe` without `--target`), and Windows archives
+  are signed like the installer. Intel Macs get no archive at all (Node single executables crash
+  there).
+- **Developer ID for the macOS CLI.** `build-cli-archive.ts` signs with
+  `DEVBENCH_CLI_MAC_SIGN_IDENTITY` and notarizes with `APPLE_API_KEY*` when they are set; the
+  workflow sets neither and has no keychain step for the certificate, so the archive is signed ad
+  hoc.

@@ -98,7 +98,6 @@
   "605a491783d18b3f": "Não foi possível ler esta thread por {via}",
   "50f19209548b70d9": "Talvez {via} precise de uma atualização para ler threads vinculadas.",
   "3d624e57d675358c": "Ambientes vinculados está desativado em {via}",
-  "01b2231effdb835f": "Ative em Configurações → Labs de {via} para ler threads das máquinas vinculadas a ele.",
   "e767e8901a0a3f35": "{via} não está mais vinculado a {label}",
   "df3cd6ccd77084b4": "Vincule novamente em Configurações → Conexões de {via} para ler as threads dele daqui.",
   "3920637506407ca0": "O vínculo de {via} com {label} expirou",
@@ -1972,7 +1971,6 @@
   "dd2ac2de2ccbf08b": "Começar sem projeto",
   "d95275127354650e": "As permissões de {label} mudaram",
   "c87e4484112112e3": "Esta conexão ainda usa as permissões antigas, então algumas ações podem não estar mais disponíveis. Pareie novamente usando um novo link com as permissões de que você precisa.",
-  "41ef5fd3a5051f37": "Abrir Compartilhamento e acesso",
   "5f1f54e42cd5b57a": "Worktree anterior",
   "b11375ba00e506b5": "Clonando {name}",
   "00ad8aeed0a6c461": "Cancelar",
@@ -2852,16 +2850,6 @@
   ],
   "c54cc9c75db9dc58": "Aprove apenas um login que você acabou de iniciar.",
   "e9f4b93c4ec30453": "Código de login",
-  "0ccd5e21759da997": [
-    "Obtenha um em Usar o DevBench em outro app (MCP), Configurações → Compartilhamento ou com",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "devbench auth pairing create"
-    },
-    " nesta máquina."
-  ],
   "49e3cf16b3ac3e5f": "Acesso",
   "9699d255b374e215": "O que ele pode fazer",
   "86f5769278f5fa4d": "Além da leitura, ele pode iniciar, enviar mensagens e parar threads, e nenhuma delas pode rodar com mais do que o modo que você escolher.",
@@ -3270,7 +3258,6 @@
   "24d18b1cd3e6109b": "Revisar vínculo…",
   "1138f95b01382016": "Vincular uma máquina",
   "ea745611e41bb8b5": "Vincular {targetName}",
-  "022755e40ab2938b": "Os agentes daqui poderão iniciar, enviar mensagens e aguardar threads lá. Revogue em Compartilhamento e acesso naquela máquina.",
   "54994ff111229ca5": "Máquina",
   "4bad519bd9c46c7a": "Acesso",
   "57a631f659db8c6b": "Cole o código",
@@ -3292,16 +3279,6 @@
     " que outra máquina consiga acessar. Informe o endereço https ou do Tailscale."
   ],
   "7ebb23e6bf9b19e8": "Código de pareamento",
-  "e8235ebb43ad7228": "Crie um link em uma máquina: Configurações → Compartilhamento e acesso → Clientes autorizados → Criar link e cole o código aqui.",
-  "a974e6c3c613e452": [
-    "Crie um link em ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    ": Configurações → Compartilhamento → Clientes autorizados → Criar link e cole o código aqui."
-  ],
   "c205277bd4ab61d2": [
     "Este ambiente já está vinculado a ",
     {
@@ -6516,7 +6493,6 @@
   "8a333daf9b7fd03f": "Conectar a {environment}",
   "7662025844bf543f": "Adicionar ambiente",
   "65b1d784a5e84254": "Pareie esta máquina novamente por outro endereço, como o nome dela no Tailscale. Ele se junta às rotas existentes em vez de adicionar uma segunda máquina.",
-  "3f5d0c721da26e25": "Crie um código de pareamento em {environment}, em Configurações → Compartilhamento e acesso ou com `devbench auth pairing create`, e insira-o aqui.",
   "1bea4864d46d70d0": "Parear outro ambiente com este cliente.",
   "9b24ef052b321e57": "Informe o host do backend e um código de pareamento.",
   "3e20f17f71edf0ad": "Usa a configuração SSH local, o agent e túneis para o backend.",
@@ -7414,7 +7390,6 @@
   "398cee23ca4dabec": "{count, plural, =0 {Nenhuma máquina conhecida vincula aqui} one {Vinculada a partir de # máquina} other {Vinculada a partir de # máquinas}}",
   "da2990354cbe0fab": "Conhecida apenas por um vínculo",
   "dfaeed73f86107ea": "Não conectada, então seus vínculos não são mostrados.",
-  "2ff64d143a690a99": "Para vincular a partir de {label}, ative Ambientes vinculados nos ajustes de Labs dessa máquina.",
   "eb3226bab4946cfa": "Este app não tem permissão para ler os vínculos de {label}.",
   "59bb2a50641eb2a9": "Não foi possível carregar os vínculos de {label}: {error}",
   "58cb9c075da185fb": "Carregando ambientes vinculados…",
@@ -7689,26 +7664,13 @@
   "e56a8d51219efaa0": "Nenhum atalho de teclado corresponde à sua pesquisa.",
   "90a258fff61fd77e": "Desativado",
   "e88c9d8769544731": "Automático",
-  "45fa271ea0e1ac8e": "Beta",
   "3a678332fc7142f7": "Agrupa as threads da barra lateral em pastas de projeto. As threads fixadas ficam no topo, e Adiadas e Concluídas ficam abaixo das pastas.",
   "e4e91d155cb6a9b4": "Barra lateral sem graça (agrupar por projeto)",
   "ac1e5c94d1ad3c6a": "Linhas de pasta em duas linhas",
   "f0e853acd2006d53": "Ambientes vinculados",
   "679a872dee133387": "Execute workflows de várias etapas a partir de arquivos na pasta workflows da pasta DevBench deste servidor. Abra-os pela paleta de comandos. Enquanto estiver desativado, nada dessa pasta é executado; as execuções aguardam até que seja ativado novamente.",
   "2dadb2359422121c": "Workflows",
-  "210f7d5267fc0612": "No Mac, clona novos worktrees a partir de um checkout em cache na pasta DevBench home em vez de gravar cada arquivo. Usa o checkout normal do Git quando não consegue. Desativar exclui o cache.",
-  "f9904f78d3003f58": "Checkout rápido de worktree",
   "d52b3d6bf9f2a013": "Misto",
-  "bff0033ea41eb38e": [
-    "Permite que os agentes daqui trabalhem nas suas outras máquinas, e os delas aqui. Ative em cada máquina e depois vincule-as em",
-    " ",
-    {
-      "t": "Link",
-      "i": 1,
-      "c": "Conexões"
-    },
-    ". Enquanto desativado, nada novo começa por um vínculo; as tarefas em execução terminam."
-  ],
   "3836976622328d61": "O que os agentes daqui podem fazer lá",
   "b20c269e7ad96f42": "Um agente nunca recebe lá mais acesso do que o próprio modo dele aqui. Abaixo do acesso total, ele só pode alterar threads iniciadas por este vínculo, não as threads, projetos ou configurações daquela máquina.",
   "4474db19bf5700c9": "Outro endereço…",
@@ -7735,7 +7697,6 @@
   "35d59319f62bd505": "{count, plural, one {# máquina continua vinculada em um sentido.} other {# máquinas continuam vinculadas em um sentido.}}",
   "d2fbaffe08b6cf60": "{count, plural, one {Vincular # máquina} other {Vincular # máquinas}}",
   "8e3378b526d615f4": "Vincular vários…",
-  "b550d04490078bda": "Os agentes daqui poderão então iniciar threads em cada máquina escolhida, enviar mensagens e aguardá-las. Cada vínculo aparece em Clientes autorizados em Compartilhamento e acesso da respectiva máquina, onde pode ser revogado.",
   "e1c2c3bd84d7bcd7": "Este app não está conectado a nenhuma das máquinas que você escolheu.",
   "c2553b323479499a": "Este app não conhece outras máquinas. Adicione-as primeiro em Ambientes.",
   "18b1d4d42b945b34": "Máquinas",
@@ -7751,15 +7712,12 @@
   "ca4e4015b89ed9a8": "Não foi possível vincular {target} de volta a {source}",
   "64ac3d1579ca9f5b": "Vincular {source} a {target}",
   "5f2e20c62a4fece3": "{via} está vinculado a {target} com acesso total, então obtém o código de pareamento. Nenhum código para colar.",
-  "1814c36c4ffc6c65": "Em Compartilhamento e acesso de lá, ou devbench pair",
   "1e3fee7084791773": "Vincular também {target} de volta a {source}",
   "ea34a190b0bd804c": "Os agentes de {target} poderão trabalhar também em {source}.",
   "974f8c65e8b5f492": "Esquecer {label}? Os agentes daqui param de trabalhar lá, e a sessão deles em {label} também termina se ele responder.",
   "6cf9e3083b15614f": "{label} não respondeu",
-  "8c6f51f9c6275c83": "Revogue \"DevBench · …\" em Compartilhamento e acesso de {label} para encerrar a sessão lá também.",
   "81c9796bf61b306a": "Não foi possível esquecer o vínculo",
   "130e51beb6cf5aad": "Vincular um ambiente",
-  "122c3e355699e69d": "Os agentes daqui poderão então iniciar threads lá, enviar mensagens e aguardá-las. Ele aparece em Clientes autorizados em Compartilhamento e acesso daquele ambiente, onde pode ser revogado.",
   "dc9a0b68d101e904": "Já vinculado. Vincular novamente renova o vínculo com o acesso escolhido.",
   "2fbcbe2d8c56a245": "Preferir",
   "479a7eeae96511fc": "Normal",
@@ -8250,7 +8208,6 @@
   "909f245bc73b0f32": "Esta instância do provedor não está mais disponível neste dispositivo.",
   "daf14fa8c7bedb74": "Nenhum provedor configurado.",
   "2757a250104b4b7e": "Avançado",
-  "c90bd517f29d4a2c": "Este intervalo é configurado aqui, e a política compartilhada de atividade em segundo plano decide se as verificações do provedor podem rodar quando o timer dispara. Intervalos personalizados aparecem como Avançado nas configurações de Manutenção.",
   "08b2d74b51b081f6": "Atualiza o status, as versões e os modelos do provedor em segundo plano. Defina como 0 para desativar.",
   "627008c04bca33bc": "Redefinir o intervalo de verificação dos provedores para o padrão",
   "0e6c155d1fa85649": "Diminuir o intervalo de verificação dos provedores",
@@ -8763,7 +8720,6 @@
   "6560b4e16da91b06": "Modelo de geração de texto não salvo",
   "9aa7262bf9fbe4ad": "Os destinos selecionados usam modos de streaming diferentes.",
   "6d906218686b3dd9": "Redefinir o streaming de respostas para o padrão",
-  "e48e93f44d89ea86": "Atualizações",
   "e6267e91cd042010": "Verifica se há versões mais novas dos CLIs de provedores instalados e busca atualizações do catálogo de modelos. Quando desativado, novos modelos podem não aparecer.",
   "2bc0086d479dff21": "Redefinir a verificação de atualizações dos provedores para o padrão",
   "615928bec4a7836f": "Verificar versões dos provedores",
@@ -8772,7 +8728,6 @@
   "6febe9cf5aaf097b": "Redefinir a continuação de threads após reinicializações para o padrão",
   "8d8e7e07dbcf1f8d": "Impede que o computador entre em repouso enquanto os agentes trabalham e permite o repouso quando terminam. Fechar a tampa do notebook ainda o coloca em repouso.",
   "b5c1ee7965c5561d": "Redefinir manter acordado enquanto os agentes trabalham para o padrão",
-  "8f0f33564b6f67d3": "Inspecione processos, uso de recursos e logs neste ambiente.",
   "414e240899c5f148": "Inspecione processos, uso de recursos e logs em um ambiente por vez.",
   "6ebd73c7bfb58bb7": "App",
   "6939d310de8dfe5b": "Organização",
@@ -8786,7 +8741,6 @@
   "cbf6a6bbc17e75e1": "Mostra um aviso quando outra thread termina, falha ou precisa de uma resposta ou aprovação enquanto o app está em foco.",
   "83ca942c7163904f": "Combina repositórios correspondentes entre ambientes.",
   "609da998ca13521e": "Ordem dos projetos no seletor da barra lateral e na paleta de comandos.",
-  "b4c541137a76b351": "Agrupa as threads em andamento e em monitoramento em uma seção Trabalhando. Elas voltam ao topo da caixa de entrada quando precisam de você. A barra lateral sem graça do Labs não tem seção Trabalhando.",
   "e815f49e5abedcfd": "Pergunta antes de desafixar uma thread da seção de fixadas.",
   "41210f99adeeba78": "Exige um segundo clique para confirmar antes de arquivar uma thread.",
   "84f3d2cefc8d2a74": "Pergunta antes de excluir uma thread e o histórico dela.",
@@ -9841,12 +9795,8 @@
   "4beeab8d1814b251": "Diffs e pull requests",
   "3b958faa12d54484": "Atalhos de teclado",
   "0a59e086514a62a9": "Controle de versão e issues",
-  "1de0df2b8a4fb96e": "Compartilhamento e acesso",
   "4c70e3e7b3e6c493": "Segredos",
-  "79b768229c9ef672": "Manutenção",
-  "54b188d65247e42f": "Labs",
   "4ec62c39ca3192bf": "Versões e issues",
-  "f2bf529f85e05494": "Compartilhamento",
   "7cf24feddad00a5e": "Preferências",
   "58058320796d28f6": "Código",
   "1a07e4d043f5df4e": "Conexões",
@@ -9903,7 +9853,6 @@
   "f172d7e5deb24f75": "Redefinir execuções ignoradas mantidas para o padrão",
   "ba94015389f327bc": "Execuções ignoradas mantidas",
   "4b2669dcdb7d3776": "workflow histórico retenção excluir antigas execuções ignoradas webhook history retention skipped runs",
-  "bcb520297a9ae143": "beta rápido worktree checkout clonar apfs copy-on-write cache macos velocidade",
   "582c604a40a4548a": "barra lateral inatividade dias sem atividade automaticamente",
   "a5ff7e3accfdebf2": "claude contexto compactação ocioso cache tokens uso resumo retomar",
   "cb147525a3215d7c": "pull request merge mesclado fechado automaticamente barra lateral",
@@ -10685,16 +10634,6 @@
   "2d6107cb78382d08": "Workflows",
   "16f7df687349b399": "Definições",
   "f0a212aadfe1257b": "Carregando o editor…",
-  "20f194e003885e95": [
-    "Ative-os para este servidor em",
-    " ",
-    {
-      "t": "Link",
-      "i": 1,
-      "c": "Configurações → Labs"
-    },
-    "."
-  ],
   "8367779e149f723b": "A requisição ao ambiente principal falhou durante {operation} (HTTP {status}).",
   "c5cd027743a2b5a6": "Token de pareamento inválido. Verifique o token e tente novamente.",
   "0e4b49c8203aae81": "Tempo esgotado aguardando a sessão autenticada após a inicialização.",
@@ -11348,6 +11287,59 @@
   "2ab9aa7d05d6c337": "Pull requests não estão disponíveis para este projeto.",
   "1747f0748c1b263f": "Nenhum pull request com esses filtros.",
   "677f27c0999ffe10": "device hosts ssh remote mac mini identity key connection eas expo cloud local simulators",
+  "0ff06715883551dd": "Ative em Configurações → Acesso remoto de {via} para ler threads das máquinas vinculadas a ele.",
+  "61efbe77ceaf3229": "Abrir Acesso remoto",
+  "2a43d1b6c9e243a5": [
+    "Obtenha um em Usar o DevBench em outro app (MCP), Configurações → Acesso remoto ou com",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "devbench auth pairing create"
+    },
+    " nesta máquina."
+  ],
+  "8e34854b1d193c06": "Os agentes daqui poderão iniciar, enviar mensagens e aguardar threads lá. Revogue em Acesso remoto naquela máquina.",
+  "beb1c8bb585f6fde": "Crie um link em uma máquina: Configurações → Acesso remoto → Clientes autorizados → Criar link e cole o código aqui.",
+  "dc9c2285e5f268e1": [
+    "Crie um link em ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ": Configurações → Acesso remoto → Clientes autorizados → Criar link e cole o código aqui."
+  ],
+  "f624cd8c8c914c30": "Crie um código de pareamento em {environment}, em Configurações → Acesso remoto ou com `devbench auth pairing create`, e insira-o aqui.",
+  "f20f2bcc7ecb43f7": [
+    "Permite que os agentes daqui trabalhem nas suas outras máquinas, e os delas aqui. Ative em cada máquina e depois vincule-as em",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Ambientes"
+    },
+    ". Enquanto desativado, nada novo começa por um vínculo; as tarefas em execução terminam."
+  ],
+  "8ae3d6cabd0ab2c3": "Para vincular a partir de {label}, ative Ambientes vinculados nos ajustes de Acesso remoto dessa máquina.",
+  "c40aaaac4a1db41b": "Em Acesso remoto de lá, ou devbench pair",
+  "e22d2e9ce15034c1": "Revogue \"DevBench · …\" em Acesso remoto de {label} para encerrar a sessão lá também.",
+  "aa2e6ad10fb809cd": "Os agentes daqui poderão então iniciar threads lá, enviar mensagens e aguardá-las. Ele aparece em Clientes autorizados em Acesso remoto daquele ambiente, onde pode ser revogado.",
+  "987d0a24bd7a476d": "Os agentes daqui poderão então iniciar threads em cada máquina escolhida, enviar mensagens e aguardá-las. Cada vínculo aparece em Clientes autorizados em Acesso remoto da respectiva máquina, onde pode ser revogado.",
+  "297d48611bfcd986": "Este intervalo é configurado aqui, e a política compartilhada de atividade em segundo plano decide se as verificações do provedor podem rodar quando o timer dispara. Intervalos personalizados aparecem como Avançado em Atividade em segundo plano, em Threads.",
+  "0cf3c686e5da7f56": "Agrupa as threads em andamento e em monitoramento em uma seção Trabalhando. Elas voltam ao topo da caixa de entrada quando precisam de você. Pastas de projeto não têm seção Trabalhando.",
+  "01a394b897c45b5a": "Acesso remoto",
+  "38d84ec6e46270b7": "Acesso remoto",
+  "7ed9b9eb18aa3962": [
+    "Ative-os para este servidor em",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Configurações → Threads"
+    },
+    "."
+  ],
   "66128469a4ba18e3": "Confirmar descarte",
   "2f884a7cf7a54a2c": "Descartar?",
   "1391cf7598d41f86": "Não foi possível descartar as alterações em {path}",
