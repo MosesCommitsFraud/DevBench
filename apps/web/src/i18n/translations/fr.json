@@ -7697,8 +7697,6 @@
   "f0e853acd2006d53": "Environnements associés",
   "679a872dee133387": "Exécutez des workflows en plusieurs étapes à partir des fichiers du dossier workflows du répertoire DevBench de ce serveur. Ouvrez-les depuis la palette de commandes. Tant que c'est désactivé, rien dans ce dossier ne s'exécute ; les exécutions attendent sa réactivation.",
   "2dadb2359422121c": "Workflows",
-  "210f7d5267fc0612": "Sur Mac, clone les nouveaux worktrees depuis une copie en cache dans le dossier DevBench home au lieu d’écrire chaque fichier. Utilise le checkout Git normal quand ce n’est pas possible. La désactivation supprime le cache.",
-  "f9904f78d3003f58": "Checkout rapide des worktrees",
   "d52b3d6bf9f2a013": "Mixte",
   "bff0033ea41eb38e": [
     "Permet aux agents d’ici de travailler sur vos autres machines, et aux leurs de travailler ici. Activez l’option sur chaque machine, puis associez-les dans",
@@ -9903,7 +9901,6 @@
   "f172d7e5deb24f75": "Rétablir la valeur par défaut des exécutions ignorées conservées",
   "ba94015389f327bc": "Exécutions ignorées conservées",
   "4b2669dcdb7d3776": "workflow historique rétention supprimer anciennes exécutions ignorées webhook history retention skipped runs",
-  "bcb520297a9ae143": "bêta rapide worktree extraction clone apfs copie sur écriture cache macos vitesse",
   "582c604a40a4548a": "barre latérale inactivité jours aucune activité automatiquement",
   "a5ff7e3accfdebf2": "claude contexte compactage inactif cache jetons utilisation résumé reprendre",
   "cb147525a3215d7c": "pull request fusion fermée automatiquement barre latérale",

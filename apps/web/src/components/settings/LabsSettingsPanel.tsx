@@ -21,7 +21,6 @@ import {
   useScopedSettingsMixed,
   useUpdateScopedSettings,
 } from "./useScopedSettings";
-import { useSettingsScope } from "./SettingsScopeContext";
 
 /** Features still settling in. */
 export function LabsSettingsPanel() {
@@ -33,7 +32,6 @@ export function LabsSettingsPanel() {
         <LinkedEnvironmentsRow />
         <WorkflowsRow />
         <WorkflowSkippedRunsRow />
-        <FastWorktreeCheckoutRow />
       </SettingsSection>
     </SettingsPageContainer>
   );
@@ -203,43 +201,6 @@ export function WorkflowSkippedRunsRow() {
             </NumberFieldGroup>
           </NumberField>
         </div>
-      }
-    />
-  );
-}
-
-/** Shows only when every machine in scope is a Mac, since only macOS servers honor it. */
-function FastWorktreeCheckoutRow() {
-  const searchableSetting = useSearchableSetting();
-  const { scope, connectedEnvironments } = useSettingsScope();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const gt = useGT();
-  if (
-    scope.kind === "project" ||
-    scope.kind === "checkout" ||
-    connectedEnvironments.length === 0 ||
-    connectedEnvironments.some(
-      (environment) =>
-        environment.serverConfig?.environment.capabilities.fastWorktreeCheckout !== true,
-    )
-  )
-    return null;
-  return (
-    <SettingsRow
-      serverScoped
-      {...searchableSetting("worktree-fast-checkout")}
-      settingKeys={["fastWorktreeCheckout"]}
-      description={gt(
-        "On a Mac, clone new worktrees from a checkout cached in the DevBench home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
-      )}
-      control={
-        <ScopedSwitch
-          settingKeys={["fastWorktreeCheckout"]}
-          checked={settings.fastWorktreeCheckout}
-          onCheckedChange={(checked) => updateSettings({ fastWorktreeCheckout: Boolean(checked) })}
-          aria-label={gt("Fast worktree checkout")}
-        />
       }
     />
   );
