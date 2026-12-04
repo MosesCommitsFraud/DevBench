@@ -12,8 +12,6 @@ import { act, render } from "../../../test/render";
 import { AppRouteModal } from "../AppRouteModal";
 import { ProviderModelsSection } from "./ProviderModelsSection";
 
-vi.mock("../chat/GlobalVoiceInputIndicator", () => ({ GlobalVoiceInputIndicator: () => null }));
-
 function section(props: Partial<ComponentProps<typeof ProviderModelsSection>>) {
   return (
     <ProviderModelsSection

@@ -537,7 +537,7 @@ function ComposerCitationNodeView({ node, editor, getPos }: NodeViewProps) {
     const end = pos + current.nodeSize;
     const from = removeOnCancel.before && doc.textBetween(pos - 1, pos) === " " ? pos - 1 : pos;
     const to = removeOnCancel.after && doc.textBetween(end, end + 1) === " " ? end + 1 : end;
-    // A read-only composer (dictation) can still receive a new citation, so Cancel must undo it.
+    // A read-only composer can still receive a new citation, so Cancel must undo it.
     const chain = editor.chain();
     (editor.isEditable ? chain.focus() : chain).deleteRange({ from, to }).run();
   };
@@ -643,7 +643,7 @@ function ComposerContextReferenceNodeView({ node, editor, getPos }: NodeViewProp
       as="span"
       className={CHIP_NODE_SELECTION_CLASS_NAME}
       onKeyDown={(event: ReactKeyboardEvent<HTMLElement>) => {
-        // Paste and drop still add chips while dictation makes the editor read-only; a focused chip removes itself.
+        // Paste and drop still add chips while the editor is read-only; a focused chip removes itself.
         if (
           editor.isEditable ||
           (event.key !== "Backspace" && event.key !== "Delete") ||

@@ -12,7 +12,6 @@ import { EnvironmentsMap } from "./EnvironmentsMap";
 import { FleetDetails } from "./EnvironmentsMapDetails";
 import { buildFleetGraph, type FleetEnvironmentInput, fleetStacks } from "./environmentsMap.logic";
 
-vi.mock("../chat/GlobalVoiceInputIndicator", () => ({ GlobalVoiceInputIndicator: () => null }));
 // One linked machine on the map, so a search can reach a node that is not this browser.
 vi.mock(import("../../state/environments"), async (original) => ({
   ...(await original()),
