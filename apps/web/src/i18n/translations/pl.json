@@ -11450,5 +11450,16 @@
   "f62e209e4b92acc7": "Żadne zgłoszenie ani pull request nie pasuje do {query}.",
   "852fc82e24d84e5d": "Nie znaleziono zgłoszeń ani pull requestów w tym projekcie.",
   "2ab9aa7d05d6c337": "Pull requesty nie są dostępne dla tego projektu.",
-  "1747f0748c1b263f": "Brak pull requestów przy tych filtrach."
+  "1747f0748c1b263f": "Brak pull requestów przy tych filtrach.",
+  "761c4f3cd0c4ed7e": [
+    "Niepowodzenie w",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "8e00f8f7e859e185": "Pliki wymienione w miejscu błędu",
+  "d669326969c98269": "Ta zmiana nie dotyczy {path}"
 }

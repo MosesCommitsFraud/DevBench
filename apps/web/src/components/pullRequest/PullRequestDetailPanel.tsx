@@ -508,11 +508,12 @@ export function PullRequestDetailPanel({
   };
   const [codeRevealRequest, setCodeRevealRequest] = useState<{
     readonly path: string;
+    readonly line?: number | undefined;
     readonly nonce: number;
   } | null>(null);
-  const openFileInCode = (path: string) => {
+  const openFileInCode = (path: string, line?: number) => {
     selectCodeCommit(null);
-    setCodeRevealRequest((previous) => ({ path, nonce: (previous?.nonce ?? 0) + 1 }));
+    setCodeRevealRequest((previous) => ({ path, line, nonce: (previous?.nonce ?? 0) + 1 }));
     void loadCodeTab();
     selectTab("code");
   };
@@ -2222,6 +2223,7 @@ export function PullRequestDetailPanel({
                   pendingFinding={handoff}
                   fixCheckLabel={handoffLabels.fixCheck}
                   {...(canFixFindings ? { onFixFinding: startFixFinding } : {})}
+                  onOpenLocation={detail.capabilities.diff ? openFileInCode : undefined}
                   onRefreshChecks={refreshFromHost}
                 />
               </div>
@@ -2320,6 +2322,12 @@ export function PullRequestDetailPanel({
                     refreshToken={refreshToken}
                     backgroundRefreshToken={turnRefresh ?? 0}
                     revealRequest={codeRevealRequest}
+                    onRevealMissed={(path) =>
+                      toastManager.add({
+                        type: "info",
+                        title: m(msg("This change does not touch {path}", { path })),
+                      })
+                    }
                     revealUrl={tab === "code" ? revealUrl : undefined}
                     onRevealSettled={settleReveal}
                   />

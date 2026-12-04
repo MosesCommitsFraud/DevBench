@@ -11443,5 +11443,16 @@
   "f62e209e4b92acc7": "Aucune issue ou pull request ne correspond à {query}.",
   "852fc82e24d84e5d": "Aucune issue ou pull request trouvée dans ce projet.",
   "2ab9aa7d05d6c337": "Les pull requests ne sont pas disponibles pour ce projet.",
-  "1747f0748c1b263f": "Aucune pull request avec ces filtres."
+  "1747f0748c1b263f": "Aucune pull request avec ces filtres.",
+  "761c4f3cd0c4ed7e": [
+    "Échec dans",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "8e00f8f7e859e185": "Fichiers cités là où ça a échoué",
+  "d669326969c98269": "Cette modification ne touche pas {path}"
 }

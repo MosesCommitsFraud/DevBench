@@ -11450,5 +11450,16 @@
   "f62e209e4b92acc7": "No issue or pull request matches {query}.",
   "852fc82e24d84e5d": "No issues or pull requests found in this project.",
   "2ab9aa7d05d6c337": "Pull requests are not available for this project.",
-  "1747f0748c1b263f": "No pull requests under these filters."
+  "1747f0748c1b263f": "No pull requests under these filters.",
+  "761c4f3cd0c4ed7e": [
+    "Failed in",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "8e00f8f7e859e185": "Files named where it failed",
+  "d669326969c98269": "This change does not touch {path}"
 }

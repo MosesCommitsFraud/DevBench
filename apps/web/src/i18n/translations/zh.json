@@ -11452,5 +11452,16 @@
   "f62e209e4b92acc7": "没有与 {query} 匹配的 issue 或 pull request。",
   "852fc82e24d84e5d": "在此项目中未找到 issue 或 pull request。",
   "2ab9aa7d05d6c337": "此项目不支持 pull request。",
-  "1747f0748c1b263f": "没有符合这些筛选条件的 pull request。"
+  "1747f0748c1b263f": "没有符合这些筛选条件的 pull request。",
+  "761c4f3cd0c4ed7e": [
+    "失败于",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "8e00f8f7e859e185": "失败处提到的文件",
+  "d669326969c98269": "此更改未涉及 {path}"
 }

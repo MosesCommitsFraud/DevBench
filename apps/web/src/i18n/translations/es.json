@@ -11438,5 +11438,16 @@
   "f62e209e4b92acc7": "Ningún issue o pull request coincide con {query}.",
   "852fc82e24d84e5d": "No se encontraron issues ni pull requests en este proyecto.",
   "2ab9aa7d05d6c337": "Las pull requests no están disponibles para este proyecto.",
-  "1747f0748c1b263f": "No hay pull requests con estos filtros."
+  "1747f0748c1b263f": "No hay pull requests con estos filtros.",
+  "761c4f3cd0c4ed7e": [
+    "Falló en",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "8e00f8f7e859e185": "Archivos mencionados donde falló",
+  "d669326969c98269": "Este cambio no toca {path}"
 }

@@ -919,7 +919,13 @@ layer("GitHubPullRequestApi.layer", (it) => {
       ]);
       const refused = yield* Effect.flip(api.readCheckLogs({ ...capped, checks: [job(14, 30)] }));
       const [unstarted] = yield* api.readCheckLogs({ ...capped, checks: [job(16, 30)] });
-      expect(unstarted?.detail).toContain("The job was not started because of a billing problem.");
+      expect(unstarted).toMatchObject({
+        log: null,
+        annotations: [
+          { level: "failure", message: "The job was not started because of a billing problem." },
+        ],
+      });
+      expect(unstarted?.detail).toContain("GitHub returned no log for this job");
       const [huge] = yield* api.readCheckLogs({ ...capped, checks: [job(15, 30)] });
       expect(huge?.log?.length).toBe(32_000);
       expect(huge?.truncated).toBe(true);

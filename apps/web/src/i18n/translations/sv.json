@@ -11450,5 +11450,16 @@
   "f62e209e4b92acc7": "Inget ärende eller ingen pull request matchar {query}.",
   "852fc82e24d84e5d": "Inga ärenden eller pull requests hittades i projektet.",
   "2ab9aa7d05d6c337": "Pull requests är inte tillgängliga för det här projektet.",
-  "1747f0748c1b263f": "Inga pull requests med dessa filter."
+  "1747f0748c1b263f": "Inga pull requests med dessa filter.",
+  "761c4f3cd0c4ed7e": [
+    "Misslyckades i",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "8e00f8f7e859e185": "Filer som nämns där det misslyckades",
+  "d669326969c98269": "Den här ändringen rör inte {path}"
 }
