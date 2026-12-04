@@ -3,8 +3,10 @@
 # - Pushing a tag vX.Y.Z (or vX.Y.Z-<pre>) builds that commit. "Run workflow" with a version
 #   builds the selected commit and creates the tag with the release. With "dry run" it only
 #   builds and keeps the files as a workflow artifact.
-# - The wsl-runtime job builds the Linux x64 CLI archive the app installs into WSL distros; only a
-#   Linux host can (it bundles the system's libatomic and sets the executable's RUNPATH).
+# - The linux-x64 job builds the Linux x64 CLI twice from one executable; only a Linux host can
+#   (it bundles the system's libatomic and sets the executable's RUNPATH). Without the web client it
+#   is the runtime the app installs into WSL distros; with it, it is the release's CLI archive that
+#   SSH environments, scripts/install.sh and `devbench update` download, checked against SHA256SUMS.
 # - The desktop job builds the Tauri app's NSIS installer with `pnpm build:tauri`, which signs it
 #   for the updater (.sig) with TAURI_SIGNING_PRIVATE_KEY. .github/scripts/tauri-update-manifest.mjs
 #   checks that signature against the app's updater key and writes latest.json, the feed that
@@ -117,8 +119,8 @@ jobs:
           fi
           echo "$VERSION is above v${highest:-<none>}."
 
-  wsl-runtime:
-    name: WSL runtime Linux x64
+  linux-x64:
+    name: CLI Linux x64
     needs: meta
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -136,9 +138,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libatomic1 patchelf
 
-      - name: Build the Linux CLI archive
-        env:
-          VERSION: ${{ needs.meta.outputs.version }}
+      - name: Build the executable and resource monitor
         run: |
           set -euo pipefail
           pnpm exec node apps/server/scripts/cli.ts build-exe
@@ -146,10 +146,45 @@ jobs:
           monitor="$RUNNER_TEMP/resource-monitor"
           mkdir -p "$monitor"
           cp native/resource-monitor/target/release/devbench-resource-monitor "$monitor/"
-          pnpm exec node scripts/build-cli-archive.ts --platform linux --arch x64 \
-            --version "$VERSION" --output-dir wsl-runtime --resource-monitor-dir "$monitor" \
-            --without-client
+
+      # The desktop app's own server serves the page, so the WSL runtime leaves the web client out,
+      # which halves the installer's share of it.
+      - name: Build the WSL runtime archive
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          pnpm exec node scripts/build-cli-archive.ts --platform linux --arch x64             --version "$VERSION" --output-dir wsl-runtime --resource-monitor-dir "$RUNNER_TEMP/resource-monitor"             --without-client
           ls -l wsl-runtime
+
+      # A remote server serves the web app to browsers, so the release archive carries it.
+      - name: Build the release CLI archive
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          pnpm exec vp run --filter devbench build
+          pnpm exec node scripts/build-cli-archive.ts --platform linux --arch x64             --version "$VERSION" --output-dir release-cli --resource-monitor-dir "$RUNNER_TEMP/resource-monitor"
+          ls -l release-cli
+
+      # The same checks the SSH launcher and install.sh make before they mark a runtime ready.
+      - name: Check the release CLI archive
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          archive="devbench-$VERSION-linux-x64.tar.gz"
+          test -f "release-cli/$archive" || { echo "::error::release-cli has no $archive."; exit 1; }
+          unpacked="$RUNNER_TEMP/release-cli-check"
+          mkdir -p "$unpacked"
+          tar -xzf "release-cli/$archive" -C "$unpacked" --strip-components=1
+          test -f "$unpacked/client/index.html" || { echo "::error::$archive has no web client."; exit 1; }
+          reported="$("$unpacked/devbench" --version)"
+          if [[ "$reported" != "devbench v$VERSION" ]]; then
+            echo "::error::$archive reports '$reported', not 'devbench v$VERSION'."
+            exit 1
+          fi
+          echo "$archive runs and reports $reported."
 
       - uses: actions/upload-artifact@v4
         with:
@@ -158,11 +193,18 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-linux-x64
+          path: release-cli/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
   # Another platform or architecture is another build job whose installer the publish job adds
   # to the same latest.json.
   desktop:
     name: Desktop Windows x64
-    needs: [meta, wsl-runtime]
+    needs: [meta, linux-x64]
     runs-on: windows-latest
     timeout-minutes: 90
     defaults:
@@ -293,7 +335,7 @@ jobs:
 
   publish:
     name: Publish GitHub release
-    needs: [meta, desktop]
+    needs: [meta, linux-x64, desktop]
     if: needs.meta.outputs.dry_run != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -312,6 +354,24 @@ jobs:
           pattern: desktop-*
           path: release-assets
           merge-multiple: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: cli-*
+          path: release-assets
+          merge-multiple: true
+
+      # sha256sum's own format: SSH environments, install.sh and `devbench update` look up the
+      # archive by name in it.
+      - name: Write SHA256SUMS
+        working-directory: release-assets
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          archives=(devbench-*.tar.gz devbench-*.zip)
+          (( ${#archives[@]} )) || { echo "::error::No CLI archives to checksum."; exit 1; }
+          sha256sum "${archives[@]}" > SHA256SUMS
+          cat SHA256SUMS
 
       - name: Publish release
         env:
