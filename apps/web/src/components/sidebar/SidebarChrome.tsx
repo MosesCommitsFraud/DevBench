@@ -65,7 +65,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   return (
     <div
       className={cn(
-        "relative flex h-[var(--workspace-topbar-height)] shrink-0 flex-row items-center gap-2 pr-3",
+        "relative flex h-[var(--workspace-topbar-height)] shrink-0 flex-row items-center gap-2",
         isDesktopApp && "drag-region",
       )}
     >
@@ -77,22 +77,28 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
           aria-label={gt("Toggle main sidebar")}
         />
       </div>
-      <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">
-        <div className="flex shrink-0 items-center gap-2">
-          <SidebarBrand onBackdrop={backdropVariant !== null} />
+      {/* Equal side columns center the brand; the left one never gets narrower than its arrows. */}
+      <div className="relative z-10 hidden min-w-max flex-1 basis-0 md:flex">
+        <div className="ml-[calc(var(--workspace-controls-left)+1px+var(--workspace-titlebar-control-size))] flex items-center">
           {isDesktopApp ? (
-            <div className="hidden items-center md:flex">
+            <>
               <HistoryNavigationButton direction="back" onBackdrop={backdropVariant !== null} />
               <HistoryNavigationButton direction="forward" onBackdrop={backdropVariant !== null} />
-            </div>
+            </>
           ) : null}
         </div>
+      </div>
+      <SidebarBrand onBackdrop={backdropVariant !== null} />
+      <div className="relative z-10 flex h-7 min-w-0 flex-1 basis-0 items-center justify-end overflow-hidden">
         {pillLabel ? (
-          <div className="ml-1 flex h-7 items-center">
-            <Badge data-environment-identification="pill" size="sm" variant="secondary">
-              {pillLabel}
-            </Badge>
-          </div>
+          <Badge
+            className="mr-3"
+            data-environment-identification="pill"
+            size="sm"
+            variant="secondary"
+          >
+            {pillLabel}
+          </Badge>
         ) : null}
       </div>
     </div>
@@ -125,11 +131,14 @@ export function SidebarWidthProbe({
       className="pointer-events-none invisible fixed top-0 left-0 w-max border-r border-transparent"
       ref={observeWidth}
     >
-      <div className="ml-[var(--workspace-titlebar-content-left)] flex gap-2 pr-3">
+      <div className="flex gap-2 pr-3">
+        <div
+          className={cn(
+            "ml-[calc(var(--workspace-controls-left)+1px+var(--workspace-titlebar-control-size))]",
+            isDesktopApp && "w-[calc(2*var(--workspace-titlebar-control-size))]",
+          )}
+        />
         <SidebarBrandMark onBackdrop={false} />
-        {isDesktopApp ? (
-          <div className="w-[calc(2*var(--workspace-titlebar-control-size))]" />
-        ) : null}
       </div>
       <div className="flex gap-1 px-2">
         {Array.from({ length: footerButtons }, (_, index) => (
@@ -192,7 +201,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
     <Link
       aria-label={gt("DevBench home")}
       className={cn(
-        "relative z-10 ml-[var(--workspace-titlebar-content-left)] hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex",
+        "relative z-10 hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex",
         onBackdrop ? "text-white" : "text-foreground",
       )}
       to="/"
