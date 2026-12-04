@@ -35,7 +35,7 @@ export function SettledThreadRow(props: {
     { action: "delete", label: gt("Delete thread"), Icon: Trash2Icon },
   ] as const;
   return (
-    <div className="group/settled-row relative flex items-center rounded-md [content-visibility:auto] [contain-intrinsic-block-size:56.5px] hover:bg-accent/60">
+    <div className="group/settled-row relative flex items-center rounded-md [content-visibility:auto] [contain-intrinsic-block-size:56.5px] hover:bg-foreground/6">
       <Link
         to="/$environmentId/$threadId"
         params={buildThreadRouteParams(scopeThreadRef(thread.environmentId, thread.id))}

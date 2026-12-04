@@ -116,8 +116,8 @@ export function PullRequestChecksTab({
                 aria-current={check === selected ? "true" : undefined}
                 onClick={() => select(detail.url, check.name)}
                 className={cn(
-                  "flex w-full min-w-0 cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-left text-xs leading-5 hover:bg-accent/60 [&>svg]:mt-0.75",
-                  check === selected && "bg-accent",
+                  "flex w-full min-w-0 cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-left text-xs leading-5 hover:bg-foreground/6 [&>svg]:mt-0.75",
+                  check === selected && "bg-foreground/10",
                 )}
               >
                 <PullRequestCheckStatusIcon status={check.status} />
