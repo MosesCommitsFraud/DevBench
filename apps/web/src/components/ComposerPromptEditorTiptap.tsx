@@ -1725,7 +1725,7 @@ function ComposerPromptEditorTiptapInner(
   const onClipboardPasteCaptureStable = useStableCallback(onClipboardPasteCapture);
 
   const resumeEditingFocusRef = useRef(false);
-  // oxlint-disable-next-line devbench/no-unreasoned-state-sync -- preserves native selection focus across temporarily making the editor read-only for dictation
+  // oxlint-disable-next-line devbench/no-unreasoned-state-sync -- preserves native selection focus across temporarily making the editor read-only
   useEffect(() => {
     if (!editor) return;
     if (disabled && editor.isEditable) resumeEditingFocusRef.current = editor.view.hasFocus();
