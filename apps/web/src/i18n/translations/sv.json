@@ -11355,5 +11355,9 @@
   "852fc82e24d84e5d": "Inga ärenden eller pull requests hittades i projektet.",
   "2ab9aa7d05d6c337": "Pull requests är inte tillgängliga för det här projektet.",
   "1747f0748c1b263f": "Inga pull requests med dessa filter.",
-  "677f27c0999ffe10": "device hosts ssh remote mac mini identity key connection eas expo cloud local simulators"
+  "677f27c0999ffe10": "device hosts ssh remote mac mini identity key connection eas expo cloud local simulators",
+  "66128469a4ba18e3": "Bekräfta kassering",
+  "2f884a7cf7a54a2c": "Kassera?",
+  "1391cf7598d41f86": "Kunde inte kassera ändringarna i {path}",
+  "d949199d32166dd7": "Git vägrade."
 }

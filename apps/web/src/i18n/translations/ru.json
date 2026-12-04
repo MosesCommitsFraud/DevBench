@@ -11347,5 +11347,9 @@
   "852fc82e24d84e5d": "В этом проекте не найдено issues или пул-реквестов.",
   "2ab9aa7d05d6c337": "Пул-реквесты недоступны для этого проекта.",
   "1747f0748c1b263f": "Нет пул-реквестов с такими фильтрами.",
-  "677f27c0999ffe10": "device hosts ssh remote mac mini identity key connection eas expo cloud local simulators"
+  "677f27c0999ffe10": "device hosts ssh remote mac mini identity key connection eas expo cloud local simulators",
+  "66128469a4ba18e3": "Подтвердить отмену",
+  "2f884a7cf7a54a2c": "Отменить изменения?",
+  "1391cf7598d41f86": "Не удалось отменить изменения в {path}",
+  "d949199d32166dd7": "Git отказал."
 }

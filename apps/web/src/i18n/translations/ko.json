@@ -11292,5 +11292,9 @@
   "852fc82e24d84e5d": "이 프로젝트에서 이슈나 풀 리퀘스트를 찾을 수 없습니다.",
   "2ab9aa7d05d6c337": "이 프로젝트에서는 풀 리퀘스트를 사용할 수 없습니다.",
   "1747f0748c1b263f": "이 필터에 해당하는 풀 리퀘스트가 없습니다.",
-  "677f27c0999ffe10": "device hosts ssh remote mac mini identity key connection eas expo cloud local simulators"
+  "677f27c0999ffe10": "device hosts ssh remote mac mini identity key connection eas expo cloud local simulators",
+  "66128469a4ba18e3": "삭제 확인",
+  "2f884a7cf7a54a2c": "변경을 버릴까요?",
+  "1391cf7598d41f86": "{path}의 변경을 버리지 못했습니다",
+  "d949199d32166dd7": "Git이 거부했습니다."
 }

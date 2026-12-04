@@ -7,7 +7,7 @@ Inspect changes, browse or edit workspace files, and send line-specific feedback
 Open the Diff pane in the right panel (web and desktop) and choose a source from the source picker:
 
 - **Turn changes**: Files edited, committed, or conflict-resolved by a specific turn (excludes unrelated files brought in by `git pull`/`merge`/`rebase`).
-- **Uncommitted**: Current working-tree changes.
+- **Uncommitted**: Current working-tree changes. The undo button in a file's header discards its changes after a second click: the file goes back to the last commit, and a new file is deleted. Nothing is discarded while an agent works in that checkout (needs `source-control:write` over a remote connection).
 - **Changes**: Full branch comparison against your base branch.
 - **Commits**: Inspect up to the newest 100 local commits individually.
 

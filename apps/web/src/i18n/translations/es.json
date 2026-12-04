@@ -11343,5 +11343,9 @@
   "852fc82e24d84e5d": "No se encontraron issues ni pull requests en este proyecto.",
   "2ab9aa7d05d6c337": "Las pull requests no están disponibles para este proyecto.",
   "1747f0748c1b263f": "No hay pull requests con estos filtros.",
-  "677f27c0999ffe10": "device hosts ssh remote mac mini identity key connection eas expo cloud local simulators"
+  "677f27c0999ffe10": "device hosts ssh remote mac mini identity key connection eas expo cloud local simulators",
+  "66128469a4ba18e3": "Confirmar descarte",
+  "2f884a7cf7a54a2c": "¿Descartar?",
+  "1391cf7598d41f86": "No se pudieron descartar los cambios en {path}",
+  "d949199d32166dd7": "Git lo rechazó."
 }
