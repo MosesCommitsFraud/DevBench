@@ -578,13 +578,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("workflow history retention delete old skipped runs webhook")],
   },
   {
-    id: "prompt-suggestions-beta",
-    title: msg("Suggest next prompt"),
-    to: "/settings/labs",
-    scope: "environment",
-    searchTerms: [msg("beta tab autocomplete predict next message claude codex ghost text")],
-  },
-  {
     id: "simlock-hosts",
     title: msg("Simlock device hosts (alpha)"),
     to: "/settings/labs",

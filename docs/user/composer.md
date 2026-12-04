@@ -85,14 +85,6 @@ Quoted text and comments count toward the message length limit and are preserved
 
 Press `ArrowUp` in an empty composer to cycle backward through earlier prompts in the thread, and `ArrowDown` to move forward. Only prompt text is restored (not attachments or context chips). Editing a recalled prompt turns it into a normal draft.
 
-## Suggested next prompt
-
-Enable **Settings → Labs → Suggest next prompt** (web and desktop) to show a predicted next message in the empty composer after a Claude or Codex turn completes.
-
-- Press `Tab` to accept or `Escape` to dismiss.
-- Each suggestion uses one cached request against your plan's usage. Claude skips suggestions on the first turn and near usage limits.
-- Codex requires CLI version 0.165+ (update in **Settings → Providers**). Open Claude threads pick up the setting after restarting.
-
 ## Edit an earlier prompt
 
 On web and desktop, select **Edit from here** under a sent message to rewind the conversation to before that message and return it to the composer:
