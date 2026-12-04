@@ -251,7 +251,7 @@ function renderState(state: SplashState): HTMLElement {
           text: state.fatal
             ? m(
                 msg(
-                  "Falling back to the Windows backend so DevBench can open. Re-enable the WSL backend from Settings > Sharing & access once the WSL distro is fixed.",
+                  "Falling back to the Windows backend so DevBench can open. Re-enable the WSL backend from Settings > Remote access once the WSL distro is fixed.",
                 ),
               )
             : m(

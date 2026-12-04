@@ -56,7 +56,7 @@ The desktop app bundles `devbench` and sets it up on first launch (manage anytim
 
 ### Windows Subsystem for Linux
 
-The Windows desktop app can run a second local environment inside WSL: turn on the WSL backend in **Settings → Sharing & access** and pick a distro. The app installs its Linux runtime into the distro (under `~/.devbench`) and starts it next to the Windows one; install the provider CLIs inside the distro.
+The Windows desktop app can run a second local environment inside WSL: turn on the WSL backend in **Settings → Remote access** and pick a distro. The app installs its Linux runtime into the distro (under `~/.devbench`) and starts it next to the Windows one; install the provider CLIs inside the distro.
 
 - **WSL only**: run the local environment only inside WSL, without a Windows server. Turning it on or off restarts the app. If the distro cannot run DevBench, the app says why and opens on Windows instead; turn the WSL backend on again once the distro is fixed.
 - A server you start yourself in a distro (`devbench serve`) is added under **Settings → Environments** with a pairing link from `devbench pair`.

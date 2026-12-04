@@ -325,7 +325,7 @@ function LinkRequestDialog(props: {
             pickMachine || unnamed ? gt("Link a machine") : gt("Link {targetName}", { targetName })
           }
           description={gt(
-            "Agents here can then launch, message and wait on threads there. Revoke it in that machine's Sharing & access.",
+            "Agents here can then launch, message and wait on threads there. Revoke it in that machine's Remote access.",
           )}
         >
           {steps.length > 1 && !useExisting ? (
@@ -425,13 +425,13 @@ function LinkRequestDialog(props: {
                         <span className="block text-xs text-muted-foreground">
                           {unnamed ? (
                             <T>
-                              Create a link on a machine: Settings → Sharing & access → Authorized
+                              Create a link on a machine: Settings → Remote access → Authorized
                               clients → Create link, then paste its code here.
                             </T>
                           ) : (
                             <T>
-                              Create a link on <Var>{targetName}</Var>: Settings → Sharing & access
-                              → Authorized clients → Create link, then paste its code here.
+                              Create a link on <Var>{targetName}</Var>: Settings → Remote access →
+                              Authorized clients → Create link, then paste its code here.
                             </T>
                           )}
                         </span>

@@ -120,8 +120,9 @@ import { SUPPORTED_LOCALES } from "../../i18n/locales";
 import { BackgroundActivitySettingsRow } from "./BackgroundActivitySettings";
 import { AdvancedSettings } from "./AdvancedSettings";
 import { PullRequestLinksOpenInAppSetting } from "./IntegrationsSettings";
-import { StorageCleanupSections } from "./StorageSettings";
 import { UpdateTrackSwitchDialog } from "./UpdateTrackSwitchDialog";
+import { BoringSidebarRow } from "./BoringSidebarRow";
+import { WorkflowSkippedRunsRow, WorkflowsRow } from "./WorkflowsSettings";
 import { environmentIdsKey } from "~/state/environmentAtomList";
 import { environmentSessionStatesAtom } from "~/state/session";
 import { useCheckProviderUpdates } from "../ProviderUpdatesAction";
@@ -847,6 +848,7 @@ export function GeneralSettingsPanel() {
       </SettingsSection>
 
       <SettingsSection id="sidebar" title={gt("Sidebar")}>
+        <BoringSidebarRow />
         <SettingsRow
           {...setting("project-grouping")}
           description={<T>Combine matching repositories across environments.</T>}
@@ -927,7 +929,7 @@ export function GeneralSettingsPanel() {
           description={
             <T>
               Fold working and monitoring threads into a Working section. They return to the top of
-              the inbox when they need you. The boring sidebar in Labs has no Working section.
+              the inbox when they need you. Project folders have no Working section.
             </T>
           }
           resetAction={
@@ -2340,54 +2342,30 @@ export function ThreadsSettingsPanel() {
           />
         </AdvancedSettings>
       </SettingsSection>
+
+      <ThreadsBackgroundSections />
     </SettingsPageContainer>
   );
 }
 
-export function MaintenanceSettingsPanel() {
+/** Server work that runs between turns: workflows, restarts and power. */
+function ThreadsBackgroundSections() {
   const setting = useSearchableSetting();
   const gt = useGT();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
-  const { scope, environment, connectedEnvironments } = useSettingsScope();
-  const environmentId = environment?.environmentId ?? null;
-  const isEnvironmentScope = scope.environmentIds.length === 1 && environmentId !== null;
+  const { connectedEnvironments } = useSettingsScope();
   const hasServerTargets = connectedEnvironments.length > 0;
 
   return (
-    <SettingsPageContainer>
-      <SettingsSection id="updates" title={gt("Updates")}>
-        <SettingsRow
-          serverScoped
-          settingKeys={["enableProviderUpdateChecks"]}
-          {...setting("provider-update-checks")}
-          description={gt(
-            "Check installed provider CLIs for newer available versions and fetch model catalog updates. When off, new models may not appear.",
-          )}
-          resetAction={
-            settings.enableProviderUpdateChecks !==
-            DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks ? (
-              <SettingResetButton
-                ariaLabel={gt("Reset provider update checks to default")}
-                onClick={() =>
-                  updateSettings({
-                    enableProviderUpdateChecks: DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks,
-                  })
-                }
-              />
-            ) : null
-          }
-          control={
-            <ScopedSwitch
-              settingKeys={["enableProviderUpdateChecks"]}
-              checked={settings.enableProviderUpdateChecks}
-              onCheckedChange={(checked) =>
-                updateSettings({ enableProviderUpdateChecks: Boolean(checked) })
-              }
-              aria-label={gt("Check provider versions")}
-            />
-          }
-        />
+    <>
+      <SettingsSection id="workflows" title={gt("Workflows")}>
+        <WorkflowsRow />
+        <WorkflowSkippedRunsRow />
+      </SettingsSection>
+
+      <SettingsSection id="background" title={gt("Background activity")}>
+        <BackgroundActivitySettingsRow />
         <SettingsRow
           {...setting("continue-threads-after-server-update")}
           serverScoped
@@ -2427,10 +2405,6 @@ export function MaintenanceSettingsPanel() {
             />
           }
         />
-      </SettingsSection>
-
-      <SettingsSection id="background" title={gt("Background activity")}>
-        <BackgroundActivitySettingsRow />
         <SettingsRow
           serverScoped
           settingKeys={["keepAwakeWhileAgentsWork"]}
@@ -2463,31 +2437,51 @@ export function MaintenanceSettingsPanel() {
           }
         />
       </SettingsSection>
+    </>
+  );
+}
 
-      <StorageCleanupSections />
+export function ProviderUpdateChecksRow() {
+  return useOptionalSettingsScope() === null ? null : <ScopedProviderUpdateChecksRow />;
+}
 
-      <SettingsSection id="diagnostics-section" title={gt("Diagnostics")}>
-        <SettingsRow
-          {...setting("diagnostics")}
-          description={
-            isEnvironmentScope
-              ? gt("Inspect processes, resource use, and logs on this environment.")
-              : gt("Inspect processes, resource use, and logs on one environment at a time.")
+function ScopedProviderUpdateChecksRow() {
+  const setting = useSearchableSetting();
+  const gt = useGT();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <SettingsRow
+      serverScoped
+      settingKeys={["enableProviderUpdateChecks"]}
+      {...setting("provider-update-checks")}
+      description={gt(
+        "Check installed provider CLIs for newer available versions and fetch model catalog updates. When off, new models may not appear.",
+      )}
+      resetAction={
+        settings.enableProviderUpdateChecks !==
+        DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks ? (
+          <SettingResetButton
+            ariaLabel={gt("Reset provider update checks to default")}
+            onClick={() =>
+              updateSettings({
+                enableProviderUpdateChecks: DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks,
+              })
+            }
+          />
+        ) : null
+      }
+      control={
+        <ScopedSwitch
+          settingKeys={["enableProviderUpdateChecks"]}
+          checked={settings.enableProviderUpdateChecks}
+          onCheckedChange={(checked) =>
+            updateSettings({ enableProviderUpdateChecks: Boolean(checked) })
           }
-          control={
-            <Button
-              render={
-                <Link to="/settings/diagnostics" search={{ machine: environmentId ?? undefined }} />
-              }
-              size="sm"
-              variant="outline"
-            >
-              <T>View diagnostics</T>
-            </Button>
-          }
+          aria-label={gt("Check provider versions")}
         />
-      </SettingsSection>
-    </SettingsPageContainer>
+      }
+    />
   );
 }
 
@@ -2544,6 +2538,20 @@ export function AboutSettingsPanel() {
             }
           />
         )}
+      </SettingsSection>
+
+      <SettingsSection id="diagnostics-section" title={gt("Diagnostics")}>
+        <SettingsRow
+          {...setting("diagnostics")}
+          description={gt(
+            "Inspect processes, resource use, and logs on one environment at a time.",
+          )}
+          control={
+            <Button render={<Link to="/settings/diagnostics" />} size="sm" variant="outline">
+              <T>View diagnostics</T>
+            </Button>
+          }
+        />
       </SettingsSection>
 
       <SettingsSection id="legal" title={gt("Legal")}>

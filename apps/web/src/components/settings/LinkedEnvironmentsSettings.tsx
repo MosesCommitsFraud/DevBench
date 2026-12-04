@@ -502,7 +502,7 @@ export function LinkEnvironmentDialog({
           <DialogDescription>
             <T>
               Agents here can then launch, message and wait on threads there. It appears under
-              Authorized clients in that environment's Sharing & access, where it can be revoked.
+              Authorized clients in that environment's Remote access, where it can be revoked.
             </T>
           </DialogDescription>
         </DialogHeader>
@@ -582,7 +582,7 @@ export function LinkEnvironmentDialog({
                   onChange={(event) => setPairingCode(event.target.value)}
                   placeholder={
                     machine === null
-                      ? gt("From Sharing & access there, or devbench pair")
+                      ? gt("From Remote access there, or devbench pair")
                       : gt("Paste the code")
                   }
                   disabled={busy}
@@ -593,7 +593,7 @@ export function LinkEnvironmentDialog({
                 {machine !== null ? (
                   <span className="block text-xs text-muted-foreground">
                     <T>
-                      Create a link on <Var>{machine.label}</Var>: Settings → Sharing & access →
+                      Create a link on <Var>{machine.label}</Var>: Settings → Remote access →
                       Authorized clients → Create link, then paste its code here.
                     </T>
                   </span>
@@ -686,7 +686,7 @@ export function useForgetPeerLink(environmentId: EnvironmentId, link: PeerLinkSu
           type: "warning",
           title: gt("{label} did not answer", { label: link.label }),
           description: gt(
-            "Revoke \"DevBench · …\" in {label}''s Sharing & access to end the session there too.",
+            "Revoke \"DevBench · …\" in {label}''s Remote access to end the session there too.",
             { label: link.label },
           ),
         });
