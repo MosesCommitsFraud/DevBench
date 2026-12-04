@@ -64,7 +64,7 @@ Enable automatic cleanup or run **Delete now** in **Settings → Worktrees → C
 
 ## Is there voice input?
 
-Yes—transcribed on a connected environment or by a cloud provider, on web and desktop. See [Voice input](./voice-input.md).
+No. Use your operating system's dictation or a dictation app; the composer takes their text like anything you type or paste.
 
 ## Does it work on Windows, Mac, and Linux?
 

@@ -14,7 +14,7 @@ New to DevBench? Start with the **[User Guide & Index](./user/README.md)** for h
 ### Workspace tools & automation
 
 - [Built-in browser](./user/browser.md) · [Devices](./user/devices.md)
-- [Terminal](./user/terminal.md) · [Visual replies & MCP apps](./user/html-renders.md) · [Voice input](./user/voice-input.md)
+- [Terminal](./user/terminal.md) · [Visual replies & MCP apps](./user/html-renders.md)
 - [Workflows](./user/workflows.md) · [Text generation models](./user/text-generation.md) · [Prompt links](./user/prompt-links.md) · [MCP servers and skills](./user/tools.md)
 - [Activity log](./user/activity-log.md) · [Appearance and themes](./user/appearance.md) · [Keybindings](./user/keybindings.md) · [Keyboard focus](./user/keyboard-focus.md)
 

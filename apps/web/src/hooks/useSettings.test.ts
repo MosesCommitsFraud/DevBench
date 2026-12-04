@@ -182,10 +182,10 @@ describe("persistClientSettingsPatch", () => {
     });
 
     const firstSettings = { ...DEFAULT_CLIENT_SETTINGS, wordWrap: false };
-    const secondSettings = { ...firstSettings, speechStreaming: false };
+    const secondSettings = { ...firstSettings, timestampFormat: "24-hour" as const };
     const first = persistClientSettingsPatch({ wordWrap: false });
     await firstStarted;
-    const second = persistClientSettingsPatch({ speechStreaming: false });
+    const second = persistClientSettingsPatch({ timestampFormat: "24-hour" });
 
     expect(persistenceMocks.setClientSettings).toHaveBeenCalledTimes(1);
     expect(getClientSettings()).toEqual(secondSettings);

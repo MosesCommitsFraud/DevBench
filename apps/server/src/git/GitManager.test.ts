@@ -335,8 +335,6 @@ function createTextGeneration(
         title: "Update workflow",
       }),
     generateReviewGuide: () => Effect.succeed({ stops: [] }),
-    generateTranscriptionPostProcessing: () =>
-      Effect.succeed({ transcription: "processed transcript" }),
     ...overrides,
   };
 
@@ -386,8 +384,6 @@ function createTextGeneration(
         ),
       ),
     generateReviewGuide: (input) => implementation.generateReviewGuide(input),
-    generateTranscriptionPostProcessing: (input) =>
-      implementation.generateTranscriptionPostProcessing(input),
   };
 }
 
@@ -3191,9 +3187,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
           updatedAt: "2026-03-01T10:00:00.000Z",
         });
         expect(listedSelectors(providerCalls).includes("upstream/effect-atom")).toBe(false);
-        expect(listedSelectors(providerCalls).includes("example:upstream/effect-atom")).toBe(
-          false,
-        );
+        expect(listedSelectors(providerCalls).includes("example:upstream/effect-atom")).toBe(false);
         expect(
           listedSelectors(providerCalls).includes("my-org/upstream:upstream/effect-atom"),
         ).toBe(false);
@@ -6360,7 +6354,10 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         yield* runGit(repoDir, ["push", "origin", "refs/heads/upstream/release"]);
 
         const driver = yield* GitVcsDriver.GitVcsDriver;
-        const worktreePath = NodePath.join(yield* makeTempDir("devbench-git-worktrees-"), "feature");
+        const worktreePath = NodePath.join(
+          yield* makeTempDir("devbench-git-worktrees-"),
+          "feature",
+        );
         yield* driver.createWorktree({
           cwd: repoDir,
           path: worktreePath,
@@ -6436,7 +6433,10 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         ]);
 
         const driver = yield* GitVcsDriver.GitVcsDriver;
-        const worktreePath = NodePath.join(yield* makeTempDir("devbench-git-worktrees-"), "feature");
+        const worktreePath = NodePath.join(
+          yield* makeTempDir("devbench-git-worktrees-"),
+          "feature",
+        );
         yield* driver.createWorktree({
           cwd: repoDir,
           path: worktreePath,
@@ -7255,7 +7255,8 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
           "keep me\n",
         );
         expect(
-          (yield* runGit(repoDir, ["config", "branch.feature/pr-safe.devbench-pull-request"])).stdout,
+          (yield* runGit(repoDir, ["config", "branch.feature/pr-safe.devbench-pull-request"]))
+            .stdout,
         ).toBe("https://github.com/example/codething-mvp/pull/91\n");
       }),
   );

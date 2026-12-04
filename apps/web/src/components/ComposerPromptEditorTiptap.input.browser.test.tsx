@@ -1449,7 +1449,7 @@ describe("composer context undo lifetime", () => {
   });
 
   it.each(["Backspace", "Delete"])(
-    "removes a focused chip with %s while dictation makes the composer read-only",
+    "removes a focused chip with %s while the composer is read-only",
     async (key) => {
       await using composer = await mountComposer("", true);
       composer
@@ -1555,7 +1555,7 @@ describe("an Arabic line", () => {
 });
 
 it.each([true, false])(
-  "restores the caret after dictation unlocks the editor (rich text: %s)",
+  "restores the caret after the editor unlocks (rich text: %s)",
   async (richTextEnabled) => {
     const ui = (disabled: boolean) => (
       <Composer value="Draft" richTextEnabled={richTextEnabled} skills={[]} disabled={disabled} />
@@ -1578,7 +1578,7 @@ it.each([true, false])(
 );
 
 it.each(["other field", "document body"])(
-  "does not reclaim focus when it moves away during dictation and ends on the %s",
+  "does not reclaim focus when it moves away while read-only and ends on the %s",
   async (focusTarget) => {
     const ui = (disabled: boolean) => (
       <>

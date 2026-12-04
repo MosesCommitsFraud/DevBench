@@ -49,12 +49,7 @@
       // The Vite+ web build prerequisite.
       // Native and disk-loaded provider packages stay external to the bundle; the
       // CLI archive stages them from this manifest.
-      "ignoreDependencies": [
-        "@effect/platform-node-shared",
-        "@devbench/web",
-        "ffi-rs",
-        "transcribe-cpp",
-      ],
+      "ignoreDependencies": ["@effect/platform-node-shared", "@devbench/web", "ffi-rs"],
     },
     "apps/desktop": {
       // The window injects the bridge and splash bundles; the package scripts run the launchers by path.

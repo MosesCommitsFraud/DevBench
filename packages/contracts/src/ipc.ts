@@ -607,16 +607,6 @@ const DesktopMediaReadSchema = Schema.Struct({
 });
 export type DesktopMediaRead = typeof DesktopMediaReadSchema.Type;
 
-/** `value` is the resolved locale from `prepare` and the transcript from `transcribe`. */
-const DesktopAppleSpeechResultSchema = Schema.Union([
-  Schema.Struct({ ok: Schema.Literal(true), value: Schema.String }),
-  Schema.Struct({
-    ok: Schema.Literal(false),
-    code: Schema.Literals(["unavailable", "unsupported-locale", "failed"]),
-  }),
-]);
-export type DesktopAppleSpeechResult = typeof DesktopAppleSpeechResultSchema.Type;
-
 const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
@@ -740,12 +730,6 @@ export interface DesktopBridge {
     setReady: (ready: boolean) => Promise<void>;
     complete: (response: DesktopAppActivationResponse) => Promise<void>;
     onRequest: (listener: (request: DesktopAppActivationRequest) => void) => () => void;
-  };
-  /** On-device dictation through macOS 26 SpeechAnalyzer; absent where the shell has none. */
-  appleSpeech?: {
-    supportedLocales: () => Promise<readonly string[]>;
-    prepare: (locale: string) => Promise<DesktopAppleSpeechResult>;
-    transcribe: (input: { locale: string; pcm: Uint8Array }) => Promise<DesktopAppleSpeechResult>;
   };
 }
 

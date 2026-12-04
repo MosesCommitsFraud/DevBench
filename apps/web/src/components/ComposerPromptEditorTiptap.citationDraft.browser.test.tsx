@@ -232,7 +232,7 @@ it("keeps the citation when typing after its link opens the cited text", async (
   );
 });
 
-it("cancels a new citation while dictation makes the composer read-only", async () => {
+it("cancels a new citation while the composer is read-only", async () => {
   const editorRef = createRef<ComposerPromptEditorHandle>();
   await using screen = await render(<Composer question={false} editorRef={editorRef} disabled />);
 
