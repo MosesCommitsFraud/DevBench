@@ -17,7 +17,6 @@
   "3376ff032b350db4": "別の DevBench サーバー (`devbench serve` や SSH 経由で起動したものなど) がこの DevBench ホームを使用しています (PID {pid}、ポート {port})。別のマシンの DevBench アプリが SSH 経由で起動した場合、そのアプリが再起動します。そのアプリで SSH 環境を削除するか切断するか、アプリを終了してください。その後サーバーを停止し、DevBench を開き直してください。別の DEVBENCH_HOME を設定して、実行中のサーバーとペアリングすることもできます。",
   "3874c9f538653a6d": "終了",
   "4c2247a79a21eb78": "WSL で DevBench を起動しています…",
-  "71aacb9bca679417": "DevBench を起動しています…",
   "e1adb0395271f534": "DevBench を起動できませんでした",
   "fe8ed6127f1d8a28": "再試行",
   "2dacbf213cebeaca": "ログフォルダーを開く",

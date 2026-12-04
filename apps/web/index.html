@@ -396,11 +396,13 @@
         color: #f5f5f5;
       }
 
+      /* Fixed to the window: the app's CSS later pads #root for the desktop resize border, which
+         would nudge a centered logo sideways while it is on screen. */
       #boot-shell {
-        position: relative;
+        position: fixed;
+        inset: 0;
         overflow: hidden;
         display: flex;
-        min-height: 100%;
         align-items: center;
         justify-content: center;
         background: inherit;
