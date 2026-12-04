@@ -7667,8 +7667,6 @@
   "f0e853acd2006d53": "Powiązane środowiska",
   "679a872dee133387": "Uruchamiaj wieloetapowe przepływy pracy z plików w folderze workflows w katalogu domowym DevBench tego serwera. Otwieraj je z palety poleceń. Gdy wyłączone, nic w tym folderze się nie uruchamia; uruchomienia czekają, aż zostanie włączone ponownie.",
   "2dadb2359422121c": "Przepływy pracy",
-  "210f7d5267fc0612": "Na Macu nowe worktree są klonowane z checkoutu przechowywanego w folderze katalogu domowego DevBench, zamiast zapisywać każdy plik po kolei. Gdy nie jest to możliwe, używany jest zwykły checkout gita. Wyłączenie usuwa ten cache.",
-  "f9904f78d3003f58": "Szybki checkout worktree",
   "d52b3d6bf9f2a013": "Mieszane",
   "bff0033ea41eb38e": [
     "Pozwól agentom tutaj pracować na Twoich innych komputerach i odwrotnie. Włącz to osobno na każdym komputerze, po czym powiąż je w",
@@ -9875,7 +9873,6 @@
   "f172d7e5deb24f75": "Przywróć domyślną liczbę przechowywanych pominiętych uruchomień",
   "ba94015389f327bc": "Przechowywane pominięte uruchomienia",
   "4b2669dcdb7d3776": "workflow przepływ pracy historia retencja usuwanie stare pominięte uruchomienia webhook",
-  "bcb520297a9ae143": "beta szybki worktree checkout klon apfs copy-on-write pamięć podręczna macos szybkość",
   "582c604a40a4548a": "panel boczny bezczynność dni brak aktywności automatycznie",
   "a5ff7e3accfdebf2": "claude kontekst kompakcja bezczynność pamięć podręczna tokeny użycie podsumowanie wznow",
   "cb147525a3215d7c": "pull request scalenie zamknięty automatycznie panel boczny",

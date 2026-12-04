@@ -7704,8 +7704,6 @@
   "f0e853acd2006d53": "Linked environments",
   "679a872dee133387": "Run multi-step workflows from files in the workflows folder of this server's DevBench home. Open them from the command palette. While off, nothing in that folder runs; runs wait until it is on again.",
   "2dadb2359422121c": "Workflows",
-  "210f7d5267fc0612": "On a Mac, clone new worktrees from a checkout cached in the DevBench home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
-  "f9904f78d3003f58": "Fast worktree checkout",
   "d52b3d6bf9f2a013": "Mixed",
   "bff0033ea41eb38e": [
     "Let agents here work on your other machines, and theirs here. Turn it on for each machine, then link them in",
@@ -9912,7 +9910,6 @@
   "f172d7e5deb24f75": "Reset skipped runs kept to default",
   "ba94015389f327bc": "Skipped runs kept",
   "4b2669dcdb7d3776": "workflow history retention delete old skipped runs webhook",
-  "bcb520297a9ae143": "beta fast worktree checkout clone apfs copy-on-write cache macos speed",
   "582c604a40a4548a": "sidebar inactivity days no activity automatically",
   "a5ff7e3accfdebf2": "claude context compaction idle cache tokens usage summary resume",
   "cb147525a3215d7c": "pull request merge closed automatically sidebar",

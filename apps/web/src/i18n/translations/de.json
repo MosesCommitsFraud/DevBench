@@ -7697,8 +7697,6 @@
   "f0e853acd2006d53": "Verknüpfte Umgebungen",
   "679a872dee133387": "Führe mehrstufige Workflows aus Dateien im Ordner workflows des DevBench-Home dieses Servers aus. Öffne sie über die Befehlspalette. Solange es aus ist, läuft nichts aus diesem Ordner; Läufe warten, bis es wieder an ist.",
   "2dadb2359422121c": "Workflows",
-  "210f7d5267fc0612": "Auf einem Mac neue Worktrees aus einem im DevBench-Home-Ordner zwischengespeicherten Checkout klonen, statt jede Datei zu schreiben. Verwendet den normalen Git-Checkout, wenn das nicht geht. Beim Ausschalten wird der Cache gelöscht.",
-  "f9904f78d3003f58": "Schneller Worktree-Checkout",
   "d52b3d6bf9f2a013": "Gemischt",
   "bff0033ea41eb38e": [
     "Lass Agenten hier auf deinen anderen Rechnern arbeiten und deren Agenten hier. Schalte es für jeden Rechner ein und verknüpfe sie dann unter",
@@ -9904,7 +9902,6 @@
   "f172d7e5deb24f75": "Behaltene übersprungene Läufe auf Standard zurücksetzen",
   "ba94015389f327bc": "Behaltene übersprungene Läufe",
   "4b2669dcdb7d3776": "workflow verlauf aufbewahrung löschen alte übersprungene läufe webhook history retention skipped runs",
-  "bcb520297a9ae143": "beta schneller worktree checkout klonen apfs copy-on-write cache macos geschwindigkeit",
   "582c604a40a4548a": "seitenleiste inaktivität tage keine aktivität automatisch",
   "a5ff7e3accfdebf2": "claude kontext komprimierung inaktiv cache tokens nutzung zusammenfassung fortsetzen",
   "cb147525a3215d7c": "pull request merge geschlossen automatisch seitenleiste",

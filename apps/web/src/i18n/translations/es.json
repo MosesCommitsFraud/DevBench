@@ -7696,8 +7696,6 @@
   "f0e853acd2006d53": "Entornos vinculados",
   "679a872dee133387": "Ejecuta flujos de trabajo de varios pasos a partir de archivos en la carpeta workflows del directorio DevBench de este servidor. Ábrelos desde la paleta de comandos. Mientras está desactivado, no se ejecuta nada de esa carpeta; las ejecuciones esperan hasta que se vuelva a activar.",
   "2dadb2359422121c": "Flujos de trabajo",
-  "210f7d5267fc0612": "En un Mac, clona los nuevos worktrees desde un checkout en caché en la carpeta de inicio de DevBench en lugar de escribir cada archivo. Usa el checkout normal de Git cuando no puede. Al desactivarlo se elimina la caché.",
-  "f9904f78d3003f58": "Checkout rápido de worktrees",
   "d52b3d6bf9f2a013": "Mixto",
   "bff0033ea41eb38e": [
     "Permite que los agentes de aquí trabajen en tus otras máquinas, y los de ellas aquí. Actívalo en cada máquina y luego vincúlalas en",
@@ -9899,7 +9897,6 @@
   "f172d7e5deb24f75": "Restablecer las ejecuciones omitidas conservadas al valor predeterminado",
   "ba94015389f327bc": "Ejecuciones omitidas conservadas",
   "4b2669dcdb7d3776": "workflow flujo historial retención eliminar antiguas ejecuciones omitidas webhook history retention skipped runs",
-  "bcb520297a9ae143": "beta worktree rápido checkout clonar apfs copy-on-write caché macos velocidad",
   "582c604a40a4548a": "barra lateral inactividad días sin actividad automáticamente",
   "a5ff7e3accfdebf2": "claude contexto compactación inactivo caché tokens uso resumen reanudar",
   "cb147525a3215d7c": "pull request fusionar cerrada automáticamente barra lateral",
