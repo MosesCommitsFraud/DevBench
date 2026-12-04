@@ -26,7 +26,7 @@ vi.mock(import("./settingsLayout"), async (original) => ({
   SettingsRow: ({ control }) => <div>{control}</div>,
 }));
 
-import { WorkflowSkippedRunsRow } from "./LabsSettingsPanel";
+import { WorkflowSkippedRunsRow } from "./WorkflowsSettings";
 
 describe("WorkflowSkippedRunsRow", () => {
   it("saves the number of skipped runs kept on blur and on Enter", async () => {

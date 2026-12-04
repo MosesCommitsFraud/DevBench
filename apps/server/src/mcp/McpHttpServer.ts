@@ -289,7 +289,8 @@ const withSenderThread = (
 const linkedEnvironmentsOff = HttpServerResponse.jsonUnsafe(
   {
     error: "linked_environments_off",
-    message: "Linked environments is off on this machine. Turn it on in its Settings → Labs.",
+    message:
+      "Linked environments is off on this machine. Turn it on in its Settings → Remote access.",
   },
   { status: 403, headers: { "cache-control": "no-store" } },
 );
@@ -1709,7 +1710,7 @@ export const layerMilestoneEvents = Layer.effectDiscard(
     for (const options of events.threads) {
       yield* McpServer.registerEvent({ ...options, annotations });
     }
-    // Listed only while Labs → Workflows is on, since no run can reach them otherwise.
+    // Listed only while Workflows are on, since no run can reach them otherwise.
     const workflowAnnotations = Context.make(
       McpSchema.EnabledWhen,
       McpInvocationContext.hiddenUnlessWorkflowEvents,

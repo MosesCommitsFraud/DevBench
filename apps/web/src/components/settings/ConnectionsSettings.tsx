@@ -2,7 +2,7 @@ import { errorDisplayMessage, thrownErrorMessage } from "@devbench/client-runtim
 import { m as resolveMessage } from "~/i18n/messages";
 import { managedCapabilityDenial } from "@devbench/client-runtime/contract-labels";
 import { SessionPermissions } from "./SessionPermissions";
-import { useSearch } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { ChevronRightIcon, EllipsisIcon } from "lucide-react";
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { type ReactNode, useState } from "react";
@@ -1341,6 +1341,37 @@ function ConnectionsSettingsContent({
                     aria-label={gt("Allow the preview tunnel")}
                     onCheckedChange={(enabled) =>
                       void updateAccessSettings({ enablePreviewTunnel: enabled })
+                    }
+                  />
+                }
+              />
+            ) : null}
+            {accessServerConfig?.environment.capabilities.peerLinks ? (
+              <SettingsRow
+                {...searchableSetting("linked-environments-beta")}
+                description={
+                  <T>
+                    Let agents here work on your other machines, and theirs here. Turn it on for
+                    each machine, then link them in{" "}
+                    <Link to="/settings/connections" className="underline underline-offset-2">
+                      Environments
+                    </Link>
+                    . While off, nothing new starts over a link; running tasks finish.
+                  </T>
+                }
+                managed={
+                  accessPolicy !== undefined &&
+                  isManagedSettingPath(accessPolicy, "linkedEnvironmentsEnabled")
+                    ? gt("Managed by {organization}.", { organization: accessPolicy.organization })
+                    : undefined
+                }
+                control={
+                  <Switch
+                    checked={accessServerConfig.settings.linkedEnvironmentsEnabled}
+                    disabled={!canWriteAccess}
+                    aria-label={gt("Linked environments")}
+                    onCheckedChange={(enabled) =>
+                      void updateAccessSettings({ linkedEnvironmentsEnabled: enabled })
                     }
                   />
                 }

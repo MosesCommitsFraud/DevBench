@@ -331,7 +331,7 @@ it.effect("advertises the extension and lists each milestone type to outside cli
   }).pipe(Effect.scoped, Effect.provide(layerTest)),
 );
 
-it.effect("lists workflow event types only while Labs → Workflows is on", () =>
+it.effect("lists workflow event types only while Workflows are on", () =>
   Effect.gen(function* () {
     const { call } = yield* serveWith({ workflowsEnabled: false });
     const { events } = (yield* call("events/list")).result!;

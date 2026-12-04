@@ -110,7 +110,7 @@ import { readCodexSetupMode } from "./CodexSetupSection.logic";
 import { getProviderReinstallCommand } from "./providerStatus";
 import { providerClients } from "./providerDriverMeta";
 import { useSearchableSetting } from "./settingsSearch";
-import { CompactIdleThreadsRow } from "./SettingsPanels";
+import { CompactIdleThreadsRow, ProviderUpdateChecksRow } from "./SettingsPanels";
 import {
   backgroundActivityOverrideSettings,
   buildProviderInstanceUpdatePatch,
@@ -1171,7 +1171,7 @@ export function EnvironmentProviderSettings({
               {searchableSetting("provider-health-check-interval").title}
               <PolicyTooltip>
                 {gt(
-                  "This interval is configured here, then the shared Background activity policy decides whether provider probes may run when the timer fires. Custom intervals appear as Advanced in Maintenance settings.",
+                  "This interval is configured here, then the shared Background activity policy decides whether provider probes may run when the timer fires. Custom intervals appear as Advanced in Background activity on Threads.",
                 )}
               </PolicyTooltip>
             </span>
@@ -1235,6 +1235,7 @@ export function EnvironmentProviderSettings({
             </div>
           }
         />
+        <ProviderUpdateChecksRow />
         <CompactIdleThreadsRow />
       </SettingsSection>
 

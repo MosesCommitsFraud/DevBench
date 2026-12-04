@@ -98,7 +98,6 @@
   "605a491783d18b3f": "No se pudo leer este hilo a través de {via}",
   "50f19209548b70d9": "Puede que {via} necesite actualizarse para poder leer hilos vinculados.",
   "3d624e57d675358c": "Entornos vinculados está desactivado en {via}",
-  "01b2231effdb835f": "Actívalo en Ajustes → Labs de {via} para leer hilos de las máquinas que vincula.",
   "e767e8901a0a3f35": "{via} ya no está vinculado a {label}",
   "df3cd6ccd77084b4": "Vuelve a vincularlo en Ajustes → Conexiones de {via} para leer sus hilos desde aquí.",
   "3920637506407ca0": "El vínculo de {via} a {label} ha caducado",
@@ -1972,7 +1971,6 @@
   "dd2ac2de2ccbf08b": "Empezar sin proyecto",
   "d95275127354650e": "Los permisos de {label} han cambiado",
   "c87e4484112112e3": "Esta conexión aún usa los permisos anteriores, así que puede que algunas acciones ya no estén disponibles. Vuelve a emparejar con un enlace nuevo que tenga los permisos que necesitas.",
-  "41ef5fd3a5051f37": "Abrir Compartir y acceso",
   "5f1f54e42cd5b57a": "Worktree anterior",
   "b11375ba00e506b5": "Clonando {name}",
   "00ad8aeed0a6c461": "Cancelar",
@@ -2852,16 +2850,6 @@
   ],
   "c54cc9c75db9dc58": "Aprueba solo un inicio de sesión que acabes de iniciar.",
   "e9f4b93c4ec30453": "Código de inicio de sesión",
-  "0ccd5e21759da997": [
-    "Obtén uno en Usar DevBench en otra app (MCP), Ajustes → Compartir y acceso, o con",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "devbench auth pairing create"
-    },
-    " en esta máquina."
-  ],
   "49e3cf16b3ac3e5f": "Acceso",
   "9699d255b374e215": "Lo que puede hacer",
   "86f5769278f5fa4d": "Además de leer, puede iniciar, enviar mensajes a y detener hilos, y ninguno puede ejecutarse con más permisos que el modo que elijas.",
@@ -3270,7 +3258,6 @@
   "24d18b1cd3e6109b": "Revisar vínculo…",
   "1138f95b01382016": "Vincular una máquina",
   "ea745611e41bb8b5": "Vincular {targetName}",
-  "022755e40ab2938b": "Los agentes de aquí podrán iniciar hilos allí, enviarles mensajes y esperarlos. Revócalo en Compartir y acceso de esa máquina.",
   "54994ff111229ca5": "Máquina",
   "4bad519bd9c46c7a": "Acceso",
   "57a631f659db8c6b": "Pega el código",
@@ -3292,16 +3279,6 @@
     " a la que pueda acceder otra máquina. Introduce su dirección https o de Tailscale."
   ],
   "7ebb23e6bf9b19e8": "Código de emparejamiento",
-  "e8235ebb43ad7228": "Crea un enlace en una máquina: Ajustes → Compartir y acceso → Clientes autorizados → Crear enlace, y pega aquí su código.",
-  "a974e6c3c613e452": [
-    "Crea un enlace en ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    ": Ajustes → Compartir y acceso → Clientes autorizados → Crear enlace, y pega aquí su código."
-  ],
   "c205277bd4ab61d2": [
     "Este entorno ya está vinculado a ",
     {
@@ -6516,7 +6493,6 @@
   "8a333daf9b7fd03f": "Conectar con {environment}",
   "7662025844bf543f": "Añadir entorno",
   "65b1d784a5e84254": "Vuelve a emparejar esta máquina con otra dirección, como su nombre de Tailscale. Se une a las rutas existentes en lugar de añadir una segunda máquina.",
-  "3f5d0c721da26e25": "Crea un código de emparejamiento en {environment}, en sus Ajustes → Compartir y acceso o con `devbench auth pairing create`, e introdúcelo aquí.",
   "1bea4864d46d70d0": "Empareja otro entorno con este cliente.",
   "9b24ef052b321e57": "Introduce un host de backend y un código de emparejamiento.",
   "3e20f17f71edf0ad": "Usa la configuración SSH local, el agente y los túneles para el backend.",
@@ -7414,7 +7390,6 @@
   "398cee23ca4dabec": "{count, plural, =0 {Ninguna máquina conocida vincula aquí} one {Vinculada desde # máquina} other {Vinculada desde # máquinas}}",
   "da2990354cbe0fab": "Conocida solo por un vínculo",
   "dfaeed73f86107ea": "No conectada, así que sus vínculos no se muestran.",
-  "2ff64d143a690a99": "Para vincular desde {label}, activa Entornos vinculados en sus ajustes de Experimentos.",
   "eb3226bab4946cfa": "Esta app no tiene permiso para leer los vínculos de {label}.",
   "59bb2a50641eb2a9": "No se pudieron cargar los vínculos de {label}: {error}",
   "58cb9c075da185fb": "Cargando entornos vinculados…",
@@ -7689,7 +7664,6 @@
   "e56a8d51219efaa0": "Ningún atajo de teclado coincide con tu búsqueda.",
   "90a258fff61fd77e": "Desactivado",
   "e88c9d8769544731": "Automático",
-  "45fa271ea0e1ac8e": "Beta",
   "3a678332fc7142f7": "Agrupa los hilos de la barra lateral en carpetas de proyecto. Los hilos fijados quedan arriba, y Pospuestos y Resueltos quedan debajo de las carpetas.",
   "e4e91d155cb6a9b4": "Barra lateral simple (agrupar por proyecto)",
   "ac1e5c94d1ad3c6a": "Filas de carpeta en dos líneas",
@@ -7697,16 +7671,6 @@
   "679a872dee133387": "Ejecuta flujos de trabajo de varios pasos a partir de archivos en la carpeta workflows del directorio DevBench de este servidor. Ábrelos desde la paleta de comandos. Mientras está desactivado, no se ejecuta nada de esa carpeta; las ejecuciones esperan hasta que se vuelva a activar.",
   "2dadb2359422121c": "Flujos de trabajo",
   "d52b3d6bf9f2a013": "Mixto",
-  "bff0033ea41eb38e": [
-    "Permite que los agentes de aquí trabajen en tus otras máquinas, y los de ellas aquí. Actívalo en cada máquina y luego vincúlalas en",
-    " ",
-    {
-      "t": "Link",
-      "i": 1,
-      "c": "Conexiones"
-    },
-    ". Mientras esté desactivado, no se inicia nada nuevo a través de un vínculo; las tareas en curso terminan."
-  ],
   "3836976622328d61": "Qué pueden hacer allí los agentes de aquí",
   "b20c269e7ad96f42": "Un agente nunca tiene allí más acceso que su propio modo aquí. Por debajo del acceso total, solo puede cambiar los hilos que inició este vínculo, no los hilos, proyectos ni ajustes propios de esa máquina.",
   "4474db19bf5700c9": "Otra dirección…",
@@ -7733,7 +7697,6 @@
   "35d59319f62bd505": "{count, plural, one {# máquina queda vinculada en un sentido.} other {# máquinas quedan vinculadas en un sentido.}}",
   "d2fbaffe08b6cf60": "{count, plural, one {Vincular # máquina} other {Vincular # máquinas}}",
   "8e3378b526d615f4": "Vincular varios…",
-  "b550d04490078bda": "Así los agentes de aquí podrán iniciar hilos en cada máquina que elijas, enviarles mensajes y esperarlos. Cada vínculo aparece en Clientes autorizados, en Compartir y acceso de esa máquina, donde se puede revocar.",
   "e1c2c3bd84d7bcd7": "Esta app no está conectada a ninguna de las máquinas que elegiste.",
   "c2553b323479499a": "Esta app no conoce otras máquinas. Añádelas primero en Entornos.",
   "18b1d4d42b945b34": "Máquinas",
@@ -7749,15 +7712,12 @@
   "ca4e4015b89ed9a8": "No se pudo vincular {target} de vuelta a {source}",
   "64ac3d1579ca9f5b": "Vincular {source} con {target}",
   "5f2e20c62a4fece3": "{via} está vinculado a {target} con acceso total, así que obtiene el código de emparejamiento. No hay que pegar ningún código.",
-  "1814c36c4ffc6c65": "Desde Compartir y acceso allí, o devbench pair",
   "1e3fee7084791773": "Vincular también {target} de vuelta a {source}",
   "ea34a190b0bd804c": "Los agentes de {target} podrán trabajar también en {source}.",
   "974f8c65e8b5f492": "¿Olvidar {label}? Los agentes de aquí dejan de trabajar allí, y su sesión en {label} también termina si responde.",
   "6cf9e3083b15614f": "{label} no respondió",
-  "8c6f51f9c6275c83": "Revoca \"DevBench · …\" en Compartir y acceso de {label} para cerrar también la sesión allí.",
   "81c9796bf61b306a": "No se pudo olvidar el vínculo",
   "130e51beb6cf5aad": "Vincular un entorno",
-  "122c3e355699e69d": "Así los agentes de aquí podrán iniciar hilos allí, enviarles mensajes y esperarlos. Aparece en Clientes autorizados, en Compartir y acceso de ese entorno, donde se puede revocar.",
   "dc9a0b68d101e904": "Ya está vinculado. Vincularlo de nuevo lo renueva con el acceso que elijas.",
   "2fbcbe2d8c56a245": "Preferir",
   "479a7eeae96511fc": "Normal",
@@ -8247,7 +8207,6 @@
   "909f245bc73b0f32": "Esta instancia del proveedor ya no está disponible en este dispositivo.",
   "daf14fa8c7bedb74": "No hay proveedores configurados.",
   "2757a250104b4b7e": "Avanzado",
-  "c90bd517f29d4a2c": "Este intervalo se configura aquí y después la política compartida de actividad en segundo plano decide si las comprobaciones del proveedor pueden ejecutarse cuando vence el temporizador. Los intervalos personalizados aparecen como Avanzado en los ajustes de Mantenimiento.",
   "08b2d74b51b081f6": "Actualiza en segundo plano el estado, las versiones y los modelos de los proveedores. Pon 0 para desactivarlo.",
   "627008c04bca33bc": "Restablecer el intervalo de comprobación de estado de proveedores al valor predeterminado",
   "0e6c155d1fa85649": "Reducir el intervalo de comprobación de estado de proveedores",
@@ -8760,7 +8719,6 @@
   "6560b4e16da91b06": "No se guardó el modelo de generación de texto",
   "9aa7262bf9fbe4ad": "Los destinos seleccionados usan modos de streaming distintos.",
   "6d906218686b3dd9": "Restablecer el streaming de respuestas al valor predeterminado",
-  "e48e93f44d89ea86": "Actualizaciones",
   "e6267e91cd042010": "Busca versiones más recientes de las CLI de proveedores instaladas y descarga las actualizaciones del catálogo de modelos. Si está desactivado, puede que no aparezcan modelos nuevos.",
   "2bc0086d479dff21": "Restablecer la comprobación de actualizaciones de proveedores al valor predeterminado",
   "615928bec4a7836f": "Comprobar versiones de proveedores",
@@ -8769,7 +8727,6 @@
   "6febe9cf5aaf097b": "Restablecer continuar hilos tras reiniciar al valor predeterminado",
   "8d8e7e07dbcf1f8d": "Evita que el equipo entre en reposo mientras los agentes trabajan y deja que lo haga cuando terminen. Cerrar la tapa de un portátil lo pone en reposo igualmente.",
   "b5c1ee7965c5561d": "Restablecer mantener activo mientras los agentes trabajan al valor predeterminado",
-  "8f0f33564b6f67d3": "Inspecciona los procesos, el uso de recursos y los registros de este entorno.",
   "414e240899c5f148": "Inspecciona los procesos, el uso de recursos y los registros de un entorno cada vez.",
   "6ebd73c7bfb58bb7": "App",
   "6939d310de8dfe5b": "Organización",
@@ -8783,7 +8740,6 @@
   "cbf6a6bbc17e75e1": "Muestra un aviso cuando otro hilo termina, falla o necesita una respuesta o aprobación mientras la app está en primer plano.",
   "83ca942c7163904f": "Combina los repositorios coincidentes de distintos entornos.",
   "609da998ca13521e": "Orden de los proyectos en el selector de la barra lateral y en la paleta de comandos.",
-  "b4c541137a76b351": "Agrupa los hilos activos y en seguimiento en la sección En curso. Vuelven arriba de la bandeja de entrada cuando te necesitan. La barra lateral simple (en Experimentos) no tiene sección En curso.",
   "e815f49e5abedcfd": "Pregunta antes de desfijar un hilo de la sección de fijados.",
   "41210f99adeeba78": "Pide un segundo clic en la acción de archivar antes de archivar un hilo.",
   "84f3d2cefc8d2a74": "Pregunta antes de eliminar un hilo y su historial de chat.",
@@ -9835,12 +9791,8 @@
   "4beeab8d1814b251": "Diffs y pull requests",
   "3b958faa12d54484": "Atajos de teclado",
   "0a59e086514a62a9": "Control de versiones e issues",
-  "1de0df2b8a4fb96e": "Compartir y acceso",
   "4c70e3e7b3e6c493": "Secretos",
-  "79b768229c9ef672": "Mantenimiento",
-  "54b188d65247e42f": "Experimentos",
   "4ec62c39ca3192bf": "Versiones e issues",
-  "f2bf529f85e05494": "Compartir y acceso",
   "7cf24feddad00a5e": "Preferencias",
   "58058320796d28f6": "Código",
   "1a07e4d043f5df4e": "Conexiones",
@@ -10678,16 +10630,6 @@
   "2d6107cb78382d08": "Flujos de trabajo",
   "16f7df687349b399": "Definiciones",
   "f0a212aadfe1257b": "Cargando el editor…",
-  "20f194e003885e95": [
-    "Actívalos para este servidor en",
-    " ",
-    {
-      "t": "Link",
-      "i": 1,
-      "c": "Ajustes → Labs"
-    },
-    "."
-  ],
   "8367779e149f723b": "Falló una solicitud al entorno principal durante {operation} (HTTP {status}).",
   "c5cd027743a2b5a6": "El token de emparejamiento no es válido. Revísalo e inténtalo de nuevo.",
   "0e4b49c8203aae81": "Se agotó el tiempo de espera de la sesión autenticada tras el arranque.",
@@ -11340,5 +11282,58 @@
   "852fc82e24d84e5d": "No se encontraron issues ni pull requests en este proyecto.",
   "2ab9aa7d05d6c337": "Las pull requests no están disponibles para este proyecto.",
   "1747f0748c1b263f": "No hay pull requests con estos filtros.",
-  "677f27c0999ffe10": "device hosts ssh remote mac mini identity key connection eas expo cloud local simulators"
+  "677f27c0999ffe10": "device hosts ssh remote mac mini identity key connection eas expo cloud local simulators",
+  "0ff06715883551dd": "Actívalo en Ajustes → Acceso remoto de {via} para leer hilos de las máquinas que vincula.",
+  "61efbe77ceaf3229": "Abrir Acceso remoto",
+  "2a43d1b6c9e243a5": [
+    "Obtén uno en Usar DevBench en otra app (MCP), Ajustes → Acceso remoto, o con",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "devbench auth pairing create"
+    },
+    " en esta máquina."
+  ],
+  "8e34854b1d193c06": "Los agentes de aquí podrán iniciar hilos allí, enviarles mensajes y esperarlos. Revócalo en Acceso remoto de esa máquina.",
+  "beb1c8bb585f6fde": "Crea un enlace en una máquina: Ajustes → Acceso remoto → Clientes autorizados → Crear enlace, y pega aquí su código.",
+  "dc9c2285e5f268e1": [
+    "Crea un enlace en ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ": Ajustes → Acceso remoto → Clientes autorizados → Crear enlace, y pega aquí su código."
+  ],
+  "f624cd8c8c914c30": "Crea un código de emparejamiento en {environment}, en sus Ajustes → Acceso remoto o con `devbench auth pairing create`, e introdúcelo aquí.",
+  "f20f2bcc7ecb43f7": [
+    "Permite que los agentes de aquí trabajen en tus otras máquinas, y los de ellas aquí. Actívalo en cada máquina y luego vincúlalas en",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Entornos"
+    },
+    ". Mientras esté desactivado, no se inicia nada nuevo a través de un vínculo; las tareas en curso terminan."
+  ],
+  "8ae3d6cabd0ab2c3": "Para vincular desde {label}, activa Entornos vinculados en sus ajustes de Acceso remoto.",
+  "c40aaaac4a1db41b": "Desde Acceso remoto allí, o devbench pair",
+  "e22d2e9ce15034c1": "Revoca \"DevBench · …\" en Acceso remoto de {label} para cerrar también la sesión allí.",
+  "aa2e6ad10fb809cd": "Así los agentes de aquí podrán iniciar hilos allí, enviarles mensajes y esperarlos. Aparece en Clientes autorizados, en Acceso remoto de ese entorno, donde se puede revocar.",
+  "987d0a24bd7a476d": "Así los agentes de aquí podrán iniciar hilos en cada máquina que elijas, enviarles mensajes y esperarlos. Cada vínculo aparece en Clientes autorizados, en Acceso remoto de esa máquina, donde se puede revocar.",
+  "297d48611bfcd986": "Este intervalo se configura aquí y después la política compartida de actividad en segundo plano decide si las comprobaciones del proveedor pueden ejecutarse cuando vence el temporizador. Los intervalos personalizados aparecen como Avanzado en Actividad en segundo plano, en Hilos.",
+  "0cf3c686e5da7f56": "Agrupa los hilos activos y en seguimiento en la sección En curso. Vuelven arriba de la bandeja de entrada cuando te necesitan. Las carpetas de proyecto no tienen sección En curso.",
+  "01a394b897c45b5a": "Acceso remoto",
+  "38d84ec6e46270b7": "Acceso remoto",
+  "7ed9b9eb18aa3962": [
+    "Actívalos para este servidor en",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Ajustes → Hilos"
+    },
+    "."
+  ]
 }

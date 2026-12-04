@@ -13,7 +13,11 @@ import {
   SettingsSection,
 } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
-import { WorktreeCleanupSection, WorktreesDirectoryRow } from "./StorageSettings";
+import {
+  StorageCleanupSections,
+  WorktreeCleanupSection,
+  WorktreesDirectoryRow,
+} from "./StorageSettings";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 
 function StartFromRemoteRow() {
@@ -78,6 +82,7 @@ export function WorktreesSettingsPanel() {
         <BranchNamingSettings />
       </SettingsSection>
       <WorktreeCleanupSection />
+      <StorageCleanupSections />
     </SettingsPageContainer>
   );
 }
