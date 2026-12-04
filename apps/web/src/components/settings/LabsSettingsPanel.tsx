@@ -33,7 +33,6 @@ export function LabsSettingsPanel() {
         <LinkedEnvironmentsRow />
         <WorkflowsRow />
         <WorkflowSkippedRunsRow />
-        <SimlockHostsRow />
         <FastWorktreeCheckoutRow />
       </SettingsSection>
     </SettingsPageContainer>
@@ -204,48 +203,6 @@ export function WorkflowSkippedRunsRow() {
             </NumberFieldGroup>
           </NumberField>
         </div>
-      }
-    />
-  );
-}
-
-function SimlockHostsRow() {
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const gt = useGT();
-  return (
-    <SettingsRow
-      serverScoped
-      {...searchableSetting("simlock-hosts")}
-      settingKeys={["simlockDeviceHostsEnabled"]}
-      description={
-        <T>
-          Let the Device panel lease simulators and emulators from your own{" "}
-          <a
-            href="https://incubator.callstack.com/simlock/"
-            target="_blank"
-            rel="noreferrer"
-            className="underline underline-offset-2"
-          >
-            Simlock
-          </a>{" "}
-          pool, added in{" "}
-          <Link to="/settings/devices" className="underline underline-offset-2">
-            Devices
-          </Link>
-          . An alpha that may change or break. DevBench never installs Simlock.
-        </T>
-      }
-      control={
-        <ScopedSwitch
-          settingKeys={["simlockDeviceHostsEnabled"]}
-          checked={settings.simlockDeviceHostsEnabled}
-          onCheckedChange={(checked) =>
-            updateSettings({ simlockDeviceHostsEnabled: Boolean(checked) })
-          }
-          aria-label={gt("Simlock device hosts")}
-        />
       }
     />
   );

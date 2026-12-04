@@ -10,7 +10,6 @@ import {
   type ProviderInstanceId,
   type ServerSettings,
   type SettingsSecretValue,
-  SimlockDeviceHostConfig,
   TextGeneratorConfig,
   UsageLimitSourceConfig,
   type UsageLimitSourceId,
@@ -45,7 +44,6 @@ const providerSecretFields = new Map([
 const usageLimitSecretFields = secretSettingsFields(UsageLimitSourceConfig);
 const textGeneratorSecretFields = secretSettingsFields(TextGeneratorConfig);
 const easDeviceHostSecretFields = secretSettingsFields(EasDeviceHostConfig);
-const simlockDeviceHostSecretFields = secretSettingsFields(SimlockDeviceHostConfig);
 const machineDisplaySecretFields = secretSettingsFields(MachineVmDisplayConfig);
 const machineDesktopSecretFields = secretSettingsFields(MachineDisplayConfig);
 const encode = (value: string) => Buffer.from(value, "utf8").toString("base64url");
@@ -232,18 +230,6 @@ function mapSecretFieldGroups(
       ) as EasDeviceHostConfig,
   );
 
-  // Its own prefix: an Expo and a Simlock host may share an id.
-  const simlockDeviceHosts = settings.simlockDeviceHosts.map(
-    (host) =>
-      mapFields(
-        host,
-        simlockDeviceHostSecretFields,
-        (field, serverHost) =>
-          `simlock-device-host-${encode(host.id)}-${encode(field)}` +
-          (serverHost === null ? "" : `-${encode(serverHost)}`),
-      ) as SimlockDeviceHostConfig,
-  );
-
   const machines = settings.machines.map((machine) => ({
     ...machine,
     ...(machine.display === undefined
@@ -282,7 +268,6 @@ function mapSecretFieldGroups(
     usageLimitSources,
     textGenerators,
     easDeviceHosts,
-    simlockDeviceHosts,
   };
 }
 
@@ -357,7 +342,6 @@ export function withoutRedirectedSecrets(
       ? { ...entry, [secret]: "" }
       : entry;
   };
-  const simlockHosts = new Map(current.simlockDeviceHosts.map((host) => [host.id, host]));
   const savedMachines = new Map(current.machines.map((machine) => [machine.id, machine]));
   // A VNC password goes through the machine to one display; moving either drops a kept one.
   const displayDestination = (machine: MachineConfig, vm: MachineConfig["vms"][number]) =>
@@ -415,9 +399,6 @@ export function withoutRedirectedSecrets(
         rebound(generator, current.textGenerators[id as ProviderInstanceId], "apiKey", "baseUrl"),
       ]),
     ) as ServerSettings["textGenerators"],
-    simlockDeviceHosts: next.simlockDeviceHosts.map((host) =>
-      rebound(host, simlockHosts.get(host.id), "agentToken", "gatewayUrl"),
-    ),
     machines: next.machines.map((machine) => {
       const saved = savedMachines.get(machine.id);
       const desktopMoved =

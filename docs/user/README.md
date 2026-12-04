@@ -57,7 +57,7 @@ DevBench is an open-source control plane for coding agents. It gives the coding 
 ### Workspace tools & media
 
 - [Built-in browser](./browser.md) — Preview tabs, profiles, viewports, recordings, and agent browser access.
-- [Devices](./devices.md) — Live iOS Simulators, Android Emulators, physical Android devices, SSH device hosts, and Simlock pools.
+- [Devices](./devices.md) — Live iOS Simulators, Android Emulators, physical Android devices, and SSH device hosts.
 - [Machines](./machines.md) — Wake a home server, see its status and VMs, and let agents run commands and take VM screenshots there.
 - [Visual replies and MCP apps](./html-renders.md) — Inline HTML charts/diagrams/mockups and interactive MCP Apps.
 - [Prompt links](./prompt-links.md) — Shareable prefilled draft links and thread links.

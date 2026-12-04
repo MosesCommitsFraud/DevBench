@@ -445,7 +445,6 @@
   "91ca7e48f40bfa3c": "{host} nie odpowiedział podczas konfigurowania połączenia.",
   "8e611f2e7c10956b": "{host} nie odpowiedział na kontrolę stanu połączenia.",
   "2222cd66b3042a25": "Nie udało się zrobić zrzutu ekranu ({status}). Spróbuj ponownie.",
-  "ee7280c70a0a47e4": "Dzierżawa urządzenia została zakończona: {reason}",
   "a4c27ea78603f9cb": "Nie odebrano wideo z urządzenia. Połącz się ponownie, aby spróbować jeszcze raz.",
   "454d991748636c68": "Nie udało się odebrać strumienia urządzenia. Połącz się ponownie, aby spróbować ponownie.",
   "5355fd14f3405783": "Nie udało się wyświetlić strumienia urządzenia. Połącz się ponownie, aby spróbować ponownie.",
@@ -455,7 +454,6 @@
   "6455b55413c6e15a": "Ta przeglądarka nie może odtwarzać strumienia WebRTC tego urządzenia.",
   "272d5e3ea0716dba": "Ten Device Hub nie udostępnia stałych strumieni obrazu Duo.",
   "a8b09bd3dc399e3f": "Strumień urządzenia przestał odbierać wideo. Ponowne łączenie…",
-  "471b6601d245aa9e": "Ta przeglądarka nie może dekodować strumienia {codec} tego urządzenia.",
   "fdd5163fabebf7fd": "Ta przeglądarka nie może dekodować strumienia {codec} panelu Duo.",
   "c6927e5acb56657d": "Dekoder wideo nie nadążał. Ponowne łączenie…",
   "355234f96f858555": "Strumień urządzenia się zatrzymał. Ponowne łączenie…",
@@ -465,10 +463,8 @@
   "c5a9ce61ab77276b": "Strumień urządzenia zwrócił nieprawidłową odpowiedź. Ponawianie…",
   "e25e5c200b5bfdb3": "Przełączanie na WebRTC.",
   "4e8856f68b5f3cf8": "Sterowanie symulatorem jest niedostępne",
-  "86116be7917add78": "zakończono",
   "20f09d67a1095bc6": "Ta przeglądarka nie może odbierać strumienia WebRTC tego urządzenia.",
   "49907227ef347b64": "Ta przeglądarka nie może dekodować strumienia Android (WebCodecs niedostępne).",
-  "0108edbdb5f27c83": "Ta przeglądarka nie może dekodować strumienia tego urządzenia (WebCodecs niedostępne).",
   "c039a54c8238eafe": "Może być przeciążony, uśpiony lub poza siecią.",
   "3c4391a7f6421455": "{host} nie potwierdził wiadomości w ciągu 60 sekund.",
   "204ac030de627c0a": "Adres URL gita",
@@ -4539,7 +4535,6 @@
   "9d3f0671145613a4": "Przechwytywanie zrzutu ekranu",
   "1d850045fd3402df": "Zapisz zrzut ekranu",
   "5fe055936de3e41a": "Więcej akcji urządzenia",
-  "eef612e277a12aef": "Oddaj urządzenie do puli",
   "cc5b6cf4203d7a7b": "Wyłącz urządzenie",
   "214a9bfe872966ea": "Widok 3D",
   "251447c6c1883a57": "Widok płaski",
@@ -7127,8 +7122,6 @@
   "f9d7d13d92fb2c04": "Host urządzenia nie został zapisany",
   "d8f531360d6eb502": "Host Expo nie został usunięty wszędzie",
   "a2cdf3c98f80e7a5": "Host Expo nie został zapisany wszędzie",
-  "06d3dd3b4f85daa1": "Host Simlock nie został zapisany wszędzie",
-  "9ac6c3975fac0571": "Host Simlock nie został usunięty wszędzie",
   "47e268d13e7fb905": "{count, plural, one {{host}: niepowodzenie w {count} z {total} środowisk} few {{host}: niepowodzenie w {count} z {total} środowisk} many {{host}: niepowodzenie w {count} z {total} środowisk} other {{host}: niepowodzenie w {count} z {total} środowisk}}",
   "35c439dfea3196e7": "{host}: sprawdzenia połączenia powiodły się",
   "2f9bff43b16ad241": "niepowodzenie",
@@ -7152,7 +7145,6 @@
   "b35256ca61016104": "Dodaj źródło",
   "3b20ef0670ae4b0b": "Komputer przez SSH",
   "121ccffacb6b8c6d": "Symulatory Expo",
-  "130b55a1410a8030": "Pula Simlock (alfa)",
   "46b5cfb18a8ce12c": "API schowka jest niedostępne podczas kopiowania Trace ID.",
   "3c3bf5c85bacf2ab": "Nie udało się skopiować Trace ID do schowka.",
   "1533ba0027a59b0d": "Proces potomny",
@@ -7675,7 +7667,6 @@
   "f0e853acd2006d53": "Powiązane środowiska",
   "679a872dee133387": "Uruchamiaj wieloetapowe przepływy pracy z plików w folderze workflows w katalogu domowym DevBench tego serwera. Otwieraj je z palety poleceń. Gdy wyłączone, nic w tym folderze się nie uruchamia; uruchomienia czekają, aż zostanie włączone ponownie.",
   "2dadb2359422121c": "Przepływy pracy",
-  "298c7150a7621c80": "Hosty urządzeń Simlock",
   "210f7d5267fc0612": "Na Macu nowe worktree są klonowane z checkoutu przechowywanego w folderze katalogu domowego DevBench, zamiast zapisywać każdy plik po kolei. Gdy nie jest to możliwe, używany jest zwykły checkout gita. Wyłączenie usuwa ten cache.",
   "f9904f78d3003f58": "Szybki checkout worktree",
   "d52b3d6bf9f2a013": "Mieszane",
@@ -7688,24 +7679,6 @@
       "c": "Połączenia"
     },
     ". Dopóki jest wyłączone, przez powiązanie nic nowego się nie uruchamia; działające zadania kończą się."
-  ],
-  "c1630fa26505e0bb": [
-    "Pozwól panelowi urządzeń dzierżawić symulatory i emulatory z Twojej własnej",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "Simlock"
-    },
-    " ",
-    "puli, dodanej w",
-    " ",
-    {
-      "t": "Link",
-      "i": 2,
-      "c": "Urządzenia"
-    },
-    ". Wersja alfa, która może się zmienić lub zepsuć. DevBench nigdy nie instaluje Simlock."
   ],
   "3836976622328d61": "Co agenci tutaj mogą robić tam",
   "b20c269e7ad96f42": "Agent nigdy nie uzyska tam więcej dostępu niż wynika z jego trybu tutaj. Poniżej pełnego dostępu może zmieniać tylko wątki rozpoczęte przez to powiązanie, a nie własne wątki, projekty ani ustawienia tamtego komputera.",
@@ -8993,68 +8966,6 @@
   "fed2d32de2b0c566": "Wyczyść wyszukiwanie ustawień",
   "833639e235c97484": "Wyniki wyszukiwania ustawień",
   "be82bbfef472ab44": "Nie znaleziono ustawień",
-  "4e811ba442250819": "Dodaj hosta Simlock",
-  "0c9fe2452393d9d1": "Edytuj hosta Simlock",
-  "184e65faa37982d1": "Serwer każdego wybranego środowiska dzierżawi urządzenia z Twojej bramy Simlock na własny token agenta i zwalnia je po ich zamknięciu.",
-  "2f97b7a79056ac40": "Serwer tego środowiska dzierżawi urządzenia z Twojej bramy Simlock i zwalnia je po ich zamknięciu.",
-  "943a5c361f1c7dfd": "Token agenta · {label}",
-  "fbf34edfc46f8720": "Token agenta",
-  "564c073d97e860d9": "Urządzenia naraz",
-  "b8952a33c47e0d80": "Minuty dzierżawy",
-  "00bbdee334d36f89": "Dzierżawa kończy się po podanych minutach, nawet podczas użytkowania.",
-  "ab1e58615fdcde6a": "Dzierżawa kończy się po podanych minutach, nawet podczas użytkowania. Zapisanie restartuje tego hosta, co zwalnia jego urządzenia.",
-  "c8aeee3a7cb590dc": "Użycie tokenu agent-urządzenia tego komputera ({signedInAs}).",
-  "dfb6fb6533b364ec": "Zaakceptowano jako {signedInAs}.",
-  "559c94e83ecc754a": "Wyczyść token agenta",
-  "5e2462b7cffbb1ec": "Adres URL bramy",
-  "421783b2de6419f4": [
-    "Dzierżawi, steruje i streamuje urządzenia. Utwórz po jednym na środowisko za pomocą",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "simlock --gateway token create --role agent"
-    },
-    ", albo zostaw puste, aby dodać później. Pusty token używa",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN"
-    },
-    " gdy jego",
-    " ",
-    {
-      "t": "code",
-      "i": 3,
-      "c": "AGENT_DEVICE_DAEMON_BASE_URL"
-    },
-    " jest tą bramą."
-  ],
-  "74f3dd9df612bf6b": [
-    "Dzierżawi, steruje i streamuje urządzenia. Utwórz jeden za pomocą",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "simlock --gateway token create --role agent"
-    },
-    ", albo zostaw puste, aby dodać później. Pusty token używa",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN"
-    },
-    " gdy jego",
-    " ",
-    {
-      "t": "code",
-      "i": 3,
-      "c": "AGENT_DEVICE_DAEMON_BASE_URL"
-    },
-    " jest tą bramą."
-  ],
   "988358208ad49792": "{count, plural, one {minuta} few {minuty} many {minut} other {minut}}",
   "07b142ed9cc5e3f6": "{count, plural, one {godzina} few {godziny} many {godzin} other {godzin}}",
   "26184a346ce1c1dc": "{count, plural, one {dzień} few {dni} many {dni} other {dni}}",
@@ -9964,8 +9875,6 @@
   "f172d7e5deb24f75": "Przywróć domyślną liczbę przechowywanych pominiętych uruchomień",
   "ba94015389f327bc": "Przechowywane pominięte uruchomienia",
   "4b2669dcdb7d3776": "workflow przepływ pracy historia retencja usuwanie stare pominięte uruchomienia webhook",
-  "fea2dc36585c4a20": "Host urządzeń Simlock (alfa)",
-  "9d834d178130180e": "beta alfa simlock callstack symulator emulator ios android pula dzierżawa brama",
   "bcb520297a9ae143": "beta szybki worktree checkout klon apfs copy-on-write pamięć podręczna macos szybkość",
   "582c604a40a4548a": "panel boczny bezczynność dni brak aktywności automatycznie",
   "a5ff7e3accfdebf2": "claude kontekst kompakcja bezczynność pamięć podręczna tokeny użycie podsumowanie wznow",
@@ -10020,7 +9929,6 @@
   "f2b07faba1229ce7": "Interwał sprawdzania stanu",
   "5c9dc9970db79fe2": "odśwież dostępność wersje stan uwierzytelniania modele sondy w tle sekundy wyłączone",
   "056ba6a180d114b5": "zezwól wyłącz włącz otwórz steruj podgląd narzędzia sesje nadpisanie projektu",
-  "345075be6cacc171": "hosty urządzeń ssh zdalny mac mini tożsamość klucz połączenie eas expo cloud simlock pula brama lokalne symulatory",
   "a6b742430b05d6cc": "Agenci mogą używać urządzeń",
   "1d5d7418a83575c2": "zezwól symulator emulator ios android sterowanie narzędzia sesje",
   "60f0825756e404dc": "Używanie urządzeń",
@@ -10072,10 +9980,6 @@
   "ddd5990f613aebb4": "nowy 1password sejf op cli konto",
   "b9b1dccabd2ed00d": "Zarchiwizowane wątki",
   "f505371f6f6fd624": "przywróć otwórz ponownie usunięte historia projekty",
-  "2ed592dc3ae2e382": "Nadaj hostowi etykietę.",
-  "19d903b8896fe379": "Podaj origin bramy, na przykład https://gateway.example.ts.net:4700.",
-  "6d5780d28245d946": "Utrzymuj limity w podanych zakresach.",
-  "08dca6b15e367d9d": "{count, plural, one {Jednocześnie do {count} urządzenia, każde zwalniane po {minutes} min} few {Jednocześnie do {count} urządzeń, każde zwalniane po {minutes} min} many {Jednocześnie do {count} urządzeń, każde zwalniane po {minutes} min} other {Jednocześnie do {count} urządzeń, każde zwalniane po {minutes} min}}",
   "723f1d6ed0fb2e43": "Ścieżka aktualizacji nie została zmieniona.",
   "21c031f098816505": "Ta aplikacja znalazła {found}, co jest starsze niż {version}. Spróbuj ponownie za kilka minut.",
   "2cab93b017be4113": "Ta aplikacja nie znalazła builda {version} do zainstalowania.",
@@ -11450,5 +11354,6 @@
   "f62e209e4b92acc7": "Żadne zgłoszenie ani pull request nie pasuje do {query}.",
   "852fc82e24d84e5d": "Nie znaleziono zgłoszeń ani pull requestów w tym projekcie.",
   "2ab9aa7d05d6c337": "Pull requesty nie są dostępne dla tego projektu.",
-  "1747f0748c1b263f": "Brak pull requestów przy tych filtrach."
+  "1747f0748c1b263f": "Brak pull requestów przy tych filtrach.",
+  "677f27c0999ffe10": "device hosts ssh remote mac mini identity key connection eas expo cloud local simulators"
 }

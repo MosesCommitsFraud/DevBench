@@ -62,9 +62,12 @@ export function CliCommandSettingsRow() {
   const installed = state.installedPath !== null;
   const description = state.shadowedBy
     ? resolve(
-        msg("Another devbench at {path} runs first in a new terminal. Remove it to use DevBench's.", {
-          path: state.shadowedBy,
-        }),
+        msg(
+          "Another devbench at {path} runs first in a new terminal. Remove it to use DevBench's.",
+          {
+            path: state.shadowedBy,
+          },
+        ),
       )
     : !installed
       ? resolve(msg("Run DevBench's CLI as `devbench` from any terminal."))

@@ -3,7 +3,6 @@ import {
   isSecretReference,
   secretReferencesInSettings,
   type ServerSettings,
-  SimlockDeviceHostConfig,
   TextGeneratorConfig,
   UsageLimitSourceConfig,
 } from "@devbench/contracts";
@@ -21,7 +20,6 @@ type SecretUseSettings = Pick<
   | "usageLimitSources"
   | "textGenerators"
   | "easDeviceHosts"
-  | "simlockDeviceHosts"
 >;
 
 interface SecretProviderUse {
@@ -105,9 +103,6 @@ export function secretProviderUses(
     ),
     ...settings.easDeviceHosts.flatMap((host) =>
       uses({ settingsSchema: EasDeviceHostConfig }, `eas:${host.id}`, host.label, host),
-    ),
-    ...settings.simlockDeviceHosts.flatMap((host) =>
-      uses({ settingsSchema: SimlockDeviceHostConfig }, `simlock:${host.id}`, host.label, host),
     ),
   ];
 }

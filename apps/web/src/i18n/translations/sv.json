@@ -445,7 +445,6 @@
   "91ca7e48f40bfa3c": "{host} svarade inte när anslutningen konfigurerades.",
   "8e611f2e7c10956b": "{host} svarade inte på en hälsokontroll av anslutningen.",
   "2222cd66b3042a25": "Skärmbilden kunde inte tas ({status}). Försök igen.",
-  "ee7280c70a0a47e4": "Enhetslånet upphörde: {reason}",
   "a4c27ea78603f9cb": "Ingen video togs emot från enheten. Återanslut för att försöka igen.",
   "454d991748636c68": "Kunde inte ta emot enhetens ström. Återanslut för att försöka igen.",
   "5355fd14f3405783": "Kunde inte visa enhetens ström. Återanslut för att försöka igen.",
@@ -455,7 +454,6 @@
   "6455b55413c6e15a": "Den här webbläsaren kan inte spela upp enhetens WebRTC-ström.",
   "272d5e3ea0716dba": "Den här Device Hub tillhandahåller inga fasta skärmflöden för Duo.",
   "a8b09bd3dc399e3f": "Enhetsströmmen slutade ta emot video. Återansluter…",
-  "471b6601d245aa9e": "Den här webbläsaren kan inte avkoda enhetens {codec}-ström.",
   "fdd5163fabebf7fd": "Den här webbläsaren kan inte avkoda Duo-panelens {codec}-ström.",
   "c6927e5acb56657d": "Videoavkodaren hängde inte med. Återansluter…",
   "355234f96f858555": "Enhetsströmmen stannade. Återansluter…",
@@ -465,10 +463,8 @@
   "c5a9ce61ab77276b": "Enhetsströmmen returnerade ett ogiltigt svar. Försöker igen…",
   "e25e5c200b5bfdb3": "Växlar till WebRTC.",
   "4e8856f68b5f3cf8": "Simulatorinmatning är inte tillgänglig",
-  "86116be7917add78": "avslutat",
   "20f09d67a1095bc6": "Den här webbläsaren kan inte ta emot enhetens WebRTC-ström.",
   "49907227ef347b64": "Den här webbläsaren kan inte avkoda Android-strömmen (WebCodecs är inte tillgängligt).",
-  "0108edbdb5f27c83": "Den här webbläsaren kan inte avkoda enhetens ström (WebCodecs är inte tillgängligt).",
   "c039a54c8238eafe": "Den kan vara överbelastad, i viloläge eller utanför nätverket.",
   "3c4391a7f6421455": "{host} bekräftade inte meddelandet inom 60 sekunder.",
   "204ac030de627c0a": "Git-URL",
@@ -4575,7 +4571,6 @@
   "9d3f0671145613a4": "Tar skärmbild",
   "1d850045fd3402df": "Spara skärmbild",
   "5fe055936de3e41a": "Fler enhetsåtgärder",
-  "eef612e277a12aef": "Lämna tillbaka enheten till poolen",
   "cc5b6cf4203d7a7b": "Stäng av enheten",
   "214a9bfe872966ea": "3D-vy",
   "251447c6c1883a57": "Platt vy",
@@ -7164,8 +7159,6 @@
   "f9d7d13d92fb2c04": "Enhetsvärden sparades inte",
   "d8f531360d6eb502": "Expo-värden togs inte bort överallt",
   "a2cdf3c98f80e7a5": "Expo-värden sparades inte överallt",
-  "06d3dd3b4f85daa1": "Simlock-värden sparades inte överallt",
-  "9ac6c3975fac0571": "Simlock-värden togs inte bort överallt",
   "47e268d13e7fb905": "{count, plural, one {{host}: {count} av {total} miljöer misslyckades} other {{host}: {count} av {total} miljöer misslyckades}}",
   "35c439dfea3196e7": "{host}: anslutningskontrollerna lyckades",
   "2f9bff43b16ad241": "misslyckades",
@@ -7189,7 +7182,6 @@
   "b35256ca61016104": "Lägg till källa",
   "3b20ef0670ae4b0b": "Dator via SSH",
   "121ccffacb6b8c6d": "Expo-simulatorer",
-  "130b55a1410a8030": "Simlock-pool (alfa)",
   "46b5cfb18a8ce12c": "Urklipps-API:t är inte tillgängligt vid kopiering av spårnings-ID:t.",
   "3c3bf5c85bacf2ab": "Kunde inte kopiera spårnings-ID:t till urklipp.",
   "1533ba0027a59b0d": "Underprocess",
@@ -7712,7 +7704,6 @@
   "f0e853acd2006d53": "Länkade miljöer",
   "679a872dee133387": "Kör arbetsflöden i flera steg från filer i mappen workflows i serverns DevBench-hemkatalog. Öppna dem från kommandopaletten. När det är av körs inget i mappen; körningar väntar tills det slås på igen.",
   "2dadb2359422121c": "Arbetsflöden",
-  "298c7150a7621c80": "Simlock-enhetsvärdar",
   "210f7d5267fc0612": "På en Mac klonas nya worktrees från en utcheckning som cachas i DevBench-hemmappen i stället för att varje fil skrivs. Använder Gits vanliga utcheckning när det inte går. Om du stänger av det tas cachen bort.",
   "f9904f78d3003f58": "Snabb utcheckning av worktree",
   "d52b3d6bf9f2a013": "Blandat",
@@ -7725,24 +7716,6 @@
       "c": "Anslutningar"
     },
     ". När det är av startar inget nytt via en länk; pågående uppgifter slutförs."
-  ],
-  "c1630fa26505e0bb": [
-    "Låt enhetspanelen hyra simulatorer och emulatorer från din egen",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "Simlock"
-    },
-    "-",
-    "pool, tillagd under",
-    " ",
-    {
-      "t": "Link",
-      "i": 2,
-      "c": "Enheter"
-    },
-    ". En alfaversion som kan ändras eller sluta fungera. DevBench installerar aldrig Simlock."
   ],
   "3836976622328d61": "Vad agenter här får göra där",
   "b20c269e7ad96f42": "En agent får aldrig mer åtkomst där än sitt eget läge här. Utan full åtkomst kan den bara ändra trådar som den här länken startade, inte den datorns egna trådar, projekt eller inställningar.",
@@ -9030,68 +9003,6 @@
   "fed2d32de2b0c566": "Rensa sökningen i inställningar",
   "833639e235c97484": "Sökresultat i inställningar",
   "be82bbfef472ab44": "Inga inställningar hittades",
-  "4e811ba442250819": "Lägg till Simlock-värd",
-  "0c9fe2452393d9d1": "Redigera Simlock-värd",
-  "184e65faa37982d1": "Varje vald miljös server hyr enheter från din Simlock-gateway med sin egen agenttoken och släpper dem när de stängs.",
-  "2f97b7a79056ac40": "Miljöns server hyr enheter från din Simlock-gateway och släpper dem när de stängs.",
-  "943a5c361f1c7dfd": "Agenttoken · {label}",
-  "fbf34edfc46f8720": "Agenttoken",
-  "564c073d97e860d9": "Samtidiga enheter",
-  "b8952a33c47e0d80": "Hyrminuter",
-  "00bbdee334d36f89": "En hyra upphör efter hyrminuterna även om enheten används.",
-  "ab1e58615fdcde6a": "En hyra upphör efter hyrminuterna även om enheten används. När du sparar startas värden om, vilket släpper dess enheter.",
-  "c8aeee3a7cb590dc": "Använder den här datorns agent-device-token ({signedInAs}).",
-  "dfb6fb6533b364ec": "Godkänd som {signedInAs}.",
-  "559c94e83ecc754a": "Rensa agenttoken",
-  "5e2462b7cffbb1ec": "Gateway-URL",
-  "421783b2de6419f4": [
-    "Hyr, styr och strömmar enheter. Skapa en per miljö med",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "simlock --gateway token create --role agent"
-    },
-    ", eller lämna tomt för att lägga till den senare. En tom token använder datorns",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN"
-    },
-    " när dess",
-    " ",
-    {
-      "t": "code",
-      "i": 3,
-      "c": "AGENT_DEVICE_DAEMON_BASE_URL"
-    },
-    " är den här gatewayen."
-  ],
-  "74f3dd9df612bf6b": [
-    "Hyr, styr och strömmar enheter. Skapa en med",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "simlock --gateway token create --role agent"
-    },
-    ", eller lämna tomt för att lägga till den senare. En tom token använder datorns",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN"
-    },
-    " när dess",
-    " ",
-    {
-      "t": "code",
-      "i": 3,
-      "c": "AGENT_DEVICE_DAEMON_BASE_URL"
-    },
-    " är den här gatewayen."
-  ],
   "988358208ad49792": "{count, plural, one {minut} other {minuter}}",
   "07b142ed9cc5e3f6": "{count, plural, one {timme} other {timmar}}",
   "26184a346ce1c1dc": "{count, plural, one {dag} other {dagar}}",
@@ -10001,8 +9912,6 @@
   "f172d7e5deb24f75": "Återställ antal sparade överhoppade körningar till standard",
   "ba94015389f327bc": "Sparade överhoppade körningar",
   "4b2669dcdb7d3776": "arbetsflöde historik lagring ta bort gamla överhoppade körningar webhook workflow history retention skipped runs",
-  "fea2dc36585c4a20": "Simlock-enhetsvärdar (alfa)",
-  "9d834d178130180e": "beta alpha simlock callstack simulator emulator ios android pool lån gateway",
   "bcb520297a9ae143": "beta snabb worktree utcheckning klon apfs copy-on-write cache macos hastighet",
   "582c604a40a4548a": "sidofält inaktivitet dagar ingen aktivitet automatiskt",
   "a5ff7e3accfdebf2": "claude kontext komprimering inaktiv cache token användning sammanfattning återuppta",
@@ -10057,7 +9966,6 @@
   "f2b07faba1229ce7": "Intervall för hälsokontroll",
   "5c9dc9970db79fe2": "uppdatera tillgänglighet versioner autentiseringsstatus modeller bakgrundskontroller sekunder av",
   "056ba6a180d114b5": "tillåt inaktivera aktivera öppna styr förhandsvisning verktyg sessioner projekt åsidosätt",
-  "345075be6cacc171": "enhetsvärdar ssh fjärr mac mini identitet nyckel anslutning eas expo moln simlock pool gateway lokala simulatorer",
   "a6b742430b05d6cc": "Agenter kan använda enheter",
   "1d5d7418a83575c2": "tillåt simulator emulator ios android styr verktyg sessioner",
   "60f0825756e404dc": "Använd enheter",
@@ -10109,10 +10017,6 @@
   "ddd5990f613aebb4": "nytt 1password valv op cli konto",
   "b9b1dccabd2ed00d": "Arkiverade trådar",
   "f505371f6f6fd624": "återställ öppna igen borttagen historik projekt",
-  "2ed592dc3ae2e382": "Ge värden en etikett.",
-  "19d903b8896fe379": "Ange gatewayens ursprung, till exempel https://gateway.example.ts.net:4700.",
-  "6d5780d28245d946": "Håll gränserna inom de visade intervallen.",
-  "08dca6b15e367d9d": "{count, plural, one {Upp till {count} enhet samtidigt, var och en släpps efter {minutes} min} other {Upp till {count} enheter samtidigt, var och en släpps efter {minutes} min}}",
   "723f1d6ed0fb2e43": "Uppdateringsspåret ändrades inte.",
   "21c031f098816505": "Appen hittade {found}, som är äldre än {version}. Försök igen om några minuter.",
   "2cab93b017be4113": "Appen hittade ingen version av {version} att installera.",
@@ -11450,5 +11354,6 @@
   "f62e209e4b92acc7": "Inget ärende eller ingen pull request matchar {query}.",
   "852fc82e24d84e5d": "Inga ärenden eller pull requests hittades i projektet.",
   "2ab9aa7d05d6c337": "Pull requests är inte tillgängliga för det här projektet.",
-  "1747f0748c1b263f": "Inga pull requests med dessa filter."
+  "1747f0748c1b263f": "Inga pull requests med dessa filter.",
+  "677f27c0999ffe10": "device hosts ssh remote mac mini identity key connection eas expo cloud local simulators"
 }

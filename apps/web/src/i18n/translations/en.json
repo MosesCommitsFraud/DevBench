@@ -445,7 +445,6 @@
   "91ca7e48f40bfa3c": "{host} did not respond during connection setup.",
   "8e611f2e7c10956b": "{host} did not respond to a connection health check.",
   "2222cd66b3042a25": "Screenshot capture failed ({status}). Try again.",
-  "ee7280c70a0a47e4": "Device lease ended: {reason}",
   "a4c27ea78603f9cb": "No video received from the device. Reconnect to try again.",
   "454d991748636c68": "Could not receive the device stream. Reconnect to try again.",
   "5355fd14f3405783": "Could not display the device stream. Reconnect to try again.",
@@ -455,7 +454,6 @@
   "6455b55413c6e15a": "This browser cannot play this device's WebRTC stream.",
   "272d5e3ea0716dba": "This Device Hub does not provide fixed Duo display feeds.",
   "a8b09bd3dc399e3f": "Device stream stopped receiving video. Reconnecting…",
-  "471b6601d245aa9e": "This browser cannot decode this device's {codec} stream.",
   "fdd5163fabebf7fd": "This browser cannot decode the Duo panel's {codec} stream.",
   "c6927e5acb56657d": "Video decoder fell behind. Reconnecting…",
   "355234f96f858555": "Device stream stalled. Reconnecting…",
@@ -465,10 +463,8 @@
   "c5a9ce61ab77276b": "Device stream returned an invalid answer. Retrying…",
   "e25e5c200b5bfdb3": "Switching to WebRTC.",
   "4e8856f68b5f3cf8": "Simulator input is unavailable",
-  "86116be7917add78": "ended",
   "20f09d67a1095bc6": "This browser cannot receive the device's WebRTC stream.",
   "49907227ef347b64": "This browser cannot decode the Android stream (WebCodecs unavailable).",
-  "0108edbdb5f27c83": "This browser cannot decode this device's stream (WebCodecs unavailable).",
   "c039a54c8238eafe": "It may be overloaded, asleep, or off the network.",
   "3c4391a7f6421455": "{host} did not confirm the message within 60 seconds.",
   "204ac030de627c0a": "Git URL",
@@ -4576,7 +4572,6 @@
   "9d3f0671145613a4": "Capturing screenshot",
   "1d850045fd3402df": "Save screenshot",
   "5fe055936de3e41a": "More device actions",
-  "eef612e277a12aef": "Return device to the pool",
   "cc5b6cf4203d7a7b": "Power off device",
   "214a9bfe872966ea": "3D view",
   "251447c6c1883a57": "Flat view",
@@ -7164,8 +7159,6 @@
   "f9d7d13d92fb2c04": "Device host not saved",
   "d8f531360d6eb502": "Expo host not removed everywhere",
   "a2cdf3c98f80e7a5": "Expo host not saved everywhere",
-  "06d3dd3b4f85daa1": "Simlock host not saved everywhere",
-  "9ac6c3975fac0571": "Simlock host not removed everywhere",
   "47e268d13e7fb905": "{count, plural, one {{host}: {count} of {total} environments failed} other {{host}: {count} of {total} environments failed}}",
   "35c439dfea3196e7": "{host}: connection checks passed",
   "2f9bff43b16ad241": "failed",
@@ -7189,7 +7182,6 @@
   "b35256ca61016104": "Add source",
   "3b20ef0670ae4b0b": "Machine over SSH",
   "121ccffacb6b8c6d": "Expo Simulators",
-  "130b55a1410a8030": "Simlock pool (alpha)",
   "46b5cfb18a8ce12c": "Clipboard API is unavailable while copying trace ID.",
   "3c3bf5c85bacf2ab": "Failed to copy trace ID to the clipboard.",
   "1533ba0027a59b0d": "Subprocess",
@@ -7712,7 +7704,6 @@
   "f0e853acd2006d53": "Linked environments",
   "679a872dee133387": "Run multi-step workflows from files in the workflows folder of this server's DevBench home. Open them from the command palette. While off, nothing in that folder runs; runs wait until it is on again.",
   "2dadb2359422121c": "Workflows",
-  "298c7150a7621c80": "Simlock device hosts",
   "210f7d5267fc0612": "On a Mac, clone new worktrees from a checkout cached in the DevBench home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
   "f9904f78d3003f58": "Fast worktree checkout",
   "d52b3d6bf9f2a013": "Mixed",
@@ -7725,24 +7716,6 @@
       "c": "Connections"
     },
     ". While off, nothing new starts over a link; running tasks finish."
-  ],
-  "c1630fa26505e0bb": [
-    "Let the Device panel lease simulators and emulators from your own",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "Simlock"
-    },
-    " ",
-    "pool, added in",
-    " ",
-    {
-      "t": "Link",
-      "i": 2,
-      "c": "Devices"
-    },
-    ". An alpha that may change or break. DevBench never installs Simlock."
   ],
   "3836976622328d61": "What agents here may do there",
   "b20c269e7ad96f42": "An agent never gets more access there than its own mode here. Below full access, it can change only threads this link started, not that machine's own threads, projects or settings.",
@@ -9030,68 +9003,6 @@
   "fed2d32de2b0c566": "Clear settings search",
   "833639e235c97484": "Settings search results",
   "be82bbfef472ab44": "No settings found",
-  "4e811ba442250819": "Add Simlock host",
-  "0c9fe2452393d9d1": "Edit Simlock host",
-  "184e65faa37982d1": "Each selected environment's server leases devices from your Simlock gateway with its own agent token, and releases them when they close.",
-  "2f97b7a79056ac40": "The environment's server leases devices from your Simlock gateway and releases them when they close.",
-  "943a5c361f1c7dfd": "Agent token · {label}",
-  "fbf34edfc46f8720": "Agent token",
-  "564c073d97e860d9": "Devices at once",
-  "b8952a33c47e0d80": "Lease minutes",
-  "00bbdee334d36f89": "A lease ends after the lease minutes even while in use.",
-  "ab1e58615fdcde6a": "A lease ends after the lease minutes even while in use. Saving restarts this host, which releases its devices.",
-  "c8aeee3a7cb590dc": "Using this machine's agent-device token ({signedInAs}).",
-  "dfb6fb6533b364ec": "Accepted as {signedInAs}.",
-  "559c94e83ecc754a": "Clear agent token",
-  "5e2462b7cffbb1ec": "Gateway URL",
-  "421783b2de6419f4": [
-    "Leases, drives, and streams devices. Create one per environment with",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "simlock --gateway token create --role agent"
-    },
-    ", or leave it blank to add it later. A blank token uses the machine's",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN"
-    },
-    " when its",
-    " ",
-    {
-      "t": "code",
-      "i": 3,
-      "c": "AGENT_DEVICE_DAEMON_BASE_URL"
-    },
-    " is this gateway."
-  ],
-  "74f3dd9df612bf6b": [
-    "Leases, drives, and streams devices. Create one with",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "simlock --gateway token create --role agent"
-    },
-    ", or leave it blank to add it later. A blank token uses the machine's",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN"
-    },
-    " when its",
-    " ",
-    {
-      "t": "code",
-      "i": 3,
-      "c": "AGENT_DEVICE_DAEMON_BASE_URL"
-    },
-    " is this gateway."
-  ],
   "988358208ad49792": "{count, plural, one {minute} other {minutes}}",
   "07b142ed9cc5e3f6": "{count, plural, one {hour} other {hours}}",
   "26184a346ce1c1dc": "{count, plural, one {day} other {days}}",
@@ -10001,8 +9912,6 @@
   "f172d7e5deb24f75": "Reset skipped runs kept to default",
   "ba94015389f327bc": "Skipped runs kept",
   "4b2669dcdb7d3776": "workflow history retention delete old skipped runs webhook",
-  "fea2dc36585c4a20": "Simlock device hosts (alpha)",
-  "9d834d178130180e": "beta alpha simlock callstack simulator emulator ios android pool lease gateway",
   "bcb520297a9ae143": "beta fast worktree checkout clone apfs copy-on-write cache macos speed",
   "582c604a40a4548a": "sidebar inactivity days no activity automatically",
   "a5ff7e3accfdebf2": "claude context compaction idle cache tokens usage summary resume",
@@ -10057,7 +9966,6 @@
   "f2b07faba1229ce7": "Health check interval",
   "5c9dc9970db79fe2": "refresh availability versions auth state models background probes seconds off",
   "056ba6a180d114b5": "allow disable enable open drive preview tools sessions project override",
-  "345075be6cacc171": "device hosts ssh remote mac mini identity key connection eas expo cloud simlock pool gateway local simulators",
   "a6b742430b05d6cc": "Agents can use devices",
   "1d5d7418a83575c2": "allow simulator emulator ios android drive tools sessions",
   "60f0825756e404dc": "Use devices",
@@ -10109,10 +10017,6 @@
   "ddd5990f613aebb4": "new 1password vault op cli account",
   "b9b1dccabd2ed00d": "Archived threads",
   "f505371f6f6fd624": "restore reopen deleted history projects",
-  "2ed592dc3ae2e382": "Give the host a label.",
-  "19d903b8896fe379": "Enter the gateway's origin, such as https://gateway.example.ts.net:4700.",
-  "6d5780d28245d946": "Keep the limits within the ranges shown.",
-  "08dca6b15e367d9d": "{count, plural, one {Up to {count} device at once, each released after {minutes} min} other {Up to {count} devices at once, each released after {minutes} min}}",
   "723f1d6ed0fb2e43": "The update track did not change.",
   "21c031f098816505": "This app found {found}, which is older than {version}. Try again in a few minutes.",
   "2cab93b017be4113": "This app found no build of {version} to install.",
@@ -11450,5 +11354,6 @@
   "f62e209e4b92acc7": "No issue or pull request matches {query}.",
   "852fc82e24d84e5d": "No issues or pull requests found in this project.",
   "2ab9aa7d05d6c337": "Pull requests are not available for this project.",
-  "1747f0748c1b263f": "No pull requests under these filters."
+  "1747f0748c1b263f": "No pull requests under these filters.",
+  "677f27c0999ffe10": "device hosts ssh remote mac mini identity key connection eas expo cloud local simulators"
 }

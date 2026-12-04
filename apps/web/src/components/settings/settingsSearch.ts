@@ -577,15 +577,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     scope: "environment",
     searchTerms: [msg("workflow history retention delete old skipped runs webhook")],
   },
-  {
-    id: "simlock-hosts",
-    title: msg("Simlock device hosts (alpha)"),
-    to: "/settings/labs",
-    scope: "environment",
-    searchTerms: [
-      msg("beta alpha simlock callstack simulator emulator ios android pool lease gateway"),
-    ],
-  },
+
   {
     id: "worktree-fast-checkout",
     title: msg("Fast worktree checkout"),
@@ -968,7 +960,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/devices",
     searchTerms: [
       msg(
-        "device hosts ssh remote mac mini identity key connection eas expo cloud simlock pool gateway local simulators",
+        "device hosts ssh remote mac mini identity key connection eas expo cloud local simulators",
       ),
     ],
   },

@@ -445,7 +445,6 @@
   "91ca7e48f40bfa3c": "{host} não respondeu durante a configuração da conexão.",
   "8e611f2e7c10956b": "{host} não respondeu a uma verificação de integridade da conexão.",
   "2222cd66b3042a25": "Falha ao capturar a tela ({status}). Tente novamente.",
-  "ee7280c70a0a47e4": "Concessão do dispositivo encerrada: {reason}",
   "a4c27ea78603f9cb": "Nenhum vídeo recebido do dispositivo. Reconecte para tentar novamente.",
   "454d991748636c68": "Não foi possível receber o stream do dispositivo. Reconecte para tentar novamente.",
   "5355fd14f3405783": "Não foi possível exibir o stream do dispositivo. Reconecte para tentar novamente.",
@@ -455,7 +454,6 @@
   "6455b55413c6e15a": "Este navegador não consegue reproduzir o stream WebRTC deste dispositivo.",
   "272d5e3ea0716dba": "Este Device Hub não fornece feeds fixos das telas do Duo.",
   "a8b09bd3dc399e3f": "O stream do dispositivo parou de receber vídeo. Reconectando…",
-  "471b6601d245aa9e": "Este navegador não consegue decodificar o stream {codec} deste dispositivo.",
   "fdd5163fabebf7fd": "Este navegador não consegue decodificar o stream {codec} da tela do Duo.",
   "c6927e5acb56657d": "O decodificador de vídeo ficou para trás. Reconectando…",
   "355234f96f858555": "O stream do dispositivo travou. Reconectando…",
@@ -465,10 +463,8 @@
   "c5a9ce61ab77276b": "O stream do dispositivo retornou uma resposta inválida. Tentando novamente…",
   "e25e5c200b5bfdb3": "Mudando para WebRTC.",
   "4e8856f68b5f3cf8": "A entrada do simulador não está disponível",
-  "86116be7917add78": "encerrada",
   "20f09d67a1095bc6": "Este navegador não consegue receber o stream WebRTC do dispositivo.",
   "49907227ef347b64": "Este navegador não consegue decodificar o stream do Android (WebCodecs indisponível).",
-  "0108edbdb5f27c83": "Este navegador não consegue decodificar o stream deste dispositivo (WebCodecs indisponível).",
   "c039a54c8238eafe": "Ele pode estar sobrecarregado, em repouso ou fora da rede.",
   "3c4391a7f6421455": "{host} não confirmou a mensagem em 60 segundos.",
   "204ac030de627c0a": "URL do Git",
@@ -4574,7 +4570,6 @@
   "9d3f0671145613a4": "Fazendo captura de tela",
   "1d850045fd3402df": "Salvar captura de tela",
   "5fe055936de3e41a": "Mais ações do dispositivo",
-  "eef612e277a12aef": "Devolver o dispositivo ao pool",
   "cc5b6cf4203d7a7b": "Desligar o dispositivo",
   "214a9bfe872966ea": "Visualização 3D",
   "251447c6c1883a57": "Visualização plana",
@@ -7158,8 +7153,6 @@
   "f9d7d13d92fb2c04": "Host de dispositivos não salvo",
   "d8f531360d6eb502": "Host Expo não removido de todos os ambientes",
   "a2cdf3c98f80e7a5": "Host Expo não salvo em todos os ambientes",
-  "06d3dd3b4f85daa1": "Host Simlock não salvo em todos os ambientes",
-  "9ac6c3975fac0571": "Host Simlock não removido de todos os ambientes",
   "47e268d13e7fb905": "{count, plural, one {{host}: {count} de {total} ambientes falhou} other {{host}: {count} de {total} ambientes falharam}}",
   "35c439dfea3196e7": "{host}: verificações de conexão aprovadas",
   "2f9bff43b16ad241": "falhou",
@@ -7183,7 +7176,6 @@
   "b35256ca61016104": "Adicionar fonte",
   "3b20ef0670ae4b0b": "Máquina via SSH",
   "121ccffacb6b8c6d": "Expo Simulators",
-  "130b55a1410a8030": "Pool do Simlock (alfa)",
   "46b5cfb18a8ce12c": "A API da área de transferência não está disponível ao copiar o ID de rastreamento.",
   "3c3bf5c85bacf2ab": "Falha ao copiar o ID de rastreamento para a área de transferência.",
   "1533ba0027a59b0d": "Subprocesso",
@@ -7704,7 +7696,6 @@
   "f0e853acd2006d53": "Ambientes vinculados",
   "679a872dee133387": "Execute workflows de várias etapas a partir de arquivos na pasta workflows da pasta DevBench deste servidor. Abra-os pela paleta de comandos. Enquanto estiver desativado, nada dessa pasta é executado; as execuções aguardam até que seja ativado novamente.",
   "2dadb2359422121c": "Workflows",
-  "298c7150a7621c80": "Hosts de dispositivos Simlock",
   "210f7d5267fc0612": "No Mac, clona novos worktrees a partir de um checkout em cache na pasta DevBench home em vez de gravar cada arquivo. Usa o checkout normal do Git quando não consegue. Desativar exclui o cache.",
   "f9904f78d3003f58": "Checkout rápido de worktree",
   "d52b3d6bf9f2a013": "Misto",
@@ -7717,25 +7708,6 @@
       "c": "Conexões"
     },
     ". Enquanto desativado, nada novo começa por um vínculo; as tarefas em execução terminam."
-  ],
-  "c1630fa26505e0bb": [
-    "Permite que o painel Dispositivo reserve simuladores e emuladores do seu próprio pool",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "Simlock"
-    },
-    ",",
-    " ",
-    "adicionado em",
-    " ",
-    {
-      "t": "Link",
-      "i": 2,
-      "c": "Dispositivos"
-    },
-    ". Recurso alfa que pode mudar ou quebrar. O DevBench nunca instala o Simlock."
   ],
   "3836976622328d61": "O que os agentes daqui podem fazer lá",
   "b20c269e7ad96f42": "Um agente nunca recebe lá mais acesso do que o próprio modo dele aqui. Abaixo do acesso total, ele só pode alterar threads iniciadas por este vínculo, não as threads, projetos ou configurações daquela máquina.",
@@ -9022,68 +8994,6 @@
   "fed2d32de2b0c566": "Limpar pesquisa de configurações",
   "833639e235c97484": "Resultados da pesquisa de configurações",
   "be82bbfef472ab44": "Nenhuma configuração encontrada",
-  "4e811ba442250819": "Adicionar host Simlock",
-  "0c9fe2452393d9d1": "Editar host Simlock",
-  "184e65faa37982d1": "O servidor de cada ambiente selecionado reserva dispositivos do seu gateway Simlock com o próprio token de agente e os libera quando são fechados.",
-  "2f97b7a79056ac40": "O servidor do ambiente reserva dispositivos do seu gateway Simlock e os libera quando são fechados.",
-  "943a5c361f1c7dfd": "Token de agente · {label}",
-  "fbf34edfc46f8720": "Token de agente",
-  "564c073d97e860d9": "Dispositivos simultâneos",
-  "b8952a33c47e0d80": "Minutos de reserva",
-  "00bbdee334d36f89": "Uma reserva termina após os minutos de reserva, mesmo em uso.",
-  "ab1e58615fdcde6a": "Uma reserva termina após os minutos de reserva, mesmo em uso. Salvar reinicia este host, o que libera os dispositivos dele.",
-  "c8aeee3a7cb590dc": "Usando o token agent-device desta máquina ({signedInAs}).",
-  "dfb6fb6533b364ec": "Aceito como {signedInAs}.",
-  "559c94e83ecc754a": "Limpar token de agente",
-  "5e2462b7cffbb1ec": "URL do gateway",
-  "421783b2de6419f4": [
-    "Reserva, controla e transmite dispositivos. Crie um por ambiente com",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "simlock --gateway token create --role agent"
-    },
-    " ou deixe em branco para adicionar depois. Um token em branco usa o",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN"
-    },
-    " da máquina quando o",
-    " ",
-    {
-      "t": "code",
-      "i": 3,
-      "c": "AGENT_DEVICE_DAEMON_BASE_URL"
-    },
-    " dela é este gateway."
-  ],
-  "74f3dd9df612bf6b": [
-    "Reserva, controla e transmite dispositivos. Crie um com",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "simlock --gateway token create --role agent"
-    },
-    " ou deixe em branco para adicionar depois. Um token em branco usa o",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN"
-    },
-    " da máquina quando o",
-    " ",
-    {
-      "t": "code",
-      "i": 3,
-      "c": "AGENT_DEVICE_DAEMON_BASE_URL"
-    },
-    " dela é este gateway."
-  ],
   "988358208ad49792": "{count, plural, one {minuto} other {minutos}}",
   "07b142ed9cc5e3f6": "{count, plural, one {hora} other {horas}}",
   "26184a346ce1c1dc": "{count, plural, one {dia} other {dias}}",
@@ -9993,8 +9903,6 @@
   "f172d7e5deb24f75": "Redefinir execuções ignoradas mantidas para o padrão",
   "ba94015389f327bc": "Execuções ignoradas mantidas",
   "4b2669dcdb7d3776": "workflow histórico retenção excluir antigas execuções ignoradas webhook history retention skipped runs",
-  "fea2dc36585c4a20": "Hosts de dispositivos Simlock (alfa)",
-  "9d834d178130180e": "beta alpha simlock callstack simulador emulador ios android pool lease gateway",
   "bcb520297a9ae143": "beta rápido worktree checkout clonar apfs copy-on-write cache macos velocidade",
   "582c604a40a4548a": "barra lateral inatividade dias sem atividade automaticamente",
   "a5ff7e3accfdebf2": "claude contexto compactação ocioso cache tokens uso resumo retomar",
@@ -10049,7 +9957,6 @@
   "f2b07faba1229ce7": "Intervalo de verificação de saúde",
   "5c9dc9970db79fe2": "atualizar disponibilidade versões estado de autenticação modelos verificações em segundo plano segundos desativado",
   "056ba6a180d114b5": "permitir desativar ativar abrir controlar ferramentas de pré-visualização sessões substituição por projeto",
-  "345075be6cacc171": "dispositivo hosts ssh remoto mac mini identidade chave conexão eas expo nuvem simlock pool gateway simuladores locais",
   "a6b742430b05d6cc": "Agentes podem usar dispositivos",
   "1d5d7418a83575c2": "permitir simulador emulador ios android controlar ferramentas sessões",
   "60f0825756e404dc": "Usar dispositivos",
@@ -10101,10 +10008,6 @@
   "ddd5990f613aebb4": "novo 1password cofre op cli conta",
   "b9b1dccabd2ed00d": "Threads arquivadas",
   "f505371f6f6fd624": "restaurar reabrir excluídos histórico projetos",
-  "2ed592dc3ae2e382": "Dê um rótulo ao host.",
-  "19d903b8896fe379": "Informe a origem do gateway, como https://gateway.example.ts.net:4700.",
-  "6d5780d28245d946": "Mantenha os limites dentro dos intervalos mostrados.",
-  "08dca6b15e367d9d": "{count, plural, one {Até {count} dispositivo simultâneo, liberado após {minutes} min} other {Até {count} dispositivos simultâneos, cada um liberado após {minutes} min}}",
   "723f1d6ed0fb2e43": "O canal de atualização não mudou.",
   "21c031f098816505": "Este app encontrou {found}, que é mais antiga que {version}. Tente novamente em alguns minutos.",
   "2cab93b017be4113": "Este app não encontrou nenhuma build de {version} para instalar.",
@@ -11443,5 +11346,6 @@
   "f62e209e4b92acc7": "Nenhuma issue ou pull request corresponde a {query}.",
   "852fc82e24d84e5d": "Nenhuma issue ou pull request encontrada neste projeto.",
   "2ab9aa7d05d6c337": "Pull requests não estão disponíveis para este projeto.",
-  "1747f0748c1b263f": "Nenhum pull request com esses filtros."
+  "1747f0748c1b263f": "Nenhum pull request com esses filtros.",
+  "677f27c0999ffe10": "device hosts ssh remote mac mini identity key connection eas expo cloud local simulators"
 }
