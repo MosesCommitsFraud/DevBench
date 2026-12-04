@@ -191,15 +191,17 @@ const quitLabel = () => m(msg("Quit", { $context: "button, quits the app" }));
 
 function renderState(state: SplashState): HTMLElement {
   switch (state.kind) {
-    case "starting":
-      return element(
-        "main",
-        { className: "starting" },
-        element("div", { className: "spinner" }),
-        element("div", {
-          text: state.wsl ? m(msg("Starting DevBench in WSL…")) : m(msg("Starting DevBench…")),
-        }),
-      );
+    case "starting": {
+      const logo = element("img", { className: "logo" });
+      logo.alt = "DevBench";
+      logo.src = logoSource;
+      // A WSL start can take a while, so it says what it waits for.
+      const label = state.wsl
+        ? [element("div", { className: "label", text: m(msg("Starting DevBench in WSL…")) })]
+        : [];
+      const card = element("div", { className: "card" }, logo, ...label);
+      return element("main", { className: "starting" }, card);
+    }
     case "failed": {
       const offer = describeOffer(state.offer);
       const output = state.output.trim();
@@ -295,9 +297,13 @@ function renderState(state: SplashState): HTMLElement {
   }
 }
 
+/** The page carries the logo inline; kept here because the first render replaces it. */
+let logoSource = "";
+
 function render(message: SplashMessage): void {
   setLanguage(message.language, message.systemLocales);
   const show = () => {
+    logoSource ||= document.querySelector<HTMLImageElement>("#logo")?.src ?? "";
     document.title =
       message.state.kind === "starting" ? "DevBench" : m(msg("DevBench could not start"));
     document.body.replaceChildren(renderState(message.state));

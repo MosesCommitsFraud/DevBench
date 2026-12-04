@@ -17,7 +17,6 @@
   "3376ff032b350db4": "Inny serwer DevBench (na przykład `devbench serve` albo serwer uruchomiony przez SSH) korzysta z tego katalogu domowego DevBench (PID {pid}, port {port}). Jeśli aplikacja DevBench na innym komputerze uruchomiła go przez SSH, ta aplikacja zrestartuje go ponownie: usuń lub rozłącz tam to środowisko SSH albo zamknij tę aplikację. Następnie zatrzymaj serwer i otwórz DevBench ponownie. Możesz też ustawić oddzielne DEVBENCH_HOME i sparować się z uruchomionym serwerem.",
   "3874c9f538653a6d": "Zakończ",
   "4c2247a79a21eb78": "Uruchamianie DevBench w WSL…",
-  "71aacb9bca679417": "Uruchamianie DevBench…",
   "e1adb0395271f534": "Nie udało się uruchomić DevBench",
   "fe8ed6127f1d8a28": "Spróbuj ponownie",
   "2dacbf213cebeaca": "Otwórz folder dzienników",

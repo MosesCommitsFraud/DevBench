@@ -17,7 +17,6 @@
   "3376ff032b350db4": "另一个 DevBench 服务器（例如 `devbench serve`，或通过 SSH 启动的服务器）正在使用此 DevBench 主目录（PID {pid}，端口 {port}）。如果是另一台机器上的 DevBench 应用通过 SSH 启动了它，该应用会重新启动它：请在那里移除或断开该 SSH 环境，或退出该应用。然后停止该服务器，并重新打开 DevBench。你也可以设置单独的 DEVBENCH_HOME 并与正在运行的服务器配对。",
   "3874c9f538653a6d": "退出",
   "4c2247a79a21eb78": "正在 WSL 中启动 DevBench…",
-  "71aacb9bca679417": "正在启动 DevBench…",
   "e1adb0395271f534": "DevBench 无法启动",
   "fe8ed6127f1d8a28": "重试",
   "2dacbf213cebeaca": "打开日志文件夹",

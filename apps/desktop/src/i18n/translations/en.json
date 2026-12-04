@@ -17,7 +17,6 @@
   "3376ff032b350db4": "Another DevBench server (for example `devbench serve`, or one started over SSH) is using this DevBench home (PID {pid}, port {port}). If a DevBench app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen DevBench. You can also set a separate DEVBENCH_HOME and pair with the running server.",
   "3874c9f538653a6d": "Quit",
   "4c2247a79a21eb78": "Starting DevBench in WSL…",
-  "71aacb9bca679417": "Starting DevBench…",
   "e1adb0395271f534": "DevBench could not start",
   "fe8ed6127f1d8a28": "Try again",
   "2dacbf213cebeaca": "Open logs folder",

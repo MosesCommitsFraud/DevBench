@@ -17,7 +17,6 @@
   "3376ff032b350db4": "En annan DevBench-server (till exempel `devbench serve` eller en som startats över SSH) använder den här DevBench-hemkatalogen (PID {pid}, port {port}). Om en DevBench-app på en annan dator startade den över SSH startar den appen om den: ta bort eller koppla från SSH-miljön där, eller avsluta appen. Stoppa sedan servern och öppna DevBench igen. Du kan också ange en separat DEVBENCH_HOME och parkoppla med servern som körs.",
   "3874c9f538653a6d": "Avsluta",
   "4c2247a79a21eb78": "Startar DevBench i WSL…",
-  "71aacb9bca679417": "Startar DevBench…",
   "e1adb0395271f534": "DevBench kunde inte starta",
   "fe8ed6127f1d8a28": "Försök igen",
   "2dacbf213cebeaca": "Öppna loggmappen",
