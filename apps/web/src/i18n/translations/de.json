@@ -11338,5 +11338,9 @@
       "c": "Einstellungen → Threads"
     },
     "."
-  ]
+  ],
+  "66128469a4ba18e3": "Verwerfen bestätigen",
+  "2f884a7cf7a54a2c": "Verwerfen?",
+  "1391cf7598d41f86": "Die Änderungen an {path} konnten nicht verworfen werden",
+  "d949199d32166dd7": "Git hat es abgelehnt."
 }

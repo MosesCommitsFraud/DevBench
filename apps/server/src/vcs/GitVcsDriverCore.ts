@@ -4656,6 +4656,55 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     };
   });
 
+  const discardChanges: GitVcsDriver.GitVcsDriver["Service"]["discardChanges"] = Effect.fn(
+    "discardChanges",
+  )(function* ({ cwd, paths }) {
+    const fail = (detail: string) =>
+      new GitCommandError({
+        ...gitCommandContext({ operation: "GitVcsDriver.discardChanges", cwd, args: ["restore"] }),
+        detail,
+      });
+    const outside = paths.find(
+      (file) =>
+        path.isAbsolute(file) ||
+        /^[A-Za-z]:/.test(file) ||
+        file.split(/[\\/]/).some((part) => part === ".." || part === ".git"),
+    );
+    if (outside !== undefined) return yield* fail(`${outside} is not a path inside the checkout.`);
+    const root = yield* readWorktreeRoot(cwd);
+    if (root === null) return yield* fail("This folder is not a git checkout.");
+    // Literal pathspecs: a file named `*.ts` must not discard every TypeScript file.
+    const git = (operation: string, args: ReadonlyArray<string>) =>
+      runGit(`GitVcsDriver.discardChanges.${operation}`, root, ["--literal-pathspecs", ...args]);
+    const inHead = yield* executeGit(
+      "GitVcsDriver.discardChanges.inHead",
+      root,
+      ["--literal-pathspecs", "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", ...paths],
+      { allowNonZeroExit: true },
+    ).pipe(
+      Effect.map((result) =>
+        result.exitCode === 0 ? new Set(result.stdout.split("\0").filter(Boolean)) : new Set(),
+      ),
+    );
+    const tracked = paths.filter((file) => inHead.has(file));
+    const added = paths.filter((file) => !inHead.has(file));
+    if (tracked.length > 0) {
+      yield* git("restore", [
+        "restore",
+        "--source=HEAD",
+        "--staged",
+        "--worktree",
+        "--",
+        ...tracked,
+      ]);
+    }
+    if (added.length > 0) {
+      yield* git("unstage", ["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ...added]);
+      // Without -x, ignored files stay.
+      yield* git("clean", ["clean", "-f", "-q", "--", ...added]);
+    }
+  });
+
   const pullCurrentBranch: GitVcsDriver.GitVcsDriver["Service"]["pullCurrentBranch"] = Effect.fn(
     "pullCurrentBranch",
   )(function* (cwd) {
@@ -7885,6 +7934,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     pullCurrentBranch: Effect.fnUntraced(function* (cwd) {
       return yield* withListRefsInvalidation(cwd, pullCurrentBranch(cwd));
     }),
+    discardChanges,
     readRangeContext,
     getReviewBranchCommits,
     getReviewDiffPreview,

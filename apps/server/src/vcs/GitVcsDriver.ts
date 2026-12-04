@@ -19,6 +19,7 @@ import {
   VcsProcessExitError,
   VcsUnsupportedOperationError,
   type VcsSwitchRefInput,
+  type VcsDiscardChangesInput,
   type VcsSwitchRefResult,
   type VcsCreateRefInput,
   type VcsCreateRefResult,
@@ -573,6 +574,10 @@ export class GitVcsDriver extends Context.Service<
     readonly switchRef: (
       input: VcsSwitchRefInput,
     ) => Effect.Effect<VcsSwitchRefResult, GitCommandError>;
+    /** Puts the files back as HEAD has them; files HEAD lacks are deleted. */
+    readonly discardChanges: (
+      input: VcsDiscardChangesInput,
+    ) => Effect.Effect<void, GitCommandError>;
     readonly initRepo: (input: VcsInitInput) => Effect.Effect<void, GitCommandError>;
     /** Drops cached refs after something outside this driver changed them, such as a clone into `cwd`. */
     readonly invalidateRefs: (cwd: string) => Effect.Effect<void>;

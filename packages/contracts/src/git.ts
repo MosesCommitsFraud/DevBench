@@ -126,6 +126,13 @@ export const VcsStatusSubscriptionInput = Schema.Struct({
 });
 export type VcsStatusSubscriptionInput = typeof VcsStatusSubscriptionInput.Type;
 
+/** Paths are relative to the checkout's root, as the working tree diff names them. */
+export const VcsDiscardChangesInput = Schema.Struct({
+  cwd: TrimmedNonEmptyStringSchema,
+  paths: Schema.Array(GitFilePath).check(Schema.isMinLength(1), Schema.isMaxLength(1000)),
+});
+export type VcsDiscardChangesInput = typeof VcsDiscardChangesInput.Type;
+
 export const VcsPullInput = Schema.Struct({
   cwd: TrimmedNonEmptyStringSchema,
 });

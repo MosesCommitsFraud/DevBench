@@ -11347,5 +11347,9 @@
       "c": "Settings → Threads"
     },
     "."
-  ]
+  ],
+  "66128469a4ba18e3": "Confirm discard",
+  "2f884a7cf7a54a2c": "Discard?",
+  "1391cf7598d41f86": "Could not discard the changes to {path}",
+  "d949199d32166dd7": "Git refused it."
 }

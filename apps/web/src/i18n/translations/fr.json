@@ -11339,5 +11339,9 @@
       "c": "Paramètres → Conversations"
     },
     "."
-  ]
+  ],
+  "66128469a4ba18e3": "Confirmer l’abandon",
+  "2f884a7cf7a54a2c": "Abandonner ?",
+  "1391cf7598d41f86": "Impossible d’abandonner les modifications de {path}",
+  "d949199d32166dd7": "Git l’a refusé."
 }

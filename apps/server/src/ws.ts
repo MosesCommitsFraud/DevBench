@@ -3223,6 +3223,11 @@ export const layerWsRpc = (
                 refreshGitStatus(input.cwd).pipe(Effect.ignore({ log: true }), Effect.as(result)),
             }),
           ),
+        [WS_METHODS.vcsDiscardChanges]: (input) =>
+          assertCheckoutIdle("GitWorkflowService.discardChanges", input.cwd).pipe(
+            Effect.andThen(gitWorkflow.discardChanges(input)),
+            Effect.tap(() => refreshGitStatus(input.cwd).pipe(Effect.ignore({ log: true }))),
+          ),
         [WS_METHODS.gitRunStackedAction]: (input) =>
           Stream.callback<GitActionProgressEvent, GitManagerServiceError>((queue) =>
             gitWorkflow

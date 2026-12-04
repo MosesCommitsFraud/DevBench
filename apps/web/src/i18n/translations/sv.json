@@ -11347,5 +11347,9 @@
       "c": "Inställningar → Trådar"
     },
     "."
-  ]
+  ],
+  "66128469a4ba18e3": "Bekräfta kassering",
+  "2f884a7cf7a54a2c": "Kassera?",
+  "1391cf7598d41f86": "Kunde inte kassera ändringarna i {path}",
+  "d949199d32166dd7": "Git vägrade."
 }

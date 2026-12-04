@@ -11339,5 +11339,9 @@
       "c": "Configurações → Threads"
     },
     "."
-  ]
+  ],
+  "66128469a4ba18e3": "Confirmar descarte",
+  "2f884a7cf7a54a2c": "Descartar?",
+  "1391cf7598d41f86": "Não foi possível descartar as alterações em {path}",
+  "d949199d32166dd7": "O Git recusou."
 }
