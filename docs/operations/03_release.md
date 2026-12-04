@@ -3,9 +3,9 @@
 Releases are GitHub releases of this repository, built and published by
 `.github/workflows/release.yml`. Installed desktop apps update from them through the Tauri
 updater. Today the workflow builds the Windows x64 installer of the
-[desktop app](../internals/18_desktop.md) (`apps/desktop`) and the Linux x64 CLI archive that
-remote servers (SSH environments, `scripts/install.sh`, `devbench update`) install and update
-from.
+[desktop app](../internals/18_desktop.md) (`apps/desktop`) and the Linux x64 and macOS arm64
+CLI archives that remote servers (SSH environments, `scripts/install.sh`, `devbench update`)
+install and update from.
 
 ## Before the first release
 
@@ -40,8 +40,8 @@ release without update signatures would leave installs unable to update.
    does not treat it as an update; the workflow refuses it. Plain `X.Y.Z` is a stable release.
 2. Optionally make a dry run: run **Release** from the Actions tab with the version and **dry
    run** checked. It builds and checks everything and keeps the installer, its `.sig` and
-   `latest.json` as the run's `desktop-windows-x64` artifact and the CLI archive as
-   `cli-linux-x64`, without a tag or a release.
+   `latest.json` as the run's `desktop-windows-x64` artifact and the CLI archives as
+   `cli-linux-x64` and `cli-darwin-arm64`, without a tag or a release.
 3. Tag the commit and push the tag:
 
    ```sh
@@ -78,8 +78,14 @@ that already updated keep that version. Check which release GitHub marks latest 
     distros. The app's own server serves the page there, and the web client would double its
     share of the installer.
   - `cli-linux-x64`, with the web client (`vp run --filter devbench build`), the release asset.
-    A remote server serves the web app to browsers, so it needs the client. The job unpacks it
-    and checks that the executable reports the release version.
+    A remote server serves the web app to browsers, so it needs the client.
+    `.github/scripts/check-cli-archive.sh` unpacks it and checks that it has the client and that
+    the executable runs and reports the release version.
+- **CLI macOS arm64** runs on `macos-15` (Apple silicon) and builds and checks
+  `devbench-<version>-darwin-arm64.tar.gz` the same way, as `cli-darwin-arm64`. Its binaries are
+  signed ad hoc: Apple silicon runs only signed code, and curl, wget and Node's fetch set no
+  quarantine flag, so Gatekeeper never asks the download for a Developer ID. The same archive
+  downloaded with a browser is quarantined and blocked.
 - **Desktop Windows x64** runs on `windows-latest` and hands that archive to the build as
   `DEVBENCH_DESKTOP_WSL_RUNTIME`. It stops at once without the signing key
   (unless it is a dry run), writes the version into the `package.json` files, prepares code
@@ -240,11 +246,15 @@ version in its `package.json`, which is enough for this test.
   signing and notarization secrets to be installable; Linux needs the WebKitGTK packages on the
   runner, and the shell's Linux code paths are not built in CI yet.
 - **Windows arm64.** Another installer and a `windows-aarch64` entry.
-- **CLI archives for other platforms.** Only `linux-x64` is published. SSH environments,
-  `install.sh` and `devbench update` also know `linux-arm64` and `darwin-arm64`
+- **CLI archives for other platforms.** Only `linux-x64` and `darwin-arm64` are published. SSH
+  environments, `install.sh` and `devbench update` also know `linux-arm64`
   (`packages/shared/src/cliRelease.ts`), and `devbench update` on Windows `win32-x64` and
   `win32-arm64`; those hosts find no archive and fail to download it. Each is another job that
   uploads a `cli-<platform>` artifact, which the publish job adds to `SHA256SUMS`: `linux-arm64`
-  must build natively on an arm64 runner (`build-exe` without `--target`), `darwin-arm64` needs
-  the Apple signing and notarization secrets (`build-cli-archive.ts --notary-submission-file`),
-  and Windows archives are signed like the installer.
+  must build natively on an arm64 runner (`build-exe` without `--target`), and Windows archives
+  are signed like the installer. Intel Macs get no archive at all (Node single executables crash
+  there).
+- **Developer ID for the macOS CLI.** `build-cli-archive.ts` signs with
+  `DEVBENCH_CLI_MAC_SIGN_IDENTITY` and notarizes with `APPLE_API_KEY*` when they are set; the
+  workflow sets neither and has no keychain step for the certificate, so the archive is signed ad
+  hoc.

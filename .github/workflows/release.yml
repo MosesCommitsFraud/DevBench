@@ -7,6 +7,7 @@
 #   (it bundles the system's libatomic and sets the executable's RUNPATH). Without the web client it
 #   is the runtime the app installs into WSL distros; with it, it is the release's CLI archive that
 #   SSH environments, scripts/install.sh and `devbench update` download, checked against SHA256SUMS.
+#   The darwin-arm64 job builds the same release archive for Apple silicon Macs.
 # - The desktop job builds the Tauri app's NSIS installer with `pnpm build:tauri`, which signs it
 #   for the updater (.sig) with TAURI_SIGNING_PRIVATE_KEY. .github/scripts/tauri-update-manifest.mjs
 #   checks that signature against the app's updater key and writes latest.json, the feed that
@@ -171,24 +172,10 @@ jobs:
             --resource-monitor-dir "$RUNNER_TEMP/resource-monitor"
           ls -l release-cli
 
-      # The same checks the SSH launcher and install.sh make before they mark a runtime ready.
       - name: Check the release CLI archive
         env:
           VERSION: ${{ needs.meta.outputs.version }}
-        run: |
-          set -euo pipefail
-          archive="devbench-$VERSION-linux-x64.tar.gz"
-          test -f "release-cli/$archive" || { echo "::error::release-cli has no $archive."; exit 1; }
-          unpacked="$RUNNER_TEMP/release-cli-check"
-          mkdir -p "$unpacked"
-          tar -xzf "release-cli/$archive" -C "$unpacked" --strip-components=1
-          test -f "$unpacked/client/index.html" || { echo "::error::$archive has no web client."; exit 1; }
-          reported="$("$unpacked/devbench" --version)"
-          if [[ "$reported" != "devbench v$VERSION" ]]; then
-            echo "::error::$archive reports '$reported', not 'devbench v$VERSION'."
-            exit 1
-          fi
-          echo "$archive runs and reports $reported."
+        run: bash .github/scripts/check-cli-archive.sh "release-cli/devbench-$VERSION-linux-x64.tar.gz" "$VERSION"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -200,6 +187,49 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: cli-linux-x64
+          path: release-cli/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
+  # Signed ad hoc: Apple silicon runs only signed code, and curl, wget and Node's fetch set no
+  # quarantine flag, so Gatekeeper does not check the download for a Developer ID.
+  darwin-arm64:
+    name: CLI macOS arm64
+    needs: meta
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+
+      - name: Set the release version
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: node scripts/update-release-package-versions.ts "$VERSION"
+
+      - name: Build the release CLI archive
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          pnpm exec node apps/server/scripts/cli.ts build-exe
+          cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml
+          monitor="$RUNNER_TEMP/resource-monitor"
+          mkdir -p "$monitor"
+          cp native/resource-monitor/target/release/devbench-resource-monitor "$monitor/"
+          pnpm exec vp run --filter devbench build
+          pnpm exec node scripts/build-cli-archive.ts --platform mac --arch arm64 \
+            --version "$VERSION" --output-dir release-cli --resource-monitor-dir "$monitor"
+          ls -l release-cli
+
+      - name: Check the release CLI archive
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: bash .github/scripts/check-cli-archive.sh "release-cli/devbench-$VERSION-darwin-arm64.tar.gz" "$VERSION"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-darwin-arm64
           path: release-cli/*.tar.gz
           if-no-files-found: error
           compression-level: 0
@@ -339,7 +369,7 @@ jobs:
 
   publish:
     name: Publish GitHub release
-    needs: [meta, linux-x64, desktop]
+    needs: [meta, linux-x64, darwin-arm64, desktop]
     if: needs.meta.outputs.dry_run != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
