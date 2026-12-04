@@ -92,6 +92,11 @@ const encodeServerSettings = Schema.encodeEffect(ServerSettings);
 const encodeServerSettingsJson = Schema.encodeUnknownEffect(fromJsonStringPretty(ServerSettings));
 const decodeServerSettings = Schema.decodeUnknownEffect(ServerSettings);
 
+const RETIRED_SETTINGS_SECRETS = [
+  "voice-cloud-openai",
+  "voice-cloud-xai",
+  "voice-cloud-openrouter",
+];
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
@@ -1076,6 +1081,14 @@ const make = Effect.gen(function* () {
       for (const move of sourceControlMigration.secretMoves) {
         yield* secretStore.remove(move.from).pipe(Effect.ignore);
       }
+    }
+    if (settingsFileTrusted) {
+      // Cloud voice keys outlived voice input; nothing reads them anymore.
+      yield* Effect.forEach(
+        RETIRED_SETTINGS_SECRETS,
+        (secretName) => secretStore.remove(secretName).pipe(Effect.ignore),
+        { discard: true },
+      );
     }
     return { settings: migrated, parseFailure };
   });

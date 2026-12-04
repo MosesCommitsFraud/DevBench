@@ -173,6 +173,11 @@ const RawKeybindingsEntriesPrettyJson = fromJsonStringPretty(Schema.Array(Schema
 const decodeKeybindingRuleExit = Schema.decodeUnknownExit(KeybindingRule);
 const decodeResolvedKeybindingFromConfigExit = Schema.decodeExit(ResolvedKeybindingFromConfig);
 const decodeRawKeybindingsEntriesExit = Schema.decodeUnknownExit(RawKeybindingsEntries);
+// Default sync wrote these into user configs; dropping them quietly keeps those configs free of
+// issues, which would otherwise also stop later defaults from being added.
+const RETIRED_KEYBINDING_COMMANDS: ReadonlySet<unknown> = new Set(["composer.dictation"]);
+const isRetiredKeybindingEntry = (entry: unknown) =>
+  Predicate.hasProperty(entry, "command") && RETIRED_KEYBINDING_COMMANDS.has(entry.command);
 const encodeRawKeybindingsEntriesPrettyJson = Schema.encodeEffect(RawKeybindingsEntriesPrettyJson);
 const isSameResolvedKeybindingRule = Schema.toEquivalence(ResolvedKeybindingRule);
 
@@ -350,6 +355,7 @@ const make = Effect.gen(function* () {
     const keybindings: KeybindingRule[] = [];
     const issues: ServerConfigIssue[] = [];
     for (const [index, entry] of decodedEntries.value.entries()) {
+      if (isRetiredKeybindingEntry(entry)) continue;
       const decodedRule = decodeKeybindingRuleExit(entry);
       if (decodedRule._tag === "Failure") {
         const detail = Cause.pretty(decodedRule.cause);
