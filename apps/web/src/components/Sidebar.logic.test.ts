@@ -400,6 +400,31 @@ describe("searchSidebarThreads", () => {
       },
     );
   });
+
+  it("matches project titles and environment labels when provided", () => {
+    const remoteEnvironmentId = EnvironmentId.make("environment-remote");
+    const multiEnvThreads = [
+      searchThread("thread-local", "Fix auth", "2026-10-20T00:00:00.000Z"),
+      {
+        ...searchThread("thread-remote", "Fix auth", "2026-10-20T00:00:00.000Z"),
+        environmentId: remoteEnvironmentId,
+      },
+    ];
+    const result = searchSidebarThreads(multiEnvThreads, "beebox auth", new Set(), now, {
+      projectTitleOf: () => "devbench",
+      environmentLabelOf: (thread) =>
+        thread.environmentId === remoteEnvironmentId ? "BeeBox" : "MacBook",
+    });
+    expect(result.titleMatches.map((thread) => thread.id)).toEqual(["thread-remote"]);
+  });
+
+  it("keeps message matches visible when titleLimit trims overflow title matches", () => {
+    const result = searchSidebarThreads(threads, "work", contentKeys("thread-4", "thread-2"), now, {
+      titleLimit: 1,
+    });
+    expect(result.titleMatches.map((thread) => thread.id)).toEqual(["thread-1"]);
+    expect(result.contentMatches.map((thread) => thread.id)).toEqual(["thread-4", "thread-2"]);
+  });
 });
 
 describe("resolveWorkingStartedAt", () => {

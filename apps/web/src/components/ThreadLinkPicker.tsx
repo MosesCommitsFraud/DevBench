@@ -1,3 +1,4 @@
+import { filterSearchableThreads } from "@devbench/client-runtime/state/thread-search";
 import type { EnvironmentId, ThreadId } from "@devbench/contracts";
 import { CheckIcon, MessageSquareIcon } from "lucide-react";
 import { T, useGT } from "gt-react";
@@ -35,11 +36,10 @@ export function ThreadLinkPicker({
       .map((project) => [project.id, project.title]),
   );
   const matches = threadLinkMatcher(query);
-  const candidates = threads
+  const candidates = filterSearchableThreads(threads)
     .filter(
       (thread) =>
         thread.environmentId === environmentId &&
-        thread.archivedAt === null &&
         matches(`${thread.title} ${projectNames.get(thread.projectId) ?? ""}`),
     )
     .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));

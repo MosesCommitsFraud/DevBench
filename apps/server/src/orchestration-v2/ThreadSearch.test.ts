@@ -75,6 +75,14 @@ const thread = (
     readonly deletedAt?: DateTime.Utc;
     readonly subagentOf?: ThreadId;
     readonly sideChatOf?: ThreadId;
+    readonly workflowStep?: boolean;
+    readonly delegatedFrom?: {
+      readonly environmentId: EnvironmentId;
+      readonly threadId: ThreadId;
+      readonly title: string;
+    };
+    readonly departed?: boolean;
+    readonly createdBy?: "user" | "agent" | "system";
     readonly title?: string;
     readonly settledAt?: DateTime.Utc;
     readonly linkedPullRequest?: ThreadLinkedPullRequest;
@@ -87,8 +95,8 @@ const thread = (
   providerInstanceId,
   occurredAt: at(0),
   payload: {
-    createdBy: "user",
-    creationSource: "web",
+    createdBy: overrides.createdBy ?? "user",
+    creationSource: overrides.createdBy === "agent" ? "mcp" : "web",
     id: threadId,
     projectId,
     title: overrides.title ?? threadId,
@@ -101,6 +109,18 @@ const thread = (
     linkedPullRequest: overrides.linkedPullRequest ?? null,
     branchPullRequest: overrides.branchPullRequest ?? null,
     activeProviderThreadId: null,
+    ...(overrides.delegatedFrom === undefined ? {} : { delegatedFrom: overrides.delegatedFrom }),
+    ...(overrides.departed === true
+      ? {
+          handoff: {
+            handoffId: "handoff-1",
+            state: "departed" as const,
+            environmentId: EnvironmentId.make("env-target"),
+            label: "Target",
+            threadId: ThreadId.make(`moved:${threadId}`),
+          },
+        }
+      : {}),
     lineage: overrides.subagentOf
       ? {
           parentThreadId: overrides.subagentOf,
@@ -114,7 +134,12 @@ const thread = (
             rootThreadId: overrides.sideChatOf,
             sideChat: true,
           }
-        : { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
+        : {
+            parentThreadId: null,
+            relationshipToParent: null,
+            rootThreadId: threadId,
+            ...(overrides.workflowStep === true ? { workflowStep: true } : {}),
+          },
     forkedFrom: null,
     createdAt: at(0),
     updatedAt: at(0),
@@ -549,6 +574,9 @@ it.layer(layerTest)("ThreadSearch", (it) => {
       const project = ProjectId.make("project:search-index-writes");
       const parent = ThreadId.make("thread:index-parent");
       const subagent = ThreadId.make("thread:index-subagent");
+      const remoteDelegate = ThreadId.make("thread:index-remote-delegate");
+      const workflowStep = ThreadId.make("thread:index-workflow-step");
+      const departed = ThreadId.make("thread:index-departed");
       yield* createProject(project);
       yield* Effect.forEach(
         [
@@ -556,6 +584,18 @@ it.layer(layerTest)("ThreadSearch", (it) => {
           message(parent, "index-parent", "assistant", "parent answer"),
           thread(subagent, project, { subagentOf: parent }),
           message(subagent, "index-subagent", "assistant", "subagent answer"),
+          thread(remoteDelegate, project, {
+            delegatedFrom: {
+              environmentId: EnvironmentId.make("env-origin"),
+              threadId: parent,
+              title: "Parent",
+            },
+          }),
+          message(remoteDelegate, "index-remote-delegate", "assistant", "remote delegate answer"),
+          thread(workflowStep, project, { workflowStep: true }),
+          message(workflowStep, "index-workflow-step", "assistant", "workflow step answer"),
+          thread(departed, project, { departed: true }),
+          message(departed, "index-departed", "assistant", "departed answer"),
         ],
         projections.apply,
         { discard: true },
@@ -565,8 +605,22 @@ it.layer(layerTest)("ThreadSearch", (it) => {
         FROM orchestration_v2_message_search AS search
         INNER JOIN orchestration_v2_projection_messages AS messages
           ON messages.rowid = search.rowid
-        WHERE messages.thread_id IN (${parent}, ${subagent})
+        WHERE messages.thread_id IN (${parent}, ${subagent}, ${remoteDelegate}, ${workflowStep}, ${departed})
       `.pipe(Effect.map((rows) => rows.map((row) => row.threadId)));
+      assert.deepEqual(yield* indexedThreads, [parent]);
+
+      // Archiving removes the thread from FTS5; unarchiving restores it.
+      yield* sql`
+        UPDATE orchestration_v2_projection_threads
+        SET archived_at = '2026-09-27T02:00:00.000Z'
+        WHERE thread_id = ${parent}
+      `;
+      assert.deepEqual(yield* indexedThreads, []);
+      yield* sql`
+        UPDATE orchestration_v2_projection_threads
+        SET archived_at = NULL
+        WHERE thread_id = ${parent}
+      `;
       assert.deepEqual(yield* indexedThreads, [parent]);
 
       // total_changes counts trigger writes, so 1 means the index was untouched.
@@ -582,6 +636,50 @@ it.layer(layerTest)("ThreadSearch", (it) => {
       assert.strictEqual((yield* changes) - before, 1);
       assert.deepEqual(yield* indexedThreads, [parent]);
     }),
+  );
+
+  it.effect(
+    "excludes remote delegates, workflow steps, and departed moves from message and title search",
+    () =>
+      Effect.gen(function* () {
+        const projections = yield* ProjectionStore.ProjectionStoreV2;
+        const search = yield* ThreadSearch.ThreadSearch;
+        const project = ProjectId.make("project:search-excluded-kinds");
+        const listed = ThreadId.make("thread:listed-pelican");
+        const delegate = ThreadId.make("thread:delegate-pelican");
+        const workflow = ThreadId.make("thread:workflow-pelican");
+        const departed = ThreadId.make("thread:departed-pelican");
+        yield* createProject(project);
+        yield* Effect.forEach(
+          [
+            thread(listed, project, { title: "Pelican rollout" }),
+            message(listed, "listed-pelican", "assistant", "pelican payload ready"),
+            thread(delegate, project, {
+              title: "Pelican rollout",
+              delegatedFrom: {
+                environmentId: EnvironmentId.make("env-origin"),
+                threadId: listed,
+                title: "Pelican rollout",
+              },
+            }),
+            message(delegate, "delegate-pelican", "assistant", "pelican payload ready"),
+            thread(workflow, project, { title: "Pelican step", workflowStep: true }),
+            message(workflow, "workflow-pelican", "assistant", "pelican payload ready"),
+            thread(departed, project, { title: "Pelican rollout", departed: true }),
+            message(departed, "departed-pelican", "assistant", "pelican payload ready"),
+          ],
+          projections.apply,
+          { discard: true },
+        );
+        assert.deepEqual(
+          (yield* search.search({ query: "pelican" })).matches.map((m) => m.threadId),
+          [listed],
+        );
+        assert.deepEqual(
+          (yield* search.searchThreads({ query: "pelican" })).matches.map((m) => m.threadId),
+          [listed],
+        );
+      }),
   );
 });
 
@@ -1783,7 +1881,9 @@ it.effect("searches on the reader worker while the writer is busy", () =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "devbench-thread-search-" });
+    const directory = yield* fileSystem.makeTempDirectoryScoped({
+      prefix: "devbench-thread-search-",
+    });
     const layerFile = Layer.mergeAll(
       ThreadSearch.layer,
       ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest)),
