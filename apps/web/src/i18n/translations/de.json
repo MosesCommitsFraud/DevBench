@@ -11359,5 +11359,24 @@
     }
   ],
   "8e00f8f7e859e185": "Dateien, die beim Fehler genannt werden",
-  "d669326969c98269": "Diese Änderung betrifft {path} nicht"
+  "d669326969c98269": "Diese Änderung betrifft {path} nicht",
+  "0a0d49b37a1127f8": "Arbeitsordner fehlt",
+  "e947446ecadc4354": "Der Arbeitsordner konnte nicht geändert werden.",
+  "b90e47902923fca5": "Projektordner aktualisiert",
+  "00f3fb6ebdbe5726": "Arbeitsordner des Threads aktualisiert",
+  "9de38077fe1024bc": "Arbeitsordner auswählen",
+  "f7739980ddc64032": "Ordner verwenden",
+  "9aae8bcfbe55b6be": "Wähle einen Ordner auf dem Rechner des Threads.",
+  "5965b96c7e7ec5f9": "In ein Projekt verschieben…",
+  "b794acb11127fc84": "Zielprojekt",
+  "0ee67c40e79362f8": "Arbeitsordner fehlt",
+  "32cfc1bf9dd250a7": "Projektordner ändern",
+  "23e7449cfd05fb45": "Ordner auswählen",
+  "9f7c800f44d9f94c": "Ohne Projekt fortfahren",
+  "8c9cb890056dbc1b": "Thread in ein Projekt verschieben",
+  "2df76011417604dd": "Dieser Thread wird in einem leeren Ordner fortgesetzt. Der Gesprächsverlauf bleibt erhalten.",
+  "9ed416604a3e6a5f": "Der Gesprächsverlauf bleibt im Thread. Die Dateien bleiben in ihrem aktuellen Ordner.",
+  "6837963e9a802a65": "Aktueller Ordner",
+  "cf13d3cec58613fb": "Kein Projekt",
+  "dbdefddd97dbdbac": "Thread verschieben"
 }
