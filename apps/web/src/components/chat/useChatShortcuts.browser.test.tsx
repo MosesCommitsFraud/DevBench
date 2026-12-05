@@ -1,12 +1,14 @@
 import type { KeybindingCommand, ResolvedKeybindingsConfig } from "@devbench/contracts";
 import { useEffect, useState } from "react";
-import { expect, it } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import { compileResolvedKeybindingsConfig } from "@devbench/shared/keybindings";
 import { isPreviewFocused } from "~/lib/previewFocus";
 import { surfaceShortcutKey } from "~/lib/surfaceShortcutKey";
 import { render } from "../../../test/render";
+import { RightPanelSheet } from "../RightPanelSheet";
+import { Dialog, DialogPopup } from "../ui/dialog";
 import type { ChatComposerHandle } from "./ChatComposer";
 import { useChatShortcuts } from "./useChatShortcuts";
 
@@ -333,6 +335,7 @@ function ChatWithSideChatPane(props: { ran: string[] }) {
     keybindings: [
       ctrlAlt("b", "rightPanel.toggle"),
       ctrlAlt("k", "rightPanel.close"),
+      ctrl("j", "terminal.toggle"),
       ctrl("x", "thread.stop", true),
     ],
     scriptKeybindings: [],
@@ -351,6 +354,7 @@ function ChatWithSideChatPane(props: { ran: string[] }) {
     commands: {
       "rightPanel.toggle": () => void props.ran.push("toggle"),
       "rightPanel.close": () => void props.ran.push("close"),
+      "terminal.toggle": () => void props.ran.push("terminal"),
       "thread.stop": () => void props.ran.push("stop"),
     },
     fallback: () => undefined,
@@ -377,6 +381,40 @@ it("runs right panel commands from inside a side chat pane, but not thread comma
   await userEvent.keyboard("q");
 
   expect(ran).toEqual(["toggle", "close", "toggle"]);
+});
+
+it("leaves the right panel and terminal alone while a dialog is open", async () => {
+  const ran: string[] = [];
+  const view = (dialogOpen: boolean) => (
+    <>
+      <ChatWithSideChatPane ran={ran} />
+      <RightPanelSheet open={!dialogOpen} animationDurationMs={0} onClose={() => {}}>
+        <div>Panel</div>
+      </RightPanelSheet>
+      {dialogOpen ? (
+        <Dialog open>
+          <DialogPopup aria-label="Commit changes">
+            <input aria-label="Commit message" />
+          </DialogPopup>
+        </Dialog>
+      ) : null}
+    </>
+  );
+  await using screen = await render(view(true), options);
+  await expect.element(page.getByLabelText("Commit message")).toHaveFocus();
+  await userEvent.keyboard("{Control>}{Alt>}BK{/Alt}{/Control}");
+  await userEvent.keyboard("{Control>}j{/Control}");
+  await userEvent.keyboard("{Control>}{Shift>}X{/Shift}{/Control}");
+  await vi.waitFor(() => expect(ran).toEqual(["stop"]));
+
+  await screen.rerender(view(false));
+  await expect
+    .element(page.getByRole("dialog", { name: "Commit changes" }))
+    .not.toBeInTheDocument();
+  await expect.element(page.getByRole("dialog", { name: "Workspace panel" })).toBeVisible();
+  await userEvent.keyboard("{Control>}{Alt>}BK{/Alt}{/Control}");
+  await userEvent.keyboard("{Control>}j{/Control}");
+  await vi.waitFor(() => expect(ran).toEqual(["stop", "toggle", "close", "terminal"]));
 });
 
 it.each(["video", "audio"] as const)(
