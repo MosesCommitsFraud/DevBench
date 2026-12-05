@@ -8,7 +8,8 @@ import { useGT } from "gt-react";
 import { useState } from "react";
 
 import { formatBytes } from "../../lib/formatBytes";
-import { environmentHostPressureAtom, environmentPresentations } from "../../state/presentation";
+import { useServerConfigs } from "../../state/entities";
+import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { UsageRow, type UsageTone } from "./ThreadDetailsUsage";
@@ -26,9 +27,7 @@ export function ThreadDetailsMachineLoad({
 }) {
   const gt = useGT();
   const result = useAtomValue(serverEnvironment.liveHostResources({ environmentId, input: {} }));
-  const pressure = useAtomValue(environmentHostPressureAtom, (pressures) =>
-    pressures.get(environmentId),
-  );
+  const pressure = useServerConfigs().get(environmentId)?.hostPressure;
   const connected = useAtomValue(
     environmentPresentations.presentationsAtom,
     (presentations) => presentations.get(environmentId)?.connection.phase === "connected",

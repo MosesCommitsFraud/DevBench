@@ -13,7 +13,7 @@ import { Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { environmentPresentations } from "./presentation";
+import { useServerConfigs } from "./entities";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "./query";
 
 export type { IssueListTarget };
@@ -33,13 +33,9 @@ export function useLinkedIssueDetail(
   link: ThreadIssueLink | undefined,
   mountScope?: "sidebar" | "thread-details" | "linked-items" | "sidebar-tooltip",
 ) {
-  const issuesSupported = useAtomValue(
-    environmentPresentations.serverConfigsAtom,
-    (configs) =>
-      link !== undefined && configs.get(environmentId)?.environment.capabilities.issues === true,
-  );
+  const configs = useServerConfigs();
   return useEnvironmentQuery(
-    link && issuesSupported
+    link && configs.get(environmentId)?.environment.capabilities.issues === true
       ? issueEnvironment.detail({ environmentId, input: linkedIssueRef(link) }, mountScope)
       : null,
   ).data;
@@ -51,14 +47,9 @@ export function useSidebarLinkedIssueState(
   environmentId: EnvironmentId,
   links: ReadonlyArray<ThreadIssueLink> | undefined,
 ) {
-  const issuesSupported = useAtomValue(
-    environmentPresentations.serverConfigsAtom,
-    (configs) =>
-      Boolean(links?.length) &&
-      configs.get(environmentId)?.environment.capabilities.issues === true,
-  );
+  const configs = useServerConfigs();
   const aggregate =
-    links?.length && issuesSupported
+    links?.length && configs.get(environmentId)?.environment.capabilities.issues === true
       ? Atom.make((get): IssueState | null => {
           const states = links.map(
             (link) =>

@@ -4,7 +4,6 @@ import type {
   EnvironmentId,
   IssueTrackerKind,
   ProjectId,
-  ProjectScript,
   ResolvedKeybindingsConfig,
   ScopedThreadRef,
   ThreadLinkedPullRequest,
@@ -23,7 +22,6 @@ import {
   type PersistentThreadTerminalPanelProps,
 } from "../PersistentThreadTerminals";
 import { IssueDetailPanel } from "../issue/IssueDetailPanel";
-import { getConfiguredPreviewUrls } from "../preview/previewEmptyStateLogic";
 import { ProjectIssueListPanel } from "../issue/ProjectIssueListPanel";
 import { pullRequestPanelContext } from "../pullRequest/pullRequestDetail.logic";
 import { PullRequestDetailPanel } from "../pullRequest/PullRequestDetailPanel";
@@ -79,7 +77,7 @@ export function RightPanelSurfaceContent(props: {
   readonly visible: boolean;
   readonly composerDraftTarget: ScopedThreadRef | DraftId;
   readonly keybindings: ResolvedKeybindingsConfig;
-  readonly previewScripts: ReadonlyArray<ProjectScript> | undefined;
+  readonly configuredPreviewUrls: ReadonlyArray<string>;
   readonly workspaceMutationId: string | null;
   /** What the diff is read under, as the Changes totals are; see `useWorkspaceRevision`. */
   readonly workspaceRevision: string | null;
@@ -102,7 +100,7 @@ export function RightPanelSurfaceContent(props: {
             mode="embedded"
             threadRef={threadRef}
             tabId={surface.resourceId}
-            configuredUrls={getConfiguredPreviewUrls(props.previewScripts)}
+            configuredUrls={props.configuredPreviewUrls}
             visible={visible}
           />
         </Suspense>

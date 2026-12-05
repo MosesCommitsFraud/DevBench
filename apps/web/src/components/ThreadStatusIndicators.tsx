@@ -100,25 +100,6 @@ export function useLinkedThreadPullRequest(
   branchPullRequest?: ThreadLinkedPullRequest | null,
 ): LinkedThreadPullRequestStatus | null {
   const supportsLinks = useSupportsMultiplePullRequests(environmentId);
-  return useLinkedThreadPullRequestWithSupport(
-    environmentId,
-    linkedPullRequest,
-    enabled,
-    pullRequests,
-    branchPullRequest,
-    supportsLinks,
-  );
-}
-
-/** For rows rendered in long lists, which take link support from their parent instead of subscribing to every server config. */
-export function useLinkedThreadPullRequestWithSupport(
-  environmentId: EnvironmentId | null,
-  linkedPullRequest: ThreadLinkedPullRequest | null | undefined,
-  enabled: boolean,
-  pullRequests: ReadonlyArray<ThreadPullRequestLink> | undefined,
-  branchPullRequest: ThreadLinkedPullRequest | null | undefined,
-  supportsLinks: boolean,
-): LinkedThreadPullRequestStatus | null {
   const current = supportsLinks ? resolveThreadCurrentPullRequestLink(pullRequests ?? []) : null;
   const currentStatus = current === null ? null : linkedPullRequestSnapshotStatus(current);
   const fallback =
