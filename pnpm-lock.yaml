@@ -512,6 +512,9 @@ importers:
       stream-json:
         specifier: 3.7.0
         version: 3.7.0
+      tldts:
+        specifier: 7.4.2
+        version: 7.4.2
       undici:
         specifier: 'catalog:'
         version: 8.12.4
@@ -13329,13 +13332,11 @@ snapshots:
 
   tinyrainbow@3.2.0: {}
 
-  tldts-core@7.4.2:
-    optional: true
+  tldts-core@7.4.2: {}
 
   tldts@7.4.2:
     dependencies:
       tldts-core: 7.4.2
-    optional: true
 
   to-regex-range@5.0.1:
     dependencies:
