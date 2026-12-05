@@ -1858,7 +1858,7 @@ const make = Effect.gen(function* () {
           if (!eligible && remote !== null && settings.worktreeOnMerge && thread.branch !== null) {
             const pullRequest = yield* gitManager.branchPullRequest(
               { cwd: worktreePath, branch: thread.branch },
-              { refresh: true, includeHeadRepository: true },
+              { refresh: true, retryFailure: trigger === "manual", includeHeadRepository: true },
             );
             eligible = storageCleanupPullRequestMerged(pullRequest, {
               branch: thread.branch,
@@ -1881,7 +1881,7 @@ const make = Effect.gen(function* () {
               if (parent.branch === null || parent.branch === thread.branch) continue;
               const pullRequest = yield* gitManager.branchPullRequest(
                 { cwd: worktreePath, branch: parent.branch },
-                { refresh: true, includeHeadRepository: true },
+                { refresh: true, retryFailure: trigger === "manual", includeHeadRepository: true },
               );
               const headSha = pullRequest?.headSha;
               if (
