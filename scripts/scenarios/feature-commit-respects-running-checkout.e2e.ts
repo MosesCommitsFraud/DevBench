@@ -3,22 +3,22 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Stream from "effect/Stream";
 
-import { T3_HOME } from "../e2e.config.ts";
+import { DEVBENCH_HOME } from "../e2e.config.ts";
 import { run } from "./shell.ts";
-import { rpcClient, runPromise, test, WEB } from "./t3.ts";
+import { rpcClient, runPromise, test, WEB } from "./bench.ts";
 
 test(
   "Committing on a new branch leaves a running thread's checkout alone",
   WEB,
-  async ({ t3, app, screen }) => {
-    const project = await t3.project("demo");
+  async ({ bench, app, screen }) => {
+    const project = await bench.project("demo");
     const git = (...args: string[]) => runPromise(run("git", args, { cwd: project }));
     await git("config", "user.name", "Scenario");
     await git("config", "user.email", "scenario@example.invalid");
 
     await runPromise(
       Effect.gen(function* () {
-        const client = yield* rpcClient(T3_HOME, app.baseUrl);
+        const client = yield* rpcClient(DEVBENCH_HOME, app.baseUrl);
         yield* client.subscribeServerConfig({}).pipe(
           Stream.filter((event) => {
             const providers =
@@ -37,18 +37,18 @@ test(
       }).pipe(Effect.scoped, Effect.timeout("30 seconds")),
     );
 
-    const idle = await t3.thread({
+    const idle = await bench.thread({
       project,
       title: "Commit here",
       messages: ["Start"],
     });
-    const running = await t3.thread({
+    const running = await bench.thread({
       project,
       title: "Waiting for input",
       messages: ["Ask me a question"],
       model: "question",
     });
-    await t3.open(running);
+    await bench.open(running);
     await screen.getByRole("button", "Stop generation").waitFor();
     await runPromise(
       Effect.flatMap(FileSystem.FileSystem, (fs) =>
@@ -56,7 +56,7 @@ test(
       ),
     );
 
-    await t3.open(idle);
+    await bench.open(idle);
     await screen.getByRole("button", "Git action options").tap();
     await screen.getByRole("menuitem", "Commit", { exact: true }).tap();
     await screen.getByPlaceholder("Leave empty to auto-generate").fill("Add local notes");

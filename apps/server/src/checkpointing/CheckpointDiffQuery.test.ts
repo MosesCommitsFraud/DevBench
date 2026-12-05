@@ -185,7 +185,7 @@ it.effect.each([false, true])(
         const [stoppedInput] = diffCheckpoints.mock.calls.at(-1)!;
         assert.deepEqual(
           { from: stoppedInput.fromCheckpointRef, to: stoppedInput.toCheckpointRef },
-          { from: "refs/t3/test/ordinal/1", to: "refs/t3/test/ordinal/2" },
+          { from: "refs/devbench/test/ordinal/1", to: "refs/devbench/test/ordinal/2" },
         );
         return;
       }
@@ -424,7 +424,7 @@ it.effect("adds a patch for each tracked repository that changed in the range", 
           scopeId: firstScopeId,
           runId: firstRunId,
           appRunOrdinal: 1,
-          ref: CheckpointRef.make("refs/t3/test/first"),
+          ref: CheckpointRef.make("refs/devbench/test/first"),
         },
         ...projection.checkpoints,
         ...sibling.checkpoints,
@@ -443,13 +443,13 @@ it.effect("adds a patch for each tracked repository that changed in the range", 
         name: "shared",
         repositoryPath: "/work/shared",
         relativePath: "../shared",
-        diff: "patch of /work/shared (refs/t3/test/shared/1..refs/t3/test/shared/2)",
+        diff: "patch of /work/shared (refs/devbench/test/shared/1..refs/devbench/test/shared/2)",
       },
       {
         name: "earlier",
         repositoryPath: "/work/earlier",
         relativePath: "../earlier",
-        diff: "patch of /work/earlier (refs/t3/test/earlier/0..refs/t3/test/earlier/1)",
+        diff: "patch of /work/earlier (refs/devbench/test/earlier/0..refs/devbench/test/earlier/1)",
       },
     ]);
     // The thread's own patch leaves the folder of the repository inside it alone.

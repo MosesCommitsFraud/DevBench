@@ -3500,7 +3500,7 @@ it.effect("GitVcsDriver names a core.worktree that moves the work tree out of th
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-stray-core-worktree-" });
+    const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "devbench-stray-core-worktree-" });
     const cwd = path.join(root, "repo");
     const linked = path.join(root, "linked");
     yield* fileSystem.makeDirectory(cwd);
