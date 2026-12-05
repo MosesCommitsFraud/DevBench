@@ -95,6 +95,8 @@ import * as PeerLinks from "./peer/PeerLinks.ts";
 import * as PeerMcpClient from "./peer/PeerMcpClient.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
 import * as McpSessionRegistry from "./mcp/McpSessionRegistry.ts";
+import * as AgentMcpServers from "./mcp/AgentMcpServers.ts";
+import * as McpServerIcons from "./mcp/McpServerIcons.ts";
 import * as PreviewAutomationBroker from "./mcp/PreviewAutomationBroker.ts";
 import * as DeviceService from "./device/DeviceService.ts";
 import * as MachineService from "./machine/MachineService.ts";
@@ -1094,6 +1096,8 @@ const layerMakeServer = Layer.unwrap(
 
     return layerServerApplication.pipe(
       Layer.provideMerge(layerRuntimeServices),
+      Layer.provideMerge(AgentMcpServers.layer),
+      Layer.provideMerge(McpServerIcons.layer),
       Layer.provideMerge(
         McpSessionRegistry.layer.pipe(
           Layer.provide(ServerEnvironment.layer.pipe(Layer.provide(ServerSecretStore.layer))),

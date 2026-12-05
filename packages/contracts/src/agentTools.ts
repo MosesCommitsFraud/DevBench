@@ -7,7 +7,7 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
-import { ProviderInstanceId } from "./providerInstance.ts";
+import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 
 /**
  * MCP servers and skill switches that DevBench applies to every provider session.
@@ -197,3 +197,68 @@ export class AgentToolsListError extends Schema.TaggedError<AgentToolsListError>
     cause: Schema.optional(Schema.Defect()),
   },
 ) {}
+
+// ── Servers agents configure themselves ─────────────────────────────
+
+/** Where an agent's own config names a server. */
+export const AgentMcpServerSource = Schema.Struct({
+  /** The agent, as the user knows it: "Claude", "Codex", "Cursor". */
+  agent: Schema.String,
+  /** The provider driver that runs that agent, for its icon. */
+  driver: ProviderDriverKind,
+  /** The config file, with the home folder written as `~`. */
+  file: Schema.String,
+  /** The folder of the one project the agent loads it in. */
+  project: Schema.optionalKey(Schema.String),
+  /** Switched off in that agent's config. */
+  disabled: Schema.optionalKey(Schema.Boolean),
+});
+export type AgentMcpServerSource = typeof AgentMcpServerSource.Type;
+
+/**
+ * A server an agent loads from its own config, as DevBench would save it. Written environment
+ * and header values stay behind: they are left empty and sensitive for the user to enter, while
+ * `${NAME}` references come along as they are.
+ */
+export const AgentMcpServer = Schema.Struct({
+  /** The agent's name for it, which DevBench may not accept as is. */
+  name: Schema.String,
+  /** Absent when DevBench can't run it: `sse` servers predate the HTTP transport it speaks. */
+  transport: Schema.optionalKey(McpServerTransport),
+  unsupported: Schema.optionalKey(Schema.Literal("sse")),
+  /** Variables and headers whose written values the user enters again. */
+  valuesToEnter: Schema.Array(Schema.String),
+  /** Settings DevBench keeps no place for, such as a working folder or timeouts. */
+  dropped: Schema.Array(Schema.String),
+  sources: Schema.Array(AgentMcpServerSource),
+  /** Its site's favicon as a small data URL. */
+  icon: Schema.optionalKey(Schema.String),
+});
+export type AgentMcpServer = typeof AgentMcpServer.Type;
+
+export const AgentMcpServers = Schema.Struct({ servers: Schema.Array(AgentMcpServer) });
+export type AgentMcpServers = typeof AgentMcpServers.Type;
+
+/** Each configured server's icon by name, for its rows in Settings and its tools in a transcript. */
+export const McpServerIcons = Schema.Struct({
+  icons: Schema.Record(McpServerName, Schema.String),
+});
+export type McpServerIcons = typeof McpServerIcons.Type;
+
+/** A name DevBench accepts for a server an agent named `name`, unused among `taken`. */
+export function suggestMcpServerName(name: string, taken: ReadonlySet<string>): string {
+  const base =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, "-")
+      .replace(/^[^a-z]+/, "")
+      .replace(/-+$/, "")
+      .slice(0, MCP_SERVER_NAME_MAX_CHARS) || "server";
+  const free = (candidate: string) =>
+    !taken.has(candidate) && !RESERVED_MCP_SERVER_NAMES.has(candidate);
+  if (free(base)) return base;
+  for (let suffix = 2; ; suffix += 1) {
+    const candidate = `${base.slice(0, MCP_SERVER_NAME_MAX_CHARS - String(suffix).length - 1)}-${suffix}`;
+    if (free(candidate)) return candidate;
+  }
+}
