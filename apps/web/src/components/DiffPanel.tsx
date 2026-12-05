@@ -237,8 +237,8 @@ function DiffFileHeaderSuffix({
           />
         </span>
       )}
-      {hasStat && (error || truncated) ? (
-        <DiffFileStatus error={error} retry={() => onRetry(filePath)} />
+      {hasStat ? (
+        <DiffFileStatus error={error} truncated={truncated} retry={() => onRetry(filePath)} />
       ) : null}
     </>
   );

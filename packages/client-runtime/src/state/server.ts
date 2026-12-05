@@ -22,8 +22,7 @@ import {
   type ServerSelfUpdateResult,
   resolveProviderInstanceEnabled,
   shouldRecommendDatabaseCompaction,
-  USAGE_CONTRACT_VERSION,
-  UsageSummary,
+  type UsageSummary,
   type WorkflowRunsSnapshot,
   WS_METHODS,
 } from "@devbench/contracts";
@@ -58,7 +57,6 @@ import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import { safeErrorLogAttributes } from "../errors/safeLog.ts";
 import * as Persistence from "../platform/persistence.ts";
 import { runCachePersistence } from "./cachePersistence.ts";
-import { persistQuery, type QueryPersistence } from "./queryPersistence.ts";
 import { workflowRunRefreshKey } from "../workflows.ts";
 import {
   currentSession,
@@ -987,29 +985,6 @@ export function recordFetchedWorkspaceSnapshot(
   );
 }
 
-const USAGE_STALE_TIME_MS = 2 * 60_000;
-const USAGE_IDLE_TTL_MS = 30 * 60_000;
-const USAGE_MAX_STALE_MS = 60_000;
-
-const baseUsageSummaryPersistence = persistQuery(UsageSummary);
-const isHourlyUsagePersistenceKey = (key: string) => key.includes('"resolution":"hour"');
-const usageSummaryPersistence: QueryPersistence<UsageSummary> = {
-  load: (environmentId, key) =>
-    isHourlyUsagePersistenceKey(key)
-      ? Effect.succeedNone
-      : baseUsageSummaryPersistence
-          .load(environmentId, key)
-          .pipe(
-            Effect.map(
-              Option.filter((summary) => summary.contractVersion === USAGE_CONTRACT_VERSION),
-            ),
-          ),
-  save: (environmentId, key, value) =>
-    isHourlyUsagePersistenceKey(key) || value.sources.some((source) => source.refreshing === true)
-      ? Effect.void
-      : baseUsageSummaryPersistence.save(environmentId, key, value),
-};
-
 export function createServerEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<
     EnvironmentRegistry.EnvironmentRegistry | Persistence.EnvironmentCacheStore | R,
@@ -1033,7 +1008,6 @@ export function createServerEnvironmentAtoms<R, E>(
 ) {
   const configScheduler = createAtomCommandScheduler();
   const updateScheduler = createAtomCommandScheduler();
-  const forcedFreshUsageEnvironments = new Set<EnvironmentId>();
   const configConcurrency = {
     mode: "serial" as const,
     key: ({ environmentId }: { readonly environmentId: string }) => environmentId,
@@ -1766,36 +1740,24 @@ export function createServerEnvironmentAtoms<R, E>(
         return Atom.make((get) => snapshot(get)?.definition?.revision);
       },
     }),
-    // A cold transcript scan is measured in seconds, so persist settled daily summaries
-    // locally and keep results warm across window switches and revisits. Automatic reads
-    // allow the server to reuse a recent superset scan; explicit Refresh forces a fresh scan.
+    // A cold transcript scan is measured in seconds, so keep the result around
+    // long enough that switching windows or re-rendering does not rescan. With
+    // nothing to show yet, the server's last scan answers first, then a plain
+    // read, then a read that waits for slow sources.
     usageSummary: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:usage-summary",
       tag: WS_METHODS.serverGetUsageSummary,
-      persistence: usageSummaryPersistence,
-      staleTimeMs: USAGE_STALE_TIME_MS,
-      idleTtlMs: USAGE_IDLE_TTL_MS,
+      staleTimeMs: 60_000,
       refreshTrigger: ({ environmentId }) => usageScanSettingsAtom(environmentId),
-      execute: Effect.fn("serverEnvironment.usageSummary")(function* (input, emit, previous) {
-        const { target } = yield* EnvironmentSupervisor.EnvironmentSupervisor;
-        const forced = forcedFreshUsageEnvironments.delete(target.environmentId);
-        const { maxStaleMs: requestedMaxStaleMs, ...baseInput } = input;
-        const readInput = forced
-          ? baseInput
-          : { ...baseInput, maxStaleMs: requestedMaxStaleMs ?? USAGE_MAX_STALE_MS };
-        const followUpInput = forced
-          ? { ...baseInput, awaitRefresh: true }
-          : {
-              ...baseInput,
-              awaitRefresh: true,
-              maxStaleMs: requestedMaxStaleMs ?? USAGE_MAX_STALE_MS,
-            };
+      execute: (input, emit, previous) => {
         const settled = (summary: UsageSummary) =>
           !summary.sources.some((source) => source.refreshing === true);
-        const read = request(WS_METHODS.serverGetUsageSummary, readInput).pipe(
+        const read = request(WS_METHODS.serverGetUsageSummary, input).pipe(
           Effect.filterOrElse(settled, (summary) =>
             emit(summary).pipe(
-              Effect.andThen(request(WS_METHODS.serverGetUsageSummary, followUpInput)),
+              Effect.andThen(
+                request(WS_METHODS.serverGetUsageSummary, { ...input, awaitRefresh: true }),
+              ),
               Effect.catch((error) =>
                 Effect.logWarning("Could not refresh slow usage sources.").pipe(
                   Effect.annotateLogs({ ...safeErrorLogAttributes(error) }),
@@ -1805,11 +1767,8 @@ export function createServerEnvironmentAtoms<R, E>(
             ),
           ),
         );
-        if (Option.isSome(previous) || forced) return yield* read;
-        return yield* request(WS_METHODS.serverGetUsageSummary, {
-          ...input,
-          provisional: true,
-        }).pipe(
+        if (Option.isSome(previous)) return read;
+        return request(WS_METHODS.serverGetUsageSummary, { ...input, provisional: true }).pipe(
           Effect.matchEffect({
             // The saved answer only speeds things up; without it the plain read still answers.
             onFailure: () => read,
@@ -1817,7 +1776,7 @@ export function createServerEnvironmentAtoms<R, E>(
               settled(saved) ? Effect.succeed(saved) : emit(saved).pipe(Effect.andThen(read)),
           }),
         );
-      }),
+      },
     }),
     resourceMonitor: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:resource-monitor",
@@ -2101,9 +2060,6 @@ export function createServerEnvironmentAtoms<R, E>(
     refreshUsageRates: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:refresh-usage-rates",
       tag: WS_METHODS.serverRefreshUsageRates,
-      onStart: ({ environmentId }) => {
-        forcedFreshUsageEnvironments.add(environmentId);
-      },
       concurrency: {
         mode: "singleFlight",
         key: ({ environmentId }) => environmentId,
