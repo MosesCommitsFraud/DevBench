@@ -227,7 +227,10 @@ function wrapPosixCommand(command: string, sentinel: string): string {
     chunk += encoded;
     chunkBytes += bytes;
   }
-  lines.push(`${prefix}'${chunk}'`, `${evaluate('"$__devbench_command"')}; unset __devbench_command`);
+  lines.push(
+    `${prefix}'${chunk}'`,
+    `${evaluate('"$__devbench_command"')}; unset __devbench_command`,
+  );
   // The leading space gives every line the history suppression a short command gets.
   return lines.join("\r ");
 }
@@ -569,14 +572,17 @@ export const make = Effect.gen(function* () {
     });
     const { completionShell, commandLine } = yield* Effect.gen(function* () {
       const shell = yield* terminalManager
-        .open({
-          threadId: input.threadId,
-          terminalId,
-          stopOnSettle: script.stopOnSettle ?? false,
-          cwd,
-          worktreePath: input.worktreePath,
-          env: { ...env, NO_COLOR: "1", FORCE_COLOR: "0" },
-        })
+        .open(
+          {
+            threadId: input.threadId,
+            terminalId,
+            stopOnSettle: script.stopOnSettle ?? false,
+            cwd,
+            worktreePath: input.worktreePath,
+            env: { ...env, NO_COLOR: "1", FORCE_COLOR: "0" },
+          },
+          { closeOnInterrupt: true },
+        )
         .pipe(
           Effect.andThen(() =>
             terminalManager
