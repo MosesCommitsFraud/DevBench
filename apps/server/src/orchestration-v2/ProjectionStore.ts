@@ -113,8 +113,10 @@ import {
 import { readableSearchText } from "./messageSearchIndex.ts";
 import {
   isFoldableWorkItem,
+  isThreadHistoryHumanUserMessage,
   isThreadHistoryUserTurn,
   isConversationHistoryItem,
+  OLDER_THREAD_HISTORY_PAGE_POLICY,
   THREAD_HISTORY_MAX_RAW_TURNS,
   missingInterruptRequests,
   DEFERRED_WORK_ITEM_TYPES,
@@ -124,6 +126,7 @@ import {
   selectDeferredWorkPage,
   encodeThreadHistoryCursor,
   olderHistoryPagePolicy,
+  projectedRowEncodedBytes,
   selectHistoryPageFromCursor,
   selectRecentTimelineWindow,
   THREAD_HISTORY_PAGE_POLICY,
@@ -7679,8 +7682,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       readonly canonicalPosition: number;
     };
 
-    /** True when a visible user turn starts before the ordinal. Reads the nearest user messages. */
-    const olderUserTurn = (local: LocalTimeline, ordinal: number) =>
+    /**
+     * True when a visible human user message sits before the ordinal, or with `turnStartsOnly`
+     * a visible user turn. Reads the nearest user messages.
+     */
+    const olderUserMessage = (local: LocalTimeline, ordinal: number, turnStartsOnly: boolean) =>
       sql<{
         run_id: string | null;
         node_id: string | null;
@@ -7692,7 +7698,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           INDEXED BY orchestration_v2_projection_turn_items_user_message_idx
         WHERE item.thread_id = ${local.records.thread.id} AND item.type = 'user_message'
           AND item.ordinal < ${ordinal}
-          AND json_extract(item.payload_json, '$.inputIntent') IN ('turn_start', 'queued_turn')
+          ${turnStartsOnly ? sql`AND json_extract(item.payload_json, '$.inputIntent') IN ('turn_start', 'queued_turn')` : sql``}
           AND json_extract(item.payload_json, '$.createdBy') = 'user'
         ORDER BY item.ordinal DESC, item.turn_item_id DESC
         LIMIT ${local.hidden.length + 1}`.pipe(
@@ -7707,6 +7713,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           ),
         ),
       );
+    const olderUserTurn = (local: LocalTimeline, ordinal: number) =>
+      olderUserMessage(local, ordinal, true);
 
     /**
      * A notification starts a turn only as its run's first input. For each run whose first input
@@ -7825,6 +7833,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           return {
             indexed,
             selection: yield* select(indexed),
+            prefix: undefined as ThreadHistoryPrefix | undefined,
             olderUserTurn: olderUserTurn(local, lower),
             interruptRequests,
           };
@@ -7890,15 +7899,21 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           const end = indexed.findIndex(isCursorRow);
           if (end < 0) return null;
           const older = lower === null ? Effect.succeed(false) : olderUserTurn(local, lower);
+          const beforeEnd = indexed.slice(0, end);
+          const hasWindowUserTurn = beforeEnd.some((row) => isThreadHistoryUserTurn(row.item));
+          const prefixUserTurn = lower === null || hasWindowUserTurn ? false : yield* older;
+          const hasWindowHumanMessage =
+            hasWindowUserTurn || beforeEnd.some((row) => isThreadHistoryHumanUserMessage(row.item));
+          const prefixHumanMessage =
+            lower === null || prefixUserTurn || hasWindowHumanMessage
+              ? false
+              : yield* olderUserMessage(local, lower, false);
           const prefix: ThreadHistoryPrefix | undefined =
             lower === null
               ? undefined
               : {
-                  hasUserTurn: indexed
-                    .slice(0, end)
-                    .some((row) => isThreadHistoryUserTurn(row.item))
-                    ? false
-                    : yield* older,
+                  hasUserTurn: prefixUserTurn,
+                  hasHumanUserMessage: prefixHumanMessage,
                   startedRuns: yield* runsStartedBefore(local, lower, indexed),
                 };
           const selection = yield* select(indexed, prefix);
@@ -7912,7 +7927,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               oldest !== selection.historyItems[0] &&
               oldest.item.ordinal >= trusted)
           ) {
-            return { indexed, selection, olderUserTurn: older, interruptRequests };
+            return { indexed, selection, prefix, olderUserTurn: older, interruptRequests };
           }
           step *= 2;
           trusted = trusted === null ? null : yield* rowsBelow(trusted, step);
@@ -8075,14 +8090,21 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               return {
                 indexed,
                 selection,
+                prefix: undefined as ThreadHistoryPrefix | undefined,
                 olderUserTurn: Effect.succeed(false),
                 interruptRequests: Effect.succeed(indexed),
               };
             });
-            const { indexed, selection, olderUserTurn, interruptRequests } =
-              window ?? (yield* whole);
+            const {
+              indexed,
+              selection,
+              prefix: windowPrefix,
+              olderUserTurn,
+              interruptRequests,
+            } = window ?? (yield* whole);
             const { page } = selection;
-            const policy = workMode === "work" ? THREAD_HISTORY_PAGE_POLICY : selection.policy;
+            const policy =
+              workMode === "work" ? OLDER_THREAD_HISTORY_PAGE_POLICY : selection.policy;
             const end = (page.items.at(-1)?.canonicalPosition ?? -1) + 1;
             const hasUserTurns =
               conversationOnly === true &&
@@ -8133,12 +8155,92 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 }),
               );
             });
-            const items = yield* materialize(
-              hasUserTurns
-                ? page.items.filter((row) => isConversationHistoryItem(row.item))
-                : page.items,
-            );
-            const bounded = selectRecentTimelineWindow({ items, snapshotSequence, policy });
+            const candidates = hasUserTurns
+              ? page.items.filter((row) => isConversationHistoryItem(row.item))
+              : page.items;
+            const projectedBytes = new WeakMap<OrchestrationV2ProjectedTurnItem, number>();
+            // Decodes only the newest rows that fit the byte budget, sized by their stored
+            // payloads, so a page of large rows does not decode rows it then drops.
+            const materializeBounded = Effect.gen(function* () {
+              if (candidates.length === 0) return [];
+              const sources = yield* encodeTimelineSources(
+                candidates
+                  .filter((row) => !row.synthetic)
+                  .map((row) => ({ threadId: row.sourceThreadId, id: row.sourceItemId })),
+              );
+              const sizes = yield* sql<{ thread_id: string; turn_item_id: string; bytes: number }>`
+                SELECT item.thread_id, item.turn_item_id, octet_length(item.payload_json) AS bytes
+                FROM json_each(${sources}) AS wanted
+                CROSS JOIN orchestration_v2_projection_turn_items AS item
+                  ON item.turn_item_id = json_extract(wanted.value, '$.id')
+                  AND item.thread_id = json_extract(wanted.value, '$.threadId')`;
+              const rawSizes = new Map(
+                sizes.map((row) => [`${row.thread_id}:${row.turn_item_id}`, row.bytes]),
+              );
+              const loaded: OrchestrationV2ProjectedTurnItem[] = [];
+              let wireBytes = 0;
+              let exhaustedBudget = false;
+              let end = candidates.length;
+              while (end > 0 && !exhaustedBudget) {
+                const remainingBytes = policy.maxEncodedBytes - wireBytes;
+                let start = end;
+                let rawBytes = 0;
+                while (start > 0) {
+                  const row = candidates[start - 1]!;
+                  const bytes = rawSizes.get(`${row.sourceThreadId}:${row.sourceItemId}`) ?? 0;
+                  if (start < end && rawBytes + bytes > remainingBytes) break;
+                  rawBytes += bytes;
+                  start -= 1;
+                }
+                const batch = yield* materialize(candidates.slice(start, end));
+                for (const row of batch.reverse()) {
+                  const bytes = projectedRowEncodedBytes(row);
+                  projectedBytes.set(row, bytes);
+                  wireBytes += bytes;
+                  // Keep the first excluded row so the selector knows to emit a continuation.
+                  exhaustedBudget = loaded.length > 0 && wireBytes > policy.maxEncodedBytes;
+                  loaded.push(row);
+                  if (exhaustedBudget) break;
+                }
+                end = start;
+              }
+              return loaded.reverse();
+            });
+            const items = yield* materializeBounded;
+            // Rows before the page still count for its turns and its earlier user message.
+            const beforeStart = items[0]?.position ?? page.items[0]?.canonicalPosition;
+            const beforePage =
+              beforeStart === undefined
+                ? []
+                : indexed.filter((row) => row.canonicalPosition < beforeStart);
+            const startedRuns = new Set<string>(windowPrefix?.startedRuns);
+            for (const row of beforePage) {
+              if (
+                row.item.runId != null &&
+                (row.item.type === "user_message" || row.item.type === "notification")
+              ) {
+                startedRuns.add(row.item.runId);
+              }
+            }
+            const boundedPrefix: ThreadHistoryPrefix | undefined =
+              workMode === "work"
+                ? undefined
+                : {
+                    hasUserTurn:
+                      windowPrefix?.hasUserTurn === true ||
+                      beforePage.some((row) => isThreadHistoryUserTurn(row.item)),
+                    hasHumanUserMessage:
+                      windowPrefix?.hasHumanUserMessage === true ||
+                      beforePage.some((row) => isThreadHistoryHumanUserMessage(row.item)),
+                    startedRuns,
+                  };
+            const bounded = selectRecentTimelineWindow({
+              items,
+              snapshotSequence,
+              policy,
+              prefix: boundedPrefix,
+              rowEncodedBytes: (row) => projectedBytes.get(row) ?? projectedRowEncodedBytes(row),
+            });
             const requests =
               workMode === "work"
                 ? []
@@ -8170,11 +8272,19 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               AND subagent_id IN (SELECT value FROM json_each(${encodeIdList(subagentIds)}))
             ORDER BY COALESCE(started_at, ''), subagent_id ASC
           `.pipe(Effect.flatMap(decodeRows(decodeSubagentPayload, threadId)));
+            const hasMoreHistory = bounded.hasMoreHistory || page.hasMoreHistory;
+            const hasEarlierUserMessage =
+              workMode === "work" || !hasMoreHistory
+                ? undefined
+                : bounded.hasMoreHistory
+                  ? bounded.hasEarlierUserMessage
+                  : page.hasEarlierUserMessage;
             return {
               snapshotSequence,
               items: rows,
               nextCursor: bounded.hasMoreHistory ? bounded.nextCursor : page.nextCursor,
-              hasMoreHistory: bounded.hasMoreHistory || page.hasMoreHistory,
+              hasMoreHistory,
+              ...(hasEarlierUserMessage === true ? { hasEarlierUserMessage: true as const } : {}),
               ...(subagents.length === 0 ? {} : { subagents }),
             };
           }),
