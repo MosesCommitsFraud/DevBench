@@ -1,3 +1,12 @@
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as PeerLinks from "../peer/PeerLinks.ts";
+import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as WorkflowAgentThreads from "../workflows/WorkflowAgentThreads.ts";
+import { WorkflowAgents } from "../workflows/WorkflowAgents.ts";
+import { WorkflowForge, unavailable as unavailableForge } from "../workflows/WorkflowForge.ts";
+import * as ThreadIssueService from "./ThreadIssueService.ts";
+import * as ThreadLaunchService from "./ThreadLaunchService.ts";
 import { PullRequestProviderError } from "@devbench/source-control-core/server/PullRequestProvider";
 import { PullRequestUnavailableError, SourceControlProviderKind } from "@devbench/contracts";
 import { limitRecoveryCommand } from "./UsageLimitRecoveryWorker.ts";
@@ -37,6 +46,7 @@ import {
   ProviderSessionId,
   ProviderThreadId,
   ProviderTurnId,
+  RunAttemptId,
   RunId,
   ScheduledTaskId,
   ThreadId,
@@ -15022,3 +15032,182 @@ it.layer(layerQueueResumeDisabledInstanceTest)(
     );
   },
 );
+
+const layerWorkflowAgentThreads = WorkflowAgentThreads.layer.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
+      Layer.mock(ThreadIssueService.ThreadIssueService)({}),
+      Layer.mock(PeerLinks.PeerLinks)({}),
+      Layer.mock(PeerMcpClient.PeerMcpClient)({}),
+      Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+      Layer.mock(ServerEnvironment.ServerEnvironment)({
+        getEnvironmentId: Effect.succeed(EnvironmentId.make("workflow-agents")),
+      }),
+      Layer.succeed(WorkflowForge, unavailableForge),
+      NodeCrypto.layer,
+      ServerSettings.layerTest(),
+    ),
+  ),
+);
+
+it.layer(layerSharedApplicationDataPlaneTest)("workflow agent replies", (it) => {
+  it.effect("collects a step's reply without reading the rest of its thread", () =>
+    Effect.gen(function* () {
+      const projects = yield* ProjectService.ProjectService;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const sql = yield* SqlClient.SqlClient;
+      const projectId = ProjectId.make("workflow-reply");
+      const threadId = ThreadId.make("workflow-reply");
+      yield* projects.create({
+        commandId: CommandId.make(`${threadId}:project`),
+        projectId,
+        title: "Workflow reply",
+        workspaceRoot: "/tmp/workflow-reply",
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make(`${threadId}:thread`),
+        threadId,
+        projectId,
+        title: "Workflow reply",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+      });
+      const now = yield* DateTime.now;
+      const providerThreadId = ProviderThreadId.make(`${threadId}:provider-thread`);
+      const earlier = RunId.make(`${threadId}:run:1`);
+      const step = RunId.make(`${threadId}:run:2`);
+      const attemptId = RunAttemptId.make(`${step}:attempt`);
+      const nodeId = NodeId.make(`${step}:node`);
+      const messageId = MessageId.make(`${step}:reply`);
+      const run: OrchestrationV2Run = {
+        id: step,
+        threadId,
+        ordinal: 2,
+        providerInstanceId: modelSelection.instanceId,
+        modelSelection,
+        providerThreadId,
+        userMessageId: MessageId.make(`${step}:prompt`),
+        rootNodeId: nodeId,
+        activeAttemptId: attemptId,
+        status: "completed",
+        requestedAt: now,
+        startedAt: now,
+        completedAt: now,
+        checkpointId: null,
+        contextHandoffId: null,
+      };
+      yield* eventSink.write({
+        events: [
+          {
+            id: EventId.make(`${step}:run`),
+            type: "run.updated",
+            threadId,
+            runId: step,
+            occurredAt: now,
+            payload: run,
+          },
+          {
+            id: EventId.make(`${step}:message`),
+            type: "message.updated",
+            threadId,
+            runId: step,
+            occurredAt: now,
+            payload: {
+              id: messageId,
+              threadId,
+              runId: step,
+              nodeId,
+              role: "assistant",
+              text: "This step's reply.",
+              attachments: [],
+              streaming: false,
+              createdBy: "agent",
+              creationSource: "provider",
+              createdAt: now,
+              updatedAt: now,
+            },
+          },
+          {
+            id: EventId.make(`${step}:item`),
+            type: "turn-item.updated",
+            threadId,
+            runId: step,
+            occurredAt: now,
+            payload: {
+              id: TurnItemId.make(`${step}:item`),
+              threadId,
+              runId: step,
+              nodeId,
+              providerThreadId,
+              providerTurnId: null,
+              nativeItemRef: null,
+              parentItemId: null,
+              ordinal: 200,
+              status: "completed",
+              title: null,
+              startedAt: now,
+              completedAt: now,
+              updatedAt: now,
+              type: "assistant_message",
+              messageId,
+              text: "This step's reply.",
+              streaming: false,
+            },
+          },
+          {
+            id: EventId.make(`${step}:provider-turn`),
+            type: "provider-turn.updated",
+            threadId,
+            runId: step,
+            occurredAt: now,
+            payload: {
+              id: ProviderTurnId.make(`${step}:provider-turn`),
+              providerThreadId,
+              nodeId,
+              runAttemptId: attemptId,
+              nativeTurnRef: null,
+              ordinal: 2,
+              status: "completed",
+              startedAt: now,
+              completedAt: now,
+              model: "gpt-5.4-mini",
+            },
+          },
+        ],
+      });
+      // Earlier history the reply never needs, unreadable so that reading it fails the step.
+      const at = DateTime.formatIso(now);
+      yield* sql`INSERT INTO orchestration_v2_projection_messages
+        (message_id, thread_id, run_id, node_id, role, streaming, created_at, updated_at, payload_json)
+        VALUES ('obsolete-reply', ${threadId}, ${earlier}, NULL, 'assistant', 0, ${at}, ${at}, '{"obsolete":true}')`;
+      yield* sql`INSERT INTO orchestration_v2_projection_turn_items
+        (turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+          type, status, ordinal, updated_at, payload_json)
+        VALUES ('obsolete-item', ${threadId}, ${earlier}, NULL, NULL, NULL,
+          'assistant_message', 'completed', 101, ${at}, '{"obsolete":true}')`;
+      yield* sql`INSERT INTO orchestration_v2_projection_provider_turns
+        (provider_turn_id, thread_id, provider_thread_id, node_id, run_attempt_id, ordinal, status, payload_json)
+        VALUES ('obsolete-turn', ${threadId}, ${providerThreadId}, 'obsolete-node', ${`${earlier}:attempt`}, 3,
+          'completed', '{"obsolete":true}')`;
+
+      const result = yield* Effect.gen(function* () {
+        const agents = yield* WorkflowAgents;
+        return yield* agents.result({ threadId, turnId: step });
+      }).pipe(Effect.provide(layerWorkflowAgentThreads));
+      assert.deepEqual(result, {
+        ending: "completed",
+        detail: "",
+        reply:
+          "Requested model gpt-5.4; the provider reported running gpt-5.4-mini.\n\nThis step's reply.",
+      });
+    }),
+  );
+});

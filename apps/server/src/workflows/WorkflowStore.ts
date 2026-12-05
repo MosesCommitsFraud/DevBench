@@ -135,6 +135,40 @@ interface ReferenceRow {
 // Rows keep JSON as text. Everything stored was a JSON value when it was written.
 export const jsonText = (value: Schema.Json): string => JSON.stringify(value);
 export const jsonValue = (text: string): Schema.Json => JSON.parse(text) as Schema.Json;
+
+// A list shows a run's result as one line, so a larger one is sent as that line alone.
+const LISTED_RESULT_BYTES = 2_000;
+const LISTED_LINE_KEPT = 300;
+const listedLine = (text: string, kept = LISTED_LINE_KEPT) => {
+  const line = text
+    .trim()
+    .split(/\r\n|\r|\n/, 1)[0]!
+    .trim();
+  if (line.length <= kept) return line;
+  // One short of `kept`, so the ellipsis keeps it within.
+  const end = splitsSurrogatePair(line, kept - 1) ? kept - 2 : kept - 1;
+  return `${line.slice(0, end)}…`;
+};
+const shortenResult = (result: Schema.Json): Schema.Json => {
+  if (typeof result === "string") return listedLine(result);
+  if (Array.isArray(result)) return listedLine(jsonText(result));
+  if (result === null || typeof result !== "object") return result;
+  const first = Object.entries(result)[0];
+  if (first === undefined) return result;
+  const [label, value] = first;
+  const text = typeof value === "string" ? value : jsonText(value);
+  // A list reads it as `label: value`; a label too long for that line is sent as the line alone.
+  const room = LISTED_LINE_KEPT - label.length - 2;
+  return /[\r\n]/.test(label) || room <= 0
+    ? listedLine(`${label}: ${text}`)
+    : { [label]: listedLine(text, room) };
+};
+
+const resultPreviewJson = (json: string | null) =>
+  json === null || Buffer.byteLength(json) <= LISTED_RESULT_BYTES
+    ? null
+    : jsonText(shortenResult(jsonValue(json)));
+
 /** A `subject_json` as this store wrote it. */
 export const subjectOf = (text: string) => JSON.parse(text) as WorkflowRunSubject;
 
@@ -169,6 +203,8 @@ const stepResultCut = (text: string) => {
   const end = splitsSurrogatePair(text, STEP_RESULT_KEPT) ? STEP_RESULT_KEPT - 1 : STEP_RESULT_KEPT;
   return `${text.slice(0, end)}…`;
 };
+/** The most runs waiting on a person the whole list holds, newest first. */
+export const WAITING_LISTED = 500;
 const DETAIL_KEPT = 2_000;
 export const detailCut = (text: string) =>
   text.length <= DETAIL_KEPT
@@ -385,12 +421,22 @@ export class WorkflowStore extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<WaitRow>>;
     readonly waitsPastDeadline: Effect.Effect<ReadonlyArray<WaitRow>>;
     readonly requests: Effect.Effect<ReadonlyArray<WaitRow>>;
+    /** The open questions of these runs. */
+    readonly requestsOf: (runIds: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<WaitRow>>;
+    /** Those of these runs that wait on a person: paused or with a question open. */
+    readonly waitingAmong: (
+      runIds: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyArray<RunSummaryRow>>;
+    /** How many runs wait on a person, paused or with a question open, and how many questions. */
+    readonly waitingOnPerson: Effect.Effect<{ readonly runs: number; readonly questions: number }>;
     /** Open waits the engine ends by looking at something. */
     readonly watches: Effect.Effect<ReadonlyArray<WaitRow>>;
-    /** The thread of the run's latest agent step, if it has had one. */
-    readonly latestThread: (
-      runId: string,
-    ) => Effect.Effect<{ readonly threadId: string; readonly environmentId: string | null } | null>;
+    /** The thread of each run's latest agent step, for the runs that have had one. */
+    readonly latestThreads: (
+      runIds: ReadonlyArray<string>,
+    ) => Effect.Effect<
+      ReadonlyMap<string, { readonly threadId: string; readonly environmentId: string | null }>
+    >;
     readonly counts: Effect.Effect<WorkflowCounts>;
     /** Each run's progress, by run, for the runs a list holds. One query for all of them. */
     readonly progress: (
@@ -437,6 +483,7 @@ export class WorkflowStore extends Context.Service<
     readonly runByKey: (workflow: string, key: string) => Effect.Effect<RunRow | undefined>;
     readonly runs: (
       status: WorkflowRunStatus | undefined,
+      result?: "preview",
     ) => Effect.Effect<ReadonlyArray<RunSummaryRow>>;
     /** Runs by what they are a run of and what they were started as, newest first. */
     readonly runsWhere: (filter: {
@@ -516,7 +563,38 @@ export const make = Effect.gen(function* () {
   const write = <A, E>(runId: string, effect: Effect.Effect<A, E>) =>
     effect.pipe(Effect.orDie, Effect.andThen(PubSub.publish(changes, runId)), Effect.asVoid);
   const waitColumns = sql`run_id, name, token, schema_json, request_json, watch_json, deadline, opened_at, woke_json`;
-  const summaryColumns = sql`run_id, workflow, idempotency_key, version, engine_tag, title, status, detail, result_json, parent_run_id, parent_wait, pauses, held, tags_json, subject_json, started_at, updated_at, ended_at`;
+  const runColumns = sql`run_id, workflow, idempotency_key, version, engine_tag, title, status, detail, parent_run_id, parent_wait, pauses, held, tags_json, subject_json, started_at, updated_at, ended_at`;
+  const summaryColumns = sql`${runColumns}, result_json`;
+  const previewColumns = sql`${runColumns}, COALESCE(
+    (SELECT preview_json FROM workflow_run_result_previews WHERE run_id = workflow_runs.run_id),
+    result_json
+  ) AS result_json`;
+  // Fill in previews for older results as they are listed, so upgrading never scans the history.
+  const cacheResultPreviews = Effect.fn("WorkflowStore.cacheResultPreviews")(function* (
+    rows: ReadonlyArray<RunSummaryRow>,
+  ) {
+    const missing: Array<[runId: string, preview: string]> = [];
+    const listed = rows.map((row) => {
+      const preview = resultPreviewJson(row.result_json);
+      if (preview === null) return row;
+      missing.push([row.run_id, preview]);
+      return { ...row, result_json: preview };
+    });
+    if (missing.length > 0) {
+      yield* sql`
+        INSERT INTO workflow_run_result_previews (run_id, preview_json)
+        SELECT run.run_id, entry.value ->> 1
+        FROM json_each(${jsonText(missing)}) AS entry
+        JOIN workflow_runs AS run ON run.run_id = entry.value ->> 0
+        WHERE run.ended_at IS NOT NULL
+        ON CONFLICT (run_id) DO NOTHING
+      `.pipe(Effect.orDie);
+    }
+    return listed;
+  });
+  const openQuestionRuns = sql`
+    SELECT run_id FROM workflow_waits WHERE request_json IS NOT NULL AND signalled_at IS NULL
+  `;
 
   /**
    * A run's subject is also among what it touched: when a touch learns that thing's title or web
@@ -897,6 +975,13 @@ export const make = Effect.gen(function* () {
               RETURNING name, request_json, opened_at
             `;
             if (rows.length > 0) {
+              const preview = resultPreviewJson(resultJson);
+              if (preview !== null) {
+                yield* sql`
+                  INSERT INTO workflow_run_result_previews (run_id, preview_json)
+                  VALUES (${runId}, ${preview})
+                `;
+              }
               yield* sql`DELETE FROM workflow_pool_places WHERE run_id = ${runId}`;
             }
             return { ended: rows.length > 0, closed };
@@ -949,6 +1034,7 @@ export const make = Effect.gen(function* () {
         `,
       );
     }),
+    // Progress is cached by watchers. Once a step write commits, its notification must go out.
     stepStarted: Effect.fn("WorkflowStore.stepStarted")(function* (runId, name, kind) {
       const at = yield* now;
       const rows = yield* sql<{ attempts: number | bigint }>`
@@ -958,8 +1044,11 @@ export const make = Effect.gen(function* () {
         SET status = 'running', attempts = attempts + 1, detail = NULL, ended_at = NULL,
             started_at = excluded.started_at
         RETURNING attempts
-      `.pipe(Effect.orDie);
-      yield* PubSub.publish(changes, runId);
+      `.pipe(
+        Effect.orDie,
+        Effect.tap(() => PubSub.publish(changes, runId)),
+        Effect.uninterruptible,
+      );
       return Number(rows[0]?.attempts ?? 1);
     }),
     stepEnded: Effect.fn("WorkflowStore.stepEnded")(function* (runId, name, status, detail) {
@@ -983,7 +1072,7 @@ export const make = Effect.gen(function* () {
               : Effect.void,
           ),
         ),
-      );
+      ).pipe(Effect.uninterruptible);
     }),
     waitOpened: Effect.fn("WorkflowStore.waitOpened")(function* (wait) {
       const at = yield* now;
@@ -1240,7 +1329,7 @@ export const make = Effect.gen(function* () {
             turn.turnId ?? null,
           ]),
         );
-        const closed = yield* sql
+        yield* sql
           .withTransaction(
             Effect.gen(function* () {
               const rows = yield* sql`
@@ -1271,8 +1360,11 @@ export const make = Effect.gen(function* () {
               return rows.length;
             }),
           )
-          .pipe(Effect.orDie);
-        if (closed > 0) yield* PubSub.publish(changes, runId);
+          .pipe(
+            Effect.orDie,
+            Effect.tap((closed) => (closed > 0 ? PubSub.publish(changes, runId) : Effect.void)),
+            Effect.uninterruptible,
+          );
       },
     ),
     cancelStopReady: Effect.fn("WorkflowStore.cancelStopReady")(function* (runId) {
@@ -1372,16 +1464,27 @@ export const make = Effect.gen(function* () {
         WHERE deadline IS NOT NULL AND deadline <= ${at} AND signalled_at IS NULL
       `.pipe(Effect.orDie),
     ),
-    latestThread: Effect.fn("WorkflowStore.latestThread")(function* (runId) {
-      const rows = yield* sql<{ thread_id: string; environment_id: string | null }>`
-        SELECT thread_id, environment_id FROM workflow_steps
-        WHERE run_id = ${runId} AND thread_id IS NOT NULL
-        ORDER BY started_at DESC, rowid DESC LIMIT 1
+    latestThreads: Effect.fn("WorkflowStore.latestThreads")(function* (runIds) {
+      if (runIds.length === 0) return new Map();
+      const rows = yield* sql<{
+        run_id: string;
+        thread_id: string;
+        environment_id: string | null;
+      }>`
+        SELECT wanted.value AS run_id, step.thread_id, step.environment_id
+        FROM json_each(${jsonText([...new Set(runIds)])}) AS wanted
+        JOIN workflow_steps AS step ON step.rowid = (
+          SELECT rowid FROM workflow_steps
+          WHERE run_id = wanted.value AND thread_id IS NOT NULL
+          ORDER BY started_at DESC, rowid DESC LIMIT 1
+        )
       `.pipe(Effect.orDie);
-      const row = rows[0];
-      return row === undefined
-        ? null
-        : { threadId: row.thread_id, environmentId: row.environment_id };
+      return new Map(
+        rows.map((row) => [
+          row.run_id,
+          { threadId: row.thread_id, environmentId: row.environment_id },
+        ]),
+      );
     }),
     progress: Effect.fn("WorkflowStore.progress")(function* (runIds) {
       if (runIds.length === 0) return new Map<string, WorkflowRunProgress>();
@@ -1457,8 +1560,40 @@ export const make = Effect.gen(function* () {
     }),
     requests: sql<WaitRow>`
       SELECT ${waitColumns} FROM workflow_waits
-      WHERE request_json IS NOT NULL AND signalled_at IS NULL ORDER BY opened_at
+      WHERE request_json IS NOT NULL AND signalled_at IS NULL ORDER BY opened_at, run_id, name
     `.pipe(Effect.orDie),
+    requestsOf: Effect.fn("WorkflowStore.requestsOf")(function* (runIds) {
+      if (runIds.length === 0) return [];
+      return yield* sql<WaitRow>`
+        SELECT ${waitColumns} FROM workflow_waits
+        WHERE run_id IN (SELECT value FROM json_each(${jsonText([...new Set(runIds)])}))
+          AND request_json IS NOT NULL AND signalled_at IS NULL
+        ORDER BY opened_at, run_id, name
+      `.pipe(Effect.orDie);
+    }),
+    waitingAmong: Effect.fn("WorkflowStore.waitingAmong")(function* (runIds) {
+      if (runIds.length === 0) return [];
+      return yield* sql<RunSummaryRow>`
+        SELECT ${previewColumns} FROM workflow_runs
+        WHERE run_id IN (SELECT value FROM json_each(${jsonText([...new Set(runIds)])}))
+          AND (status = 'paused' OR run_id IN (${openQuestionRuns}))
+        ORDER BY started_at DESC, rowid DESC
+      `.pipe(Effect.orDie, Effect.flatMap(cacheResultPreviews));
+    }),
+    waitingOnPerson: sql<{ runs: number; questions: number }>`
+      SELECT
+        (SELECT COUNT(*) FROM workflow_runs
+          WHERE status = 'paused' OR run_id IN (${openQuestionRuns})) AS runs,
+        (SELECT COUNT(*) FROM workflow_waits
+          WHERE request_json IS NOT NULL AND signalled_at IS NULL) AS questions
+    `.pipe(
+      Effect.orDie,
+      Effect.map((rows) => ({
+        runs: Number(rows[0]?.runs ?? 0),
+        questions: Number(rows[0]?.questions ?? 0),
+      })),
+      Effect.withSpan("WorkflowStore.waitingOnPerson"),
+    ),
     watches: sql<WaitRow>`
       SELECT ${waitColumns} FROM workflow_waits
       WHERE watch_json IS NOT NULL AND signalled_at IS NULL ORDER BY opened_at
@@ -1570,44 +1705,55 @@ export const make = Effect.gen(function* () {
               )`,
             ]),
       ]);
+      // SQLite picks workflow_runs_status_started, which reads every run of the status to get at
+      // its tags; this index holds the tags itself, so only tagged runs are read.
+      const index =
+        filter.status !== undefined &&
+        filter.tag !== undefined &&
+        filter.workflow === undefined &&
+        filter.subject === undefined
+          ? sql`INDEXED BY workflow_runs_status_tags`
+          : sql``;
       return yield* sql<RunSummaryRow>`
-        SELECT ${summaryColumns} FROM workflow_runs r
+        SELECT ${summaryColumns} FROM workflow_runs r ${index}
         WHERE ${where}
         ORDER BY started_at DESC, rowid DESC LIMIT 500
       `.pipe(Effect.orDie);
     }),
-    runs: Effect.fn("WorkflowStore.runs")(function* (status) {
-      return yield* (
+    runs: Effect.fn("WorkflowStore.runs")(function* (status, result) {
+      const columns = result === "preview" ? previewColumns : summaryColumns;
+      const rows = yield* (
         status === undefined
           ? // Skipped runs are counted apart, so a trigger that skips most of what it brings does
-            // not push the runs that did something out of the list. A paused run or one with a
-            // question open is listed however old, since what waits on a person is built from it.
+            // not push the runs that did something out of the list. Runs waiting on a person are
+            // listed however old, up to their own limit, since a busy server has thousands.
             // rowid breaks ties: of a burst of runs sharing one started_at, the newest are kept.
             sql<RunSummaryRow>`
               SELECT ${summaryColumns} FROM (
-                SELECT ${summaryColumns} FROM workflow_runs
+                SELECT ${columns} FROM workflow_runs
                 WHERE NOT (status = 'skipped' AND parent_run_id IS NULL)
                 ORDER BY started_at DESC, rowid DESC LIMIT 500
               )
               UNION ALL
               SELECT ${summaryColumns} FROM (
-                SELECT ${summaryColumns} FROM workflow_runs
+                SELECT ${columns} FROM workflow_runs
                 WHERE status = 'skipped' AND parent_run_id IS NULL
                 ORDER BY started_at DESC, rowid DESC LIMIT 500
               )
               UNION
-              SELECT ${summaryColumns} FROM workflow_runs
-              WHERE status = 'paused' OR run_id IN (
-                SELECT run_id FROM workflow_waits
-                WHERE request_json IS NOT NULL AND signalled_at IS NULL
+              SELECT ${summaryColumns} FROM (
+                SELECT ${columns} FROM workflow_runs
+                WHERE status = 'paused' OR run_id IN (${openQuestionRuns})
+                ORDER BY started_at DESC, rowid DESC LIMIT ${WAITING_LISTED}
               )
               ORDER BY started_at DESC
             `
           : sql<RunSummaryRow>`
-              SELECT ${summaryColumns} FROM workflow_runs WHERE status = ${status}
+              SELECT ${columns} FROM workflow_runs WHERE status = ${status}
               ORDER BY started_at DESC, rowid DESC LIMIT 500
             `
       ).pipe(Effect.orDie);
+      return result === "preview" ? yield* cacheResultPreviews(rows) : rows;
     }),
     triggerNext: Effect.fn("WorkflowStore.triggerNext")(function* (triggerId) {
       const rows = yield* sql<{ next_at: string }>`

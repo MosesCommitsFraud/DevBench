@@ -19,6 +19,8 @@ import WorkflowRunTagsMigration from "../persistence/Migrations/115_WorkflowRunT
 import WorkflowMailSenderMigration from "../persistence/Migrations/117_WorkflowMailSender.ts";
 import WorkflowPoolsMigration from "../persistence/Migrations/118_WorkflowPools.ts";
 import WorkflowRunSubjectMigration from "../persistence/Migrations/119_WorkflowRunSubject.ts";
+import WorkflowRunTagIndexMigration from "../persistence/Migrations/124_WorkflowRunTagIndex.ts";
+import WorkflowRunResultPreviewsMigration from "../persistence/Migrations/125_WorkflowRunResultPreviews.ts";
 import * as MilestoneHub from "../milestones/MilestoneHub.ts";
 import * as WorkflowStore from "./WorkflowStore.ts";
 import { KeyValues, layerKeyValues } from "./stepServices.ts";
@@ -46,6 +48,8 @@ const withStore = <A, E>(
         Effect.andThen(WorkflowMailSenderMigration),
         Effect.andThen(WorkflowPoolsMigration),
         Effect.andThen(WorkflowRunSubjectMigration),
+        Effect.andThen(WorkflowRunTagIndexMigration),
+        Effect.andThen(WorkflowRunResultPreviewsMigration),
       ),
     );
     return yield* Effect.provide(
@@ -308,15 +312,21 @@ it.effect("counts what waits on a person, and finds the run's latest agent threa
       });
       assert.deepStrictEqual(yield* store.counts, { needsYou: 2, active: 2, total: 3 });
 
-      assert.isNull(yield* store.latestThread("r2"));
+      assert.deepStrictEqual(yield* store.latestThreads(["r1", "r2"]), new Map());
       yield* store.stepStarted("r2", "write", "agent");
       yield* store.stepThread("r2", "write", "thread-1", null, "turn-1");
       yield* store.stepStarted("r2", "review", "agent");
       yield* store.stepThread("r2", "review", "thread-2", "env-b", "turn-2");
-      assert.deepStrictEqual(yield* store.latestThread("r2"), {
-        threadId: "thread-2",
-        environmentId: "env-b",
-      });
+      yield* store.stepStarted("r3", "write", "agent");
+      yield* store.stepThread("r3", "write", "thread-3", null, "turn-3");
+      yield* store.stepStarted("r3", "check", "step");
+      assert.deepStrictEqual(
+        yield* store.latestThreads(["r1", "r2", "r3", "r2", "missing"]),
+        new Map([
+          ["r2", { threadId: "thread-2", environmentId: "env-b" }],
+          ["r3", { threadId: "thread-3", environmentId: null }],
+        ]),
+      );
 
       // A list's progress: steps done and failed, and the one started last, for every run asked.
       yield* store.stepEnded("r2", "write", "completed", null);
@@ -882,12 +892,14 @@ it.effect("reads that run on every change or sweep do not read every run", () =>
         });
         if (status !== "running") yield* store.runEnded(`r${index}`, status as never, null, null);
       }
+      yield* store.runTags("r2", ["pr"]);
       const reads = {
         list: store.runs(undefined),
         listOfStatus: store.runs("skipped"),
         listOfWorkflow: store.runsWhere({ workflow: "intake" }),
         listOfWorkflowStatus: store.runsWhere({ workflow: "intake", status: "completed" }),
         listOfKeys: store.runsWhere({ workflow: "intake", keyPrefix: "hook:" }),
+        listOfStatusTag: store.runsWhere({ status: "completed", tag: "pr" }),
         counts: store.counts,
         unfinished: store.unfinished,
         untold: store.untold,
@@ -923,6 +935,15 @@ it.effect("reads that run on every change or sweep do not read every run", () =>
           .pruneSkipped!.filter((detail) => /^(SCAN|SEARCH) (workflow_runs|r) /.test(detail))
           .every((detail) => detail.includes("workflow_runs_skipped")),
         JSON.stringify(plans.pruneSkipped),
+      );
+      // Tags are read from the index, not from each run of the status behind its large input.
+      assert.isTrue(
+        plans.listOfStatusTag!.some((detail) => detail.includes("workflow_runs_status_tags")),
+        JSON.stringify(plans.listOfStatusTag),
+      );
+      assert.deepStrictEqual(
+        (yield* store.runsWhere({ status: "completed", tag: "pr" })).map((run) => run.run_id),
+        ["r2"],
       );
       // The list leaves skipped runs to their own index-ordered half.
       assert.isTrue(
@@ -1011,6 +1032,33 @@ it.effect("a run waiting on you is listed however many runs started after it", (
       const listed = new Set((yield* store.runs(undefined)).map((run) => run.run_id));
       assert.isTrue(listed.has("old"));
       assert.isTrue(listed.has("paused"));
+    }),
+  ),
+);
+
+it.effect("the list holds only the newest runs waiting on you, and counts them all", () =>
+  withStore(
+    Effect.gen(function* () {
+      const store = yield* WorkflowStore.WorkflowStore;
+      for (let index = 0; index <= WorkflowStore.WAITING_LISTED; index++) {
+        yield* TestClock.adjust("1 second");
+        yield* store.runStarted({
+          runId: `paused-${index}`,
+          workflow: "ask",
+          version: 1,
+          engineTag: "ask@1",
+          idempotencyKey: `paused-${index}`,
+          input: {},
+        });
+        yield* store.runPaused(`paused-${index}`, "gave up", true);
+      }
+      const listed = new Set((yield* store.runs(undefined)).map((run) => run.run_id));
+      assert.strictEqual(listed.size, WorkflowStore.WAITING_LISTED);
+      assert.isFalse(listed.has("paused-0"));
+      assert.deepStrictEqual(yield* store.waitingOnPerson, {
+        runs: WorkflowStore.WAITING_LISTED + 1,
+        questions: 0,
+      });
     }),
   ),
 );
