@@ -406,14 +406,20 @@ export function terminalThemeFromApp(mountElement?: HTMLElement | null): Ghostty
   };
 }
 
-function terminalSelectionLineRange(position: { start: { y: number }; end: { y: number } }): {
+/** Rows of a selection that hold text, from `rowsText` (one line per row): blank rows dragged over add only newlines. */
+export function terminalSelectionLineRange(
+  startRow: number,
+  rowsText: string,
+): {
   lineStart: number;
   lineEnd: number;
 } {
-  const lineStart = position.start.y + 1;
+  const lines = rowsText.replace(/\r\n/g, "\n").split("\n");
+  const first = lines.findIndex((line) => line.length > 0);
+  const last = lines.findLastIndex((line) => line.length > 0);
   return {
-    lineStart,
-    lineEnd: Math.max(lineStart, position.end.y + 1),
+    lineStart: startRow + 1 + Math.max(0, first),
+    lineEnd: startRow + 1 + Math.max(0, last),
   };
 }
 
@@ -471,7 +477,7 @@ function writableSessionGeneration(
 
 export function shouldHandleTerminalExit(
   current: TerminalSessionState["status"],
-  synchronized: TerminalSessionState["status"],
+  synchronized: TerminalSessionState["status"] | null,
   alreadyHandled: boolean,
   version: number,
 ): boolean {
@@ -677,7 +683,8 @@ function TerminalSessionViewport({
     }
   });
   const outputCursorRef = useRef<TerminalOutputCursor>(INITIAL_TERMINAL_OUTPUT_CURSOR);
-  const synchronizedStatusRef = useRef<TerminalSessionState["status"]>("closed");
+  // Null until a surface sees its first session, so one already closed while loading still closes.
+  const synchronizedStatusRef = useRef<TerminalSessionState["status"] | null>(null);
   const synchronizeTerminalStatus = useEffectEvent(
     (terminal: GhosttyTerminalSurface, status: TerminalSessionState["status"], version: number) => {
       const synchronized = synchronizedStatusRef.current;
@@ -806,7 +813,7 @@ function TerminalSessionViewport({
       }
       outputCursorRef.current = initialOutput.cursor;
       if (latestSession.error !== null) writeSystemMessage(terminal, latestSession.error);
-      synchronizedStatusRef.current = "closed";
+      synchronizedStatusRef.current = null;
       synchronizeTerminalStatus(terminal, latestSession.status, latestSession.version);
       // Read and subscribe in one synchronous step so no output lands between them.
       let previousSession = latestSession;
@@ -859,7 +866,10 @@ function TerminalSessionViewport({
         if (!selectionPosition || normalizedText.length === 0) {
           return null;
         }
-        const { lineStart, lineEnd } = terminalSelectionLineRange(selectionPosition);
+        const { lineStart, lineEnd } = terminalSelectionLineRange(
+          selectionPosition.start.y,
+          activeTerminal.getSelectionRows(),
+        );
         return {
           clipboardText: selectionText,
           selection: {
@@ -1101,7 +1111,7 @@ function TerminalSessionViewport({
 
       function handleBeforeKey(event: KeyboardEvent): boolean {
         const currentKeybindings = readKeybindings();
-        const options = { context: { terminalFocus: true, terminalOpen: true } };
+        const options = { context: { ...readThreadShortcutContext(), terminalFocus: true } };
         if (preventTerminalCloseShortcut(event, currentKeybindings)) {
           return false;
         }
@@ -1113,9 +1123,7 @@ function TerminalSessionViewport({
           isTerminalCycleShortcut(event, currentKeybindings, options) ||
           isDiffToggleShortcut(event, currentKeybindings, options) ||
           // Match Sidebar's context, or a key it will reject skips the shell.
-          isThreadNavigationShortcut(event, currentKeybindings, {
-            context: { ...readThreadShortcutContext(), terminalFocus: true },
-          })
+          isThreadNavigationShortcut(event, currentKeybindings, options)
         ) {
           return false;
         }
@@ -1433,7 +1441,7 @@ function TerminalSplitPanes({
                 ? "border-t first:border-t-0"
                 : "border-l first:border-l-0"
             } ${terminalId === activeTerminalId ? "border-border" : "border-border/70"}`}
-            onPointerDown={() => {
+            onPointerDownCapture={() => {
               if (terminalId !== activeTerminalId) {
                 onActiveTerminalChange(terminalId);
               }
@@ -1535,8 +1543,11 @@ function TerminalSidebarGroup({
           return (
             <div
               key={terminalId}
+              onClick={(event) => {
+                if (event.target === event.currentTarget) onActiveTerminalChange(terminalId);
+              }}
               className={cn(
-                "group/tab flex h-6 w-full items-center gap-0.5 rounded-md pr-2 pl-1.5 text-xs",
+                "group/tab flex h-6 w-full cursor-pointer items-center gap-0.5 rounded-md pl-1.5 text-xs",
                 isActive
                   ? "bg-foreground/10 text-foreground"
                   : "text-muted-foreground hover:bg-foreground/6 hover:text-foreground",
@@ -1555,7 +1566,7 @@ function TerminalSidebarGroup({
               )}
               <button
                 type="button"
-                className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 text-left"
+                className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 self-stretch pr-2 text-left"
                 onClick={() => onActiveTerminalChange(terminalId)}
               >
                 <span className="truncate">{terminalLabel}</span>
