@@ -7,6 +7,10 @@
       "types": "./src/pullRequestDiffFold.ts",
       "default": "./src/pullRequestDiffFold.ts"
     },
+    "./search-query-history": {
+      "types": "./src/searchQueryHistory.ts",
+      "default": "./src/searchQueryHistory.ts"
+    },
     "./assembly-highlighting": {
       "types": "./src/assemblyHighlighting.ts",
       "default": "./src/assemblyHighlighting.ts"
