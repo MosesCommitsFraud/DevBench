@@ -66,7 +66,10 @@ const handlers = {
   devbench_background_wait: McpToolAccess.readsAsCaller((input) =>
     Effect.gen(function* () {
       const { scope, threads } = yield* readCaller();
-      const caller = yield* McpInvocationContext.requireThreadScope(scope, "devbench_background_wait");
+      const caller = yield* McpInvocationContext.requireThreadScope(
+        scope,
+        "devbench_background_wait",
+      );
       return yield* threads
         .awaitBackgroundTasks({
           threadId: caller.thread.threadId,
@@ -101,14 +104,14 @@ const handlers = {
       return yield* service.createThreads(scope, input);
     }),
   ),
-  devbench_thread_list: McpToolAccess.reads((input) =>
+  devbench_thread_list: McpToolAccess.readsHistory((input) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const service = yield* OrchestratorMcpService.OrchestratorMcpService;
       return yield* service.listThreads(scope, input);
     }),
   ),
-  devbench_thread_read: McpToolAccess.reads((input) =>
+  devbench_thread_read: McpToolAccess.readsHistory((input) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const service = yield* OrchestratorMcpService.OrchestratorMcpService;
