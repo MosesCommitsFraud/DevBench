@@ -1,6 +1,7 @@
 import {
   McpServerName,
   type McpServerConfig,
+  type McpServerOAuth,
   type McpServerTransport,
   type McpServerVariable,
 } from "@devbench/contracts";
@@ -26,6 +27,18 @@ export interface McpServerDraft {
   readonly savedArgs?: ReadonlyArray<string>;
   readonly url: string;
   readonly variables: ReadonlyArray<McpVariableDraft>;
+  /** A client registered with the server's sign-in, for servers that don't register one. */
+  readonly oauth: McpOAuthDraft;
+}
+
+export interface McpOAuthDraft {
+  /** Manual registration: the user's own client. Off, the agent registers one itself. */
+  readonly manual: boolean;
+  readonly clientId: string;
+  /** Typed here; empty keeps a saved one. */
+  readonly clientSecret: string;
+  /** The environment holds a secret for this client, which clients never see. */
+  readonly secretSaved: boolean;
 }
 
 let nextVariableId = 0;
@@ -54,6 +67,17 @@ export function draftOf(name: string, transport?: McpServerTransport): McpServer
     ...(transport?.type === "stdio" ? { savedArgs: transport.args } : {}),
     url: transport?.type === "http" ? transport.url : "",
     variables,
+    oauth: oauthDraftOf(transport?.type === "http" ? transport.oauth : undefined),
+  };
+}
+
+function oauthDraftOf(oauth: McpServerOAuth | undefined): McpOAuthDraft {
+  return {
+    manual: oauth !== undefined,
+    clientId: oauth?.clientId ?? "",
+    clientSecret:
+      oauth?.clientSecret?.valueRedacted === true ? "" : (oauth?.clientSecret?.value ?? ""),
+    secretSaved: oauth?.clientSecret?.valueRedacted === true,
   };
 }
 
@@ -64,6 +88,7 @@ export const keepsSavedValue = (variable: McpVariableDraft) =>
 export type McpServerDraftProblem =
   | { readonly field: "name"; readonly reason: "invalid" | "taken" }
   | { readonly field: "command" | "url"; readonly reason: "missing" | "invalid" }
+  | { readonly field: "clientId"; readonly reason: "missing" }
   | {
       readonly field: "variable";
       readonly id: number;
@@ -88,6 +113,9 @@ export function draftProblem(
     if (draft.url.trim().length === 0) return { field: "url", reason: "missing" };
     if (!URL.canParse(draft.url.trim()) || !/^https?:$/.test(new URL(draft.url.trim()).protocol)) {
       return { field: "url", reason: "invalid" };
+    }
+    if (draft.oauth.manual && draft.oauth.clientId.trim().length === 0) {
+      return { field: "clientId", reason: "missing" };
     }
   }
   const seen = new Set<string>();
@@ -122,6 +150,19 @@ function variableOf(serverName: string, variable: McpVariableDraft): McpServerVa
   };
 }
 
+/** The registered client, or none: the agent then registers one itself when the server allows it. */
+function oauthOf(oauth: McpOAuthDraft): McpServerOAuth | undefined {
+  const clientId = oauth.clientId.trim();
+  if (!oauth.manual || clientId.length === 0) return undefined;
+  const clientSecret =
+    oauth.clientSecret.length > 0
+      ? { value: oauth.clientSecret, sensitive: true }
+      : oauth.secretSaved
+        ? { value: "", sensitive: true, valueRedacted: true }
+        : undefined;
+  return { clientId, ...(clientSecret === undefined ? {} : { clientSecret }) };
+}
+
 /** The config to save. `previous` is the server being edited: its on/off switch carries over. */
 export function configOf(draft: McpServerDraft, previous?: McpServerConfig): McpServerConfig {
   const savedUnder = draft.name.trim();
@@ -138,6 +179,14 @@ export function configOf(draft: McpServerDraft, previous?: McpServerConfig): Mcp
               : draft.args.split("\n").filter((arg) => arg.trim().length > 0),
           env: variables,
         }
-      : { type: "http", url: draft.url.trim(), headers: variables };
+      : (() => {
+          const oauth = oauthOf(draft.oauth);
+          return {
+            type: "http",
+            url: draft.url.trim(),
+            headers: variables,
+            ...(oauth === undefined ? {} : { oauth }),
+          };
+        })();
   return { enabled: previous?.enabled ?? true, transport };
 }

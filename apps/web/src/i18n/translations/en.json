@@ -11469,5 +11469,15 @@
   "afa0931235ed3081": "No MCP servers found",
   "4002187b09b9de57": "None of Claude, Codex, Grok Build, Kiro, Antigravity or fx names one in its config.",
   "3a47c1420ef44a91": "All agents",
-  "451ae4ae2057dd12": "Add to DevBench"
+  "451ae4ae2057dd12": "Add to DevBench",
+  "def3cbe5c89cdabc": "Client registration",
+  "51c78ba4282e4adf": "Only if the client has one",
+  "8bc4b2121710b2ea": "Client registration",
+  "5f35cdb6701a255d": "Automatic",
+  "503855211a14e0ae": "Manual",
+  "23e972a9e5d86a56": "Use a client you registered with the server, for servers such as Google's that don't let agents register one. Claude and Codex use it to sign in.",
+  "57772e37bdca0b21": "Agents register a client themselves when the server signs in with OAuth.",
+  "43c1f0f9ff920a00": "Client ID",
+  "c684ff9c409fc8c0": "Client secret",
+  "7c9b0b2119661b39": "Enter the client ID you registered."
 }

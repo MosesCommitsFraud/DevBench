@@ -274,6 +274,76 @@ function McpServerForm({
               </T>
             </p>
           </div>
+          {http ? (
+            <div className="grid gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label render={<span />}>
+                  <T>Client registration</T>
+                </Label>
+                <ToggleGroup
+                  aria-label={gt("Client registration")}
+                  value={[draft.oauth.manual ? "manual" : "automatic"]}
+                  onValueChange={(values) => {
+                    const choice = values[0];
+                    if (choice === "automatic" || choice === "manual") {
+                      update({ oauth: { ...draft.oauth, manual: choice === "manual" } });
+                    }
+                  }}
+                >
+                  <ToggleGroupItem value="automatic">
+                    <T>Automatic</T>
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="manual">
+                    <T>Manual</T>
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {draft.oauth.manual ? (
+                  <T>
+                    Use a client you registered with the server, for servers such as Google's that
+                    don't let agents register one. Claude and Codex use it to sign in.
+                  </T>
+                ) : (
+                  <T>Agents register a client themselves when the server signs in with OAuth.</T>
+                )}
+              </p>
+              {draft.oauth.manual ? (
+                <>
+                  <Field
+                    label={<T>Client ID</T>}
+                    problem={problem?.field === "clientId" ? problem : undefined}
+                  >
+                    <Input
+                      value={draft.oauth.clientId}
+                      autoComplete="off"
+                      spellCheck={false}
+                      aria-invalid={problem?.field === "clientId"}
+                      onChange={(event) =>
+                        update({ oauth: { ...draft.oauth, clientId: event.target.value } })
+                      }
+                    />
+                  </Field>
+                  <Field label={<T>Client secret</T>}>
+                    <Input
+                      type="password"
+                      value={draft.oauth.clientSecret}
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder={
+                        draft.oauth.secretSaved
+                          ? gt("Saved. Type to replace it.")
+                          : gt("Only if the client has one")
+                      }
+                      onChange={(event) =>
+                        update({ oauth: { ...draft.oauth, clientSecret: event.target.value } })
+                      }
+                    />
+                  </Field>
+                </>
+              ) : null}
+            </div>
+          ) : null}
           {mode.kind === "import" && mode.server.dropped.length > 0 ? (
             <p className="text-xs text-muted-foreground">
               {gt("DevBench doesn't keep these settings: {settings}.", {
@@ -329,6 +399,8 @@ function ProblemText({ problem }: { readonly problem: McpServerDraftProblem }) {
         );
       case "command":
         return <T>Enter the command that starts the server.</T>;
+      case "clientId":
+        return <T>Enter the client ID you registered.</T>;
       case "url":
         return problem.reason === "missing" ? (
           <T>Enter the server's URL.</T>

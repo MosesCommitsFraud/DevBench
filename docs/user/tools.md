@@ -45,6 +45,28 @@ line as it is to keep the key. Keys are stored under the server's name, so after
 ask an agent to set its keys again. DevBench never changes a value you write: a key typed into the
 file stays there in plain text and reaches the server as written.
 
+Most servers that sign in with OAuth need nothing more: the agent signs in the first time it uses
+one. Some, such as Google's, only accept a client you registered with them yourself. In
+Settings → Tools, edit the server and set **Client registration** to **Manual** with that client's
+ID and secret, or give them under `oauth` in the file, the secret as a `${NAME}` variable or saved
+by an agent like any other key:
+
+```json
+{
+  "mcpServers": {
+    "gmail": {
+      "url": "https://gmailmcp.googleapis.com/mcp/v1",
+      "oauth": {
+        "clientId": "1234-abc.apps.googleusercontent.com",
+        "clientSecret": "${GMAIL_CLIENT_SECRET}"
+      }
+    }
+  }
+}
+```
+
+Only Claude and Codex use `oauth`; other agents connect to the server without it.
+
 Set `"enabled": false` on a server to switch it off without removing it. The names `devbench` and
 `devbench-direct` are taken by DevBench's own servers.
 
