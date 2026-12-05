@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { isScratchProject, resolveProjectPathForDispatch } from "./projects.ts";
+import {
+  inferProjectTitleFromPath,
+  isScratchProject,
+  resolveProjectPathForDispatch,
+} from "./projects.ts";
 
 describe("isScratchProject", () => {
   it.each([null, undefined])(
@@ -11,6 +15,16 @@ describe("isScratchProject", () => {
       expect(isScratchProject(project, scratchWorkspaceRoot)).toBe(true);
     },
   );
+});
+
+describe("inferProjectTitleFromPath", () => {
+  it("names a Windows share-root project after its share", () => {
+    expect(inferProjectTitleFromPath("\\\\server\\share")).toBe("share");
+    expect(inferProjectTitleFromPath("\\\\server\\share\\")).toBe("share");
+    expect(inferProjectTitleFromPath("\\\\server/share")).toBe("share");
+    expect(inferProjectTitleFromPath("\\\\server\\share\\repo")).toBe("repo");
+    expect(inferProjectTitleFromPath("C:\\")).toBe("C:\\");
+  });
 });
 
 describe("resolveProjectPathForDispatch", () => {
