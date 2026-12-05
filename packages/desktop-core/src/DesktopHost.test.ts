@@ -107,6 +107,7 @@ const services = (wsl: {
     }),
     Layer.mock(DesktopBackendRegistry.DesktopBackendRegistry, {
       list: Effect.succeed([readyWsl]),
+      get: (id) => Effect.succeed(id === readyWsl.id ? Option.some(readyWsl) : Option.none()),
     }),
     Layer.succeed(DesktopWslLaunch.DesktopWslLaunch, {
       resolve: () => Effect.die("no launch in this test"),
@@ -235,6 +236,23 @@ describe("DesktopHost", () => {
       });
       assert.include((yield* unavailable.next).result as object, { wslPrimary: false });
       assert.equal(yield* unavailable.primaryStarts, 0);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps a folder picked from another distro as its Windows path", () =>
+    Effect.gen(function* () {
+      const shell = yield* connect();
+      const toLinuxPath = (id: number, path: string) =>
+        shell.send({
+          type: "request",
+          id,
+          method: "wsl.toLinuxPath",
+          params: { targetEnvironmentId: "wsl:Ubuntu", path },
+        });
+      yield* toLinuxPath(1, "\\\\wsl.localhost\\ubuntu\\home\\dev\\repo");
+      assert.equal((yield* shell.next).result, "/home/dev/repo");
+      yield* toLinuxPath(2, "\\\\wsl.localhost\\Debian\\home\\dev\\repo");
+      assert.isNull((yield* shell.next).result);
     }).pipe(Effect.scoped),
   );
 

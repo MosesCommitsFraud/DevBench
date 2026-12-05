@@ -60,6 +60,7 @@ import * as DesktopWslLaunch from "./DesktopWslLaunch.ts";
 import * as DesktopWslPrimary from "./DesktopWslPrimary.ts";
 import * as DesktopWslState from "./DesktopWslState.ts";
 import * as SshOnboardingClaims from "./SshOnboardingClaims.ts";
+import { extractDistroFromUncPath } from "./wslPathParsing.ts";
 
 /** What the host asks of the shell that started it. */
 export type ShellMethod =
@@ -405,6 +406,14 @@ export const makeHostMethods = Effect.gen(function* () {
     }, Effect.provide(context)),
     "wsl.toLinuxPath": Effect.fn("desktop.host.wsl.toLinuxPath")(function* (params: unknown) {
       const { targetEnvironmentId, path } = yield* decode(WslPathInput)(params);
+      // Only the target's running distro can take a Linux path. A folder in another distro's share
+      // stays a Windows path, so the page routes it to that distro's environment.
+      if (extractDistroFromUncPath(path) !== null) {
+        return yield* DesktopLocalBackends.toBackendPath(
+          yield* backends.get(DesktopBackendManager.BackendInstanceId(targetEnvironmentId)),
+          path,
+        );
+      }
       const distro = yield* distroOfEnvironment(targetEnvironmentId);
       return Option.getOrNull(yield* DesktopLocalBackends.windowsPathToWsl(distro, path));
     }, Effect.provide(context)),
