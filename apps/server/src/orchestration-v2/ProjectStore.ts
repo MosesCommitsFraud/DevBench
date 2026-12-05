@@ -11,6 +11,7 @@ import {
 } from "@devbench/contracts";
 import * as Context from "effect/Context";
 import * as NodeSqliteClient from "@devbench/shared/nodeSqliteClient";
+import { isWindowsAbsolutePath, normalizeProjectPathForComparison } from "@devbench/shared/path";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -238,8 +239,22 @@ export const make = Effect.gen(function* () {
     workspaceRoot,
   ) =>
     selectRows({ workspaceRoot, includeDeleted: false }).pipe(
+      Effect.flatMap(([exact]) =>
+        exact !== undefined || !isWindowsAbsolutePath(workspaceRoot)
+          ? Effect.succeed(exact)
+          : // Windows paths are case-insensitive: another spelling of the folder is the same project.
+            selectRows({ includeDeleted: false }).pipe(
+              Effect.map((rows) =>
+                rows.find(
+                  (row) =>
+                    normalizeProjectPathForComparison(row.workspaceRoot) ===
+                    normalizeProjectPathForComparison(workspaceRoot),
+                ),
+              ),
+            ),
+      ),
       NodeSqliteClient.readOnly,
-      Effect.map((rows) => Option.fromUndefinedOr(rows[0])),
+      Effect.map(Option.fromUndefinedOr),
       mapError("findActiveByWorkspaceRoot"),
     );
 
