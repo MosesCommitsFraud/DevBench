@@ -5,6 +5,7 @@ import {
 } from "@devbench/client-runtime/thread-pull-requests";
 import {
   matchComposerEnvironmentItems,
+  matchComposerProjectItems,
   matchComposerThreadItems,
 } from "@devbench/client-runtime/composerThreadItems";
 import { useAtomValue } from "@effect/atom-react";
@@ -36,7 +37,7 @@ import {
   getProviderSlashCommandsForSlashMenu,
 } from "@devbench/client-runtime/providerSkills";
 import { searchProviderSkills } from "../../providerSkillSearch";
-import { useVisibleThreadShells } from "~/state/entities";
+import { useProjects, useVisibleThreadShells } from "~/state/entities";
 import { useEnvironmentIdentities, useEnvironmentMachines } from "~/state/environments";
 import { offersLinkedEnvironmentsAtom } from "~/state/peerLinks";
 import {
@@ -160,6 +161,7 @@ export function useComposerMenuItems({
   const offersPathReferences =
     isPathTrigger && questionAttachmentTarget === null && !/[\\/.]/u.test(pathTriggerQuery);
   const environmentThreadShells = useVisibleThreadShells(isPathTrigger);
+  const projects = useProjects();
   // Mounts older settled threads matching the mention, here and on linked machines, which shells
   // may leave out.
   useThreadSearch(
@@ -308,6 +310,17 @@ export function useComposerMenuItems({
           modelOptionsByInstance: modelMentions.modelOptionsByInstance,
           query: composerTrigger.query,
         }),
+        ...(offersPathReferences
+          ? matchComposerProjectItems({
+              projects,
+              environmentId,
+              query: composerTrigger.query,
+            }).map((item) => ({
+              ...item,
+              pathKind: "directory" as const,
+              searchTarget: { environmentId, cwd: gitCwd, query: composerTrigger.query.trim() },
+            }))
+          : []),
         ...(offersPathReferences
           ? [
               ...issueItems(composerTrigger.query, COMPOSER_MENTION_RESULT_LIMIT),
