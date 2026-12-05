@@ -14,6 +14,8 @@ import {
   claimThreadOpen,
   nextShownOrder,
   createThreadSearchResultsAtomFamily,
+  filterSearchableThreads,
+  groupProjectIdsByEnvironment,
   makeThreadSearchKey,
   threadSearchMatchKey,
   threadSearchSubject,
@@ -129,8 +131,10 @@ it("asks environments that omit older settled threads for their rows, with the c
     labelPrefix: "test:thread-search",
   });
   const registry = AtomRegistry.make();
+  const projectA = ProjectId.make("project-a");
+  const projectB = ProjectId.make("project-b");
   const scope = {
-    projectIds: [ProjectId.make("project-a")],
+    projectIdsByEnvironment: { [envA]: [projectA], [envB]: [projectB] },
     environmentLabels: { [envA]: "Laptop" },
   };
 
@@ -146,7 +150,7 @@ it("asks environments that omit older settled threads for their rows, with the c
       {
         query: "ui",
         olderSettledBefore: "2026-10-01T00:00:00.000Z",
-        projectIds: scope.projectIds,
+        projectIds: [projectA],
         environmentLabel: "Laptop",
         titlesOnly: true,
       },
@@ -158,7 +162,7 @@ it("asks environments that omit older settled threads for their rows, with the c
   inputs.length = 0;
   // Message hits stay in the caller's projects without an older settled cut too.
   registry.get(search.results(makeThreadSearchKey([envB], "needle", scope)));
-  expect(inputs).toEqual([[envB, { query: "needle", projectIds: scope.projectIds }]]);
+  expect(inputs).toEqual([[envB, { query: "needle", projectIds: [projectB] }]]);
 
   registry.dispose();
 });
@@ -258,4 +262,149 @@ it("sends one open per thread every ten minutes by this client's clock", () => {
   expect(claimThreadOpen(envA, "thread-open", 9 * minute)).toBe(false);
   expect(claimThreadOpen(envB, "thread-open", 9 * minute)).toBe(true);
   expect(claimThreadOpen(envA, "thread-open", 10 * minute)).toBe(true);
+});
+
+it("filters out subagents, remote delegates, side chats, workflow steps, archived, and departed threads", () => {
+  const listedLineage = {
+    rootThreadId: ThreadId.make("root"),
+    parentThreadId: null,
+    relationshipToParent: null,
+  } as const;
+  const threads = [
+    { id: "ok", archivedAt: null, lineage: listedLineage },
+    { id: "archived", archivedAt: "2026-10-01T00:00:00.000Z", lineage: listedLineage },
+    {
+      id: "subagent",
+      archivedAt: null,
+      lineage: {
+        rootThreadId: ThreadId.make("root"),
+        parentThreadId: ThreadId.make("root"),
+        relationshipToParent: "subagent" as const,
+      },
+    },
+    {
+      id: "side-chat",
+      archivedAt: null,
+      lineage: {
+        rootThreadId: ThreadId.make("root"),
+        parentThreadId: ThreadId.make("root"),
+        relationshipToParent: "fork" as const,
+        sideChat: true,
+      },
+    },
+    {
+      id: "workflow",
+      archivedAt: null,
+      lineage: { ...listedLineage, workflowStep: true },
+    },
+    {
+      id: "remote-delegate",
+      archivedAt: null,
+      lineage: listedLineage,
+      delegatedFrom: {
+        environmentId: envB,
+        threadId: ThreadId.make("parent"),
+        title: "Parent",
+      },
+    },
+    {
+      id: "departed",
+      archivedAt: null,
+      lineage: listedLineage,
+      handoff: {
+        handoffId: "h-1",
+        state: "departed" as const,
+        environmentId: envB,
+        label: "Other",
+        threadId: ThreadId.make("continued"),
+      },
+    },
+  ];
+  expect(filterSearchableThreads(threads).map((thread) => thread.id)).toEqual(["ok"]);
+});
+
+it("skips environments outside projectIdsByEnvironment", () => {
+  const envC = EnvironmentId.make("env-c");
+  const projA = ProjectId.make("proj-a");
+  const projB = ProjectId.make("proj-b");
+  const inputs: Array<readonly [EnvironmentId, OrchestrationV2SearchThreadsInput]> = [];
+  const search = createThreadSearchResultsAtomFamily<Error>({
+    getSearchAtom: (environmentId, input) => {
+      inputs.push([environmentId, input]);
+      return Atom.make(AsyncResult.success({ matches: [] }));
+    },
+    labelPrefix: "test:thread-search-scoped",
+  });
+  const registry = AtomRegistry.make();
+
+  try {
+    const projectIdsByEnvironment = groupProjectIdsByEnvironment([
+      { environmentId: envA, projectId: projA },
+      { environmentId: envA, projectId: projB },
+    ]);
+    registry.get(
+      search.results(
+        makeThreadSearchKey([envA, envB, envC], "compaction", {
+          projectIdsByEnvironment,
+        }),
+      ),
+    );
+    expect(inputs).toEqual([[envA, { query: "compaction", projectIds: [projA, projB] }]]);
+  } finally {
+    registry.dispose();
+  }
+});
+
+it("reranks freely while nextShownOrder is unlocked, then locks on settlement", () => {
+  const fast = Array.from({ length: 12 }, (_, index) => `a${index}`);
+  const first = nextShownOrder(null, "rust", fast, 10, { locked: false });
+  expect(first.keys.slice(0, first.shown)).toEqual(fast.slice(0, 10));
+
+  // While unlocked, slower environments can take top slots instead of being pushed past the limit.
+  const slow = ["b0", "b1", "b2", "b3"];
+  const unlocked = nextShownOrder(first, "rust", [...slow, ...fast], 10, { locked: false });
+  expect(unlocked.keys.slice(0, unlocked.shown)).toEqual([...slow, ...fast.slice(0, 6)]);
+
+  // Unchanged ranking reuses the previous object reference.
+  expect(nextShownOrder(unlocked, "rust", [...slow, ...fast], 10, { locked: false })).toBe(
+    unlocked,
+  );
+
+  // Once locked, shown rows hold their places.
+  const locked = nextShownOrder(unlocked, "rust", ["c0", ...slow, ...fast], 10, { locked: true });
+  expect(locked.keys.slice(0, 10)).toEqual(unlocked.keys.slice(0, 10));
+  expect(locked.keys[10]).toBe("c0");
+});
+
+it("marks untouched automated threads and settled/pinned flags in subjects", () => {
+  const base = {
+    environmentId: envA,
+    id: ThreadId.make("thread-flags"),
+    title: "Automated run",
+    branch: null,
+    createdAt: "2026-10-01T00:00:00.000Z",
+    updatedAt: "2026-10-01T00:00:00.000Z",
+    latestUserMessageAt: "2026-10-01T00:05:00.000Z",
+    latestUserAuthoredMessageAt: null,
+    opens: null,
+    projectId: ProjectId.make("proj-active"),
+    settledOverride: "settled" as const,
+    pinnedAt: "2026-10-02T00:00:00.000Z",
+  };
+  const subject = threadSearchSubject(base, "App", "Laptop");
+  expect(subject.untouchedAutomated).toBe(true);
+  expect(subject.settled).toBe(true);
+  expect(subject.pinned).toBe(true);
+
+  // An empty brand-new thread or a human-authored thread is not marked untouched automated.
+  expect(
+    threadSearchSubject({ ...base, latestUserMessageAt: null }, "App", "Laptop").untouchedAutomated,
+  ).toBeUndefined();
+  expect(
+    threadSearchSubject(
+      { ...base, latestUserAuthoredMessageAt: "2026-10-01T00:05:00.000Z" },
+      "App",
+      "Laptop",
+    ).untouchedAutomated,
+  ).toBeUndefined();
 });

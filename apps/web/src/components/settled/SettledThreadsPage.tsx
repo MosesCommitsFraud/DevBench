@@ -180,7 +180,9 @@ export function SettledThreadsPage() {
   const threadSearch = useThreadSearch(
     environmentIds,
     query,
-    selectedProject ? { projectIds: [selectedProject.id] } : {},
+    selectedProject
+      ? { projectIdsByEnvironment: { [selectedProject.environmentId]: [selectedProject.id] } }
+      : {},
   );
   const matchByKey = new Map(
     threadSearch.matches.map((match) => [threadSearchMatchKey(match), match] as const),
