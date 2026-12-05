@@ -2882,7 +2882,6 @@ describe("OrchestratorMcpService provider resolution", () => {
           }),
           Layer.mock(SecretRequests.SecretRequests)({}),
           Layer.mock(RemoteDelegation.RemoteDelegation)({}),
-          Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
         );
         const notARepository = (cwd: string) =>
           new GitCommandError({
