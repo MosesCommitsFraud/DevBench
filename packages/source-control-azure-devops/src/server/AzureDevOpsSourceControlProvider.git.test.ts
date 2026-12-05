@@ -26,7 +26,9 @@ const withRepository = <A, E>(
   Effect.gen(function* () {
     const host = yield* SourceControlHost.SourceControlHost;
     const cwd = yield* Effect.acquireRelease(
-      Effect.sync(() => NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "devbench-azure-template-"))),
+      Effect.sync(() =>
+        NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "devbench-azure-template-")),
+      ),
       (directory) => Effect.sync(() => NodeFS.rmSync(directory, { recursive: true, force: true })),
     );
     const git = (...args: string[]) =>
@@ -86,6 +88,23 @@ it.effect("reads the default-branch template whatever branch the pull request ta
       assert.deepStrictEqual(
         yield* readTemplate("release"),
         Option.some("Default branch template"),
+      );
+    }),
+  ),
+);
+
+it.effect("reads the template when the default ref ends in a nonbreaking space", () =>
+  withRepository(({ git, write, commit, readTemplate }) =>
+    Effect.gen(function* () {
+      yield* write("pull_request_template.md", "Template from the true default branch");
+      yield* commit;
+      const defaultRef = "refs/remotes/origin/release\u00a0";
+      yield* git("update-ref", defaultRef, "HEAD");
+      yield* git("symbolic-ref", "refs/remotes/origin/HEAD", defaultRef);
+
+      assert.deepStrictEqual(
+        yield* readTemplate("main"),
+        Option.some("Template from the true default branch"),
       );
     }),
   ),
