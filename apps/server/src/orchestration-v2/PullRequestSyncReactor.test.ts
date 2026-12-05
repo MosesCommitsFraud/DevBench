@@ -846,6 +846,38 @@ describe("PullRequestSyncReactor", () => {
     }),
   );
 
+  it.effect("takes the host's URL for a link whose URL left out the server's subpath", () =>
+    Effect.gen(function* () {
+      const htmlUrl = "https://forge.example/gitea/ORG/REPO/pulls/9";
+      const fixture = yield* makeHarness({
+        snapshot: makeSnapshot([
+          makeThread("one", {
+            pullRequests: [
+              makeLink(9, null, {
+                host: "forge.example",
+                repository: "org/repo",
+                url: "https://forge.example/ORG/REPO/pulls/9",
+                source: "agent",
+              }),
+            ],
+          }),
+        ]),
+        summary: (input) =>
+          Effect.succeed(
+            makeSummary(input, {
+              provider: SourceControlProviderKind.make("forgejo"),
+              url: htmlUrl,
+            }),
+          ),
+      });
+      yield* Effect.gen(function* () {
+        yield* startAndSweep(fixture);
+        const [sync] = yield* Ref.get(fixture.syncCommands);
+        assert.strictEqual(sync === undefined ? undefined : Reflect.get(sync, "url"), htmlUrl);
+      }).pipe(Effect.provide(fixture.layer));
+    }),
+  );
+
   it.effect("dispatches nothing when the host snapshot is unchanged", () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(Date.parse(NOW));
@@ -1297,7 +1329,7 @@ describe("PullRequestSyncReactor", () => {
     }),
   );
 
-  it.effect("leaves a forge CLI slot for reads outside the sweep", () =>
+  it.effect("leaves every forge CLI slot for reads outside the sweep", () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(Date.parse(NOW));
       const asked = yield* Queue.unbounded<void>();
@@ -1354,10 +1386,17 @@ describe("PullRequestSyncReactor", () => {
         yield* Deferred.succeed(fixture.activation, undefined);
         yield* Queue.takeN(asked, numbers.length);
         yield* Queue.takeN(started, 3);
-        const panel = yield* glab("panel").pipe(Effect.forkChild({ startImmediately: true }));
-        assert.strictEqual(yield* Queue.take(started), "panel");
+        const panels = yield* Effect.forEach(["panel-1", "panel-2", "panel-3", "panel-4"], (name) =>
+          glab(name).pipe(Effect.forkChild({ startImmediately: true })),
+        );
+        assert.deepStrictEqual([...(yield* Queue.takeN(started, panels.length))].toSorted(), [
+          "panel-1",
+          "panel-2",
+          "panel-3",
+          "panel-4",
+        ]);
         yield* Deferred.succeed(release, undefined);
-        yield* Fiber.join(panel);
+        yield* Effect.forEach(panels, Fiber.join);
         yield* reactor.drain;
         assert.strictEqual((yield* Ref.get(fixture.summaryCalls)).length, numbers.length);
       }).pipe(Effect.provide(fixture.layer));
@@ -2087,10 +2126,11 @@ describe("PullRequestSyncReactor", () => {
           commandRan(agent, "git status && echo 'then git push'", undefined, "status"),
           // A watch that has not read its checks yet has no answer to forget.
           commandRan(ThreadId.make("unread"), "git push", undefined, "unread-push"),
+          commandRan(agent, "cat <<'EOF' > /tmp/msg && git push\nmsg\nEOF", undefined, "heredoc"),
           commandRan(agent, "cd app && git -C . push --force-with-lease", undefined, "push"),
           commandRan(agent, '/bin/zsh -lc "gh stack submit --auto"', undefined, "stack"),
         ]);
-        for (const item of ["push", "stack"]) {
+        for (const item of ["heredoc", "push", "stack"]) {
           const command = yield* Queue.take(fixture.reopenCommands);
           assert.deepStrictEqual(
             [command.threadId, command.commandId],
@@ -2295,6 +2335,20 @@ describe("PullRequestSyncReactor", () => {
       input: `gh pr create --body "${"$(<<A\nA\n".repeat(200)}`,
       output: "https://github.com/owner/repository/pull/42",
       linked: [42],
+    },
+    {
+      name: "a create piped from a heredoc that mentions an older pull request",
+      input:
+        "cat <<'EOF' | gh pr create --body-file -\nSupersedes https://github.com/owner/repository/pull/120\nbody with gh pr list\nEOF",
+      output:
+        "https://github.com/owner/repository/pull/120\nhttps://github.com/owner/repository/pull/124",
+      linked: [124],
+    },
+    {
+      name: "a create chained after multiple heredocs on the opener line",
+      input: "diff <<'A' <<-'B' && gh pr create --fill\nB\ngh pr list\nA\n\tgh pr list\n\tB",
+      output: "https://github.com/owner/repository/pull/125",
+      linked: [125],
     },
     {
       name: "a read with no create",

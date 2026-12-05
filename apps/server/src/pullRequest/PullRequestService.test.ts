@@ -659,7 +659,12 @@ it.effect("reads nothing from a host with no implementation, but reports it", ()
     const listed: string[] = [];
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "devbench", workspaceRoot: "/a", repository: "example/devbench" }),
+        project({
+          id: "p1",
+          title: "devbench",
+          workspaceRoot: "/a",
+          repository: "example/devbench",
+        }),
         project({ id: "p2", title: "notes", workspaceRoot: "/b" }),
         project({
           id: "p3",
@@ -751,7 +756,12 @@ it.effect("says where each repository carries on, and from nothing it has run ou
   Effect.gen(function* () {
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "devbench", workspaceRoot: "/a", repository: "example/devbench" }),
+        project({
+          id: "p1",
+          title: "devbench",
+          workspaceRoot: "/a",
+          repository: "example/devbench",
+        }),
         project({ id: "p2", title: "web", workspaceRoot: "/b", repository: "acme/web" }),
       ],
       providers: [
@@ -872,7 +882,12 @@ it.effect("keeps a row already sent at the boundary instant from arriving twice"
   Effect.gen(function* () {
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "devbench", workspaceRoot: "/a", repository: "example/devbench" }),
+        project({
+          id: "p1",
+          title: "devbench",
+          workspaceRoot: "/a",
+          repository: "example/devbench",
+        }),
       ],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
@@ -909,7 +924,12 @@ it.effect("keeps the earlier exclusions when a slice ends on the instant it bega
   Effect.gen(function* () {
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "devbench", workspaceRoot: "/a", repository: "example/devbench" }),
+        project({
+          id: "p1",
+          title: "devbench",
+          workspaceRoot: "/a",
+          repository: "example/devbench",
+        }),
       ],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
@@ -941,11 +961,119 @@ it.effect("keeps the earlier exclusions when a slice ends on the instant it bega
   }),
 );
 
+it.effect(
+  "keeps a repository's cursor when its older slice fails, so the next load retries it",
+  () =>
+    Effect.gen(function* () {
+      let docsReads = 0;
+      const service = yield* makeService({
+        projects: [
+          project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" }),
+          project({ id: "p2", title: "docs", workspaceRoot: "/b", repository: "acme/docs" }),
+        ],
+        providers: [
+          fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+            listChangeRequests: ({ repository }) => {
+              if (repository !== "acme/docs") {
+                return Effect.succeed({
+                  items: [changeRequest(5, "2026-07-01T00:00:00Z")],
+                  truncated: false,
+                  continues: false,
+                });
+              }
+              docsReads += 1;
+              return Effect.fail(requestFailed);
+            },
+          }),
+        ],
+      });
+      const cursors = {
+        "github.com acme/web": "2026-07-02T00:00:00Z|1|6",
+        "github.com acme/docs": "2026-07-02T00:00:00Z|1|3",
+      };
+
+      const continued = yield* service.list({ state: "open", cursors });
+      const retried = yield* service.list({ state: "open", cursors });
+      const filtered = yield* service.list({
+        state: "open",
+        filters: { checks: "failing" },
+        cursors: { "github.com acme/docs": cursors["github.com acme/docs"] },
+      });
+      const first = yield* service.list({ state: "open" });
+
+      for (const result of [continued, retried, filtered]) {
+        assert.isTrue(result.truncated);
+        assert.deepStrictEqual(result.nextCursors, {
+          "github.com acme/docs": "2026-07-02T00:00:00Z|1|3",
+        });
+      }
+      assert.strictEqual(docsReads, 4);
+      assert.isFalse(first.truncated);
+      assert.deepStrictEqual(first.nextCursors, {});
+    }),
+);
+
+it.effect("keeps the cursors of a host whose viewer could not be read while loading more", () =>
+  Effect.gen(function* () {
+    const service = yield* makeService({
+      projects: [
+        project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" }),
+        project({
+          id: "p2",
+          title: "docs",
+          workspaceRoot: "/b",
+          repository: "acme/docs",
+          provider: "gitlab",
+        }),
+      ],
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          listChangeRequests: () =>
+            Effect.succeed({
+              items: [changeRequest(5, "2026-07-01T00:00:00Z")],
+              truncated: false,
+              continues: false,
+            }),
+        }),
+        fakePullRequestProvider(SourceControlProviderKind.make("gitlab"), {
+          getViewer: () =>
+            Effect.fail(
+              new PullRequestProviderError({
+                provider: SourceControlProviderKind.make("gitlab"),
+                operation: "getViewer",
+                reason: "failed",
+                detail: "HTTP 503",
+              }),
+            ),
+        }),
+      ],
+    });
+
+    const result = yield* service.list({
+      state: "open",
+      cursors: {
+        "github.com acme/web": "2026-07-02T00:00:00Z|1|6",
+        "gitlab.com acme/docs": "2026-07-02T00:00:00Z|1|3",
+      },
+    });
+
+    assert.isTrue(result.truncated);
+    assert.deepStrictEqual(result.nextCursors, {
+      "gitlab.com acme/docs": "2026-07-02T00:00:00Z|1|3",
+    });
+  }),
+);
+
 it.effect("calls a transient viewer failure a failed operation, not a signed-out CLI", () =>
   Effect.gen(function* () {
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "devbench", workspaceRoot: "/a", repository: "example/devbench" }),
+        project({
+          id: "p1",
+          title: "devbench",
+          workspaceRoot: "/a",
+          repository: "example/devbench",
+        }),
       ],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
@@ -972,7 +1100,12 @@ it.effect("reports an unusable host over a merely failing one", () =>
   Effect.gen(function* () {
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "devbench", workspaceRoot: "/a", repository: "example/devbench" }),
+        project({
+          id: "p1",
+          title: "devbench",
+          workspaceRoot: "/a",
+          repository: "example/devbench",
+        }),
         project({
           id: "p2",
           title: "on gitlab",
@@ -1228,7 +1361,12 @@ it.effect("reads a repository once when several worktrees share it", () =>
     let calls = 0;
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "devbench", workspaceRoot: "/a", repository: "example/devbench" }),
+        project({
+          id: "p1",
+          title: "devbench",
+          workspaceRoot: "/a",
+          repository: "example/devbench",
+        }),
         project({
           id: "p2",
           title: "devbench worktree",
@@ -1263,7 +1401,12 @@ it.effect("asks the host with one Unicode form of the query", () =>
     const queries: Array<string | undefined> = [];
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "devbench", workspaceRoot: "/a", repository: "example/devbench" }),
+        project({
+          id: "p1",
+          title: "devbench",
+          workspaceRoot: "/a",
+          repository: "example/devbench",
+        }),
       ],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
@@ -1285,7 +1428,12 @@ it.effect("keeps healthy repositories when one of them cannot be read", () =>
   Effect.gen(function* () {
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "devbench", workspaceRoot: "/a", repository: "example/devbench" }),
+        project({
+          id: "p1",
+          title: "devbench",
+          workspaceRoot: "/a",
+          repository: "example/devbench",
+        }),
         project({ id: "p2", title: "broken", workspaceRoot: "/b", repository: "example/broken" }),
       ],
       providers: [
@@ -1317,7 +1465,12 @@ it.effect("offers each label once across repositories, despite one that cannot b
     const reads: Array<string> = [];
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "devbench", workspaceRoot: "/a", repository: "example/devbench" }),
+        project({
+          id: "p1",
+          title: "devbench",
+          workspaceRoot: "/a",
+          repository: "example/devbench",
+        }),
         project({
           id: "p5",
           title: "devbench worktree",
@@ -1378,7 +1531,12 @@ it.effect("puts the author a query names exactly ahead of those it only begins",
     const queries: Array<string | undefined> = [];
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "devbench", workspaceRoot: "/a", repository: "example/devbench" }),
+        project({
+          id: "p1",
+          title: "devbench",
+          workspaceRoot: "/a",
+          repository: "example/devbench",
+        }),
       ],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
@@ -1413,7 +1571,12 @@ it.effect("matches a typed capital sigma against a final sigma", () =>
   Effect.gen(function* () {
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "devbench", workspaceRoot: "/a", repository: "example/devbench" }),
+        project({
+          id: "p1",
+          title: "devbench",
+          workspaceRoot: "/a",
+          repository: "example/devbench",
+        }),
       ],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
@@ -1439,7 +1602,12 @@ it.effect("ranks references by number, keeping the host's recent-first order", (
   Effect.gen(function* () {
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "devbench", workspaceRoot: "/a", repository: "example/devbench" }),
+        project({
+          id: "p1",
+          title: "devbench",
+          workspaceRoot: "/a",
+          repository: "example/devbench",
+        }),
         project({ id: "p2", title: "tree", workspaceRoot: "/b", repository: "example/devbench" }),
       ],
       providers: [
@@ -2375,7 +2543,12 @@ it.effect("refuses a repository that does not belong to the requested project", 
   Effect.gen(function* () {
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "devbench", workspaceRoot: "/a", repository: "example/devbench" }),
+        project({
+          id: "p1",
+          title: "devbench",
+          workspaceRoot: "/a",
+          repository: "example/devbench",
+        }),
       ],
       providers: [fakePullRequestProvider(SourceControlProviderKind.make("github"))],
     });
@@ -3410,7 +3583,12 @@ it.effect("reads a host's repositories in one search, and files the rows back un
     const separately: string[] = [];
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "devbench", workspaceRoot: "/a", repository: "example/devbench" }),
+        project({
+          id: "p1",
+          title: "devbench",
+          workspaceRoot: "/a",
+          repository: "example/devbench",
+        }),
         project({ id: "p2", title: "web", workspaceRoot: "/b", repository: "acme/web" }),
         project({
           id: "p3",
@@ -3468,7 +3646,12 @@ it.effect("carries every repository of a slice on from the oldest row in it", ()
   Effect.gen(function* () {
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "devbench", workspaceRoot: "/a", repository: "example/devbench" }),
+        project({
+          id: "p1",
+          title: "devbench",
+          workspaceRoot: "/a",
+          repository: "example/devbench",
+        }),
         project({ id: "p2", title: "web", workspaceRoot: "/b", repository: "acme/web" }),
         project({ id: "p3", title: "docs", workspaceRoot: "/c", repository: "acme/docs" }),
       ],
