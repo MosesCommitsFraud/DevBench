@@ -77,26 +77,20 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
           aria-label={gt("Toggle main sidebar")}
         />
       </div>
-      {/* Equal side columns center the brand; the left one never gets narrower than its arrows. */}
-      <div className="relative z-10 hidden min-w-max flex-1 basis-0 md:flex">
-        <div className="ml-[calc(var(--workspace-controls-left)+1px+var(--workspace-titlebar-control-size))] flex items-center">
-          {isDesktopApp ? (
-            <>
-              <HistoryNavigationButton direction="back" onBackdrop={backdropVariant !== null} />
-              <HistoryNavigationButton direction="forward" onBackdrop={backdropVariant !== null} />
-            </>
-          ) : null}
-        </div>
+      {/* Leaves room for the fixed collapse button; the brand centers between it and the arrows. */}
+      <div className="hidden w-[calc(var(--workspace-controls-left)+1px+var(--workspace-titlebar-control-size))] shrink-0 md:block" />
+      <div className="relative z-10 hidden min-w-0 flex-1 justify-center md:flex">
+        <SidebarBrand onBackdrop={backdropVariant !== null} />
       </div>
-      <SidebarBrand onBackdrop={backdropVariant !== null} />
-      <div className="relative z-10 flex h-7 min-w-0 flex-1 basis-0 items-center justify-end overflow-hidden">
+      <div className="relative z-10 ml-auto flex h-7 shrink-0 items-center gap-2 pr-3">
+        {isDesktopApp ? (
+          <div className="hidden items-center md:flex">
+            <HistoryNavigationButton direction="back" onBackdrop={backdropVariant !== null} />
+            <HistoryNavigationButton direction="forward" onBackdrop={backdropVariant !== null} />
+          </div>
+        ) : null}
         {pillLabel ? (
-          <Badge
-            className="mr-3"
-            data-environment-identification="pill"
-            size="sm"
-            variant="secondary"
-          >
+          <Badge data-environment-identification="pill" size="sm" variant="secondary">
             {pillLabel}
           </Badge>
         ) : null}
@@ -132,13 +126,11 @@ export function SidebarWidthProbe({
       ref={observeWidth}
     >
       <div className="flex gap-2 pr-3">
-        <div
-          className={cn(
-            "ml-[calc(var(--workspace-controls-left)+1px+var(--workspace-titlebar-control-size))]",
-            isDesktopApp && "w-[calc(2*var(--workspace-titlebar-control-size))]",
-          )}
-        />
+        <div className="w-[calc(var(--workspace-controls-left)+1px+var(--workspace-titlebar-control-size))] shrink-0" />
         <SidebarBrandMark onBackdrop={false} />
+        {isDesktopApp ? (
+          <div className="w-[calc(2*var(--workspace-titlebar-control-size))] shrink-0" />
+        ) : null}
       </div>
       <div className="flex gap-1 px-2">
         {Array.from({ length: footerButtons }, (_, index) => (
