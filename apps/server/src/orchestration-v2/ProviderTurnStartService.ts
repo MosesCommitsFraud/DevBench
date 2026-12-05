@@ -1,3 +1,4 @@
+import { WORKSPACE_MISSING_ERROR_CODE, missingWorkspaceMessage } from "@devbench/contracts";
 import { classifyCodexManagedError } from "../provider/CodexManagedErrors.ts";
 import { modelSelectionsEqual } from "@devbench/shared/model";
 import { projectComposerContextForProvider } from "@devbench/shared/composerContextReferences";
@@ -819,6 +820,7 @@ export const layer: Layer.Layer<
           readonly title: string;
           readonly error: Error;
           readonly message?: string;
+          readonly code?: string;
         }) {
           yield* settleRunBeforeStart({
             run,
@@ -837,6 +839,7 @@ export const layer: Layer.Layer<
                 cause: failed.error,
                 message: failed.message ?? startFailureMessage(failed.error),
                 class: "provider_error",
+                code: failed.code,
               }),
             },
           });
@@ -971,11 +974,19 @@ export const layer: Layer.Layer<
       const recreateResult = yield* Effect.result(restoreMissingWorktree(projection.thread));
       if (recreateResult._tag === "Failure") {
         if (input.willRetry === true) return yield* recreateResult.failure;
+        const { worktreePath } = projection.thread;
+        // Git can refuse the checkout, e.g. while the branch is checked out in the project folder.
+        // A folder still missing gets the same recovery as one the provider finds missing.
+        const stillMissing =
+          worktreePath !== null &&
+          !(yield* fileSystem.exists(worktreePath).pipe(Effect.orElseSucceed(() => true)));
         yield* settleStartFailure({
           signal: "worktree-recreate-failure",
           title: "Couldn't recreate thread workspace",
           error: recreateResult.failure,
-          message: recreateResult.failure.message,
+          ...(stillMissing
+            ? { code: WORKSPACE_MISSING_ERROR_CODE, message: missingWorkspaceMessage(worktreePath) }
+            : { message: recreateResult.failure.message }),
         });
         return;
       }
@@ -1190,11 +1201,15 @@ export const layer: Layer.Layer<
           "cause" in failure &&
           isProviderAdapterOpenSessionError(failure.cause) &&
           failure.cause.requiresSignIn === true;
-        if (input.willRetry === true && !requiresSignIn) return yield* failure;
+        const workspaceMissing = failure._tag === "ProviderWorkspaceMissingError";
+        if (input.willRetry === true && !requiresSignIn && !workspaceMissing) return yield* failure;
         yield* settleStartFailure({
           signal: "provider-session-open-failure",
           title: "Provider session failed to open",
-          error: sessionResult.failure,
+          error: failure,
+          ...(workspaceMissing
+            ? { code: WORKSPACE_MISSING_ERROR_CODE, message: failure.message }
+            : {}),
         });
         return;
       }

@@ -11368,5 +11368,24 @@
     }
   ],
   "8e00f8f7e859e185": "Filer som nämns där det misslyckades",
-  "d669326969c98269": "Den här ändringen rör inte {path}"
+  "d669326969c98269": "Den här ändringen rör inte {path}",
+  "0a0d49b37a1127f8": "Arbetsmappen saknas",
+  "e947446ecadc4354": "Det gick inte att byta arbetsyta.",
+  "b90e47902923fca5": "Projektmappen uppdaterades",
+  "00f3fb6ebdbe5726": "Trådens arbetsyta uppdaterades",
+  "9de38077fe1024bc": "Välj en arbetsmapp",
+  "f7739980ddc64032": "Använd mapp",
+  "9aae8bcfbe55b6be": "Välj en mapp på trådens dator.",
+  "5965b96c7e7ec5f9": "Flytta till projekt…",
+  "b794acb11127fc84": "Målprojekt",
+  "0ee67c40e79362f8": "Arbetsmappen saknas",
+  "32cfc1bf9dd250a7": "Byt projektmapp",
+  "23e7449cfd05fb45": "Välj mapp",
+  "9f7c800f44d9f94c": "Fortsätt utan projekt",
+  "8c9cb890056dbc1b": "Flytta tråden till ett projekt",
+  "2df76011417604dd": "Tråden fortsätter i en tom mapp. Konversationen finns kvar här.",
+  "9ed416604a3e6a5f": "Konversationen följer med tråden. Filerna ligger kvar i den nuvarande mappen.",
+  "6837963e9a802a65": "Nuvarande mapp",
+  "cf13d3cec58613fb": "Inget projekt",
+  "dbdefddd97dbdbac": "Flytta tråd"
 }
