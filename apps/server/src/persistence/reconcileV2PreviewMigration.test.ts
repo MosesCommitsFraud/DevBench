@@ -103,6 +103,8 @@ describe("V2 preview upgrade", () => {
         [121, "AgentFeedbackErrorCode"],
         [122, "CleanMessageSearchIndex"],
         [123, "RunRestartContinuationIndex"],
+        [124, "WorkflowRunTagIndex"],
+        [125, "WorkflowRunResultPreviews"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -249,6 +251,8 @@ describe("V2 preview upgrade", () => {
         [121, "AgentFeedbackErrorCode"],
         [122, "CleanMessageSearchIndex"],
         [123, "RunRestartContinuationIndex"],
+        [124, "WorkflowRunTagIndex"],
+        [125, "WorkflowRunResultPreviews"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

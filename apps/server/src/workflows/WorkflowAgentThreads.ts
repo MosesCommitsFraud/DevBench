@@ -8,7 +8,10 @@ import {
   type RunId,
   ThreadId,
 } from "@devbench/contracts";
-import { subagentResultForRun } from "@devbench/provider-core/server/subagentProjection";
+import {
+  SUBAGENT_RESULT_TURN_ITEM_TYPES,
+  subagentResultForRun,
+} from "@devbench/provider-core/server/subagentProjection";
 import { resolveProjectSettings } from "@devbench/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@devbench/shared/usageLimits";
 import * as Digest from "effect/crypto/Digest";
@@ -298,7 +301,13 @@ const make = Effect.gen(function* () {
           return { ending, detail: run.status, reply: "" };
         }
         const records = yield* threads
-          .getThreadRecords(threadId, ["messages", "turnItems", "providerTurns"])
+          .getThreadRecords(threadId, ["messages", "turnItems", "providerTurns"], {
+            messageRoles: ["assistant"],
+            messageRunIds: [run.id],
+            turnItemRunId: run.id,
+            turnItemTypes: SUBAGENT_RESULT_TURN_ITEM_TYPES,
+            providerTurnAttemptIds: run.activeAttemptId === null ? [] : [run.activeAttemptId],
+          })
           .pipe(Effect.mapError(failed("Could not read the turn's reply")));
         return {
           ending: "completed" as const,
