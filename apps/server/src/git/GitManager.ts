@@ -110,6 +110,8 @@ export interface GitActionProgressReporter {
 export interface GitRunStackedActionOptions {
   readonly actionId?: string;
   readonly progressReporter?: GitActionProgressReporter;
+  /** Runs right before a feature branch is checked out, after its name is prepared. */
+  readonly beforeCheckout?: Effect.Effect<void, GitManagerServiceError>;
 }
 
 export interface GitLocalStatusOptions {
@@ -193,6 +195,8 @@ export class GitManager extends Context.Service<
       input: { readonly cwd: string; readonly branch: string },
       options?: {
         readonly refresh?: boolean;
+        /** With refresh, also retry a host failure still in its backoff, for user-started work. */
+        readonly retryFailure?: boolean;
         readonly freshGitState?: boolean;
         readonly confirmTerminal?: boolean;
         /** Also accept a pull request merged inside a fork when the host searched upstream. */
@@ -3574,6 +3578,7 @@ export const make = Effect.gen(function* () {
     branch: string,
     options: {
       readonly refresh: boolean;
+      readonly retryFailure?: boolean | undefined;
       readonly freshGitState: boolean;
       readonly includeHeadRepository?: boolean | undefined;
     },
@@ -3662,10 +3667,9 @@ export const make = Effect.gen(function* () {
       ...(localBranchExists ? {} : { remoteName }),
     });
     if (options.refresh) {
-      const cached = yield* Cache.getOption(prLookupCache, cacheKey).pipe(
-        Effect.orElseSucceed(() => Option.none()),
-      );
-      if (Option.isSome(cached)) yield* Cache.invalidate(prLookupCache, cacheKey);
+      const cached = yield* Effect.exit(Cache.getOption(prLookupCache, cacheKey));
+      if (Exit.isSuccess(cached) ? Option.isSome(cached.value) : options.retryFailure === true)
+        yield* Cache.invalidate(prLookupCache, cacheKey);
     }
     let cached = yield* getPrLookup(cacheKey);
     // Lookup may use a fork instead of the saved upstream; verify the remote actually queried.
@@ -3749,6 +3753,7 @@ export const make = Effect.gen(function* () {
     const freshGitState = refresh || options?.freshGitState === true;
     const pullRequest = yield* lookupBranchPullRequest(cacheCwd, branch, {
       refresh,
+      retryFailure: options?.retryFailure,
       freshGitState,
       includeHeadRepository: options?.includeHeadRepository,
     });
@@ -3945,7 +3950,6 @@ export const make = Effect.gen(function* () {
     };
     return yield* Effect.gen(function* () {
       const normalizedReference = normalizePullRequestReference(input.reference);
-      const rootWorktreePath = yield* canonicalizeExistingPath(input.cwd);
       const pullRequestSummary = yield* (yield* sourceControlProvider(input.cwd)).getChangeRequest({
         cwd: input.cwd,
         reference: normalizedReference,
@@ -3975,6 +3979,19 @@ export const make = Effect.gen(function* () {
           isOnPullRequestHead: yield* moveToPullRequestHead(input.cwd, pullRequestSummary.headSha),
         };
       }
+
+      // Branch worktree paths name the checkout root, which sits above a nested project's cwd.
+      // Comparing against cwd would let the shared checkout pass as another worktree.
+      const rootWorktreePath = yield* gitCore
+        .execute({
+          operation: "GitManager.preparePullRequestThread.worktreeRoot",
+          cwd: input.cwd,
+          args: ["rev-parse", "--show-toplevel"],
+          timeoutMs: 5_000,
+        })
+        .pipe(
+          Effect.flatMap((result) => canonicalizeExistingPath(result.stdout.replace(/\n$/, ""))),
+        );
 
       const ensureExistingWorktreeUpstream = Effect.fn("ensureExistingWorktreeUpstream")(function* (
         worktreePath: string,
@@ -4337,6 +4354,7 @@ export const make = Effect.gen(function* () {
     cwd: string,
     branch: string | null,
     recordCheckout: (branch: string) => Effect.Effect<void>,
+    beforeCheckout: Effect.Effect<void, GitManagerServiceError>,
     commitMessage?: string,
     filePaths?: readonly string[],
   ) {
@@ -4360,6 +4378,7 @@ export const make = Effect.gen(function* () {
     const existingBranchNames = yield* gitCore.listLocalBranchNames(cwd);
     const resolvedBranch = resolveAutoFeatureBranchName(existingBranchNames, preferredBranch);
 
+    yield* beforeCheckout;
     yield* gitCore.createRef({ cwd, refName: resolvedBranch });
     yield* Effect.scoped(gitCore.switchRef({ cwd, refName: resolvedBranch })).pipe(
       Effect.tap(() => recordCheckout(resolvedBranch)),
@@ -4482,6 +4501,7 @@ export const make = Effect.gen(function* () {
             input.cwd,
             initialStatus.branch,
             (branch) => Ref.set(createdBranch, branch),
+            options?.beforeCheckout ?? Effect.void,
             input.commitMessage,
             input.filePaths,
           );
