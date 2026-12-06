@@ -96,6 +96,7 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as PullRequestWatchReactor from "./PullRequestWatchReactor.ts";
 import { PULL_REQUEST_WATCH_WAKE_LIMIT } from "./pullRequestWatch.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
+import * as PullRequestWatchService from "../pullRequest/PullRequestWatchService.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import { layerNoTaskFolders } from "./ProviderTurnStartService.testkit.ts";
@@ -4427,6 +4428,69 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
     }),
   );
 
+  it.effect("takes the host's URL on sync and links that URL only once", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threadId = ThreadId.make("runtime-pull-request-host-url");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("host-url-create"),
+        threadId,
+        projectId: ProjectId.make("host-url-project"),
+        title: "Subpath forge",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+      });
+      const key = { host: "forge.example", repository: "org/repo", number: 9 };
+      const htmlUrl = "https://forge.example/gitea/ORG/REPO/pulls/9";
+      yield* orchestrator.dispatch({
+        type: "thread.pull-request.link",
+        commandId: CommandId.make("host-url-link"),
+        threadId,
+        ...key,
+        url: "https://forge.example/ORG/REPO/pulls/9",
+        source: "agent",
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.pull-request-link.sync",
+        commandId: CommandId.make("host-url-sync"),
+        threadId,
+        ...key,
+        url: htmlUrl,
+        snapshot: {
+          state: "open",
+          title: "Subpath",
+          headBranch: "feature",
+          baseBranch: "main",
+          isDraft: false,
+          updatedAt: null,
+          syncedAt: "2026-10-02T12:30:00.000Z",
+        },
+        stack: null,
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.pull-request.link",
+        commandId: CommandId.make("host-url-relink"),
+        threadId,
+        ...key,
+        repository: "gitea/org/repo",
+        url: htmlUrl,
+        source: "agent",
+      });
+      assert.deepEqual(
+        (yield* orchestrator.getThreadShell(threadId))?.pullRequests?.map(
+          ({ repository, url }) => ({ repository, url }),
+        ),
+        [{ repository: "org/repo", url: htmlUrl }],
+      );
+    }),
+  );
+
   it.effect("links an issue, syncs its snapshot, and unlinks it", () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -4507,6 +4571,146 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       yield* worker.drain();
       assert.deepEqual((yield* orchestrator.getThreadShell(threadId))?.issues, []);
       assert.deepEqual((yield* orchestrator.getThreadProjection(threadId)).thread.issues, []);
+    }),
+  );
+
+  it.effect("keeps a client stop that lands just before an agent watch start registers", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threadId = ThreadId.make("runtime-pull-request-watch-client-stop");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("pr-watch-client-stop-create"),
+        threadId,
+        projectId: ProjectId.make("pr-watch-project"),
+        title: "Watch",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+      });
+      const key = { host: "github.com", repository: "acme/widgets", number: 7 };
+      const url = "https://github.com/acme/widgets/pull/7";
+      // The web, desktop and mobile clients dispatch watch changes directly. Theirs land after
+      // every read the agent's start makes and ahead of its own registration.
+      const clientStartAndStop = Effect.forEach([true, false], (watching) =>
+        orchestrator.dispatch({
+          type: "thread.pull-request.watch",
+          commandId: CommandId.make(`pr-watch-client-${watching}`),
+          threadId,
+          ...key,
+          watching,
+          ...(watching && { link: { url, source: "manual" as const } }),
+        }),
+      );
+      const service = yield* PullRequestWatchService.PullRequestWatchService.pipe(
+        Effect.provide(
+          PullRequestWatchService.layer.pipe(
+            Layer.provide(NodeCrypto.layerSecureRandom),
+            Layer.provide(
+              Layer.succeed(Orchestrator.OrchestratorV2, {
+                ...orchestrator,
+                dispatch: (command) =>
+                  clientStartAndStop.pipe(Effect.andThen(orchestrator.dispatch(command))),
+              }),
+            ),
+            Layer.provide(
+              Layer.mock(PullRequestService.PullRequestService)({
+                addressedProject: () => Effect.undefined,
+                summary: (ref) =>
+                  Effect.succeed({
+                    ...ref,
+                    provider: SourceControlProviderKind.make("github"),
+                    url,
+                    title: "Watch",
+                    state: "open" as const,
+                    headBranch: "feature",
+                    baseBranch: "main",
+                    updatedAt: "2026-10-02T12:30:00Z",
+                  }),
+              }),
+            ),
+          ),
+        ),
+      );
+      const started = yield* service.setWatching({ threadId, target: { url }, watching: true });
+      assert.isFalse(started.watching);
+      assert.isUndefined((yield* orchestrator.getThreadShell(threadId))?.pullRequests?.[0]?.watch);
+    }),
+  );
+
+  it.effect("keeps an agent watch start that arrived after an earlier stop landed", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threadId = ThreadId.make("runtime-pull-request-watch-earlier-stop");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("pr-watch-earlier-stop-create"),
+        threadId,
+        projectId: ProjectId.make("pr-watch-project"),
+        title: "Watch",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+      });
+      const url = "https://github.com/acme/widgets/pull/7";
+      const hold = Effect.all({ reached: Deferred.make<void>(), release: Deferred.make<void>() });
+      const stopHold = yield* hold;
+      const startHold = yield* hold;
+      // The stop and the last start wait in their project lookups; the start between them does not.
+      const lookups = [stopHold, undefined, startHold];
+      let lookup = 0;
+      const service = yield* PullRequestWatchService.PullRequestWatchService.pipe(
+        Effect.provide(
+          PullRequestWatchService.layer.pipe(
+            Layer.provide(NodeCrypto.layerSecureRandom),
+            Layer.provide(
+              Layer.mock(PullRequestService.PullRequestService)({
+                addressedProject: () =>
+                  Effect.suspend(() => {
+                    const hold = lookups[lookup++];
+                    return hold === undefined
+                      ? Effect.undefined
+                      : Deferred.succeed(hold.reached, undefined).pipe(
+                          Effect.andThen(Deferred.await(hold.release)),
+                          Effect.as(undefined),
+                        );
+                  }),
+                summary: (ref) =>
+                  Effect.succeed({
+                    ...ref,
+                    provider: SourceControlProviderKind.make("github"),
+                    url,
+                    title: "Watch",
+                    state: "open" as const,
+                    headBranch: "feature",
+                    baseBranch: "main",
+                    updatedAt: "2026-10-02T12:30:00Z",
+                  }),
+              }),
+            ),
+          ),
+        ),
+      );
+      const watch = (watching: boolean) =>
+        service.setWatching({ threadId, target: { url }, watching }).pipe(Effect.forkChild);
+      const stopping = yield* watch(false);
+      yield* Deferred.await(stopHold.reached);
+      assert.isTrue((yield* Fiber.join(yield* watch(true))).watching);
+      const starting = yield* watch(true);
+      yield* Deferred.await(startHold.reached);
+      yield* Deferred.succeed(stopHold.release, undefined);
+      yield* Fiber.join(stopping);
+      yield* Deferred.succeed(startHold.release, undefined);
+      assert.isTrue((yield* Fiber.join(starting)).watching);
+      assert.isDefined((yield* orchestrator.getThreadShell(threadId))?.pullRequests?.[0]?.watch);
     }),
   );
 
@@ -5224,6 +5428,109 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         ["#15: merged, stopped watching"],
       );
       assert.include(wakes[0]!.text, "merged into main by juliusmarminge as 3b2f958");
+    }),
+  );
+
+  it.effect("keeps the source thread idle if its watched pull request merges after a move", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threadId = ThreadId.make("runtime-pull-request-watch-moved");
+      const projectId = ProjectId.make("pr-watch-moved-project");
+      yield* seedProject({
+        projectId,
+        title: "Watch merged",
+        workspaceRoot: "/workspace/watch-merged",
+        defaultModelSelection: null,
+        createdAt: "2026-10-01T00:00:00.000Z",
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("pr-watch-moved-create"),
+        threadId,
+        projectId,
+        title: "Watch merged",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.pull-request.watch",
+        commandId: CommandId.make("pr-watch-moved-start"),
+        threadId,
+        host: "github.com",
+        repository: "acme/widgets",
+        number: 15,
+        watching: true,
+        link: { url: "https://github.com/acme/widgets/pull/15", source: "agent" },
+      });
+      const move = { type: "thread.handoff.update" as const, threadId };
+      const destination = {
+        handoffId: "test-move",
+        environmentId: EnvironmentId.make("box"),
+        label: "Box",
+      };
+      const startMove = orchestrator.dispatch({
+        ...move,
+        commandId: CommandId.make("pr-watch-moved-departing"),
+        expected: null,
+        handoff: { ...destination, state: "departing", projectId },
+      });
+      const finishMove = orchestrator.dispatch({
+        ...move,
+        commandId: CommandId.make("pr-watch-moved-departed"),
+        expected: "departing",
+        handoff: { ...destination, state: "departed", threadId: ThreadId.make("thread:on-box") },
+      });
+
+      let detailReads = 0;
+      const reactor = yield* PullRequestWatchReactor.make.pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            NodeServices.layer,
+            NodeCrypto.layer,
+            Layer.mock(PullRequestService.PullRequestService)({
+              detail: (reference) =>
+                Effect.succeed({
+                  ...watchedPullRequestDetail({
+                    projectId,
+                    number: 15,
+                    at: "2026-10-02T12:00:00.000Z",
+                  }),
+                  state: "merged" as const,
+                  mergedAt: "2026-10-02T12:00:00.000Z",
+                  mergeCommitSha: "3b2f958603a51d8c42c4ede02eee7b8cb310b2d9",
+                  mergedBy: { login: "juliusmarminge", name: null, avatarUrl: null },
+                }).pipe(
+                  Effect.tap(() => {
+                    if (reference.projectId !== projectId) return Effect.void;
+                    detailReads += 1;
+                    return startMove.pipe(Effect.orDie);
+                  }),
+                ),
+              activity: () =>
+                Effect.succeed({
+                  comments: [],
+                  commentCount: 0,
+                  commentsTruncated: false,
+                  reviewThreads: [],
+                  commits: [],
+                }),
+            }),
+          ),
+        ),
+      );
+      yield* reactor.sweep;
+      const { runs } = yield* orchestrator.getThreadRecords(threadId, ["runs"]);
+      assert.lengthOf(runs, 0);
+      yield* reactor.sweep;
+      assert.exists((yield* orchestrator.getThreadShell(threadId))?.pullRequests?.[0]?.watch);
+      yield* finishMove.pipe(Effect.andThen(reactor.sweep));
+      assert.isUndefined((yield* orchestrator.getThreadShell(threadId))?.pullRequests?.[0]?.watch);
+      assert.strictEqual(detailReads, 1);
     }),
   );
 
