@@ -9,6 +9,8 @@ import { machineState } from "../settings/machinesSettings.logic";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
+import { LocalModels } from "./LocalModels";
+import { modelsStoppedByVm } from "./localModels.logic";
 import type { MachineDisplayTarget } from "./MachineDisplayDialog";
 import { MachineResources } from "./MachineResources";
 import { MachineStatusText, VmStatusText } from "./MachineStatusText";
@@ -156,6 +158,7 @@ export function MachineOverview(props: {
       {online && status?.libvirt?.available === false && machine.vms.length > 0 ? (
         <p className="break-words text-xs text-destructive">{status.libvirt.reason}</p>
       ) : null}
+      <LocalModels machine={machine} live={live} online={online} />
       {machine.vms.length > 0 ? (
         <ul className="space-y-3 border-l border-border/60 pt-1 pl-3">
           {machine.vms.map((vm) => (
@@ -193,6 +196,7 @@ function VmRow(props: {
   const on = state !== "shut-off" && state !== "crashed" && state !== "unknown";
   const busy = live.busy.has(`${machine.id}/${vm.id}`);
   const details = [status?.address, ...(status?.resources?.gpus ?? []).map((gpu) => gpu.name)];
+  const stopsModels = on ? [] : modelsStoppedByVm(entry, vm.id);
   const forceOff = async () => {
     const message = gt("Force off {vm}? This cuts its power, and unsaved work in it is lost.", {
       vm: vm.label,
@@ -260,6 +264,14 @@ function VmRow(props: {
           </>
         ) : null}
       </div>
+      {props.machineOnline && stopsModels.length > 0 ? (
+        <p className="text-xs text-muted-foreground">
+          {gt("Starting {vm} stops {models}, since it needs the GPU.", {
+            vm: vm.label,
+            models: stopsModels.join(", "),
+          })}
+        </p>
+      ) : null}
       {running && details.some(Boolean) ? (
         <p className="truncate text-xs text-muted-foreground">
           {details.filter(Boolean).join(" · ")}

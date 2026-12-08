@@ -373,6 +373,12 @@ const DEVBENCH_MCP_TOOLS: Readonly<Record<string, DevBenchMcpToolDefinition>> = 
   ),
   vm_list: tool(["List", "Listing", "Listed", "VMs"], "machine", "machine"),
   vm_action: tool(["Power", "Powering", "Powered", "a VM"], "machine", "machine"),
+  local_model_list: tool(["List", "Listing", "Listed", "local models"], "machine", "machine"),
+  local_model_action: tool(
+    ["Start or stop", "Starting or stopping", "Started or stopped", "a local model"],
+    "machine",
+    "machine",
+  ),
   vm_screenshot: tool(
     ["Take a screenshot of", "Taking a screenshot of", "Took a screenshot of", "a VM"],
     "machine",

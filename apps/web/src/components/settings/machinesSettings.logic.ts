@@ -50,6 +50,19 @@ export type MachineVmDraftTextKey = Exclude<
   "key" | "guestOs" | "displayMode" | "displayPassword" | "savedDisplayPassword"
 >;
 
+/** A local model as typed; the id is made from its name when it has none yet. */
+export interface MachineLocalModelDraft {
+  readonly key: string;
+  readonly id: string;
+  readonly label: string;
+  readonly startCommand: string;
+  readonly stopCommand: string;
+  readonly port: string;
+  readonly healthPath: string;
+}
+
+export type MachineLocalModelDraftTextKey = Exclude<keyof MachineLocalModelDraft, "key" | "id">;
+
 export interface MachineDraft {
   readonly id: string;
   readonly label: string;
@@ -67,6 +80,7 @@ export interface MachineDraft {
   readonly desktopPassword: DisplayPasswordDraft;
   readonly savedDesktopPassword: SettingsSecretValue;
   readonly vms: ReadonlyArray<MachineVmDraft>;
+  readonly localModels: ReadonlyArray<MachineLocalModelDraft>;
   readonly agentAccess: MachineAgentAccess;
 }
 
@@ -87,6 +101,16 @@ export const newVmDraft = (key: string): MachineVmDraft => ({
   savedDisplayPassword: "",
 });
 
+export const newLocalModelDraft = (key: string): MachineLocalModelDraft => ({
+  key,
+  id: "",
+  label: "",
+  startCommand: "",
+  stopCommand: "",
+  port: "",
+  healthPath: "",
+});
+
 export const newMachineDraft = (): MachineDraft => ({
   id: "",
   label: "",
@@ -103,6 +127,7 @@ export const newMachineDraft = (): MachineDraft => ({
   desktopPassword: { kind: "none" },
   savedDesktopPassword: "",
   vms: [],
+  localModels: [],
   agentAccess: { see: false, exec: false, power: false, control: false },
 });
 
@@ -139,6 +164,15 @@ export function machineDraft(machine: MachineConfig): MachineDraft {
       displayPort: text(vm.display?.port),
       displayPassword: vm.display?.password ? { kind: "saved" } : { kind: "none" },
       savedDisplayPassword: vm.display?.password ?? "",
+    })),
+    localModels: (machine.localModels ?? []).map((model) => ({
+      key: model.id,
+      id: model.id,
+      label: model.label,
+      startCommand: model.startCommand,
+      stopCommand: model.stopCommand,
+      port: text(model.port),
+      healthPath: text(model.healthPath),
     })),
     agentAccess: machine.agentAccess,
   };
@@ -203,6 +237,18 @@ function vmInput(draft: MachineVmDraft, taken: ReadonlyArray<string>) {
   };
 }
 
+function localModelInput(draft: MachineLocalModelDraft, taken: ReadonlyArray<string>) {
+  const label = draft.label.trim();
+  return {
+    id: draft.id || uniqueId(label, taken, "model"),
+    label,
+    startCommand: draft.startCommand,
+    stopCommand: draft.stopCommand,
+    ...optional("port", port(draft.port)),
+    ...optional("healthPath", trimmed(draft.healthPath)),
+  };
+}
+
 const decodeMachine = Schema.decodeUnknownExit(MachineConfig);
 
 export type MachineDraftResult =
@@ -219,6 +265,12 @@ export function machineFromDraft(
   const vms = draft.vms.map((vm) => {
     const input = vmInput(vm, vmIds);
     vmIds.push(input.id);
+    return input;
+  });
+  const modelIds: Array<string> = [];
+  const localModels = draft.localModels.map((model) => {
+    const input = localModelInput(model, modelIds);
+    modelIds.push(input.id);
     return input;
   });
   const mac = trimmed(draft.mac);
@@ -254,6 +306,7 @@ export function machineFromDraft(
         }),
     vms,
     agentAccess: draft.agentAccess,
+    ...(localModels.length === 0 ? {} : { localModels }),
   });
   if (Exit.isSuccess(exit)) return { ok: true, machine: exit.value };
   const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));

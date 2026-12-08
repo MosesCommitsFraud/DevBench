@@ -1,4 +1,9 @@
-import type { EnvironmentId, MachinePowerAction, MachineVmAction } from "@devbench/contracts";
+import type {
+  EnvironmentId,
+  MachineLocalModelAction,
+  MachinePowerAction,
+  MachineVmAction,
+} from "@devbench/contracts";
 import { thrownErrorMessage } from "@devbench/client-runtime/errors";
 import { squashAtomCommandFailure } from "@devbench/client-runtime/state/runtime";
 import { useGT, useMessages } from "gt-react";
@@ -28,7 +33,7 @@ export function commandFailureMessage(
 
 /**
  * An environment's machines with their last status, and the user's actions on them. `busy` holds
- * the commands that are running, as `machine` or `machine/vm`. `live` keeps the figures current
+ * the commands that are running, as `machine`, `machine/vm` or `machine#model`. `live` keeps the figures current
  * every few seconds while they are on screen.
  */
 export function useMachines(environmentId: EnvironmentId | null, live = false) {
@@ -50,6 +55,9 @@ export function useMachines(environmentId: EnvironmentId | null, live = false) {
   const wake = useAtomCommand(machineEnvironment.wake, { reportFailure: false });
   const power = useAtomCommand(machineEnvironment.power, { reportFailure: false });
   const vmAction = useAtomCommand(machineEnvironment.vmAction, { reportFailure: false });
+  const modelAction = useAtomCommand(machineEnvironment.localModelAction, {
+    reportFailure: false,
+  });
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   // A promise chain instead of try/finally, which the React Compiler cannot compile.
   const track = <T>(key: string, run: () => Promise<T>): Promise<T> => {
@@ -141,6 +149,28 @@ export function useMachines(environmentId: EnvironmentId | null, live = false) {
     });
   };
 
+  const powerModel = (
+    machineId: string,
+    model: { readonly id: string; readonly label: string },
+    action: MachineLocalModelAction,
+  ) => {
+    if (environmentId === null) return;
+    void track(`${machineId}#${model.id}`, async () => {
+      const outcome = await modelAction({
+        environmentId,
+        input: { machineId, modelId: model.id, action },
+      });
+      if (outcome._tag === "Failure") {
+        fail(
+          action === "start"
+            ? gt("{model} did not start", { model: model.label })
+            : gt("{model} did not stop", { model: model.label }),
+          outcome,
+        );
+      }
+    });
+  };
+
   return {
     machines: query.data?.machines ?? [],
     busy,
@@ -148,5 +178,6 @@ export function useMachines(environmentId: EnvironmentId | null, live = false) {
     wakeMachine,
     powerMachine,
     powerVm,
+    powerModel,
   };
 }

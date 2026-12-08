@@ -75,6 +75,49 @@ Once a machine is set up, the sidebar footer shows a **Machines** button. It and
 
 The GPU figures come from `nvidia-smi` or the AMD driver. A card passed through to a VM belongs to that VM, so it shows there, read through the guest's SSH. Without guest access a VM shows only what libvirt knows.
 
+## Local models and a shared GPU
+
+A server with one GPU can run a local AI model on it or give the card to a VM, but not both at once. DevBench starts and stops both for you and keeps them apart: it does not start a model while a VM holds the GPU, and starting such a VM stops the running model first.
+
+### Set up the server
+
+1. **Host driver by default.** Install the GPU's driver on the server (for NVIDIA, the `nvidia` driver) and let it bind the card at boot. Do not reserve the card for VFIO at boot: no `vfio-pci.ids=` on the kernel command line and no `options vfio-pci ids=` in `/etc/modprobe.d`. `lspci -nnk` should show `Kernel driver in use: nvidia` for the card while no VM runs.
+2. **Managed passthrough.** Give the VM the card as a PCI host device with `managed='yes'`, so libvirt detaches it from the host driver when the VM starts and gives it back when the VM stops. In `virsh edit win11`:
+
+   ```xml
+   <hostdev mode='subsystem' type='pci' managed='yes'>
+     <source>
+       <address domain='0x0000' bus='0x01' slot='0x00' function='0x0'/>
+     </source>
+   </hostdev>
+   ```
+
+   Pass the card's audio function (`function='0x1'`) the same way. Nothing in DevBench names the VM as a GPU VM: it reads each domain's XML and compares its host devices with the server's display devices from `lspci`.
+
+3. **A model server with an OpenAI-compatible API**, such as `llama-server` from llama.cpp, Strata or any other, with two commands that start and stop it. The start command may wait until the model answers; that can take many minutes the first time, while it downloads. Exit code 0 means it worked. When it fails, DevBench shows the end of what it printed on stderr, or the `message` field when it prints JSON. The stop command must return only once the model has let go of the GPU, since libvirt cannot detach a card that is in use. A systemd user service per model works well, for example `systemctl --user start my-model` and `systemctl --user stop my-model`.
+4. **Optional safety net.** A libvirt QEMU hook (`/etc/libvirt/hooks/qemu`) can stop the model server when a VM with the card starts, for VMs started outside DevBench. DevBench does not rely on it.
+
+### Add the models
+
+In the machine's settings, under **Local models**, choose **Add model** and enter:
+
+- **Name**, such as `Coding model`.
+- **Start command** and **Stop command**, run by the SSH user's login shell on the server, for example `ai start example-model --json` and `ai stop --json` for a helper script of your own.
+- **Port**: where its API listens on the server, 8080 by default.
+- **Health path**: what DevBench asks on that port to tell whether the model runs, `/v1/models` by default. DevBench asks with `curl` (or `wget`) on the server itself, so the API can listen on the server's loopback only.
+
+Models on the same port are told apart by which one DevBench started last.
+
+### Use them
+
+**Machines** in the sidebar and **Settings → Machines** list the models under each machine with **Ready**, **Starting**, **Stopping** or **Stopped**, the endpoint while one is ready (`http://127.0.0.1:8080/v1` on the server), and who has the GPU: the host and its driver, a VM, or nobody while the card is bound to `vfio-pci` without a running VM.
+
+- **Start** stops another running model first. While a VM holds the GPU, **Start** is off and the section says which VM to shut down.
+- **Stop** runs the stop command.
+- **Start** on a VM that needs the GPU says which model it stops, and stops it before the VM starts.
+
+Agents with **See it** list the models with `local_model_list`, and with **Power it on and off** start and stop them with `local_model_action`. The same rules apply: an agent cannot start a model while a VM holds the GPU, and its `vm_action` start of such a VM stops the model.
+
 ## Have an agent work on a machine
 
 Next to the branch below the message box, **Work on** chooses where a thread's agent does its work: **This computer**, a machine or one of its VMs. Each message then tells the agent to treat that machine as its computer: to clone or pull the repository there, and to read and edit files, build, run and test there with the machine tools. The agent itself still runs in this environment. You can change it at any time, also from the thread's details panel, and it applies from your next message. Agents it delegates to work in the same place.
@@ -87,14 +130,14 @@ It is an instruction to the agent, not a lock: use a permission mode that asks b
 
 Every machine has four switches under **Agent access**, all off by default:
 
-| Switch                     | Lets agents                                                                                                 |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| **See it**                 | List it, read its status and its VMs' states, and take screenshots of it and its VMs.                       |
-| **Run commands**           | Run commands and read and write files on the server and inside its VMs, as the SSH user you configured.     |
-| **Power it on and off**    | Wake it and start its VMs. You approve every shutdown, restart and force off in the app.                    |
-| **Use mouse and keyboard** | Click, drag, scroll, type and press keys on its desktop and the screens of its VMs that have a VNC display. |
+| Switch                     | Lets agents                                                                                                              |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| **See it**                 | List it, read its status, its VMs' states and its local models, and take screenshots of it and its VMs.                  |
+| **Run commands**           | Run commands and read and write files on the server and inside its VMs, as the SSH user you configured.                  |
+| **Power it on and off**    | Wake it, start its VMs and start or stop its local models. You approve every shutdown, restart and force off in the app. |
+| **Use mouse and keyboard** | Click, drag, scroll, type and press keys on its desktop and the screens of its VMs that have a VNC display.              |
 
-Agents get the machine tools (`machine_list`, `machine_status`, `machine_wake`, `machine_power`, `machine_exec`, `machine_read_file`, `machine_write_file`, `vm_list`, `vm_action`, `vm_screenshot`, `vm_act`) in their next session once any machine allows anything. Each call is checked against that machine's switches when it runs, and appears in the thread's activity like any other tool call.
+Agents get the machine tools (`machine_list`, `machine_status`, `machine_wake`, `machine_power`, `machine_exec`, `machine_read_file`, `machine_write_file`, `vm_list`, `vm_action`, `local_model_list`, `local_model_action`, `vm_screenshot`, `vm_act`) in their next session once any machine allows anything. Each call is checked against that machine's switches when it runs, and appears in the thread's activity like any other tool call.
 
 **Run commands** gives an agent a shell on the server with the SSH user's rights. Use a user without sudo, or one limited to what you want agents to do.
 

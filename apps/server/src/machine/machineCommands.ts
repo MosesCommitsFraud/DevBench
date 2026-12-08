@@ -12,6 +12,8 @@ import {
 } from "@devbench/contracts";
 import { shellSingleQuote } from "@devbench/ssh/command";
 
+import { localModelScript } from "./localModels.ts";
+
 /** Everything after the destination is one remote command line, run by the login shell. */
 export interface SshInvocation {
   readonly args: ReadonlyArray<string>;
@@ -160,6 +162,7 @@ export function statusScript(machine: MachineConfig, knownVncPorts: ReadonlyArra
     ...vncScript(knownVncPorts),
     ...resourceScript([domainStats(0)]),
     domainStats(1),
+    ...localModelScript(machine),
     "exit 0",
     "",
   ].join("\n");

@@ -573,3 +573,172 @@ describe("MachineService screen", () => {
       }),
   );
 });
+
+describe("MachineService local models", () => {
+  const LSPCI = [
+    "pci|0000:01:00.0 VGA compatible controller [0300]: Example GPU Corp Model X [1234:5678] (rev a1)",
+    "pci|\tKernel driver in use: nvidia",
+  ].join("\n");
+  const HOSTDEV = [
+    "hostdev|win11|    <hostdev mode='subsystem' type='pci' managed='yes'>",
+    "hostdev|win11|      <source>",
+    "hostdev|win11|        <address domain='0x0000' bus='0x01' slot='0x00' function='0x0'/>",
+    "hostdev|win11|      </source>",
+    "hostdev|win11|    </hostdev>",
+  ].join("\n");
+  const withModels = (agentAccess: Partial<MachineAgentAccess> = {}): MachineConfig => ({
+    ...machine(agentAccess),
+    localModels: [
+      {
+        id: "small",
+        label: "Small model",
+        startCommand: "llm start small",
+        stopCommand: "llm stop",
+      },
+      { id: "big", label: "Big model", startCommand: "llm start big", stopCommand: "llm stop" },
+    ],
+  });
+  /** A machine whose VM `win11` passes the GPU through; `ready` is the model answering. */
+  const gpuMachine = (state: { vm: "running" | "shut off"; ready?: string | undefined }) =>
+    makeTransport({
+      answer: (command, stdin) => {
+        if (command === "sh -s" && stdin.includes("lspci")) {
+          const health = ["small", "big"]
+            .map((id) => `model|${id}|${state.ready === id ? "ok" : "down"}`)
+            .join("\n");
+          return {
+            stdout: new TextEncoder().encode(
+              `host|server\nos|Ubuntu\nup|60\nvirsh|ok\nvm|win11|${state.vm}\n${LSPCI}\n${HOSTDEV}\n${health}\n`,
+            ),
+          };
+        }
+        if (command.startsWith("llm stop")) state.ready = undefined;
+        if (command.startsWith("virsh") && command.includes(" start ")) state.vm = "running";
+        return {};
+      },
+    });
+
+  it.effect("reports the GPU owner, the VMs needing it and the ready model", () =>
+    Effect.gen(function* () {
+      const result = yield* run(
+        [withModels({ see: true })],
+        (m) => m.localModels("server", agent),
+        gpuMachine({ vm: "shut off", ready: "big" }),
+      );
+      expect(result.gpuOwner).toEqual({ kind: "host", driver: "nvidia" });
+      expect(result.gpuVms).toEqual([{ id: "win", label: "Windows", state: "shut-off" }]);
+      expect(result.models.map((model) => [model.id, model.state, model.endpoint])).toEqual([
+        ["small", "stopped", "http://127.0.0.1:8080/v1"],
+        ["big", "ready", "http://127.0.0.1:8080/v1"],
+      ]);
+    }),
+  );
+
+  it.effect("refuses to start a model while a VM holds the GPU", () =>
+    Effect.gen(function* () {
+      const transport = gpuMachine({ vm: "running" });
+      const error = yield* Effect.flip(
+        run(
+          [withModels()],
+          (m) =>
+            m.localModelAction("server", "small", {
+              actor: MachineService.userActor,
+              action: "start",
+            }),
+          transport,
+        ),
+      );
+      expect(error.kind).toBe("invalid-request");
+      expect(error.reason).toContain("Windows has the GPU now");
+      expect(transport.calls.some((call) => call.command.startsWith("llm"))).toBe(false);
+    }),
+  );
+
+  it.effect("stops the running model before starting another", () =>
+    Effect.gen(function* () {
+      const transport = gpuMachine({ vm: "shut off", ready: "big" });
+      yield* run(
+        [withModels()],
+        (m) =>
+          m
+            .localModelAction("server", "Small model", {
+              actor: MachineService.userActor,
+              action: "start",
+            })
+            .pipe(Effect.andThen(TestClock.adjust("1 second"))),
+        transport,
+      );
+      const commands = transport.calls
+        .map((call) => call.command)
+        .filter((command) => command.startsWith("llm"));
+      expect(commands).toEqual(["llm stop", "llm start small"]);
+    }),
+  );
+
+  it.effect("stops a running model before starting a VM that needs the GPU", () =>
+    Effect.gen(function* () {
+      const transport = gpuMachine({ vm: "shut off", ready: "small" });
+      yield* run(
+        [withModels({ power: true })],
+        (m) => m.vmAction("server", "win", { actor: agent, action: "start" }),
+        transport,
+      );
+      const commands = transport.calls
+        .map((call) => call.command)
+        .filter((command) => command.startsWith("llm") || command.startsWith("virsh"));
+      expect(commands).toEqual(["llm stop", "virsh -c 'qemu:///system' start 'win11'"]);
+    }),
+  );
+
+  it.effect("lets agents list models only with see, and start or stop them only with power", () =>
+    Effect.gen(function* () {
+      const denied = gpuMachine({ vm: "shut off" });
+      const listError = yield* Effect.flip(
+        run([withModels({ power: true })], (m) => m.localModels("server", agent), denied),
+      );
+      expect(listError.kind).toBe("permission-denied");
+      const startError = yield* Effect.flip(
+        run(
+          [withModels({ see: true })],
+          (m) => m.localModelAction("server", "small", { actor: agent, action: "start" }),
+          denied,
+        ),
+      );
+      expect(startError.kind).toBe("permission-denied");
+      expect(denied.calls).toEqual([]);
+    }),
+  );
+
+  it.effect("keeps a start command's failure for the user to see", () =>
+    Effect.gen(function* () {
+      const transport = makeTransport({
+        answer: (command) =>
+          command.startsWith("llm start")
+            ? {
+                exitCode: 2,
+                stdout: new TextEncoder().encode(
+                  '{"ok":false,"error":"gpu_in_vm","message":"The GPU is in a VM."}\n',
+                ),
+              }
+            : {},
+      });
+      const list = yield* run(
+        [withModels()],
+        (m) =>
+          m
+            .localModelAction("server", "small", {
+              actor: MachineService.userActor,
+              action: "start",
+            })
+            .pipe(
+              Effect.andThen(TestClock.adjust("1 second")),
+              Effect.andThen(m.list({ actor: MachineService.userActor })),
+            ),
+        transport,
+      );
+      const small = list.machines[0]?.localModels.find((model) => model.id === "small");
+      expect(small?.activity).toBeUndefined();
+      expect(small?.failure).toBe("Small model did not start: The GPU is in a VM.");
+    }),
+  );
+});

@@ -150,6 +150,23 @@ const handlers = {
       });
     }),
   ),
+  local_model_list: McpToolAccess.readsAsCaller((input) =>
+    Effect.gen(function* () {
+      const actor = yield* agent;
+      const machines = yield* MachineService.MachineService;
+      return yield* machines.localModels(input.machineId, actor);
+    }),
+  ),
+  local_model_action: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const actor = yield* agent;
+      const machines = yield* MachineService.MachineService;
+      return yield* machines.localModelAction(input.machineId, input.modelId, {
+        actor,
+        action: input.action,
+      });
+    }),
+  ),
   vm_screenshot: McpToolAccess.readsAsCaller((input) =>
     Effect.gen(function* () {
       const actor = yield* agent;
