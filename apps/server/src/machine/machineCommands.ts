@@ -122,7 +122,9 @@ const vncScript = (known: ReadonlyArray<number>): ReadonlyArray<string> => [
 const resourceScript = (between: ReadonlyArray<string> = []): ReadonlyArray<string> => [
   `[ -r /proc/meminfo ] && awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{printf "mem|%.0f|%.0f\\n", t*1024, a*1024}' /proc/meminfo`,
   `df -Pk / 2>/dev/null | awk 'NR==2{printf "disk|%.0f|%.0f\\n", $2*1024, $4*1024}'`,
-  `command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi --query-gpu=${NVIDIA_FIELDS} --format=csv,noheader,nounits 2>/dev/null | sed 's/^/nvidia|/'`,
+  // nvidia-smi prints its errors on stdout (e.g. when the only card is passed through to a VM), so
+  // its output only counts when it succeeds.
+  `command -v nvidia-smi >/dev/null 2>&1 && g=$(nvidia-smi --query-gpu=${NVIDIA_FIELDS} --format=csv,noheader,nounits 2>/dev/null) && printf '%s\\n' "$g" | sed 's/^/nvidia|/'`,
   "for d in /sys/class/drm/card[0-9]*/device; do",
   '  [ -r "$d/gpu_busy_percent" ] && echo "amdgpu|$(cat "$d/gpu_busy_percent")|$(cat "$d/mem_info_vram_used" 2>/dev/null)|$(cat "$d/mem_info_vram_total" 2>/dev/null)"',
   "done",
@@ -383,6 +385,8 @@ export function parseResources(output: string): MachineResources {
       });
     } else if (key === "nvidia") {
       const [name, ...values] = fields.join("|").split(",");
+      // Not a CSV row of the query: an error message nvidia-smi printed instead.
+      if (values.length < 3) continue;
       const [percent, used, total, temperatureC] = values.map(number);
       gpus.push({
         name: name?.trim() || "NVIDIA GPU",

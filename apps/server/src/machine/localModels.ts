@@ -20,7 +20,7 @@ import { shellSingleQuote } from "@devbench/ssh/command";
 export const localModelsOf = (machine: MachineConfig): ReadonlyArray<MachineLocalModelConfig> =>
   machine.localModels ?? [];
 
-export const healthUrl = (model: MachineLocalModelConfig) =>
+const healthUrl = (model: MachineLocalModelConfig) =>
   `http://127.0.0.1:${localModelPort(model)}${model.healthPath ?? DEFAULT_LOCAL_MODEL_HEALTH_PATH}`;
 
 /** The API as clients on the machine reach it. */

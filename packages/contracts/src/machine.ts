@@ -173,7 +173,7 @@ export type MachineVmConfig = typeof MachineVmConfig.Type;
 export const MachineLocalModelId = ConfigId;
 export type MachineLocalModelId = typeof MachineLocalModelId.Type;
 
-export const DEFAULT_LOCAL_MODEL_PORT = 8080;
+const DEFAULT_LOCAL_MODEL_PORT = 8080;
 export const DEFAULT_LOCAL_MODEL_HEALTH_PATH = "/v1/models";
 
 const ShellCommand = TrimmedNonEmptyString.check(Schema.isMaxLength(4000));
