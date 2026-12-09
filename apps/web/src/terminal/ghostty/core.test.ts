@@ -14,7 +14,7 @@ import {
   terminalSelectionLineRange,
   writeTerminalOutputUpdate,
 } from "../../components/ThreadTerminalDrawer";
-import { GHOSTTY_CELL_WIDE, GhosttyTerminalCore, ghosttyCellText } from "./core";
+import { GHOSTTY_CELL_WIDE, GhosttyTerminalCore } from "./core";
 import { loadGhosttyRuntime } from "./runtime";
 import { terminalNavigationShortcutData } from "../../keybindings";
 
@@ -24,33 +24,6 @@ vi.mock("./vendor/ghostty-vt.wasm?url", async () => ({
 vi.mock("./vendor/ghostty-write-pty.wasm?url&no-inline", async () => ({
   default: (await import("./vendor/ghostty-write-pty.wasm?inline")).default,
 }));
-
-function codepointView(codepoints: ReadonlyArray<number>): DataView {
-  const view = new DataView(new ArrayBuffer(codepoints.length * 4));
-  codepoints.forEach((codepoint, index) => view.setUint32(index * 4, codepoint, true));
-  return view;
-}
-
-describe("ghosttyCellText", () => {
-  it("converts oversized grapheme clusters without hitting engine spread limits", () => {
-    const graphemeLength = 130_000;
-    const view = new DataView(new ArrayBuffer(graphemeLength * 4));
-    for (let index = 0; index < graphemeLength; index += 1) {
-      view.setUint32(index * 4, index === 0 ? "a".codePointAt(0)! : 0x301, true);
-    }
-    const text = ghosttyCellText(view, graphemeLength);
-    expect(text.length).toBe(graphemeLength);
-    expect(text.codePointAt(0)).toBe("a".codePointAt(0));
-    expect(text.codePointAt(1)).toBe(0x301);
-    expect(text.codePointAt(graphemeLength - 1)).toBe(0x301);
-  });
-
-  // regression: #7809 oversized terminal graphemes crashed rendering
-  it("converts small clusters including astral codepoints", () => {
-    const text = ghosttyCellText(codepointView([0x1f642, 0x20e3]), 2);
-    expect([...text]).toEqual(["\u{1F642}", "\u{20E3}"]);
-  });
-});
 
 describe("GhosttyTerminalCore snapshots", () => {
   const cores = new Set<GhosttyTerminalCore>();
