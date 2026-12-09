@@ -106,7 +106,7 @@ In the machine's settings, under **Local models**, choose **Add model** and ente
 - **Port**: where its API listens on the server, 8080 by default.
 - **Health path**: what DevBench asks on that port to tell whether the model runs, `/v1/models` by default. DevBench asks with `curl` (or `wget`) on the server itself, so the API can listen on the server's loopback only.
 
-Models on the same port are told apart by which one DevBench started last.
+Give each model its own port. Models on the same port are told apart only by which one DevBench started last, and after DevBench restarts the first of them in the list shows as running.
 
 ### Use them
 
