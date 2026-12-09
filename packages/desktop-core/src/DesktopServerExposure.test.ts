@@ -335,7 +335,8 @@ describe("DesktopServerExposure", () => {
           enabled: true,
           port: 8443,
         });
-        assert.equal(unchanged.requiresRelaunch, false);
+        // Serve runs at startup, so re-enabling a saved setting still relaunches to retry it.
+        assert.equal(unchanged.requiresRelaunch, true);
 
         const persisted = yield* settings.get;
         assert.equal(persisted.tailscaleServeEnabled, true);
