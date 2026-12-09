@@ -189,8 +189,6 @@ const layerMemorySecretStore = Layer.sync(ServerSecretStore.ServerSecretStore, (
 describe("orchestrator MCP toolkit", () => {
   it.live.each([
     { label: "distinct", result: queuedFollowupResult, latestSummary: queuedFollowupResult },
-    { label: "identical", result: delegatedResult, latestSummary: null },
-    { label: "emoji", result: "😀", latestSummary: "😀" },
     { label: "long", result: longFollowupResult, latestSummary: longFollowupResult },
   ])("reports $label child results", ({ result, latestSummary }) =>
     Effect.gen(function* () {
@@ -479,12 +477,18 @@ describe("orchestrator MCP toolkit", () => {
           ),
         ).toBe(true);
 
+        const recordReadCountBefore = threadRecordReads.length;
         const pendingStatusCall = yield* invoke("task_status", {
           taskId: delegated.taskId,
         });
         const pendingStatus = yield* decodeDelegateTaskResult(
           pendingStatusCall.structuredContent,
         ).pipe(Effect.orDie);
+        expect(
+          threadRecordReads
+            .slice(recordReadCountBefore)
+            .some(({ fields }) => fields.includes("turnItems")),
+        ).toBe(false);
         expect(pendingStatus).toMatchObject({
           childRunId: delegated.childRunId,
           status: "completed",

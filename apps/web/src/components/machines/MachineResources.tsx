@@ -1,5 +1,5 @@
 import type { MachineResources as Resources } from "@devbench/contracts";
-import { useGT } from "gt-react";
+import { useGT, plural, part } from "gt-react";
 
 import { formatBytes } from "../../lib/formatBytes";
 import { cn } from "../../lib/utils";
@@ -48,7 +48,7 @@ export function MachineResources(props: {
   const cores =
     cpuCount === undefined
       ? null
-      : gt("{count, plural, one {{count} core} other {{count} cores}}", { count: cpuCount });
+      : gt`${plural({ count: cpuCount }, { one: part`${{ count: cpuCount }} core`, other: part`${{ count: cpuCount }} cores` })}`;
   const join = (parts: ReadonlyArray<string | null>) =>
     parts.filter((part) => part !== null).join(" · ");
   return (
@@ -60,14 +60,14 @@ export function MachineResources(props: {
     >
       {cpuPercent !== undefined || cores !== null ? (
         <Meter
-          label={gt("CPU", { $context: "machine load row label" })}
+          label={gt({ context: "machine load row label" })`CPU`}
           percent={cpuPercent ?? null}
           value={join([cpuPercent === undefined ? null : `${Math.round(cpuPercent)}%`, cores])}
         />
       ) : null}
       {memoryTotalBytes !== undefined ? (
         <Meter
-          label={gt("Memory", { $context: "machine load row label" })}
+          label={gt({ context: "machine load row label" })`Memory`}
           percent={usedPercent(memoryTotalBytes, memoryAvailableBytes)}
           warns
           value={
@@ -81,7 +81,7 @@ export function MachineResources(props: {
         <Meter
           // oxlint-disable-next-line react/no-array-index-key -- GPUs have no id and keep their order.
           key={index}
-          label={gt("GPU", { $context: "machine load row label" })}
+          label={gt({ context: "machine load row label" })`GPU`}
           percent={gpu.percent ?? null}
           value={
             join([
@@ -96,10 +96,10 @@ export function MachineResources(props: {
       ))}
       {diskTotalBytes !== undefined && diskFreeBytes !== undefined ? (
         <Meter
-          label={gt("Disk", { $context: "machine load row label" })}
+          label={gt({ context: "machine load row label" })`Disk`}
           percent={usedPercent(diskTotalBytes, diskFreeBytes)}
           warns
-          value={gt("{free} free", { free: formatBytes(diskFreeBytes) })}
+          value={gt`${{ free: formatBytes(diskFreeBytes) }} free`}
         />
       ) : null}
     </dl>

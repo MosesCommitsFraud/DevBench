@@ -1794,7 +1794,11 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
         const epoch = ++hostEpoch;
         const mcpSession = yield* mcpSessions.read(input.threadId);
         const environment = McpProviderSession.withAgentDeviceEnvironment(
-          options.environment,
+          {
+            ...options.environment,
+            // PortScanner.AGENT_THREAD_ENV, as a literal because this package cannot reach apps/server.
+            DEVBENCH_THREAD_ID: input.threadId,
+          },
           mcpSession,
         );
         const launch = yield* agentScope.wrap({
@@ -1957,7 +1961,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
             ? {
                 mcpServers: {
                   // Muse's required default fails runs if DevBench tools are unreachable; make them optional.
-                  "devbench": {
+                  devbench: {
                     transport: "streamableHttp",
                     mode: "optional",
                     url: mcpSession.endpoint,

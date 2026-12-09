@@ -16,10 +16,10 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { APP_DISPLAY_NAME, APP_VERSION } from "../branding";
 import { AppSidebarLayout } from "../components/AppSidebarLayout";
 import { CommandPalette } from "../components/CommandPalette";
-import { CustomSnoozeDialogHost } from "../components/CustomSnoozeDialog";
-import { ThreadWorkspaceDialogHost } from "../components/chat/ThreadWorkspaceDialog";
-import { ThreadHandoffDialogHost } from "../components/chat/ThreadHandoffDialog";
+import { CustomSnoozeDialogHost } from "../components/LazyRootDialogs";
 import { AddProjectToMachineDialogHost } from "../components/AddProjectToMachineDialog";
+import { ThreadHandoffDialogHost } from "../components/chat/ThreadHandoffDialog";
+import { ThreadWorkspaceDialogHost } from "../components/chat/ThreadWorkspaceDialog";
 import { ConfirmDialogHost } from "../components/ConfirmDialogHost";
 import { WorktreeLayoutApprovalDialogHost } from "../components/WorktreeLayoutApprovalDialogHost";
 import { DevReplayHost } from "../components/DevReplayHost";
@@ -207,14 +207,14 @@ function RootRouteBranch() {
 function RootRouteErrorView({ error }: ErrorComponentProps) {
   const router = useRouter();
   const gt = useGT();
-  const message = errorMessage(error) ?? gt("An unexpected router error occurred.");
+  const message = errorMessage(error) ?? gt`An unexpected router error occurred.`;
   // Router pathname rather than window.location: desktop uses hash history, where the window path is always "/".
   const pathname = useLocation({ select: (location) => location.pathname });
   const report = errorReport(error, pathname);
 
   return (
     <StandalonePage>
-      <StandalonePageHeader title={gt("Something went wrong.")} description={message} />
+      <StandalonePageHeader title={gt`Something went wrong.`} description={message} />
 
       <div className="mt-5 flex flex-wrap gap-2">
         <Button
@@ -256,7 +256,7 @@ function CopyErrorButton({ report }: { report: string }) {
   return (
     <Button size="sm" variant="outline" onClick={() => copyToClipboard(report)}>
       {isCopied ? <CheckIcon className="text-success" /> : <CopyIcon />}
-      {isCopied ? gt("Copied") : gt("Copy error")}
+      {isCopied ? gt`Copied` : gt`Copy error`}
     </Button>
   );
 }

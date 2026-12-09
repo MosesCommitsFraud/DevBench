@@ -62,39 +62,24 @@ export function CliCommandSettingsRow() {
   const installed = state.installedPath !== null;
   const description = state.shadowedBy
     ? resolve(
-        msg(
-          "Another devbench at {path} runs first in a new terminal. Remove it to use DevBench's.",
-          {
-            path: state.shadowedBy,
-          },
-        ),
+        msg`Another devbench at ${{ path: state.shadowedBy }} runs first in a new terminal. Remove it to use DevBench's.`,
       )
     : !installed
       ? resolve(msg("Run DevBench's CLI as `devbench` from any terminal."))
       : state.onPath
         ? resolve(
-            msg("Installed at {path}. Open a new terminal to use it.", {
-              path: state.installedPath,
-            }),
+            msg`Installed at ${{ path: state.installedPath }}. Open a new terminal to use it.`,
           )
         : state.pathSetup?.added
           ? resolve(
-              msg(
-                "Installed at {path} and added to PATH in {file}. Open a new terminal to use it.",
-                { path: state.installedPath, file: state.pathSetup.file },
-              ),
+              msg`Installed at ${{ path: state.installedPath }} and added to PATH in ${{ file: state.pathSetup.file }}. Open a new terminal to use it.`,
             )
           : state.pathSetup
             ? resolve(
-                msg("Installed at {path}, which is not on your PATH yet.", {
-                  path: state.installedPath,
-                }),
+                msg`Installed at ${{ path: state.installedPath }}, which is not on your PATH yet.`,
               )
             : resolve(
-                msg(
-                  "Installed at {path}, which is not on your PATH yet. Add its folder to your PATH to run `devbench`.",
-                  { path: state.installedPath },
-                ),
+                msg`Installed at ${{ path: state.installedPath }}, which is not on your PATH yet. Add its folder to your PATH to run \`devbench\`.`,
               );
 
   return (
@@ -115,8 +100,8 @@ export function CliCommandSettingsRow() {
             onClick={() => run(installed ? "uninstall" : "install")}
           >
             {installed
-              ? resolve(msg("Remove", { $context: "verb, uninstalls the devbench command" }))
-              : resolve(msg("Install", { $context: "verb, installs the devbench command" }))}
+              ? resolve(msg({ context: "verb, uninstalls the devbench command" })`Remove`)
+              : resolve(msg({ context: "verb, installs the devbench command" })`Install`)}
           </Button>
         </div>
       }

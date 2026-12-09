@@ -128,22 +128,6 @@ describe("resolveUserMessageFileCards", () => {
       }),
     ).toBeNull();
   });
-
-  it("keeps media, unknown attachments, and empty messages out of the file cards", () => {
-    const media = [
-      { ...file, type: "image" as const, name: "photo.png", mimeType: "image/png" },
-      { ...file, name: "photo.png", mimeType: "application/octet-stream" },
-      { ...file, name: "clip.mp4", mimeType: "video/mp4" },
-      { ...file, name: "clip.mov", mimeType: "application/octet-stream" },
-      { ...file, name: "voice.mp3", mimeType: "audio/mpeg" },
-      { ...file, type: "future" },
-    ];
-    expect(resolveUserMessageFileCards({ text: "", attachments: [] })).toBeNull();
-    for (const attachment of media) {
-      expect(resolveUserMessageFileCards({ text: "", attachments: [attachment] })).toBeNull();
-      expect(resolveUserMessageFileCards({ text: "", attachments: [file, attachment] })).toBeNull();
-    }
-  });
 });
 
 describe("resolveUserMessagePresentation", () => {

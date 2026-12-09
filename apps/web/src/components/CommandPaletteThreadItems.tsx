@@ -161,7 +161,7 @@ function useThreadActionItems(input: {
             projectTitle={projectTitle ?? null}
             environmentLabel={
               projectEnvironmentLocationById.get(thread.environmentId)?.label ??
-              gt("Remote", { $context: "machine location" })
+              gt({ context: "machine location" })`Remote`
             }
             branch={thread.branch}
             worktreePath={thread.worktreePath}
@@ -258,6 +258,7 @@ export function useCommandPaletteThreadItems(input: {
           source: match.source,
           snippet: match.snippet,
           query: messageSearch.query,
+          quality: match.quality,
         },
         // Opens the thread with find on the word at the matched message, so it is in view.
         run: async () => {

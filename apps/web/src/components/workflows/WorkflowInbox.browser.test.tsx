@@ -484,11 +484,14 @@ describe("WorkflowInbox keys after ordinary clicks", () => {
     await userEvent.keyboard("k");
     expect(selectedRow()).toContain("#101 Crash on start");
 
-    // On a button, J moves too, but a number and Enter stay the button's: nothing is answered.
+    // On a button, J moves too. A number arms the choice and hands focus to the list, so the
+    // button's own Enter cannot answer.
     const openRun = screen.getByRole("button", { name: /Open run/ });
     openRun.element().focus();
     await userEvent.keyboard("1");
-    expect(screen.getByText("Answer Bug? Press", { exact: false }).query()).toBeNull();
+    await expect.element(screen.getByText("Answer Bug? Press", { exact: false })).toBeVisible();
+    expect(document.activeElement).not.toBe(openRun.element());
+    expect(state.commands).toEqual([]);
     await userEvent.keyboard("j");
     expect(selectedRow()).toContain("PR #7 Fix the crash");
 

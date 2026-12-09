@@ -25,6 +25,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import * as NodeSqliteClient from "@devbench/shared/nodeSqliteClient";
 import {
   EXACT_PHRASE_GAP,
+  PHRASE_WORD_ACCENTS,
   messageSearchTokens,
   foldSearchQuery,
   rankMessageMatches,
@@ -35,7 +36,7 @@ import {
 } from "@devbench/shared/paletteSearch";
 import { threadSearchPullRequests } from "@devbench/shared/threadPullRequests";
 import {
-  foldedMessageSearchText,
+  unaccentedMessageSearchText,
   indexedMessageCondition,
   MARKDOWN_LINK,
   messageSearchText,
@@ -46,13 +47,14 @@ import { loadOlderSettledThreadsPage } from "./ShellStream.ts";
 import { withoutWebhookUrlToken } from "../workflows/webhookUrlToken.ts";
 
 // When the user last wrote in the thread aliased `threads`, as the clients
-// rank recency; agent notices in the user role do not count.
+// rank recency; agent notices and scheduled task prompts in the user role do not count.
 const latestUserMessageAt = (sql: SqlClient.SqlClient) => sql`(
   SELECT messages.updated_at
   FROM orchestration_v2_projection_messages AS messages
   WHERE messages.thread_id = threads.thread_id
     AND messages.role = 'user'
     AND COALESCE(json_extract(messages.payload_json, '$.createdBy'), 'user') = 'user'
+    AND json_extract(messages.payload_json, '$.scheduledTaskId') IS NULL
   ORDER BY messages.updated_at DESC, messages.message_id DESC
   LIMIT 1
 )`;
@@ -83,7 +85,13 @@ const SearchRequest = Schema.Struct({
   match: Schema.NullOr(Schema.String),
   /** Tokens every hit must contain, as typed or as their GLOB folding case and Latin accents. */
   substrings: Schema.fromJsonString(
-    Schema.Array(Schema.Struct({ token: Schema.String, accentInsensitive: Schema.String })),
+    Schema.Array(
+      Schema.Struct({
+        token: Schema.String,
+        accentInsensitive: Schema.String,
+        accented: Schema.Boolean,
+      }),
+    ),
   ),
   /** For each short word outside ASCII, the spellings a hit must contain one of. */
   shortSpellings: Schema.fromJsonString(Schema.Array(Schema.Array(Schema.String))),
@@ -129,15 +137,23 @@ const NON_ASCII = /[\u0080-\uffff]/;
 
 /** SQLite's lower() folds ASCII only, so a short word is checked as each spelling it can match. */
 function shortTokenSpellings(token: string): ReadonlyArray<string> {
-  const forms = (char: string) => {
+  const chars = Array.from(token);
+  const forms = (char: string, index: number) => {
+    // messageMatcher folds ς into σ. ς only ends a word, and a short word must start
+    // one, so only a last letter after the first gains ς; elsewhere it matches mid-word.
+    if (char === "σ" || char === "ς") {
+      return index > 0 && index === chars.length - 1 ? ["σ", "ς", "Σ"] : [char, "Σ"];
+    }
     const plain = char.normalize("NFD").replace(/\p{M}/gu, "");
     return [char, char.toUpperCase(), plain, plain.toUpperCase()];
   };
-  const spellings = Array.from(token).reduce<ReadonlyArray<string>>(
-    (prefixes, char) => prefixes.flatMap((prefix) => forms(char).map((form) => prefix + form)),
+  const spellings = chars.reduce<ReadonlyArray<string>>(
+    (prefixes, char, index) =>
+      prefixes.flatMap((prefix) => forms(char, index).map((form) => prefix + form)),
     [""],
   );
-  return [...new Set(spellings)];
+  // Lowercasing "İ" splits it into "i\u0307", so include NFC forms to match precomposed "İ".
+  return [...new Set(spellings.flatMap((spelling) => [spelling, spelling.normalize("NFC")]))];
 }
 
 // Latin-1 Supplement and Extended-A/B/Additional letters that fold to ASCII,
@@ -149,12 +165,11 @@ const accentedForms = Map.groupBy(
   ].filter((char) => /^[a-z]$/.test(foldSearchQuery(char))),
   (char) => foldSearchQuery(char),
 );
-// Only text that may hold one of those letters (by UTF-8 lead byte) needs the GLOB:
-// lower() already folds ASCII case.
+const ACCENTED_LATIN = new Set([...accentedForms.values()].flat());
+// Only an accented token, or text that may hold one of those letters (by UTF-8
+// lead byte), needs the GLOB: lower() already folds ASCII case.
 const MESSAGE_HOLDS_ACCENTED_LATIN = [
-  ...new Set(
-    [...accentedForms.values()].flat().map((char) => Buffer.from(char).toString("hex", 0, 1)),
-  ),
+  ...new Set(Array.from(ACCENTED_LATIN, (char) => Buffer.from(char).toString("hex", 0, 1))),
 ]
   .map((lead) => `instr(CAST(message.text AS BLOB), x'${lead}') > 0`)
   .join(" OR ");
@@ -191,7 +206,7 @@ function buildMessageSearch(
   // close. The distance covers the widest phrase the matcher accepts, so it never drops a match.
   const near =
     exact && long.length > 1
-      ? words.join(" ").length + (words.length - 1) * EXACT_PHRASE_GAP
+      ? words.join(" ").length + (words.length - 1) * (EXACT_PHRASE_GAP + PHRASE_WORD_ACCENTS)
       : null;
   return {
     match: !indexed ? null : near === null ? phrases : `NEAR(${phrases}, ${near})`,
@@ -201,6 +216,7 @@ function buildMessageSearch(
     substrings: (indexed ? narrowing : [...long, ...narrowing]).map((token) => ({
       token,
       accentInsensitive: accentInsensitiveGlob(token),
+      accented: Array.from(token).some((char) => ACCENTED_LATIN.has(char)),
     })),
     shortSpellings: short.filter((token) => NON_ASCII.test(token)).map(shortTokenSpellings),
   };
@@ -208,10 +224,81 @@ function buildMessageSearch(
 
 // Result rows show one line, so the match must sit near the start to be seen.
 const SNIPPET_LEAD = 24;
+const SNIPPET_MARKS = /`+|\*\*|\n[^\S\n]*\n/g;
+const snippetGraphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;
 // Marks, joiners, presentation selectors and skin tones draw on the character before them.
 const ATTACHED = /^[\p{Mark}\p{Emoji_Modifier}\u200d]/u;
+
+// ASCII, the Katakana block, and basic Han break between one another, except for CRLF.
+const isSimpleGrapheme = (code: number) =>
+  code < 0x80 || (code >= 0x30a0 && code <= 0x30ff) || (code >= 0x4e00 && code <= 0x9fff);
+
+function hasSimpleGraphemesAround(text: string, index: number): boolean {
+  return isSimpleGrapheme(text.charCodeAt(index - 1)) && isSimpleGrapheme(text.charCodeAt(index));
+}
+
+/**
+ * `text` from `start` to `end` without the bold and code marks a thread hides. Stars that are
+ * not a bold pair stay: inside a code span, with a space on the wrong side, or unpaired.
+ * Marks pair over the whole paragraphs around the range, because the excerpt can hold only
+ * one end of a span.
+ */
+function sliceWithoutMarks(text: string, start: number, end: number): string {
+  // A missed blank line only widens the context; the scan below finds every paragraph break.
+  const from = Math.max(0, text.lastIndexOf("\n\n", start), text.lastIndexOf("\n\r\n", start));
+  const breaks = [text.indexOf("\n\n", end - 1), text.indexOf("\n\r\n", end - 1)];
+  const to = Math.max(end, Math.min(text.length, ...breaks.filter((index) => index !== -1)));
+  const context = text.slice(from, to);
+  const marks = Array.from(context.matchAll(SNIPPET_MARKS), (found) => ({
+    at: found.index,
+    mark: found[0],
+  }));
+  const codeClosers = new Map<number, number>();
+  const laterRuns = new Map<string, number>();
+  for (let index = marks.length - 1; index >= 0; index--) {
+    const mark = marks[index]!.mark;
+    if (mark.startsWith("\n")) {
+      laterRuns.clear();
+    } else if (mark.startsWith("`")) {
+      const closer = laterRuns.get(mark);
+      if (closer !== undefined) codeClosers.set(index, closer);
+      laterRuns.set(mark, index);
+    }
+  }
+  const hidden = new Set<number>();
+  let opener: number | undefined;
+  for (let index = 0; index < marks.length; index++) {
+    const { at, mark } = marks[index]!;
+    if (mark.startsWith("\n")) {
+      opener = undefined;
+    } else if (mark.startsWith("`")) {
+      hidden.add(index);
+      const closer = codeClosers.get(index);
+      if (closer !== undefined) {
+        hidden.add(closer);
+        index = closer;
+      }
+    } else if (opener !== undefined && /\S/.test(context[at - 1] ?? " ")) {
+      hidden.add(opener).add(index);
+      opener = undefined;
+    } else if (/\S/.test(context[at + 2] ?? " ")) {
+      opener = index;
+    }
+  }
+  const last = end - from;
+  let cursor = start - from;
+  let shown = "";
+  for (const index of Array.from(hidden).sort((a, b) => a - b)) {
+    const { at, mark } = marks[index]!;
+    if (at >= last) break;
+    if (at + mark.length <= cursor) continue;
+    shown += context.slice(cursor, Math.max(cursor, at));
+    cursor = at + mark.length;
+  }
+  return shown + context.slice(cursor, last);
+}
 
 /**
  * Up to 240 characters starting a few words before the match at `matchStart`,
@@ -228,17 +315,44 @@ export function buildSearchSnippet(text: string, matchStart: number): string {
     (isLowSurrogate(text.charCodeAt(start)) || ATTACHED.test(text.slice(start, start + 2)))
   )
     start++;
+  if (start > 0 && start < text.length && !hasSimpleGraphemesAround(text, start)) {
+    // Start at a pair that resets flag pairing. Starting at LF also resets it.
+    let segmentStart = start;
+    while (segmentStart > 0 && !hasSimpleGraphemesAround(text, segmentStart)) {
+      segmentStart--;
+    }
+    const segmentEnd = Math.min(text.length, start + SNIPPET_LENGTH * 2);
+    const grapheme = snippetGraphemes
+      .segment(text.slice(segmentStart, segmentEnd))
+      .containing(start - segmentStart);
+    if (grapheme && grapheme.index < start - segmentStart) {
+      const graphemeStart = segmentStart + grapheme.index;
+      const afterGrapheme = graphemeStart + grapheme.segment.length;
+      if (afterGrapheme <= matchStart) {
+        start = afterGrapheme;
+      } else if (matchStart - graphemeStart <= SNIPPET_LEAD) {
+        start = graphemeStart;
+      }
+    }
+  }
   // Collapsing whitespace shortens the text, so read more of it.
   let rawEnd = Math.min(text.length, start + SNIPPET_LENGTH * 2);
-  if (isLowSurrogate(text.charCodeAt(rawEnd))) rawEnd++;
-  // Emphasis and code marks do not show in a thread either.
-  const shown = text
-    .slice(start, rawEnd)
-    .replace(/\*\*|`+/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  if (rawEnd < text.length) {
+    if (text[rawEnd - 1] === "\r" && text[rawEnd] === "\n") {
+      rawEnd++;
+    } else if (!hasSimpleGraphemesAround(text, rawEnd)) {
+      const lastRaw = snippetGraphemes
+        .segment(text.slice(start, rawEnd + SNIPPET_LENGTH))
+        .containing(rawEnd - start - 1);
+      if (lastRaw) rawEnd = start + lastRaw.index + lastRaw.segment.length;
+    }
+  }
+  const shown = sliceWithoutMarks(text, start, rawEnd).replace(/\s+/g, " ").trim();
+  // Stop between grapheme clusters: half a flag or a joined emoji draws as another character.
   let end = Math.min(shown.length, SNIPPET_LENGTH - 2);
-  if (isLowSurrogate(shown.charCodeAt(end))) end--;
+  if (end < shown.length && !hasSimpleGraphemesAround(shown, end)) {
+    end = snippetGraphemes.segment(shown).containing(end)?.index ?? end;
+  }
   const cut = end < shown.length || rawEnd < text.length;
   return `${start > 0 ? "…" : ""}${shown.slice(0, end)}${cut ? "…" : ""}`;
 }
@@ -340,19 +454,20 @@ export const messageHitsQuery = (
       )
       AND NOT EXISTS (
         -- The text read once, not once per check.
-        SELECT 1 FROM (SELECT ${foldedMessageSearchText(sql)} AS text) AS message,
+        SELECT 1 FROM (SELECT ${unaccentedMessageSearchText(sql)} AS text) AS message,
           json_each(${substrings}) AS substring
         WHERE instr(lower(message.text), json_extract(substring.value, '$.token')) = 0
           AND NOT (
-            (${sql.literal(MESSAGE_HOLDS_ACCENTED_LATIN)})
+            (json_extract(substring.value, '$.accented') OR ${sql.literal(MESSAGE_HOLDS_ACCENTED_LATIN)})
             AND message.text GLOB json_extract(substring.value, '$.accentInsensitive')
           )
       )
       AND NOT EXISTS (
-        SELECT 1 FROM json_each(${shortSpellings}) AS token
+        SELECT 1 FROM (SELECT ${unaccentedMessageSearchText(sql)} AS text) AS message,
+          json_each(${shortSpellings}) AS token
         WHERE NOT EXISTS (
           SELECT 1 FROM json_each(token.value) AS spelling
-          WHERE instr(${foldedMessageSearchText(sql)}, spelling.value) > 0
+          WHERE instr(message.text, spelling.value) > 0
         )
       )
     -- The index's own rowid, so FTS5 returns hits newest first and stops at

@@ -78,6 +78,13 @@ export const LINK_EXPIRES_AT_HEADER = "devbench-link-expires-at";
  */
 export const SENDER_THREAD_HEADER = "devbench-sender-thread";
 
+/**
+ * `DevBench-Link-Label: <URI-encoded name>`: a linked environment's current name. The
+ * session keeps the name it had when it paired, so a rename reaches here this way.
+ * Read only from a linked client.
+ */
+export const LINK_LABEL_HEADER = "devbench-link-label";
+
 export interface ClientModes {
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
@@ -183,6 +190,9 @@ export class McpInvocationContext extends Context.Service<
   McpInvocationContext,
   McpInvocationScope
 >()("devbench/mcp/McpInvocationContext") {}
+
+export const pendingUploadOwner = (scope: McpInvocationScope): string =>
+  scope.thread?.threadId ?? scope.requestNamespace;
 
 /**
  * `McpSchema.EnabledWhen` for tools a delegated child must not see or call.

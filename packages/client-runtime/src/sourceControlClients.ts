@@ -63,3 +63,5 @@ export function appSignInTargetForRemote(remoteUrl: string): {
     input: { provider: definition.kind, host: parsed.host, repository },
   };
 }
+
+export type SourceControlHostSettings = NonNullable<SourceControlDefinition["settings"]>;

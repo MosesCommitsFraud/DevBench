@@ -65,7 +65,7 @@ function MachinesSettings() {
   return (
     <SettingsSection
       id="machines"
-      title={gt("Machines")}
+      title={gt`Machines`}
       headerAction={
         <Button
           size="sm"
@@ -87,10 +87,10 @@ function MachinesSettings() {
       ) : null}
       {machines.map((machine) => {
         const access = [
-          machine.agentAccess.see ? gt("see") : null,
-          machine.agentAccess.exec ? gt("run commands") : null,
-          machine.agentAccess.power ? gt("power") : null,
-          machine.agentAccess.control ? gt("mouse and keyboard") : null,
+          machine.agentAccess.see ? gt`see` : null,
+          machine.agentAccess.exec ? gt`run commands` : null,
+          machine.agentAccess.power ? gt`power` : null,
+          machine.agentAccess.control ? gt`mouse and keyboard` : null,
         ].filter((entry) => entry !== null);
         return environmentId === null ? null : (
           <div
@@ -105,8 +105,8 @@ function MachinesSettings() {
               description={[
                 machine.ssh.target,
                 access.length === 0
-                  ? gt("Agents: no access")
-                  : gt("Agents: {permissions}", { permissions: access.join(", ") }),
+                  ? gt`Agents: no access`
+                  : gt`Agents: ${{ permissions: access.join(", ") }}`,
               ].join(" · ")}
               actions={
                 <Button
@@ -125,11 +125,11 @@ function MachinesSettings() {
                   onClick={() =>
                     void write(
                       machines.filter((candidate) => candidate.id !== machine.id),
-                      gt("Machine not removed"),
+                      gt`Machine not removed`,
                     )
                   }
                 >
-                  {gt("Remove", { $context: "verb, removes a machine from settings" })}
+                  {gt({ context: "verb, removes a machine from settings" })`Remove`}
                 </MenuItem>
               }
             />
@@ -145,7 +145,7 @@ function MachinesSettings() {
           busy={busy}
           onClose={() => setEditing(null)}
           onSave={(machine) =>
-            void write(upsertMachine(machines, machine), gt("Machine not saved")).then((saved) => {
+            void write(upsertMachine(machines, machine), gt`Machine not saved`).then((saved) => {
               if (saved) setEditing(null);
             })
           }

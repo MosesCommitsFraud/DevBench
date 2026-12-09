@@ -1,5 +1,5 @@
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 import {
   resolveDevBenchMcpToolDefinition,
@@ -127,7 +127,7 @@ const DISPLAY_NAMES: ReadonlyMap<string, string> = new Map([
 export function resolveDevBenchMcpToolPresentation(
   toolName: string | null | undefined,
   input?: unknown,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): DevBenchMcpToolPresentation | null {
   const definition = resolveDevBenchMcpToolDefinition(toolName, input);
   if (definition === null) return null;

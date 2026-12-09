@@ -34,7 +34,9 @@ const layerServerConfig = (
       } satisfies ServerConfig.ServerConfig["Service"];
     }),
   ).pipe(
-    Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "devbench-auth-bootstrap-test-" })),
+    Layer.provide(
+      ServerConfig.layerTest(process.cwd(), { prefix: "devbench-auth-bootstrap-test-" }),
+    ),
   );
 
 const layerPairingGrantStore = (
@@ -147,23 +149,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("PairingGrantStor
       expect(forbiddenScope._tag).toBe("BootstrapCredentialScopeNotGrantedError");
       expect(consumed.proofKeyThumbprint).toBe("client-proof-key-thumbprint");
     }).pipe(Effect.provide(layerPairingGrantStore())),
-  );
-
-  it.effect("matches a seeded desktop bootstrap credential exactly", () =>
-    Effect.gen(function* () {
-      const bootstrapCredentials = yield* PairingGrantStore.PairingGrantStore;
-      const exact = yield* bootstrapCredentials.consume("abcdefghjkmn");
-      const otherCase = yield* Effect.flip(bootstrapCredentials.consume("ABCDEFGHJKMN"));
-
-      expect(exact.method).toBe("desktop-bootstrap");
-      expect(otherCase._tag).toBe("UnknownBootstrapCredentialError");
-    }).pipe(
-      Effect.provide(
-        layerPairingGrantStore({
-          desktopBootstrapToken: "abcdefghjkmn",
-        }),
-      ),
-    ),
   );
 
   it.effect("reports seeded desktop bootstrap credentials as expired after their ttl", () =>

@@ -7,7 +7,7 @@ import {
 import { copySorted } from "@devbench/shared/Array";
 import { isSlashCommand } from "@devbench/shared/composerTrigger";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 import { compactionBlocksSteering } from "./composerDispatch.ts";
 import type { ThreadStructure } from "./models.ts";
@@ -186,7 +186,7 @@ export function getUserQueuedThreadRuns(
 
 export function deriveThreadQueueWorkflowState(
   projection: Projection,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): ThreadQueueWorkflowState {
   const activeRun = resolveActiveThreadRun(projection);
   const session = resolveThreadProviderSession(projection);

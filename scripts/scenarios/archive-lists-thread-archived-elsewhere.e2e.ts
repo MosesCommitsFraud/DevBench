@@ -97,7 +97,11 @@ test(
     try {
       await runPromise(settings.apply);
       const project = await bench.project("demo");
-      const thread = await bench.thread({ project, title: "Archived elsewhere", messages: ["first"] });
+      const thread = await bench.thread({
+        project,
+        title: "Archived elsewhere",
+        messages: ["first"],
+      });
       await bench.open("/settings/archived");
       await expect(screen.getByText("No archived threads")).toBeVisible();
 

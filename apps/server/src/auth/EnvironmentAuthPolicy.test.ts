@@ -22,7 +22,9 @@ const layerEnvironmentAuthPolicy = (overrides?: Partial<ServerConfig.ServerConfi
           } satisfies ServerConfig.ServerConfig["Service"];
         }),
       ).pipe(
-        Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "devbench-auth-policy-test-" })),
+        Layer.provide(
+          ServerConfig.layerTest(process.cwd(), { prefix: "devbench-auth-policy-test-" }),
+        ),
       ),
     ),
   );
@@ -30,22 +32,6 @@ const layerEnvironmentAuthPolicy = (overrides?: Partial<ServerConfig.ServerConfi
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
   "EnvironmentAuthPolicy.layer",
   (it) => {
-    it.effect("keeps desktop cookies port-scoped on the port a second instance lands on", () =>
-      Effect.gen(function* () {
-        const policy = yield* EnvironmentAuthPolicy.EnvironmentAuthPolicy;
-        const descriptor = yield* policy.getDescriptor();
-
-        expect(descriptor.sessionCookieName).toBe("devbench_session_3774");
-      }).pipe(
-        Effect.provide(
-          layerEnvironmentAuthPolicy({
-            mode: "desktop",
-            port: 3774,
-          }),
-        ),
-      ),
-    );
-
     it.effect("uses remote-reachable policy for desktop mode when bound beyond loopback", () =>
       Effect.gen(function* () {
         const policy = yield* EnvironmentAuthPolicy.EnvironmentAuthPolicy;

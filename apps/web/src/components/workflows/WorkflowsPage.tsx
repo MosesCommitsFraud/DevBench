@@ -157,7 +157,7 @@ export function WorkflowsPage() {
     const path = `${directory}/${search.file}`;
     const target = { environmentId: fileEnvironmentId, filePath: path, workspaceRoot: undefined };
     void api.contextMenu
-      .show([{ id: COPY_PATH, label: gt("Copy path") }, ...fileMenu.buildItems(target)], {
+      .show([{ id: COPY_PATH, label: gt`Copy path` }, ...fileMenu.buildItems(target)], {
         x: event.clientX,
         y: event.clientY,
       })
@@ -202,7 +202,7 @@ export function WorkflowsPage() {
       <div className="flex min-h-0 min-w-0 flex-1">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
           <WorkspacePageHeader desktop={isDesktopApp} className="border-b">
-            <WorkspaceBreadcrumb ariaLabel={gt("Workflows breadcrumb")} className="flex-1">
+            <WorkspaceBreadcrumb ariaLabel={gt`Workflows breadcrumb`} className="flex-1">
               <WorkspaceBreadcrumbItem current={!editing}>
                 {editing ? (
                   <button
@@ -270,7 +270,7 @@ export function WorkflowsPage() {
                 <SelectTrigger
                   size="sm"
                   className="w-auto max-w-72"
-                  aria-label={gt("Environment", { $context: "a DevBench server to pick" })}
+                  aria-label={gt({ context: "a DevBench server to pick" })`Environment`}
                 >
                   <SelectValue>
                     {away ??
@@ -297,7 +297,7 @@ export function WorkflowsPage() {
             )}
             {environmentId === null || editing ? null : (
               <ToggleGroup
-                aria-label={gt("How to show workflows")}
+                aria-label={gt`How to show workflows`}
                 size="sm"
                 value={[queue ? "queue" : "all"]}
                 onValueChange={(next) => {
@@ -318,7 +318,7 @@ export function WorkflowsPage() {
               <Button
                 size="sm"
                 variant="outline"
-                aria-label={gt("Definitions", { $context: "workflow definition files" })}
+                aria-label={gt({ context: "workflow definition files" })`Definitions`}
                 onClick={() => openDefinitions(null)}
               >
                 <FileCode2Icon />
@@ -351,14 +351,12 @@ export function WorkflowsPage() {
             </p>
           ) : away !== null ? (
             <WorkflowsEmpty
-              title={gt("{name} is not connected", { name: away })}
-              description={gt(
-                "Its workflows show again when it reconnects. Pick another environment to see its runs.",
-              )}
+              title={gt`${{ name: away }} is not connected`}
+              description={gt`Its workflows show again when it reconnects. Pick another environment to see its runs.`}
             />
           ) : turnedOff ? (
             <WorkflowsEmpty
-              title={gt("Workflows are off")}
+              title={gt`Workflows are off`}
               description={
                 <T>
                   Turn them on for this server in{" "}
@@ -375,8 +373,8 @@ export function WorkflowsPage() {
             />
           ) : environmentId === null ? (
             <WorkflowsEmpty
-              title={gt("No environment connected")}
-              description={gt("Connect an environment to see its workflow runs.")}
+              title={gt`No environment connected`}
+              description={gt`Connect an environment to see its workflow runs.`}
             />
           ) : (
             <WorkflowInbox

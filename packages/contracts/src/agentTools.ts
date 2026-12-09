@@ -71,6 +71,16 @@ export type McpStdioTransport = typeof McpStdioTransport.Type;
  */
 export const McpServerOAuth = Schema.Struct({
   clientId: TrimmedNonEmptyString,
+  /**
+   * The authorization server this client belongs to. Without it, a client with a secret signs in
+   * only at the MCP server's own origin, so a discovery document can't send the secret elsewhere.
+   */
+  issuer: Schema.optionalKey(TrimmedNonEmptyString),
+  /**
+   * The token endpoint, when it isn't on the issuer's origin. A client secret set here goes only
+   * to the issuer's origin or to this exact address.
+   */
+  tokenEndpoint: Schema.optionalKey(TrimmedNonEmptyString),
   clientSecret: Schema.optionalKey(
     Schema.Struct({
       value: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
@@ -235,14 +245,14 @@ export const AgentMcpServerSource = Schema.Struct({
 export type AgentMcpServerSource = typeof AgentMcpServerSource.Type;
 
 /**
- * A server an agent loads from its own config, as DevBench would save it. Written environment
- * and header values stay behind: they are left empty and sensitive for the user to enter, while
+ * A server an agent loads from its own config, as DevBench would save it. Written environment and
+ * header values stay behind: they are left empty and sensitive for the user to enter, while
  * `${NAME}` references come along as they are.
  */
 export const AgentMcpServer = Schema.Struct({
   /** The agent's name for it, which DevBench may not accept as is. */
   name: Schema.String,
-  /** Absent when DevBench can't run it: `sse` servers predate the HTTP transport it speaks. */
+  /** Absent when DevBench can't run it: `sse` servers predate the HTTP transport DevBench speaks. */
   transport: Schema.optionalKey(McpServerTransport),
   unsupported: Schema.optionalKey(Schema.Literal("sse")),
   /** Variables and headers whose written values the user enters again. */
@@ -250,19 +260,13 @@ export const AgentMcpServer = Schema.Struct({
   /** Settings DevBench keeps no place for, such as a working folder or timeouts. */
   dropped: Schema.Array(Schema.String),
   sources: Schema.Array(AgentMcpServerSource),
-  /** Its site's favicon as a small data URL. */
+  /** Its icon as a small data URL: the one it advertises, else its site's favicon. */
   icon: Schema.optionalKey(Schema.String),
 });
 export type AgentMcpServer = typeof AgentMcpServer.Type;
 
 export const AgentMcpServers = Schema.Struct({ servers: Schema.Array(AgentMcpServer) });
 export type AgentMcpServers = typeof AgentMcpServers.Type;
-
-/** Each configured server's icon by name, for its rows in Settings and its tools in a transcript. */
-export const McpServerIcons = Schema.Struct({
-  icons: Schema.Record(McpServerName, Schema.String),
-});
-export type McpServerIcons = typeof McpServerIcons.Type;
 
 /** A name DevBench accepts for a server an agent named `name`, unused among `taken`. */
 export function suggestMcpServerName(name: string, taken: ReadonlySet<string>): string {

@@ -49,7 +49,7 @@ function AttachPreviewFileButton(props: {
   const { readAttachmentFile, canReadMedia } = useMediaActions(props.source);
   const [attaching, setAttaching] = useState(false);
   const disabled = props.disabled || !canReadMedia || attaching;
-  const label = gt("Add to chat");
+  const label = gt`Add to chat`;
   return (
     <SharedTooltipTrigger
       render={
@@ -178,7 +178,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
       : previewItem;
   const source: MediaActionSource = item?.actionsSource ?? {
     kind: item?.type === "video" ? "video" : "image",
-    name: item?.name ?? gt("Media"),
+    name: item?.name ?? gt`Media`,
     src: item?.src ?? null,
   };
   const openFile = source.onOpenFile;
@@ -193,8 +193,11 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
     : source;
 
   const exitEdit = () => {
-    setEditing(false);
-    setEditStatus({ dirty: false, saving: false });
+    // Commit saving: false before focusing so the draw button is enabled in the DOM.
+    flushSync(() => {
+      setEditing(false);
+      setEditStatus({ dirty: false, saving: false });
+    });
     editButtonRef.current?.focus({ preventScroll: true });
   };
   const cancelEdit = () => {
@@ -281,7 +284,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
         }}
       >
         <DialogTitle className="sr-only">
-          {isVideo ? gt("Expanded video preview") : gt("Expanded image preview")}
+          {isVideo ? gt`Expanded video preview` : gt`Expanded image preview`}
         </DialogTitle>
         <Button
           type="button"
@@ -292,10 +295,10 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
           onClick={editing ? cancelEdit : close}
           aria-label={
             editing
-              ? gt("Cancel drawing")
+              ? gt`Cancel drawing`
               : isVideo
-                ? gt("Close video preview")
-                : gt("Close image preview")
+                ? gt`Close video preview`
+                : gt`Close image preview`
           }
         >
           <XIcon aria-hidden="true" />
@@ -306,7 +309,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
             size="icon"
             variant="media-navigation"
             className="left-0 top-auto bottom-0 translate-y-0 sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2"
-            aria-label={gt("Previous media")}
+            aria-label={gt`Previous media`}
             disabled={editing && editStatus.dirty}
             onClick={() => navigateImage(-1)}
           >
@@ -321,8 +324,8 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
               <ExpandedMediaFailure>
                 <p>
                   {openOriginalLink
-                    ? gt("This image could not be loaded.")
-                    : gt("Image unavailable. The file may have been moved or deleted.")}
+                    ? gt`This image could not be loaded.`
+                    : gt`Image unavailable. The file may have been moved or deleted.`}
                 </p>
                 {openOriginalLink}
               </ExpandedMediaFailure>
@@ -359,7 +362,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                   render={
                     <Button
                       ref={editButtonRef}
-                      aria-label={gt("Draw on image")}
+                      aria-label={gt`Draw on image`}
                       aria-pressed={editing}
                       disabled={editStatus.saving}
                       onClick={() => (editing ? cancelEdit() : setEditing(true))}
@@ -367,7 +370,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                       variant={editing ? "default" : "overlay"}
                     />
                   }
-                  label={gt("Draw on image")}
+                  label={gt`Draw on image`}
                 >
                   <PencilIcon className="size-3" aria-hidden="true" />
                 </SharedTooltipTrigger>
@@ -392,7 +395,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
             size="icon"
             variant="media-navigation"
             className="right-0 top-auto bottom-0 translate-y-0 sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2"
-            aria-label={gt("Next media")}
+            aria-label={gt`Next media`}
             disabled={editing && editStatus.dirty}
             onClick={() => navigateImage(1)}
           >

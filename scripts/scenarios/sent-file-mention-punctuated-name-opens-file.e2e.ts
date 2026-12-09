@@ -20,7 +20,9 @@ test(
         return null;
       });
 
-    const project = await bench.project("demo", { [FILE]: "static void Main() {}\nProgram body\n" });
+    const project = await bench.project("demo", {
+      [FILE]: "static void Main() {}\nProgram body\n",
+    });
     const thread = await bench.thread({ project, title: "Mention", messages: ["Show me around"] });
     await bench.open(thread);
 

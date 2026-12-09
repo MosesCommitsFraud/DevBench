@@ -29,10 +29,10 @@
     "typecheck": "effect-tsgo tsrs --noEmit"
   },
   "dependencies": {
-    "@effect/platform-node": "catalog:",
     "@devbench/contracts": "workspace:*",
     "@devbench/provider-core": "workspace:*",
     "@devbench/shared": "workspace:*",
+    "@effect/platform-node": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {

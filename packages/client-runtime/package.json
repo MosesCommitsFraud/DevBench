@@ -3,17 +3,25 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./pull-request-diff-fold": {
-      "types": "./src/pullRequestDiffFold.ts",
-      "default": "./src/pullRequestDiffFold.ts"
+    "./navigation-entries": {
+      "types": "./src/navigationEntries.ts",
+      "default": "./src/navigationEntries.ts"
     },
     "./search-query-history": {
       "types": "./src/searchQueryHistory.ts",
       "default": "./src/searchQueryHistory.ts"
     },
-    "./assembly-highlighting": {
-      "types": "./src/assemblyHighlighting.ts",
-      "default": "./src/assemblyHighlighting.ts"
+    "./pull-request-diff-fold": {
+      "types": "./src/pullRequestDiffFold.ts",
+      "default": "./src/pullRequestDiffFold.ts"
+    },
+    "./turn-fold-replies": {
+      "types": "./src/turnFoldReplies.ts",
+      "default": "./src/turnFoldReplies.ts"
+    },
+    "./highlighting-extensions": {
+      "types": "./src/highlightingExtensions.ts",
+      "default": "./src/highlightingExtensions.ts"
     },
     "./zip/bounded-zip": {
       "types": "./src/zip/boundedZip.ts",
@@ -38,6 +46,10 @@
     "./thread-row-layout": {
       "types": "./src/threadRowLayout.ts",
       "default": "./src/threadRowLayout.ts"
+    },
+    "./thread-row-preview-threads": {
+      "types": "./src/threadRowPreviewThreads.ts",
+      "default": "./src/threadRowPreviewThreads.ts"
     },
     "./saved-views": {
       "types": "./src/savedViews.ts",
@@ -66,6 +78,10 @@
     "./model-search": {
       "types": "./src/modelSearch.ts",
       "default": "./src/modelSearch.ts"
+    },
+    "./upload-progress": {
+      "types": "./src/uploadProgress.ts",
+      "default": "./src/uploadProgress.ts"
     },
     "./image-attachment-size": {
       "types": "./src/imageAttachmentSize.ts",
@@ -135,6 +151,10 @@
       "types": "./src/sideThread.ts",
       "default": "./src/sideThread.ts"
     },
+    "./unconfirmed-side-chat-fork": {
+      "types": "./src/unconfirmedSideChatFork.ts",
+      "default": "./src/unconfirmedSideChatFork.ts"
+    },
     "./connection": {
       "types": "./src/connection/index.ts",
       "default": "./src/connection/index.ts"
@@ -202,6 +222,10 @@
     "./devbenchToolSummary": {
       "types": "./src/devbenchToolSummary.ts",
       "default": "./src/devbenchToolSummary.ts"
+    },
+    "./state/revisionedQuery": {
+      "types": "./src/state/revisionedQuery.ts",
+      "default": "./src/state/revisionedQuery.ts"
     },
     "./state/auth": {
       "types": "./src/state/auth.ts",
@@ -403,6 +427,26 @@
       "types": "./src/state/threadInbox.ts",
       "default": "./src/state/threadInbox.ts"
     },
+    "./state/workspace": {
+      "types": "./src/state/workspace.ts",
+      "default": "./src/state/workspace.ts"
+    },
+    "./state/thread-list": {
+      "types": "./src/state/threadList.ts",
+      "default": "./src/state/threadList.ts"
+    },
+    "./state/thread-status": {
+      "types": "./src/state/threadStatus.ts",
+      "default": "./src/state/threadStatus.ts"
+    },
+    "./state/thread-list-environments": {
+      "types": "./src/state/threadListEnvironments.ts",
+      "default": "./src/state/threadListEnvironments.ts"
+    },
+    "./state/thread-order": {
+      "types": "./src/state/threadOrder.ts",
+      "default": "./src/state/threadOrder.ts"
+    },
     "./state/thread-relationships": {
       "types": "./src/state/threadRelationships.ts",
       "default": "./src/state/threadRelationships.ts"
@@ -571,6 +615,10 @@
       "types": "./src/sourceControlClients.ts",
       "default": "./src/sourceControlClients.ts"
     },
+    "./pull-request-agent-tasks": {
+      "types": "./src/pullRequestAgentTasks.ts",
+      "default": "./src/pullRequestAgentTasks.ts"
+    },
     "./review-guide-tour": {
       "types": "./src/reviewGuideTour.ts",
       "default": "./src/reviewGuideTour.ts"
@@ -666,7 +714,7 @@
     "@pierre/diffs": "catalog:",
     "@zip.js/zip.js": "2.25.0",
     "effect": "catalog:",
-    "gt-i18n": "1.0.40",
+    "gt-i18n": "2.0.0-samsara.15",
     "jszip": "3.10.1",
     "three": "0.180.0",
     "unbash": "^5.0.0"

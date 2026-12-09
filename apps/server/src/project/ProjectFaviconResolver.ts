@@ -1,4 +1,5 @@
 import { safeDecodeURIComponent } from "@devbench/shared/markdownLinks";
+import { routineSpan } from "@devbench/shared/observability";
 import { characterEntities } from "character-entities";
 import { characterEntitiesLegacy } from "character-entities-legacy";
 import * as Cache from "effect/Cache";
@@ -308,7 +309,7 @@ const optionOnMissing = <A, R>(
     ),
   );
 
-export const make = Effect.gen(function* () {
+const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const workspacePaths = yield* WorkspacePaths.WorkspacePaths;
@@ -330,7 +331,9 @@ export const make = Effect.gen(function* () {
     return candidates;
   };
 
-  const findExistingFile = Effect.fn("ProjectFaviconResolver.findExistingFile")(function* (
+  const findExistingFile = Effect.fn("ProjectFaviconResolver.findExistingFile", {
+    attributes: routineSpan,
+  })(function* (
     projectCwd: string,
     relativeCandidates: ReadonlyArray<string>,
     candidateScope: "workspace" | "filesystem",
@@ -437,12 +440,13 @@ export const make = Effect.gen(function* () {
   });
 
   // Probe concurrently but join in list order so lower-ranked probes cannot delay a hit.
-  // A failure surfaces only if no earlier probe found a file; scope exit interrupts remaining probes.
+  // A failure surfaces only if no earlier probe found a file. Probes are short file checks, so the
+  // rest finish on their own after a hit rather than being interrupted into failed trace spans.
   const firstInOrder = Effect.fn("ProjectFaviconResolver.firstInOrder")(function* <A>(
     items: ReadonlyArray<A>,
     probe: (item: A) => Effect.Effect<string | null, ProjectFaviconResolutionError>,
   ) {
-    const fibers = yield* Effect.forEach(items, (item) => Effect.forkScoped(probe(item)));
+    const fibers = yield* Effect.forEach(items, (item) => Effect.forkDetach(probe(item)));
     for (const fiber of fibers) {
       const found = yield* Fiber.join(fiber);
       if (found) {
@@ -450,7 +454,7 @@ export const make = Effect.gen(function* () {
       }
     }
     return null;
-  }, Effect.scoped);
+  });
 
   // Unreadable folders hold no icon; only ranked names are compared, never file contents.
   const findNestedIcon = Effect.fn("ProjectFaviconResolver.findNestedIcon")(function* (

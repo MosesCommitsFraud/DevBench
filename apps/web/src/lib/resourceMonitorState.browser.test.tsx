@@ -51,17 +51,26 @@ vi.mock("../components/settings/settingsLayout", () => ({
   ),
 }));
 
-vi.mock("../state/environments", () => ({ usePrimaryEnvironment: () => null }));
-vi.mock("../state/session", () => ({
+vi.mock("../state/environments", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../state/environments")>()),
+  usePrimaryEnvironment: () => null,
+}));
+vi.mock("../state/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../state/session")>()),
   readEnvironmentScope: () => true,
   useEnvironmentScope: () => true,
 }));
-vi.mock("../state/server", () => ({
-  serverEnvironment: {
-    resourceMonitor: monitor.snapshot,
-    resourceMonitorHistory: monitor.history,
-  },
-}));
+vi.mock("../state/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../state/server")>();
+  return {
+    ...actual,
+    serverEnvironment: {
+      ...actual.serverEnvironment,
+      resourceMonitor: monitor.snapshot,
+      resourceMonitorHistory: monitor.history,
+    },
+  };
+});
 vi.mock("../state/use-atom-command", () => ({ useAtomCommand: () => monitor.retry }));
 
 import { ResourceMonitorDiagnostics } from "../components/settings/ResourceMonitorDiagnostics";
@@ -75,8 +84,7 @@ const startError = "The resource monitor is not available.";
 const historyError = "Resource history could not start.";
 
 function setup({ retryFails = false, holdRetry = false } = {}) {
-  // GTProvider leaves its locale in a cookie; this sets it back to English.
-  initializeI18n(() => {});
+  initializeI18n();
   const readAt = DateTime.makeUnsafe(0);
   const aggregate = {
     processCount: 0,

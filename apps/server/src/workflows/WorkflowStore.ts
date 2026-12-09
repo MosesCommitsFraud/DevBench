@@ -3,6 +3,7 @@ import {
   MilestoneId,
   type WorkflowCounts,
   type WorkflowRunProgress,
+  WorkflowReferenceKind,
   WorkflowRun,
   type WorkflowRunReference,
   WorkflowRunStatus,
@@ -286,7 +287,10 @@ export class WorkflowStore extends Context.Service<
       runId: string,
       current?: { readonly pauses: number; readonly updatedAt: string },
     ) => Effect.Effect<boolean>;
-    /** The person's resume has reached the engine, so the run no longer waits for one. */
+    /**
+     * The resume has reached the engine, so the run no longer waits for a person, and the places
+     * given back to it are its own again.
+     */
     readonly runUnheld: (runId: string) => Effect.Effect<void>;
     readonly runEnded: (
       runId: string,
@@ -377,8 +381,12 @@ export class WorkflowStore extends Context.Service<
     readonly signalSeen: (signalId: string) => Effect.Effect<boolean>;
     /** Counts one more arrival at `name` in this run and returns the count. */
     readonly mark: (runId: string, name: string) => Effect.Effect<number>;
-    /** The runs this one invoked that have not ended. */
-    readonly children: (runId: string) => Effect.Effect<ReadonlyArray<RunRow>>;
+    /** The runs this one directly invoked. */
+    readonly children: (
+      runId: string,
+      state: "all" | "unfinished",
+      result?: "preview",
+    ) => Effect.Effect<ReadonlyArray<RunSummaryRow>>;
     /** Close steps with no agent turn to stop, and steps whose turn is already stopped or ended. */
     readonly stepsCancelled: (
       runId: string,
@@ -481,6 +489,10 @@ export class WorkflowStore extends Context.Service<
     readonly run: (runId: string) => Effect.Effect<RunRow | undefined>;
     /** The run a workflow was started as under `key`, of whichever version. */
     readonly runByKey: (workflow: string, key: string) => Effect.Effect<RunRow | undefined>;
+    /** Whether a run was started under `key`, including a skipped one the sweep has deleted. */
+    readonly runSeen: (workflow: string, key: string) => Effect.Effect<boolean>;
+    /** Whether the run started under `key` was a skipped one the sweep has deleted. */
+    readonly runPruned: (workflow: string, key: string) => Effect.Effect<boolean>;
     readonly runs: (
       status: WorkflowRunStatus | undefined,
       result?: "preview",
@@ -494,7 +506,7 @@ export class WorkflowStore extends Context.Service<
       readonly kind?: string | undefined;
       /** Runs tagged with this. */
       readonly tag?: string | undefined;
-      /** Runs about this: the subject's kind and key, or text that is its web address or key. */
+      /** Runs about this or that touched it as an issue or pull request: its kind and key, or text that is its web address or key. */
       readonly subject?: { readonly kind: string; readonly key: string } | string | undefined;
       /** Only skipped runs no other run invoked (true), or only the rest (false). */
       readonly skippedTopLevel?: boolean | undefined;
@@ -539,9 +551,14 @@ export class WorkflowStore extends Context.Service<
     readonly placesBack: (runId: string) => Effect.Effect<boolean>;
     /** Whether the run waits for places it gave up when it paused. */
     readonly placesReturning: (runId: string) => Effect.Effect<boolean>;
+    /** Whether the run waits for places it gave up, or for the resume they were given back for. */
+    readonly placesPending: (runId: string) => Effect.Effect<boolean>;
     /** Gives out the places that are free, in every pool, and returns the places given. */
     readonly placesGiven: Effect.Effect<ReadonlyArray<PlaceRow>>;
-    /** Places given to a queued step whose wait is still not woken: a crash lost the wake. */
+    /**
+     * Places given to a queued step whose wait is still not woken, and places given back to a
+     * resumed run whose engine was not resumed yet: a crash lost the wake or the resume.
+     */
     readonly placesUnwoken: Effect.Effect<ReadonlyArray<PlaceRow>>;
   }
 >()("devbench/workflows/WorkflowStore") {}
@@ -563,6 +580,18 @@ export const make = Effect.gen(function* () {
   const write = <A, E>(runId: string, effect: Effect.Effect<A, E>) =>
     effect.pipe(Effect.orDie, Effect.andThen(PubSub.publish(changes, runId)), Effect.asVoid);
   const waitColumns = sql`run_id, name, token, schema_json, request_json, watch_json, deadline, opened_at, woke_json`;
+  // A run is also about each issue and pull request it touched, such as one it opened.
+  const touchedKinds = [WorkflowReferenceKind.issue, WorkflowReferenceKind.pullRequest];
+  const subjectMatch = (subject: { readonly kind: string; readonly key: string } | string) =>
+    typeof subject === "string"
+      ? sql`(subject_url = ${subject} OR subject_key = ${subject} OR run_id IN (
+          SELECT run_id FROM workflow_run_references
+          WHERE ${sql.in("kind", touchedKinds)} AND (url = ${subject} OR key = ${subject})
+        ))`
+      : sql`((subject_kind = ${subject.kind} AND subject_key = ${subject.key}) OR run_id IN (
+          SELECT run_id FROM workflow_run_references
+          WHERE ${sql.in("kind", touchedKinds)} AND kind = ${subject.kind} AND key = ${subject.key}
+        ))`;
   const runColumns = sql`run_id, workflow, idempotency_key, version, engine_tag, title, status, detail, parent_run_id, parent_wait, pauses, held, tags_json, subject_json, started_at, updated_at, ended_at`;
   const summaryColumns = sql`${runColumns}, result_json`;
   const previewColumns = sql`${runColumns}, COALESCE(
@@ -697,7 +726,7 @@ export const make = Effect.gen(function* () {
   const give = Effect.gen(function* () {
     const places = yield* sql<
       Omit<PlaceRow, "state"> & {
-        readonly state: PlaceRow["state"] | "held";
+        readonly state: PlaceRow["state"] | "held" | "back";
         readonly size: number | bigint;
         readonly paused: number | bigint;
       }
@@ -719,7 +748,9 @@ export const make = Effect.gen(function* () {
     /** The places each resumed run waits to take back, runs in the order they first asked. */
     const returning = new Map<string, Array<(typeof places)[number]>>();
     for (const place of places) {
-      if (place.state === "held") enter(place.pool, 1, Number(place.size));
+      if (place.state === "held" || place.state === "back") {
+        enter(place.pool, 1, Number(place.size));
+      }
       if (place.state !== "returning" || Number(place.paused) === 1) continue;
       returning.set(place.run_id, [...(returning.get(place.run_id) ?? []), place]);
     }
@@ -763,8 +794,12 @@ export const make = Effect.gen(function* () {
       enter(place.pool, 1, Number(place.size));
       take(place, "queued");
     }
+    // `back` is held, until the resume it was given back for reaches the engine.
     for (const place of given) {
-      yield* sql`UPDATE workflow_pool_places SET state = 'held' WHERE seq = ${place.seq}`;
+      yield* sql`
+        UPDATE workflow_pool_places
+        SET state = ${place.state === "returning" ? "back" : "held"} WHERE seq = ${place.seq}
+      `;
     }
     return given;
   });
@@ -787,7 +822,7 @@ export const make = Effect.gen(function* () {
               WHERE run_id = ${place.runId} AND name = ${place.name}
             `;
             return {
-              held: own?.state === "held",
+              held: own?.state === "held" || own?.state === "back",
               given: given.filter(
                 (other) => other.run_id !== place.runId || other.name !== place.name,
               ),
@@ -834,6 +869,13 @@ export const make = Effect.gen(function* () {
       `.pipe(Effect.orDie);
       return rows.length > 0;
     }),
+    placesPending: Effect.fn("WorkflowStore.placesPending")(function* (runId) {
+      const rows = yield* sql`
+        SELECT 1 FROM workflow_pool_places
+        WHERE run_id = ${runId} AND state IN ('returning', 'back') LIMIT 1
+      `.pipe(Effect.orDie);
+      return rows.length > 0;
+    }),
     placesGiven: Effect.gen(function* () {
       const given = yield* sql.withTransaction(give).pipe(Effect.orDie);
       for (const place of given) yield* PubSub.publish(changes, place.run_id);
@@ -844,6 +886,9 @@ export const make = Effect.gen(function* () {
       FROM workflow_pool_places p
       JOIN workflow_waits w ON w.run_id = p.run_id AND w.name = p.name
       WHERE p.state = 'held' AND w.signalled_at IS NULL
+      UNION ALL
+      SELECT seq, pool, run_id, name, 'returning' AS state
+      FROM workflow_pool_places WHERE state = 'back'
     `.pipe(Effect.orDie),
     changes,
     runStarted: Effect.fn("WorkflowStore.runStarted")(function* (run) {
@@ -918,7 +963,7 @@ export const make = Effect.gen(function* () {
             if (rows.length > 0) {
               yield* sql`
                 UPDATE workflow_pool_places SET state = 'away'
-                WHERE run_id = ${runId} AND state = 'held'
+                WHERE run_id = ${runId} AND state IN ('held', 'back')
               `;
             }
             return rows;
@@ -945,10 +990,17 @@ export const make = Effect.gen(function* () {
       return true;
     }),
     runUnheld: Effect.fn("WorkflowStore.runUnheld")(function* (runId) {
-      // A pause since then set its own `held`.
+      // A pause since then set its own `held`, and gave its places up.
       yield* write(
         runId,
-        sql`UPDATE workflow_runs SET held = 0 WHERE run_id = ${runId} AND status != 'paused'`,
+        sql.withTransaction(
+          Effect.gen(function* () {
+            yield* sql`UPDATE workflow_runs SET held = 0 WHERE run_id = ${runId} AND status != 'paused'`;
+            yield* sql`
+              UPDATE workflow_pool_places SET state = 'held' WHERE run_id = ${runId} AND state = 'back'
+            `;
+          }),
+        ),
       );
     }),
     runEnded: Effect.fn("WorkflowStore.runEnded")(function* (runId, status, detail, result) {
@@ -1265,6 +1317,12 @@ export const make = Effect.gen(function* () {
           if (ids.length === 0) continue;
           yield* sql.withTransaction(
             Effect.gen(function* () {
+              yield* sql`
+                INSERT INTO workflow_opened_run_receipts (workflow, idempotency_key)
+                SELECT workflow, idempotency_key FROM workflow_runs
+                WHERE ${sql.in("run_id", ids)}
+                ON CONFLICT DO NOTHING
+              `;
               yield* sql`DELETE FROM workflow_steps WHERE ${sql.in("run_id", ids)}`;
               yield* sql`DELETE FROM workflow_marks WHERE ${sql.in("run_id", ids)}`;
               yield* sql`DELETE FROM workflow_run_references WHERE ${sql.in("run_id", ids)}`;
@@ -1313,10 +1371,13 @@ export const make = Effect.gen(function* () {
       `.pipe(Effect.orDie);
       return Number(rows[0]?.count ?? 1);
     }),
-    children: Effect.fn("WorkflowStore.children")(function* (runId) {
-      return yield* sql<RunRow>`
-        SELECT * FROM workflow_runs WHERE parent_run_id = ${runId} AND ended_at IS NULL
+    children: Effect.fn("WorkflowStore.children")(function* (runId, state, result) {
+      const columns = result === "preview" ? previewColumns : summaryColumns;
+      const rows = yield* sql<RunSummaryRow>`
+        SELECT ${columns} FROM workflow_runs WHERE parent_run_id = ${runId}
+        ${state === "unfinished" ? sql`AND ended_at IS NULL` : sql``}
       `.pipe(Effect.orDie);
+      return result === "preview" ? yield* cacheResultPreviews(rows) : rows;
     }),
     stepsCancelled: Effect.fn("WorkflowStore.stepsCancelled")(
       function* (runId, except, stopped, closeAgentSteps) {
@@ -1621,26 +1682,26 @@ export const make = Effect.gen(function* () {
     }),
     mailNext: Effect.fn("WorkflowStore.mailNext")(function* (addresses, passed = new Set()) {
       const at = yield* now;
-      for (const address of addresses) {
-        const rows = yield* sql<{
-          signal_id: string;
-          value_json: string;
-          sender_json: string | null;
-        }>`
-          SELECT signal_id, value_json, sender_json FROM workflow_mail
-          WHERE address = ${mailAddress(address)} AND expires_at > ${at} ORDER BY rowid
-        `.pipe(Effect.orDie);
-        const mail = rows.find((row) => !passed.has(row.signal_id));
-        if (mail !== undefined) {
-          return {
-            signalId: mail.signal_id,
-            valueJson: mail.value_json,
-            address,
-            sender: mail.sender_json === null ? undefined : senderOf(mail.sender_json),
-          };
-        }
-      }
-      return undefined;
+      // One query, so a newer signal to one address does not go before an older one to another.
+      const rows = yield* sql<{
+        signal_id: string;
+        address: string;
+        value_json: string;
+        sender_json: string | null;
+      }>`
+        SELECT signal_id, address, value_json, sender_json FROM workflow_mail
+        WHERE ${sql.in("address", addresses.map(mailAddress))} AND expires_at > ${at}
+        ORDER BY rowid
+      `.pipe(Effect.orDie);
+      const mail = rows.find((row) => !passed.has(row.signal_id));
+      const address = addresses.find((each) => mailAddress(each) === mail?.address);
+      if (mail === undefined || address === undefined) return undefined;
+      return {
+        signalId: mail.signal_id,
+        valueJson: mail.value_json,
+        address,
+        sender: mail.sender_json === null ? undefined : senderOf(mail.sender_json),
+      };
     }),
     mailSender: Effect.fn("WorkflowStore.mailSender")(function* (signalId) {
       const rows = yield* sql<{ sender_json: string | null }>`
@@ -1662,6 +1723,23 @@ export const make = Effect.gen(function* () {
         Effect.orDie,
       );
       return rows[0];
+    }),
+    runSeen: Effect.fn("WorkflowStore.runSeen")(function* (workflow, key) {
+      const rows = yield* sql`
+        SELECT 1 FROM workflow_runs WHERE workflow = ${workflow} AND idempotency_key = ${key}
+        UNION ALL
+        SELECT 1 FROM workflow_opened_run_receipts
+        WHERE workflow = ${workflow} AND idempotency_key = ${key}
+        LIMIT 1
+      `.pipe(Effect.orDie);
+      return rows.length > 0;
+    }),
+    runPruned: Effect.fn("WorkflowStore.runPruned")(function* (workflow, key) {
+      const rows = yield* sql`
+        SELECT 1 FROM workflow_opened_run_receipts
+        WHERE workflow = ${workflow} AND idempotency_key = ${key}
+      `.pipe(Effect.orDie);
+      return rows.length > 0;
     }),
     runByKey: Effect.fn("WorkflowStore.runByKey")(function* (workflow, key) {
       const rows = yield* sql<RunRow>`
@@ -1690,11 +1768,7 @@ export const make = Effect.gen(function* () {
           : [
               sql`EXISTS (SELECT 1 FROM json_each(r.tags_json) WHERE json_each.value = ${filter.tag})`,
             ]),
-        ...(filter.subject === undefined
-          ? []
-          : typeof filter.subject === "string"
-            ? [sql`(subject_url = ${filter.subject} OR subject_key = ${filter.subject})`]
-            : [sql`subject_kind = ${filter.subject.kind} AND subject_key = ${filter.subject.key}`]),
+        ...(filter.subject === undefined ? [] : [subjectMatch(filter.subject)]),
         ...(filter.kind === undefined
           ? []
           : [
@@ -1821,7 +1895,7 @@ export const make = Effect.gen(function* () {
         FROM workflow_steps s
         LEFT JOIN workflow_pool_places back
           ON s.kind = 'queue' AND back.run_id = s.run_id AND back.name = s.name
-          AND back.state = 'returning'
+          AND back.state IN ('returning', 'back')
         WHERE s.run_id = ${runId} ORDER BY s.started_at, s.rowid
       `.pipe(Effect.orDie);
     }),

@@ -25,13 +25,13 @@ export function DiffFileDiscardButton({
           size={armed ? "xs" : "icon-micro"}
           variant={armed ? "destructive-outline" : "ghost-muted"}
           disabled={disabled}
-          aria-label={armed ? gt("Confirm discard") : gt("Discard changes")}
+          aria-label={armed ? gt`Confirm discard` : gt`Discard changes`}
           {...confirm.props("discard", () => onDiscard(filePath))}
         />
       }
-      label={gt("Discard changes")}
+      label={gt`Discard changes`}
     >
-      {armed ? gt("Discard?") : <Undo2Icon className="size-3" />}
+      {armed ? gt`Discard?` : <Undo2Icon className="size-3" />}
     </SharedTooltipTrigger>
   );
 }

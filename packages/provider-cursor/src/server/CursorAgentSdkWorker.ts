@@ -589,7 +589,7 @@ const runCursorSdkWorkerWithStdio = Effect.fn("CursorAgentSdkWorker.run")(functi
 
 // Agent shells drop an inherited run-as-Node flag, which breaks the Electron apps they start
 // (VS Code), and the AppImage env.
-export function scrubCursorWorkerEnvironment(env: NodeJS.ProcessEnv): void {
+function scrubCursorWorkerEnvironment(env: NodeJS.ProcessEnv): void {
   delete env.ELECTRON_RUN_AS_NODE;
   const scrubbed = stripAppImageRuntimeEnv(env);
   for (const key of Object.keys(env)) {

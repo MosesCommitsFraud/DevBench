@@ -5,7 +5,7 @@ import { run } from "./shell.ts";
 import { runPromise, test, WEB } from "./bench.ts";
 
 test(
-  "Reopening the branch picker drops a branch deleted outside the app",
+  "Reopening the branch picker drops a branch deleted outside DevBench",
   WEB,
   async ({ bench, app, browser, screen }) => {
     const project = await bench.project("demo");

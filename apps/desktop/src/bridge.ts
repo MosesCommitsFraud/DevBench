@@ -489,6 +489,10 @@ function createBridge(config: DesktopShellConfig): DesktopBridge {
       invoke<boolean>("start_file_drag", { environmentId, path }),
     openExternal: (url) => invoke<boolean>("open_external", { url }),
     readMedia,
+    writeClipboardPng: (png) =>
+      navigator.clipboard.write([
+        new ClipboardItem({ "image/png": new Blob([new Uint8Array(png)], { type: "image/png" }) }),
+      ]),
     openSystemSettings: () => Promise.resolve(false),
     checkSystemPermission: () => Promise.resolve(false),
     probeRemoteEditors: () => hostCall<readonly EditorId[]>("editors.probeRemote"),

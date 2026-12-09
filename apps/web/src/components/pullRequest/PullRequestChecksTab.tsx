@@ -113,7 +113,7 @@ export function PullRequestChecksTab({
         </p>
       ) : (
         <ul
-          aria-label={resolve(msg("Checks", { $context: "CI checks section" }))}
+          aria-label={resolve(msg({ context: "CI checks section" })`Checks`)}
           className="flex flex-col px-2 pt-2"
         >
           {ordered.map((check, index) => (
@@ -297,7 +297,7 @@ function PullRequestCheckDetail({
             onClick={() => onFixFinding(finding)}
           >
             <HammerIcon aria-hidden className="size-3" />
-            {pendingFinding === findingKey ? gt("Preparing...") : fixCheckLabel}
+            {pendingFinding === findingKey ? gt`Preparing...` : fixCheckLabel}
           </Button>
         ) : null}
         {canRerun && failing && check.url !== null ? (
@@ -442,7 +442,7 @@ function CheckLogBody({
       ) : null}
       {log.log === null ? (
         <p className="text-xs text-muted-foreground">
-          {log.detail ?? gt("The host returned no log for this check.")}
+          {log.detail ?? gt`The host returned no log for this check.`}
         </p>
       ) : (
         <div className="flex flex-col gap-1">
@@ -451,7 +451,7 @@ function CheckLogBody({
               {full || excerptIsWhole ? <T>Log</T> : <T>Where it failed</T>}
             </h4>
             {log.truncated ? (
-              <span>{log.detail ?? gt("The last {count} lines.", { count: lines.length })}</span>
+              <span>{log.detail ?? gt`The last ${{ count: lines.length }} lines.`}</span>
             ) : null}
             <span className="flex-1" />
             <Button size="xs" variant="ghost-muted" disabled={refreshing} onClick={onRefresh}>

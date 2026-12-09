@@ -82,7 +82,7 @@ export function ProjectListPanel<State extends string>({
           />
         </div>
         <PullRequestCompactFilterMenu
-          label={gt("Filter by state")}
+          label={gt`Filter by state`}
           value={state}
           options={stateOptions}
           onChange={onState}
@@ -93,7 +93,7 @@ export function ProjectListPanel<State extends string>({
             <Button
               size="icon-sm"
               variant="ghost-muted"
-              aria-label={gt("Refresh")}
+              aria-label={gt`Refresh`}
               disabled={refreshing}
               onClick={onRefresh}
             />

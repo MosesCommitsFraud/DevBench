@@ -4,6 +4,7 @@ import type { EnvironmentId } from "@devbench/contracts";
 import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../../connection/catalog";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
 import {
   environmentPresentations,
   environmentSummaries,
@@ -56,4 +57,8 @@ export function useWorkflowEnvironmentIds(): ReadonlyArray<EnvironmentId> {
  */
 export function useWorkflowsStarting(asked: EnvironmentId | null): boolean {
   return useAtomValue(workflowsStartingAtom(asked));
+}
+
+export function readWorkflowEnvironmentIds(): ReadonlyArray<EnvironmentId> {
+  return appAtomRegistry.get(workflowEnvironmentIdsAtom);
 }

@@ -16,7 +16,9 @@ test(
   "A pending send does not submit text typed while workspace defaults load",
   WEB,
   async ({ bench, app, browser, screen }) => {
-    const project = await bench.project("demo", { "devbench.json": '{"defaultThreadEnvMode":"local"}' });
+    const project = await bench.project("demo", {
+      "devbench.json": '{"defaultThreadEnvMode":"local"}',
+    });
     await bench.thread({ project, title: "Earlier work", messages: ["first"] });
 
     await browser.addInitScript(() => {

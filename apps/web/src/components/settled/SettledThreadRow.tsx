@@ -30,9 +30,9 @@ export function SettledThreadRow(props: {
   const { thread } = props;
   const pullRequest = thread.pullRequests[0];
   const actions = [
-    { action: "unsettle", label: gt("Unsettle thread"), Icon: Undo2Icon },
-    { action: "archive", label: gt("Archive thread"), Icon: ArchiveIcon },
-    { action: "delete", label: gt("Delete thread"), Icon: Trash2Icon },
+    { action: "unsettle", label: gt`Unsettle thread`, Icon: Undo2Icon },
+    { action: "archive", label: gt`Archive thread`, Icon: ArchiveIcon },
+    { action: "delete", label: gt`Delete thread`, Icon: Trash2Icon },
   ] as const;
   return (
     <div className="group/settled-row relative flex items-center rounded-md [content-visibility:auto] [contain-intrinsic-block-size:56.5px] hover:bg-foreground/6">

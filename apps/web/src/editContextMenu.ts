@@ -96,32 +96,32 @@ export function buildEditMenuItems(target: EditTarget): ContextMenuItem<EditActi
     items.push(
       {
         id: "cut",
-        label: m(msg("Cut", { $context: "Edit menu item" })),
+        label: m(msg({ context: "Edit menu item" })`Cut`),
         icon: "scissors",
         disabled: !hasSelection,
         separatorBefore: startsGroup,
       },
       {
         id: "copy",
-        label: m(msg("Copy", { $context: "Edit menu item" })),
+        label: m(msg({ context: "Edit menu item" })`Copy`),
         icon: "copy",
         disabled: !hasSelection,
       },
       {
         id: "paste",
-        label: m(msg("Paste", { $context: "Edit menu item" })),
+        label: m(msg({ context: "Edit menu item" })`Paste`),
         icon: "clipboard-paste",
       },
       {
         id: "select-all",
-        label: m(msg("Select All", { $context: "Edit menu item" })),
+        label: m(msg({ context: "Edit menu item" })`Select All`),
         separatorBefore: true,
       },
     );
   } else if (hasSelection) {
     items.push({
       id: "copy",
-      label: m(msg("Copy", { $context: "Edit menu item" })),
+      label: m(msg({ context: "Edit menu item" })`Copy`),
       icon: "copy",
       separatorBefore: startsGroup,
     });

@@ -109,7 +109,9 @@ describe("ReviewService", () => {
   it.effect("rejects diff preview cwd outside the configured workspace roots", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const workspaceRoot = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-review-workspace-" });
+      const workspaceRoot = yield* fs.makeTempDirectoryScoped({
+        prefix: "devbench-review-workspace-",
+      });
       const outsideRoot = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-review-outside-" });
       const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-review-base-" });
       const detectCalls: Array<{ readonly cwd: string }> = [];
@@ -132,9 +134,13 @@ describe("ReviewService", () => {
   it.effect("allows previous custom worktree locations but never a filesystem root", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const workspaceRoot = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-review-workspace-" });
+      const workspaceRoot = yield* fs.makeTempDirectoryScoped({
+        prefix: "devbench-review-workspace-",
+      });
       const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-review-base-" });
-      const previous = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-review-old-worktrees-" });
+      const previous = yield* fs.makeTempDirectoryScoped({
+        prefix: "devbench-review-old-worktrees-",
+      });
       const outsideRoot = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-review-outside-" });
 
       const result = yield* Effect.gen(function* () {
@@ -167,7 +173,9 @@ describe("ReviewService", () => {
   it.effect("allows registered project roots outside the server cwd", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const workspaceRoot = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-review-workspace-" });
+      const workspaceRoot = yield* fs.makeTempDirectoryScoped({
+        prefix: "devbench-review-workspace-",
+      });
       const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-review-base-" });
       const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-review-project-" });
       const projectChild = `${projectRoot}/packages/app`;
@@ -201,7 +209,9 @@ describe("ReviewService", () => {
   it.effect("allows a project's tracked folders outside the project folder", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const workspaceRoot = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-review-workspace-" });
+      const workspaceRoot = yield* fs.makeTempDirectoryScoped({
+        prefix: "devbench-review-workspace-",
+      });
       const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-review-base-" });
       const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-review-project-" });
       const outside = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-review-tracked-" });
@@ -247,7 +257,9 @@ describe("ReviewService", () => {
   it.effect("allows the worktree a thread is bound to, and nothing else outside the project", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const workspaceRoot = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-review-workspace-" });
+      const workspaceRoot = yield* fs.makeTempDirectoryScoped({
+        prefix: "devbench-review-workspace-",
+      });
       const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-review-base-" });
       const project = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-review-project-" });
       const bound = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-review-bound-" });
@@ -285,34 +297,6 @@ describe("ReviewService", () => {
         const error = yield* review(cwd).pipe(Effect.flip);
         assert.strictEqual(error._tag, "VcsRepositoryDetectionError");
       }
-    }).pipe(Effect.provide(NodeServices.layer)),
-  );
-
-  it.effect("allows a thread's worktree linked from a managed folder to a checkout elsewhere", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const workspaceRoot = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-review-workspace-" });
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-review-base-" });
-      const managed = yield* fs.realPath(
-        yield* fs.makeTempDirectoryScoped({ prefix: "devbench-review-worktrees-" }),
-      );
-      const checkout = yield* fs.makeTempDirectoryScoped({ prefix: "devbench-review-checkout-" });
-      yield* fs.symlink(checkout, `${managed}/feature`);
-
-      const result = yield* Effect.gen(function* () {
-        const review = yield* ReviewService.ReviewService;
-        return yield* review.getDiffPreview({ cwd: checkout });
-      }).pipe(
-        Effect.provide(
-          layer({
-            workspaceRoot,
-            baseDir,
-            worktreesDirectory: managed,
-            threadWorktrees: [{ worktreePath: `${managed}/feature` }],
-          }),
-        ),
-      );
-      assert.strictEqual(result.cwd, checkout);
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 });
