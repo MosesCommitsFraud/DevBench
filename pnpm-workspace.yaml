@@ -19,13 +19,13 @@ allowBuilds:
   utf-8-validate: false
 
 catalog:
-  "@effect/atom-react": 4.1.6
-  "@effect/graphql-generator": 4.1.6
-  "@effect/openapi-generator": 4.1.6
-  "@effect/platform-bun": 4.1.6
-  "@effect/platform-node": 4.1.6
-  "@effect/platform-node-shared": 4.1.6
-  "@effect/vitest": 4.1.6
+  "@effect/atom-react": 4.2.0
+  "@effect/graphql-generator": 4.2.0
+  "@effect/openapi-generator": 4.2.0
+  "@effect/platform-bun": 4.2.0
+  "@effect/platform-node": 4.2.0
+  "@effect/platform-node-shared": 4.2.0
+  "@effect/vitest": 4.2.0
   "@legendapp/list": 3.9.0
   "@noble/curves": 1.9.1
   "@noble/hashes": 1.8.0
@@ -39,15 +39,16 @@ catalog:
   "@types/react": ~19.3.0
   "@types/react-dom": ~19.3.0
   "@types/ws": 8.18.2
-  effect: 4.1.6
+  effect: 4.2.0
+  jsonc-parser: 3.3.1
   lightningcss: 1.33.0
   pele: ^1.8.0
   react: 19.3.0
   react-dom: 19.3.0
   tailwindcss: 4.3.3
   undici: 8.12.4
-  vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
-  vite-plus: 1.8.0
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.0
+  vite-plus: 1.9.0
   ws: 8.22.0
   yaml: ^2.9.0
   # Markdown pipeline: the server counts find matches with the same parser the
@@ -74,12 +75,13 @@ overrides:
   micromark-extension-llm-math: 3.1.0
   micromark: 4.0.2
   mdast-util-to-hast: 13.2.1
-  "@cursor/sdk": 1.5.2
+  "@cursor/sdk": 1.5.5
   "@ff-labs/fff-node": 0.11.0
   "@legendapp/list": 3.9.0
   "@pierre/diffs": 1.7.0-beta.4
   node-pty: 1.2.0-beta.15
-  "@vitest/browser": 5.1.1
+  "@vitest/browser": 5.1.2
+  "@opencode-ai/sdk": 1.15.13
   # Keep jsdom's optional peer consistent so Vite+ has one test-runner instance.
   "@exodus/bytes>@noble/hashes": "1.8.0"
   # The SDK always receives the user's Claude executable, so its bundled binaries are unused.
@@ -143,7 +145,7 @@ patchedDependencies:
   micromark-extension-gfm-table@2.1.1: patches/micromark-extension-gfm-table@2.1.1.patch
   micromark@4.0.2: patches/micromark@4.0.2.patch
   mdast-util-to-hast@13.2.1: patches/mdast-util-to-hast@13.2.1.patch
-  "@effect/vitest@4.1.6": patches/@effect__vitest@4.1.6.patch
+  "@effect/vitest@4.2.0": patches/@effect__vitest@4.2.0.patch
   "@ff-labs/fff-node@0.11.0": patches/@ff-labs__fff-node@0.11.0.patch
   # Exports the dependency-light subpaths the web diff parser imports, re-measures
   # editor carets when the code font changes, stops the find bar reclaiming focus from the file,
@@ -154,26 +156,27 @@ patchedDependencies:
   "@muse-code/sdk@1.4.6": patches/@muse-code__sdk@1.4.6.patch
   # The spawner takes an injected spawn function (and uses it for taskkill) so Windows launches
   # can run on worker threads: apps/server/src/process/SpawnWorker.ts.
-  "@effect/platform-node-shared@4.1.6": patches/@effect__platform-node-shared@4.1.6.patch
-  # Local agents expose agent.resume() (the protocol's ResumeAction), report startup progress,
-  # offer background shells to the host, and refresh a cached model list on a miss.
-  "@cursor/sdk@1.5.2": patches/@cursor__sdk@1.5.2.patch
+  "@effect/platform-node-shared@4.2.0": patches/@effect__platform-node-shared@4.2.0.patch
+  # Preserve resume for runs saved before 1.5.4. Report startup phases and keep background
+  # shells alive for the host. Refresh model lists on a miss and clone marketplace caches sparsely.
+  "@cursor/sdk@1.5.5": patches/@cursor__sdk@1.5.5.patch
   # The MCP Events extension (SEP-3415) on effect/ai, until Effect ships it.
-  effect@4.1.6: patches/effect@4.1.6.patch
+  effect@4.2.0: patches/effect@4.2.0.patch
   "@generaltranslation/format@0.1.9": patches/@generaltranslation__format@0.1.9.patch
   gt-i18n@1.0.40: patches/gt-i18n@1.0.40.patch
   # A browser test's first tester socket can close before opening on a busy runner; the
   # reconnect then opens but the tester keeps waiting on the dead attempt and fails after 60s.
   # https://github.com/vitest-dev/vitest/issues/10166
-  "@vitest/browser@5.1.1": patches/@vitest__browser@5.1.1.patch
+  "@vitest/browser@5.1.2": patches/@vitest__browser@5.1.2.patch
   # Every translated string reparsed its message and re-resolved its locale on each render; cache
   # both per locale.
   "@generaltranslation/icu@0.1.2": patches/@generaltranslation__icu@0.1.2.patch
-  # knip --cache: plugins reading one config file overwrote each other's cached result, so warm
-  # runs reported setup files and their packages unused, and a cached config ignored edits to
-  # the files it imports. Config files are now loaded on every run. The cache also re-added each
-  # package import on every warm run and grew without bound.
-  knip@6.34.0: patches/knip@6.34.0.patch
+  # The v2 SSE reader rescanned its whole buffer on every chunk, so one large OpenCode event
+  # (tens of MB) blocked the server's event loop for seconds; it now scans only new text.
+  "@opencode-ai/sdk@1.15.13": patches/@opencode-ai__sdk@1.15.13.patch
+  # knip --cache reuses a config file's result while the config is unchanged, even after a file it
+  # imports changes, so warm runs report stale setup files. Config files are loaded on every run.
+  knip@6.53.0: patches/knip@6.53.0.patch
 
 # Unmet peers fail resolution, so a pin outside a dependency's peer range is
 # caught when the lockfile changes instead of scrolling past as a warning.
@@ -185,6 +188,8 @@ peerDependencyRules:
     - vite
   allowedVersions:
     vite: "*"
+    # apps/web pins a newer oxc-transform-react than plugin-react declares.
+    "@vitejs/plugin-react>oxc-transform-react": "0.156"
 
 # pnpm 12 links agent skills that dependencies ship into .claude/skills once
 # approved. We curate our own skills, so deny these to keep installs quiet.
@@ -211,27 +216,28 @@ minimumReleaseAgeExclude:
   - "@anthropic-ai/claude-agent-sdk@0.3.321"
   - "@pierre/diffs@1.7.0-beta.4"
   - "@pierre/highlights@0.5.0"
-  - "@cursor/sdk-darwin-arm64@1.5.2"
-  - "@cursor/sdk-darwin-x64@1.5.2"
-  - "@cursor/sdk-linux-arm64@1.5.2"
-  - "@cursor/sdk-linux-x64@1.5.2"
-  - "@cursor/sdk-win32-x64@1.5.2"
-  - "@cursor/sdk@1.5.2"
-  - "@effect/atom-react@4.1.6"
-  - "@effect/graphql-generator@4.1.6"
-  - "@effect/openapi-generator@4.1.6"
-  - "@effect/platform-bun@4.1.6"
-  - "@effect/platform-node-shared@4.1.6"
-  - "@effect/platform-node@4.1.6"
-  - "@effect/vitest@4.1.6"
-  - effect@4.1.6
-  - "@voidzero-dev/vite-plus-core@8.3.8001"
-  - "@voidzero-dev/vite-plus-darwin-arm64@1.8.0"
-  - "@voidzero-dev/vite-plus-darwin-x64@1.8.0"
-  - "@voidzero-dev/vite-plus-linux-arm64-gnu@1.8.0"
-  - "@voidzero-dev/vite-plus-linux-arm64-musl@1.8.0"
-  - "@voidzero-dev/vite-plus-linux-x64-gnu@1.8.0"
-  - "@voidzero-dev/vite-plus-linux-x64-musl@1.8.0"
-  - "@voidzero-dev/vite-plus-win32-arm64-msvc@1.8.0"
-  - "@voidzero-dev/vite-plus-win32-x64-msvc@1.8.0"
-  - vite-plus@1.8.0
+  - "@cursor/sdk-darwin-arm64@1.5.5"
+  - "@cursor/sdk-darwin-x64@1.5.5"
+  - "@cursor/sdk-linux-arm64@1.5.5"
+  - "@cursor/sdk-linux-x64@1.5.5"
+  - "@cursor/sdk-win32-x64@1.5.5"
+  - "@cursor/sdk@1.5.5"
+  - "@effect/atom-react@4.2.0"
+  - "@effect/graphql-generator@4.2.0"
+  - "@effect/openapi-generator@4.2.0"
+  - "@effect/platform-bun@4.2.0"
+  - "@effect/platform-node-shared@4.2.0"
+  - "@effect/platform-node@4.2.0"
+  - "@effect/vitest@4.2.0"
+  - effect@4.2.0
+  - "@voidzero-dev/vite-plus-core@8.4.0"
+  - "@voidzero-dev/vite-plus-darwin-arm64@1.9.0"
+  - "@voidzero-dev/vite-plus-darwin-x64@1.9.0"
+  - "@voidzero-dev/vite-plus-linux-arm64-gnu@1.9.0"
+  - "@voidzero-dev/vite-plus-linux-arm64-musl@1.9.0"
+  - "@voidzero-dev/vite-plus-linux-x64-gnu@1.9.0"
+  - "@voidzero-dev/vite-plus-linux-x64-musl@1.9.0"
+  - "@voidzero-dev/vite-plus-win32-arm64-msvc@1.9.0"
+  - "@voidzero-dev/vite-plus-win32-x64-msvc@1.9.0"
+  - vite-plus@1.9.0
+  - knip@6.53.0

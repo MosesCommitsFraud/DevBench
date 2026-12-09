@@ -7,8 +7,10 @@ const rule = createOxlintRuleHarness("devbench/no-dom-test-environment");
 describe("devbench/no-dom-test-environment", () => {
   rule.valid("allows browser tests", 'import { page } from "vite-plus/test/browser";');
   rule.valid("allows similarly named packages", 'import "jsdom-helper";');
-  rule.invalid("rejects line pragmas", "// @vitest-environment jsdom\nexport {};");
-  rule.invalid("rejects block pragmas for any environment", "/** @vitest-environment node */");
+  // Vitest reads a pragma anywhere in this file as the file's own environment, so build them.
+  const pragma = `@vitest-${"environment"}`;
+  rule.invalid("rejects line pragmas", `// ${pragma} jsdom\nexport {};`);
+  rule.invalid("rejects block pragmas for any environment", `/** ${pragma} node */`);
   rule.invalid("rejects jsdom imports", 'import { JSDOM } from "jsdom";');
   rule.invalid("rejects happy-dom imports", 'import "happy-dom";');
   rule.invalid("rejects emulator subpaths", 'import "jsdom/lib/api.js";');

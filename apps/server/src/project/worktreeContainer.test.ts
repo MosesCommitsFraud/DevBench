@@ -30,7 +30,9 @@ it.layer(ProcessRunner.layer.pipe(Layer.provideMerge(NodeServices.layer)))(
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const isWorktreeContainer = yield* makeIsWorktreeContainer;
-        const fixture = yield* fileSystem.makeTempDirectoryScoped({ prefix: "devbench-container-test-" });
+        const fixture = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "devbench-container-test-",
+        });
 
         const source = path.join(fixture, "source");
         yield* fileSystem.makeDirectory(source);
@@ -115,6 +117,10 @@ it.layer(ProcessRunner.layer.pipe(Layer.provideMerge(NodeServices.layer)))(
               return ChildProcessSpawner.makeHandle({
                 pid: ChildProcessSpawner.ProcessId(1),
                 exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(129)),
+                exitStatus: Effect.succeed({
+                  _tag: "Exited" as const,
+                  code: ChildProcessSpawner.ExitCode(129),
+                }),
                 isRunning: Effect.succeed(false),
                 kill: () => Effect.void,
                 unref: Effect.succeed(Effect.void),
@@ -137,7 +143,9 @@ it.layer(ProcessRunner.layer.pipe(Layer.provideMerge(NodeServices.layer)))(
             ),
           ),
         );
-        const fixture = yield* fileSystem.makeTempDirectoryScoped({ prefix: "devbench-container-test-" });
+        const fixture = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "devbench-container-test-",
+        });
         const source = path.join(fixture, "source");
         yield* fileSystem.makeDirectory(source);
         yield* git(source, "init", "-b", "develop");

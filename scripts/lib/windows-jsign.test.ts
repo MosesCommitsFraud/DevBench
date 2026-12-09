@@ -40,6 +40,10 @@ function stubJsign(replies: ReadonlyArray<Reply>) {
       return ChildProcessSpawner.makeHandle({
         pid: ChildProcessSpawner.ProcessId(1),
         exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(reply.exitCode)),
+        exitStatus: Effect.succeed({
+          _tag: "Exited",
+          code: ChildProcessSpawner.ExitCode(reply.exitCode),
+        }),
         isRunning: Effect.succeed(false),
         kill: () => Effect.void,
         unref: Effect.succeed(Effect.void),
@@ -126,7 +130,11 @@ it.layer(NodeServices.layer)("signWithJsign", (it) => {
     Effect.gen(function* () {
       for (const reply of [
         { exitCode: 1, stderr: BAD_SECRET },
-        { exitCode: 1, stderr: "jsign: Unsupported file: devbench.exe\n", write: "MZ half-written" },
+        {
+          exitCode: 1,
+          stderr: "jsign: Unsupported file: devbench.exe\n",
+          write: "MZ half-written",
+        },
       ]) {
         const result = yield* runSign([reply, signed(UNSIGNED)]);
         assert.strictEqual(result.error?._tag, "JsignFailedError");

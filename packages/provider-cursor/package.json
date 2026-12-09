@@ -53,18 +53,18 @@
     "test": "vp test run --config ../../vite.config.ts --dir ."
   },
   "dependencies": {
-    "@cursor/sdk": "1.5.2",
+    "@cursor/sdk": "1.5.5",
     "@devbench/contracts": "workspace:*",
     "@devbench/provider-core": "workspace:*",
     "@devbench/shared": "workspace:*",
     "effect": "catalog:",
-    "jsonc-parser": "3.3.1",
+    "jsonc-parser": "catalog:",
     "yaml": "catalog:"
   },
   "devDependencies": {
+    "@devbench/provider-testing": "workspace:*",
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
-    "@devbench/provider-testing": "workspace:*",
     "@types/node": "catalog:",
     "vite-plus": "catalog:"
   }
