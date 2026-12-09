@@ -91,4 +91,24 @@ describe("devbench/no-global-process-runtime", () => {
       export const isWindows = os.platform() === "win32";
     `,
   );
+
+  rule.valid(
+    "allows destructuring with a computed identifier key",
+    `
+      const platform = "version";
+      const { [platform]: version } = process;
+    `,
+  );
+
+  rule.invalid(
+    "reports destructured platform reads",
+    `
+      const { platform } = process;
+
+      export const currentPlatform = platform;
+    `,
+    (output) => {
+      assert.match(output, /Use HostProcess\.Platform/);
+    },
+  );
 });
