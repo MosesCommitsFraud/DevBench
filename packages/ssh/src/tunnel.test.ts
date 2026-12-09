@@ -1597,7 +1597,7 @@ server.listen(Number(flag("--port") ?? 0), "127.0.0.1", () => {
     }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
-  it.live("a reconnect names the previous server while it is still shutting down", () =>
+  it.live("a reconnect replaces a previous server stuck shutting down", () =>
     Effect.gen(function* () {
       const { fs, fakeServer, sshAsLocalShell, stateDir } = yield* prepare("an unrelated process");
       const launch = SshTunnel.launchOrReuseRemoteServer(target, undefined, {
@@ -1605,11 +1605,11 @@ server.listen(Number(flag("--port") ?? 0), "127.0.0.1", () => {
       }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, sshAsLocalShell));
 
       const first = yield* launch;
-      const pid = Number((yield* fs.readFileString(`${stateDir}/pid`)).trim());
+      const stuckPid = Number((yield* fs.readFileString(`${stateDir}/pid`)).trim());
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           try {
-            process.kill(pid, "SIGKILL");
+            process.kill(stuckPid, "SIGKILL");
           } catch {}
         }),
       );
@@ -1618,12 +1618,18 @@ server.listen(Number(flag("--port") ?? 0), "127.0.0.1", () => {
         Effect.provide(FetchHttpClient.layer),
       );
 
-      const error = yield* Effect.flip(launch);
-      assert.include(
-        error.message,
-        `The previous remote DevBench server (PID ${pid}) is still shutting down.`,
+      const second = yield* launch;
+      const newPid = Number((yield* fs.readFileString(`${stateDir}/pid`)).trim());
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          try {
+            process.kill(newPid, "SIGKILL");
+          } catch {}
+        }),
       );
-      assert.isTrue(yield* isRunning(pid), "the launcher signalled the stopping server");
+      assert.equal(second.remoteServerKind, "managed");
+      assert.notEqual(newPid, stuckPid);
+      assert.isFalse(yield* isRunning(stuckPid), "the stuck server was left running");
     }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
@@ -2029,19 +2035,89 @@ describe("SSH launch during desktop update", () => {
     }),
   );
 
-  it.effect.each(["managed", "external"] as const)(
-    "reuses recorded %s server without runtime metadata or an update wait",
-    (recordedKind) =>
+  it.effect("reuses a recorded managed server without runtime metadata or an update wait", () =>
+    Effect.gen(function* () {
+      const result = runLauncher(yield* captureLauncher, {
+        marker: { startedAt: 0, expiresAt: 60_000 },
+        recordedKind: "managed",
+      });
+      assert.deepEqual(result.output, { remotePort: 5999, serverKind: "managed" });
+      assert.equal(result.now, 0);
+      assert.isFalse(result.events.some((event) => event.startsWith("kill ")));
+      assert.isFalse(result.events.some((event) => event.startsWith("start ")));
+    }),
+  );
+
+  it.effect(
+    "starts a server instead of adopting a recorded external port nothing vouches for",
+    () =>
+      Effect.gen(function* () {
+        // No runtime record names the port, so whatever answers there may be another account's.
+        const result = runLauncher(yield* captureLauncher, { recordedKind: "external" });
+        assert.deepEqual(result.output, { remotePort: 5999, serverKind: "managed" });
+        assert.isTrue(result.events.some((event) => event.startsWith("start ")));
+      }),
+  );
+
+  it.effect.each([
+    ["exited but unreaped", { stat: "Z" }],
+    // Root can signal any account's process, so kill -0 alone proves nothing there.
+    ["run by another account", { uid: 4_242_424 }],
+  ] as const)(
+    "starts a server instead of trusting a runtime record whose server is %s",
+    ([, recordedServer]) =>
       Effect.gen(function* () {
         const result = runLauncher(yield* captureLauncher, {
-          marker: { startedAt: 0, expiresAt: 60_000 },
-          recordedKind,
+          recordedKind: "external",
+          initialPort: 5999,
+          recordedServer,
         });
-        assert.deepEqual(result.output, { remotePort: 5999, serverKind: recordedKind });
-        assert.equal(result.now, 0);
-        assert.isFalse(result.events.some((event) => event.startsWith("kill ")));
+        assert.deepEqual(result.output, { remotePort: 5999, serverKind: "managed" });
+        assert.isTrue(result.events.some((event) => event.startsWith("start ")));
+      }),
+  );
+
+  // Root passes kill -0 for any PID, so a recycled PID with a matching command line is not enough.
+  // A setuid program another account started keeps that account as its real uid.
+  it.effect.each([
+    ["runs", { uid: 4_242_424 }],
+    ["started through a setuid program", { ruid: 4_242_424 }],
+  ] as const)(
+    "starts a server instead of trusting a managed record whose PID another account %s",
+    ([, recordedServer]) =>
+      Effect.gen(function* () {
+        const result = runLauncher(yield* captureLauncher, {
+          recordedKind: "managed",
+          recordedServer,
+        });
+        assert.deepEqual(result.output, { remotePort: 5999, serverKind: "managed" });
+        assert.isTrue(result.events.some((event) => event.startsWith("start ")));
+      }),
+  );
+
+  it.effect.skipIf(!NodeFS.existsSync("/proc/self/status"))(
+    "checks a runtime record's server through /proc where ps has no -p",
+    () =>
+      Effect.gen(function* () {
+        const result = runLauncher(yield* captureLauncher, {
+          recordedKind: "external",
+          initialPort: 5999,
+          psWithoutPid: true,
+        });
+        assert.deepEqual(result.output, { remotePort: 5999, serverKind: "external" });
         assert.isFalse(result.events.some((event) => event.startsWith("start ")));
       }),
+  );
+
+  it.effect("keeps a recorded external port while the runtime record names it", () =>
+    Effect.gen(function* () {
+      const result = runLauncher(yield* captureLauncher, {
+        recordedKind: "external",
+        initialPort: 5999,
+      });
+      assert.deepEqual(result.output, { remotePort: 5999, serverKind: "external" });
+      assert.isFalse(result.events.some((event) => event.startsWith("start ")));
+    }),
   );
 
   it.effect.each([
