@@ -170,6 +170,10 @@ it.effect(
                 ChildProcessSpawner.makeHandle({
                   pid: ChildProcessSpawner.ProcessId(1),
                   exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+                  exitStatus: Effect.succeed({
+                    _tag: "Exited",
+                    code: ChildProcessSpawner.ExitCode(0),
+                  }),
                   isRunning: Effect.succeed(false),
                   kill: () => Effect.void,
                   unref: Effect.succeed(Effect.void),
@@ -231,6 +235,15 @@ it.effect(
                           isStatus ? status.exitCode : (answers.offExitCode ?? 0),
                         ),
                       ),
+                exitStatus:
+                  isStatus && answers.statusHangs === true
+                    ? Effect.never
+                    : Effect.succeed({
+                        _tag: "Exited",
+                        code: ChildProcessSpawner.ExitCode(
+                          isStatus ? status.exitCode : (answers.offExitCode ?? 0),
+                        ),
+                      }),
                 isRunning: Effect.succeed(false),
                 kill: () => Effect.void,
                 unref: Effect.succeed(Effect.void),
@@ -326,7 +339,9 @@ it.effect(
           },
           Services: {
             "svc:devbench": {
-              Web: { "devbench:443": { Handlers: { "/devbench": { Proxy: "http://127.0.0.1:3773" } } } },
+              Web: {
+                "devbench:443": { Handlers: { "/devbench": { Proxy: "http://127.0.0.1:3773" } } },
+              },
             },
           },
         }),
