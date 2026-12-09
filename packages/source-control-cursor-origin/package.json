@@ -17,11 +17,11 @@
     "test": "vp test run --config ../../vite.config.ts --dir ."
   },
   "dependencies": {
-    "@effect/platform-node": "catalog:",
     "@devbench/contracts": "workspace:*",
     "@devbench/provider-core": "workspace:*",
     "@devbench/shared": "workspace:*",
     "@devbench/source-control-core": "workspace:*",
+    "@effect/platform-node": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {
