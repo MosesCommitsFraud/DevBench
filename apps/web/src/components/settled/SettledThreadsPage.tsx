@@ -6,6 +6,10 @@ import {
   settlePromise,
   squashAtomCommandFailure,
 } from "@devbench/client-runtime/state/runtime";
+import {
+  filterVisibleThreadListThreads,
+  searchThreadList,
+} from "@devbench/client-runtime/state/thread-list";
 import { threadSearchMatchKey } from "@devbench/client-runtime/state/thread-search";
 import { effectiveSnoozed } from "@devbench/client-runtime/state/thread-settled";
 import { sortSettledThreads } from "@devbench/client-runtime/state/thread-sort";
@@ -45,7 +49,6 @@ import {
   PullRequestSearchInput,
 } from "../pullRequest/PullRequestListFilters";
 import { resolveFilterOptions } from "../pullRequest/pullRequestListOptions";
-import { filterSidebarV2VisibleThreads, searchSidebarThreads } from "../Sidebar.logic";
 import { Button } from "../ui/button";
 import {
   Empty,
@@ -157,11 +160,12 @@ export function SettledThreadsPage() {
   const nowMs = Date.parse(now);
   const range = settledPeriodRange(period, nowMs);
   const settled = sortSettledThreads(
-    filterSidebarV2VisibleThreads(
-      threads,
-      selectedProject ? new Set([`${selectedProject.environmentId}:${selectedProject.id}`]) : null,
+    filterVisibleThreadListThreads(threads, {
+      scopedProjectKeys: selectedProject
+        ? new Set([`${selectedProject.environmentId}:${selectedProject.id}`])
+        : null,
       delegatedUnderParent,
-    ).filter(
+    }).filter(
       (thread) =>
         environmentIds.includes(thread.environmentId) &&
         thread.settledOverride === "settled" &&
@@ -187,7 +191,7 @@ export function SettledThreadsPage() {
   const matchByKey = new Map(
     threadSearch.matches.map((match) => [threadSearchMatchKey(match), match] as const),
   );
-  const found = searchSidebarThreads(settled, query, new Set(matchByKey.keys()), nowMs);
+  const found = searchThreadList(settled, query, new Set(matchByKey.keys()), nowMs);
   const contentMatches = new Set(found.contentMatches);
   const shown = isSearching
     ? [...found.titleMatches, ...found.contentMatches]
@@ -220,7 +224,7 @@ export function SettledThreadsPage() {
         type: "error",
         title: m(ACTION_FAILED[action]),
         description:
-          thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt("An error occurred."),
+          thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt`An error occurred.`,
       }),
     );
   };
@@ -264,12 +268,12 @@ export function SettledThreadsPage() {
 
   return (
     <SidebarInset
-      {...workspaceAreaProps("settled", 1, gt("Settled threads"))}
+      {...workspaceAreaProps("settled", 1, gt`Settled threads`)}
       className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
     >
       <div className="@container/settled flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background">
         <WorkspacePageHeader desktop={isDesktopApp} className="relative bg-background">
-          <WorkspaceBreadcrumb ariaLabel={gt("Settled threads breadcrumb")}>
+          <WorkspaceBreadcrumb ariaLabel={gt`Settled threads breadcrumb`}>
             <WorkspaceBreadcrumbItem current>
               <h1 className="truncate">
                 <T>Settled threads</T>
@@ -284,19 +288,19 @@ export function SettledThreadsPage() {
                 <PullRequestSearchInput
                   value={query}
                   busy={isSearching && threadSearch.isPending}
-                  label={gt("Search settled threads")}
-                  placeholder={gt("Search titles and messages")}
+                  label={gt`Search settled threads`}
+                  placeholder={gt`Search titles and messages`}
                   onChange={(value) => update({ settledQuery: value || undefined })}
                   onSubmit={(value) => update({ settledQuery: value || undefined })}
                 />
               </div>
               <PullRequestCompactFilterMenu
-                label={gt("Filter by project")}
+                label={gt`Filter by project`}
                 outlined
                 className="max-w-56"
                 value={selectedProject ? pullRequestProjectKey(selectedProject) : ""}
                 options={[
-                  { value: "", label: gt("All projects"), Icon: FolderGit2Icon },
+                  { value: "", label: gt`All projects`, Icon: FolderGit2Icon },
                   ...filterProjects.map((project) => ({
                     value: pullRequestProjectKey(project),
                     label: project.title,
@@ -307,14 +311,14 @@ export function SettledThreadsPage() {
                 onChange={(value) => update({ settledProject: value || undefined })}
               />
               <PullRequestCompactFilterMenu
-                label={gt("Filter by time settled")}
+                label={gt`Filter by time settled`}
                 outlined
                 value={period}
                 options={resolveFilterOptions(PERIODS, resolve)}
                 onChange={(value) => update({ settledPeriod: value === "all" ? undefined : value })}
               />
               <PullRequestCompactFilterMenu
-                label={gt("Filter by pull request")}
+                label={gt`Filter by pull request`}
                 outlined
                 value={pullRequest}
                 options={resolveFilterOptions(PULL_REQUESTS, resolve)}
@@ -322,12 +326,12 @@ export function SettledThreadsPage() {
               />
               {severalEnvironments ? (
                 <PullRequestCompactFilterMenu
-                  label={gt("Filter by machine")}
+                  label={gt`Filter by machine`}
                   outlined
                   className="max-w-56"
                   value={search.settledIn ?? ""}
                   options={[
-                    { value: "", label: gt("All machines"), Icon: MonitorIcon },
+                    { value: "", label: gt`All machines`, Icon: MonitorIcon },
                     ...[...serverConfigs.keys()].map((id) => ({
                       value: id as string,
                       label: environmentLabels.get(id) ?? id,
@@ -356,7 +360,7 @@ export function SettledThreadsPage() {
                 </EmptyMedia>
                 <EmptyHeader>
                   <EmptyTitle>
-                    {filtered ? gt("No matching threads") : gt("No settled threads")}
+                    {filtered ? gt`No matching threads` : gt`No settled threads`}
                   </EmptyTitle>
                   {filtered ? null : (
                     <EmptyDescription>
@@ -396,10 +400,10 @@ export function SettledThreadsPage() {
                 }}
               >
                 {shelf.loading
-                  ? gt("Loading")
+                  ? gt`Loading`
                   : shelf.failed
-                    ? gt("Could not load older threads. Retry")
-                    : gt("Show more")}
+                    ? gt`Could not load older threads. Retry`
+                    : gt`Show more`}
               </Button>
             ) : null}
           </WorkspacePageContainer>

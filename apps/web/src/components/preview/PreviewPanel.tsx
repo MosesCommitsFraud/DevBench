@@ -25,8 +25,8 @@ export function PreviewPanel({ mode, threadRef, tabId, configuredUrls, visible }
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
           <p className="max-w-sm text-sm text-muted-foreground">
             {canOperatePreview
-              ? gt("This environment has no browser.")
-              : gt("Pair this client again with preview access to control browser previews.")}
+              ? gt`This environment has no browser.`
+              : gt`Pair this client again with preview access to control browser previews.`}
           </p>
         </div>
       </PreviewPanelShell>

@@ -150,6 +150,10 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
               )
           );
         })
+        .toSorted((a, b) => {
+          if (a.isPrimary !== b.isPrimary) return a.isPrimary ? -1 : 1;
+          return a.label.localeCompare(b.label) || a.environmentId.localeCompare(b.environmentId);
+        })
         .map((candidate) => candidate.environmentId)
     : [];
   const loadBalancing = useLoadBalancedEnvironment(
@@ -399,12 +403,12 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
   const onAutoEnvironmentStable = useStableCallback(onAutoEnvironment);
   const autoEnvironmentLabel = automaticEnvironment
     ? draftThread?.loadBalancedEnvironmentId
-      ? gt("Auto balance")
+      ? gt`Auto balance`
       : loadBalancing.pending
-        ? gt("Checking machines…")
+        ? gt`Checking machines…`
         : loadBalancing.failed
-          ? gt("Auto balance unavailable")
-          : gt("Auto balance")
+          ? gt`Auto balance unavailable`
+          : gt`Auto balance`
     : undefined;
 
   const onEnvironmentChange = (nextEnvironmentId: EnvironmentId) => {

@@ -1,7 +1,6 @@
 import {
   McpServerName,
   type McpServerConfig,
-  type McpServerOAuth,
   type McpServerTransport,
   type McpServerVariable,
 } from "@devbench/contracts";
@@ -32,13 +31,15 @@ export interface McpServerDraft {
 }
 
 export interface McpOAuthDraft {
-  /** Manual registration: the user's own client. Off, the agent registers one itself. */
+  /** Manual registration: the user's own client. Off, DevBench registers one itself. */
   readonly manual: boolean;
   readonly clientId: string;
   /** Typed here; empty keeps a saved one. */
   readonly clientSecret: string;
   /** The environment holds a secret for this client, which clients never see. */
   readonly secretSaved: boolean;
+  readonly issuer: string;
+  readonly tokenEndpoint: string;
 }
 
 let nextVariableId = 0;
@@ -71,13 +72,17 @@ export function draftOf(name: string, transport?: McpServerTransport): McpServer
   };
 }
 
-function oauthDraftOf(oauth: McpServerOAuth | undefined): McpOAuthDraft {
+function oauthDraftOf(
+  oauth: Extract<McpServerTransport, { type: "http" }>["oauth"] | undefined,
+): McpOAuthDraft {
   return {
     manual: oauth !== undefined,
     clientId: oauth?.clientId ?? "",
     clientSecret:
       oauth?.clientSecret?.valueRedacted === true ? "" : (oauth?.clientSecret?.value ?? ""),
     secretSaved: oauth?.clientSecret?.valueRedacted === true,
+    issuer: oauth?.issuer ?? "",
+    tokenEndpoint: oauth?.tokenEndpoint ?? "",
   };
 }
 
@@ -88,7 +93,10 @@ export const keepsSavedValue = (variable: McpVariableDraft) =>
 export type McpServerDraftProblem =
   | { readonly field: "name"; readonly reason: "invalid" | "taken" }
   | { readonly field: "command" | "url"; readonly reason: "missing" | "invalid" }
-  | { readonly field: "clientId"; readonly reason: "missing" }
+  | {
+      readonly field: "issuer" | "tokenEndpoint" | "clientId";
+      readonly reason: "invalid" | "missing";
+    }
   | {
       readonly field: "variable";
       readonly id: number;
@@ -97,6 +105,18 @@ export type McpServerDraftProblem =
 
 const isServerName = Schema.is(McpServerName);
 const VARIABLE_NAME = /^[^\s=:]+$/;
+// The server expands `${NAME}`, `${NAME:-default}` and `${env:NAME}` when a session starts.
+const ENVIRONMENT_REFERENCE = /\$\{(?:env:)?[A-Za-z_][A-Za-z0-9_]*(?::-[^}]*)?\}/g;
+
+/** Whether `url` is an http(s) URL once expanded. A leading reference can supply the scheme. */
+function isHttpUrl(url: string) {
+  if (url.search(ENVIRONMENT_REFERENCE) === 0) return true;
+  // A port needs digits, but a numeric last host label (`mcp.0`) is parsed as a bad IPv4.
+  const filled = url.replace(ENVIRONMENT_REFERENCE, (_, offset: number) =>
+    /:\d*$/.test(url.slice(0, offset)) ? "0" : "x",
+  );
+  return URL.canParse(filled) && /^https?:$/.test(new URL(filled).protocol);
+}
 
 /** The first thing stopping a save, if any. `taken` holds the other servers' names. */
 export function draftProblem(
@@ -110,12 +130,19 @@ export function draftProblem(
     return { field: "command", reason: "missing" };
   }
   if (draft.kind === "http") {
-    if (draft.url.trim().length === 0) return { field: "url", reason: "missing" };
-    if (!URL.canParse(draft.url.trim()) || !/^https?:$/.test(new URL(draft.url.trim()).protocol)) {
-      return { field: "url", reason: "invalid" };
-    }
-    if (draft.oauth.manual && draft.oauth.clientId.trim().length === 0) {
-      return { field: "clientId", reason: "missing" };
+    const url = draft.url.trim();
+    if (url.length === 0) return { field: "url", reason: "missing" };
+    if (!isHttpUrl(url)) return { field: "url", reason: "invalid" };
+    const { oauth } = draft;
+    if (oauth.manual) {
+      if (oauth.clientId.trim().length === 0) return { field: "clientId", reason: "missing" };
+      for (const field of ["issuer", "tokenEndpoint"] as const) {
+        const value = oauth[field].trim();
+        if (value.length === 0) continue;
+        if (!URL.canParse(value) || !/^https?:$/.test(new URL(value).protocol)) {
+          return { field, reason: "invalid" };
+        }
+      }
     }
   }
   const seen = new Set<string>();
@@ -150,8 +177,8 @@ function variableOf(serverName: string, variable: McpVariableDraft): McpServerVa
   };
 }
 
-/** The registered client, or none: the agent then registers one itself when the server allows it. */
-function oauthOf(oauth: McpOAuthDraft): McpServerOAuth | undefined {
+/** The registered client, or none: DevBench then registers one itself when the server allows it. */
+function oauthOf(oauth: McpOAuthDraft): Extract<McpServerTransport, { type: "http" }>["oauth"] {
   const clientId = oauth.clientId.trim();
   if (!oauth.manual || clientId.length === 0) return undefined;
   const clientSecret =
@@ -160,7 +187,14 @@ function oauthOf(oauth: McpOAuthDraft): McpServerOAuth | undefined {
       : oauth.secretSaved
         ? { value: "", sensitive: true, valueRedacted: true }
         : undefined;
-  return { clientId, ...(clientSecret === undefined ? {} : { clientSecret }) };
+  return {
+    clientId,
+    ...(oauth.issuer.trim().length === 0 ? {} : { issuer: oauth.issuer.trim() }),
+    ...(oauth.tokenEndpoint.trim().length === 0
+      ? {}
+      : { tokenEndpoint: oauth.tokenEndpoint.trim() }),
+    ...(clientSecret === undefined ? {} : { clientSecret }),
+  };
 }
 
 /** The config to save. `previous` is the server being edited: its on/off switch carries over. */
@@ -179,14 +213,14 @@ export function configOf(draft: McpServerDraft, previous?: McpServerConfig): Mcp
               : draft.args.split("\n").filter((arg) => arg.trim().length > 0),
           env: variables,
         }
-      : (() => {
-          const oauth = oauthOf(draft.oauth);
-          return {
-            type: "http",
-            url: draft.url.trim(),
-            headers: variables,
-            ...(oauth === undefined ? {} : { oauth }),
-          };
-        })();
+      : {
+          type: "http",
+          url: draft.url.trim(),
+          headers: variables,
+          ...(() => {
+            const oauth = oauthOf(draft.oauth);
+            return oauth === undefined ? {} : { oauth };
+          })(),
+        };
   return { enabled: previous?.enabled ?? true, transport };
 }

@@ -82,6 +82,13 @@ export const GIT_INDEX_LOCKED_DETAIL =
 
 export const CHECKPOINT_CAPTURE_OPERATION = "GitVcsDriver.checkpoints.captureCheckpoint";
 
+export const WORKSPACE_GIT_HARDENED_CONFIG_ARGS = [
+  "-c",
+  "core.fsmonitor=false",
+  "-c",
+  "core.untrackedCache=false",
+] as const;
+
 /**
  * Append after inherited entries without changing argv or the user's config.
  * Windows env keys ignore case: read the last spelling of the count so command overrides win,

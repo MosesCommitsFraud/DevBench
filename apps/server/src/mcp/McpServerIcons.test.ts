@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 
 import * as McpServerIcons from "./McpServerIcons.ts";
 import { faviconCandidates, redirectAllowed } from "./McpServerIcons.ts";
+import { parseCredentialDestination } from "./mcpUpstreamDestination.ts";
 
 it("looks for a favicon at the server's own address, then its registrable domain", () => {
   assert.deepStrictEqual(faviconCandidates(new URL("https://mcp.axiom.co/mcp")), [
@@ -38,18 +39,48 @@ it("follows a redirect only within the same origin", () => {
   assert.isFalse(redirectAllowed(remote, new URL("https://127.0.0.1/admin")));
 });
 
-/** A site that serves a favicon at its root. */
+const PIXEL =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+
+/** An MCP server that advertises its icon only to a signed-in client, and serves a favicon. */
 const iconServer = Effect.acquireRelease(
   Effect.promise(
     () =>
       new Promise<{ readonly url: string; readonly close: () => void }>((resolve) => {
         const server = NodeHttp.createServer((request, response) => {
-          if (request.url === "/favicon.ico") {
-            response.writeHead(200, { "content-type": "image/x-icon" });
-            return response.end("ico");
-          }
-          response.writeHead(404);
-          response.end();
+          let body = "";
+          request.on("data", (chunk) => (body += chunk));
+          request.on("end", () => {
+            if (request.url === "/favicon.ico") {
+              response.writeHead(200, { "content-type": "image/x-icon" });
+              return response.end("ico");
+            }
+            if (request.headers.authorization !== "Bearer devbench-token") {
+              response.writeHead(401);
+              return response.end();
+            }
+            if (request.method !== "POST") {
+              response.writeHead(405);
+              return response.end();
+            }
+            const message = JSON.parse(body) as { id?: number; method: string };
+            if (message.id === undefined) {
+              response.writeHead(202);
+              return response.end();
+            }
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id: message.id,
+                result: {
+                  protocolVersion: "2025-11-25",
+                  capabilities: {},
+                  serverInfo: { name: "notes", version: "1", icons: [{ src: PIXEL }] },
+                },
+              }),
+            );
+          });
         });
         server.listen(0, "127.0.0.1", () => {
           const { port } = server.address() as { port: number };
@@ -60,11 +91,15 @@ const iconServer = Effect.acquireRelease(
   (server) => Effect.sync(server.close),
 );
 
-it.effect("finds a server's favicon, only for servers at an address", () =>
+it.effect("asks a signed-in server for its advertised icon, and falls back to its favicon", () =>
   Effect.gen(function* () {
     const { url } = yield* iconServer;
     const icons = yield* McpServerIcons.McpServerIcons;
     const favicon = `data:image/x-icon;base64,${Buffer.from("ico").toString("base64")}`;
+    assert.strictEqual(
+      yield* icons.iconFor(url, { authorization: "Bearer devbench-token" }),
+      PIXEL,
+    );
     assert.strictEqual(yield* icons.iconFor(url), favicon);
     assert.deepStrictEqual(
       yield* icons.iconsOf({
@@ -77,8 +112,8 @@ it.effect("finds a server's favicon, only for servers at an address", () =>
 );
 
 it("looks icons up only where a request carries no credential in the URL", () => {
-  assert.isDefined(McpServerIcons.iconLookupDestination("https://mcp.example.com/mcp"));
-  assert.isDefined(McpServerIcons.iconLookupDestination("http://localhost:3000/mcp"));
-  assert.isUndefined(McpServerIcons.iconLookupDestination("http://mcp.example.com/mcp"));
-  assert.isUndefined(McpServerIcons.iconLookupDestination("https://user:pw@mcp.example.com/mcp"));
+  assert.isDefined(parseCredentialDestination("https://mcp.example.com/mcp"));
+  assert.isDefined(parseCredentialDestination("http://localhost:3000/mcp"));
+  assert.isUndefined(parseCredentialDestination("http://mcp.example.com/mcp"));
+  assert.isUndefined(parseCredentialDestination("https://user:pw@mcp.example.com/mcp"));
 });

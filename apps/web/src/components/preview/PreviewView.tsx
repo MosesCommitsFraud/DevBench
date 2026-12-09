@@ -182,7 +182,7 @@ export function PreviewView({ threadRef, tabId: requestedTabId, configuredUrls, 
       if (isBrowserSettingsReadError(error)) {
         toastManager.add({
           type: "error",
-          title: gt("Unable to open browser"),
+          title: gt`Unable to open browser`,
           description: error.message,
         });
       }
@@ -205,10 +205,10 @@ export function PreviewView({ threadRef, tabId: requestedTabId, configuredUrls, 
     } catch (error) {
       toastManager.add({
         type: "error",
-        title: gt("Could not open this address"),
+        title: gt`Could not open this address`,
         description: isPreviewUrlNormalizationError(error)
-          ? gt("Enter an http or https URL.")
-          : (thrownErrorMessage(error, m) ?? gt("An error occurred.")),
+          ? gt`Enter an http or https URL.`
+          : (thrownErrorMessage(error, m) ?? gt`An error occurred.`),
       });
     }
   };
@@ -222,10 +222,10 @@ export function PreviewView({ threadRef, tabId: requestedTabId, configuredUrls, 
     } catch (error) {
       toastManager.add({
         type: "error",
-        title: gt("Could not open this address"),
+        title: gt`Could not open this address`,
         description: isPreviewUrlNormalizationError(error)
-          ? gt("Enter an http or https URL.")
-          : (thrownErrorMessage(error, m) ?? gt("An error occurred.")),
+          ? gt`Enter an http or https URL.`
+          : (thrownErrorMessage(error, m) ?? gt`An error occurred.`),
       });
     }
   };
@@ -248,8 +248,8 @@ export function PreviewView({ threadRef, tabId: requestedTabId, configuredUrls, 
       const error = squashAtomCommandFailure(result);
       toastManager.add({
         type: "error",
-        title: gt("Unable to change the browser tab"),
-        description: thrownErrorMessage(error, m) ?? gt("An error occurred."),
+        title: gt`Unable to change the browser tab`,
+        description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
       });
       return;
     }
@@ -272,7 +272,7 @@ export function PreviewView({ threadRef, tabId: requestedTabId, configuredUrls, 
   };
 
   const handleFind = () => {
-    toastManager.add({ type: "info", title: gt("Find on page isn't available for this page") });
+    toastManager.add({ type: "info", title: gt`Find on page isn't available for this page` });
   };
 
   const handleZoomIn = () => {

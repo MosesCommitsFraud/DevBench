@@ -62,13 +62,13 @@ export const WorkOnSelector = memo(function WorkOnSelector(props: {
   if (machines.length === 0 && workOn === null) return null;
 
   const options = workOnOptions(machines, workOn, {
-    local: gt("This computer"),
-    gone: gt("Removed machine"),
+    local: gt`This computer`,
+    gone: gt`Removed machine`,
   });
   const value = workOnValue(workOn);
   const selected = options.find((option) => option.value === value);
   const Icon = ICONS[selected?.os ?? selected?.kind ?? "local"];
-  const label = gt("Work on");
+  const label = gt`Work on`;
   const isPanel = props.displayMode === "panel";
   const change = async (next: string | null) => {
     if (next === null || next === value) return;
@@ -81,7 +81,7 @@ export const WorkOnSelector = memo(function WorkOnSelector(props: {
     if (outcome._tag === "Failure") {
       toastManager.add({
         type: "error",
-        title: gt("Where to work was not changed"),
+        title: gt`Where to work was not changed`,
         description: commandFailureMessage(outcome),
       });
     }
@@ -111,7 +111,7 @@ export const WorkOnSelector = memo(function WorkOnSelector(props: {
             />
           )
         }
-        label={gt("Work on: {place}", { place: selected?.path ?? "" })}
+        label={gt`Work on: ${{ place: selected?.path ?? "" }}`}
       >
         <Icon
           className={isPanel ? THREAD_DETAILS_PANEL_ICON_CLASS : "size-3 shrink-0"}
@@ -155,8 +155,8 @@ export const WorkOnSelector = memo(function WorkOnSelector(props: {
                   {option.blocked === null ? null : (
                     <span className="text-muted-foreground">
                       {option.blocked === "agents"
-                        ? gt("agents may not run commands")
-                        : gt("no guest access")}
+                        ? gt`agents may not run commands`
+                        : gt`no guest access`}
                     </span>
                   )}
                 </span>

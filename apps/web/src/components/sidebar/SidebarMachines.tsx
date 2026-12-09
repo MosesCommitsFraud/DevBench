@@ -39,7 +39,7 @@ export const SidebarMachines = memo(function SidebarMachines() {
   const [open, setOpen] = useState(false);
   const [viewing, setViewing] = useState<MachineDisplayTarget | null>(null);
   if (environment === null || machines.length === 0) return null;
-  const label = gt("Machines");
+  const label = gt`Machines`;
   // Beside the open thread when there is one; over the page otherwise.
   const view = (target: MachineDisplayTarget) => {
     setOpen(false);

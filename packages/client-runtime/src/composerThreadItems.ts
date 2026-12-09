@@ -15,7 +15,7 @@ import { fileBasename } from "@devbench/shared/path";
 import type { EnvironmentProject, EnvironmentThreadShell } from "./state/models.ts";
 import { threadSearchSubject, type ThreadSearchShell } from "./state/threadSearch.ts";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 const COMPOSER_THREAD_RESULT_LIMIT = 5;
 
@@ -80,7 +80,7 @@ export function matchComposerThreadItems(
     /** Recency is measured against this time. */
     now: number;
   },
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): ComposerThreadItem[] {
   const query = foldSearchQuery(input.query);
   if (query.length === 0) return [];
@@ -120,8 +120,8 @@ export function matchComposerThreadItems(
         description: isOwnSideChat(shell)
           ? resolve(msg("Side chat"))
           : machine === undefined
-            ? resolve(msg("Thread", { $context: "noun, search result type" }))
-            : resolve(msg("Thread on {machine}", { machine })),
+            ? resolve(msg({ context: "noun, search result type" })`Thread`)
+            : resolve(msg`Thread on ${{ machine }}`),
       };
     });
 }
@@ -154,9 +154,9 @@ export function matchComposerEnvironmentItems(
     environmentId: EnvironmentId;
     query: string;
   },
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): ComposerEnvironmentItem[] {
-  const query = input.query.trim().toLowerCase();
+  const query = input.query.trim().toLowerCase().normalize("NFC");
   if (query.length === 0) return [];
   const paired = new Set(input.environments.map((environment) => environment.environmentId));
   const linkedOnly = Array.from(input.linkedEnvironments, ([environmentId, label]) => ({
@@ -168,7 +168,7 @@ export function matchComposerEnvironmentItems(
     .filter(
       (environment) =>
         environment.environmentId !== input.environmentId &&
-        environment.label.toLowerCase().includes(query),
+        environment.label.toLowerCase().normalize("NFC").includes(query),
     )
     .map((environment) => ({
       id: `environment:${environment.environmentId}`,
@@ -176,6 +176,6 @@ export function matchComposerEnvironmentItems(
       environmentId: environment.environmentId,
       machine: environment.machine,
       label: environment.label,
-      description: resolve(msg("Machine", { $context: "noun, search result type" })),
+      description: resolve(msg({ context: "noun, search result type" })`Machine`),
     }));
 }

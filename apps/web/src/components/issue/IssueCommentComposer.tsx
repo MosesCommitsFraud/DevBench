@@ -9,11 +9,12 @@ import { squashAtomCommandFailure } from "@devbench/client-runtime/state/runtime
 import type { EnvironmentId, IssueCommentAudience, IssueRef } from "@devbench/contracts";
 import { msg, useGT } from "gt-react";
 import { ArrowUpIcon, ChevronDownIcon } from "lucide-react";
-import { useContext } from "react";
+import { useContext, useRef } from "react";
+import { flushSync } from "react-dom";
 
 import { m } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
-import { issueEnvironment } from "~/state/issues";
+import { issueEnvironment, refreshIssueLists } from "~/state/issues";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 import { ComposerSurface } from "../chat/ComposerSurface";
@@ -44,6 +45,7 @@ export function IssueCommentComposer({
   const draftAtom = issueCommentDraftAtom(environmentId, issueUrl);
   const { audience, body, posting: submitting } = useAtomValue(draftAtom);
   const setBody = (body: string) => editIssueCommentDraft(registry, draftAtom, { body });
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const comment = useAtomCommand(issueEnvironment.comment, { reportFailure: false });
   const locked = blocked !== null || submitting;
 
@@ -51,6 +53,8 @@ export function IssueCommentComposer({
     if (blocked !== null) return;
     const pending = beginIssueCommentPost(registry, draftAtom, text);
     if (pending === null) return;
+    const form = textareaRef.current?.form;
+    if (form?.contains(document.activeElement)) form.focus({ preventScroll: true });
     const result = await comment({
       environmentId,
       input: {
@@ -59,7 +63,11 @@ export function IssueCommentComposer({
         ...(audiences ? { audience: pending.audience } : {}),
       },
     });
-    finishIssueCommentPost(registry, draftAtom, pending, result._tag === "Success");
+    flushSync(() =>
+      finishIssueCommentPost(registry, draftAtom, pending, result._tag === "Success"),
+    );
+    if (document.activeElement === form) textareaRef.current?.focus({ preventScroll: true });
+    if (result._tag === "Success") refreshIssueLists(environmentId);
     if (result._tag === "Failure") {
       toastManager.add({
         type: "error",
@@ -80,28 +88,35 @@ export function IssueCommentComposer({
           className={audiences && audience === "internal" ? "bg-warning-surface" : undefined}
         >
           <form
-            className="relative z-10 flex flex-col"
+            tabIndex={-1}
+            className="relative z-10 flex flex-col outline-none"
             onSubmit={(event) => {
               event.preventDefault();
               void submit(body);
             }}
           >
             <textarea
+              ref={textareaRef}
               rows={2}
               className={cn(
                 "field-sizing-content max-h-64 w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-base text-foreground outline-none wrap-anywhere placeholder:text-muted-foreground/70 disabled:opacity-64 sm:text-sm",
                 // Two full lines above the audience row; the padding counts against min-height.
                 audiences ? "min-h-[calc(2lh+1rem)]" : "min-h-[2lh]",
               )}
-              aria-label={gt("Add a comment")}
-              placeholder={blocked ?? gt("Leave a comment")}
+              aria-label={gt`Add a comment`}
+              placeholder={blocked ?? gt`Leave a comment`}
               value={body}
               // Lock while posting because success clears the draft.
               disabled={locked}
               onChange={(event) => setBody(event.target.value)}
               onKeyDown={(event) => {
                 if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-                if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.shiftKey) {
+                if (
+                  event.key === "Enter" &&
+                  (event.metaKey || event.ctrlKey) &&
+                  !event.shiftKey &&
+                  !event.altKey
+                ) {
                   event.preventDefault();
                   if (!event.repeat) void submit(body);
                 }
@@ -121,7 +136,7 @@ export function IssueCommentComposer({
                       />
                     }
                   >
-                    {audience === "internal" ? gt("Internal note") : gt("Reply to customer")}
+                    {audience === "internal" ? gt`Internal note` : gt`Reply to customer`}
                     <ChevronDownIcon aria-hidden className="size-3" />
                   </MenuTrigger>
                   <MenuPopup align="start">
@@ -132,10 +147,10 @@ export function IssueCommentComposer({
                       }
                     >
                       <MenuRadioItem value="internal" closeOnClick>
-                        {gt("Internal note")}
+                        {gt`Internal note`}
                       </MenuRadioItem>
                       <MenuRadioItem value="public" closeOnClick>
-                        {gt("Reply to customer")}
+                        {gt`Reply to customer`}
                       </MenuRadioItem>
                     </MenuRadioGroup>
                   </MenuPopup>
@@ -147,8 +162,8 @@ export function IssueCommentComposer({
                 disabled={submitDisabled}
                 aria-label={
                   submitting
-                    ? gt("Posting comment")
-                    : gt("Comment", { $context: "verb, posts the comment" })
+                    ? gt`Posting comment`
+                    : gt({ context: "verb, posts the comment" })`Comment`
                 }
               >
                 {submitting ? (

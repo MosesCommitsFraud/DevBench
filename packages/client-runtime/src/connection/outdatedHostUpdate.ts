@@ -63,10 +63,6 @@ const reachOutdatedHost = Effect.fn("clientRuntime.connection.reachOutdatedHost"
   return { entry, prepared, descriptor };
 });
 
-// The normal session cannot read config from a host behind the protocol gate.
-export const describeOutdatedHost = (environmentId: EnvironmentId) =>
-  reachOutdatedHost(environmentId).pipe(Effect.map(({ descriptor }) => descriptor));
-
 /**
  * The normal session refuses to open against such a host, so this opens a bare
  * socket and calls only the self-update RPCs, whose wire shape has not changed
@@ -103,9 +99,7 @@ export const updateOutdatedHost = Effect.fn("clientRuntime.connection.updateOutd
       return yield* new OutdatedHostUpdateError({
         environmentId,
         ...translatableMessage(
-          msg("Update DevBench on {host} manually; it cannot update itself.", {
-            host: descriptor.label,
-          }),
+          msg`Update DevBench on ${{ host: descriptor.label }} manually; it cannot update itself.`,
         ),
       });
     }
@@ -125,6 +119,7 @@ export const updateOutdatedHost = Effect.fn("clientRuntime.connection.updateOutd
               Layer.mergeAll(
                 Socket.layerWebSocket(prepared.socketUrl, {
                   openTimeout: SOCKET_OPEN_TIMEOUT,
+                  ...(prepared.socketHeaders ? { headers: prepared.socketHeaders } : {}),
                 }).pipe(
                   Layer.provide(Layer.succeed(Socket.WebSocketConstructor, webSocketConstructor)),
                 ),
@@ -228,9 +223,7 @@ export const updateOutdatedHost = Effect.fn("clientRuntime.connection.updateOutd
       return yield* new OutdatedHostUpdateError({
         environmentId,
         ...translatableMessage(
-          msg("{host} did not come back on a compatible DevBench version.", {
-            host: descriptor.label,
-          }),
+          msg`${{ host: descriptor.label }} did not come back on a compatible DevBench version.`,
         ),
       });
     }

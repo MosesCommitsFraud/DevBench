@@ -50,7 +50,7 @@ export function IssueChatButton({
           <Button
             size="icon-xs"
             variant="ghost"
-            aria-label={gt("Add to chat")}
+            aria-label={gt`Add to chat`}
             onClick={() => {
               writeHandoffToComposer(composerDraftTarget, {
                 prompt: "",

@@ -163,9 +163,7 @@ export function IssueCreateDialog({
                 {targets.length > 1 ? (
                   <Menu>
                     <MenuTrigger
-                      aria-label={gt("Tracker: {target}", {
-                        target: issueCreateTargetLabel(target),
-                      })}
+                      aria-label={gt`Tracker: ${{ target: issueCreateTargetLabel(target) }}`}
                       disabled={pending}
                       render={<Button variant="outline" size="sm" className="self-start" />}
                     >
@@ -196,8 +194,8 @@ export function IssueCreateDialog({
                 )}
                 <Input
                   ref={titleRef}
-                  aria-label={gt("Title", { $context: "issue title field" })}
-                  placeholder={gt("Title", { $context: "issue title field" })}
+                  aria-label={gt({ context: "issue title field" })`Title`}
+                  placeholder={gt({ context: "issue title field" })`Title`}
                   value={title}
                   readOnly={pending}
                   onChange={(event) => setTitle(event.target.value)}
@@ -215,7 +213,7 @@ export function IssueCreateDialog({
                 />
                 <div className="flex flex-col gap-2">
                   <ToggleGroup
-                    aria-label={gt("Markdown editor mode")}
+                    aria-label={gt`Markdown editor mode`}
                     variant="segmented"
                     value={[preview ? "preview" : "write"]}
                     disabled={pending}
@@ -251,8 +249,8 @@ export function IssueCreateDialog({
                       value={body}
                       rows={8}
                       disabled={pending}
-                      placeholder={gt("Describe the issue. Markdown works.")}
-                      aria-label={gt("Description")}
+                      placeholder={gt`Describe the issue. Markdown works.`}
+                      aria-label={gt`Description`}
                       onValueChange={setBody}
                       onKeyDown={(event) => {
                         if (event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -339,7 +337,7 @@ export function IssueCreateDialog({
             disabled={pending || input === null}
             onClick={() => void submit()}
           >
-            {pending ? gt("Creating…") : gt("Create issue")}
+            {pending ? gt`Creating…` : gt`Create issue`}
           </Button>
         </DialogFooter>
       </DialogPopup>
@@ -395,22 +393,22 @@ function LabelPicker({
   return (
     <PullRequestCandidatePicker
       icon={<TagIcon className="size-3.5" />}
-      label={gt("Change labels")}
+      label={gt`Change labels`}
       allowed={!disabled}
-      disabledReason={gt("Wait until the issue is filed.")}
+      disabledReason={gt`Wait until the issue is filed.`}
       open={open}
       onOpenChange={setOpen}
       query={query}
       onQueryChange={setQuery}
-      searchLabel={gt("Search labels")}
+      searchLabel={gt`Search labels`}
       isPending={candidatesQuery.isPending && candidatesQuery.data === null}
       error={candidatesQuery.data === null ? candidatesQuery.error : null}
       candidates={candidates}
-      emptyLabel={gt("This tracker has no labels.")}
-      noMatchLabel={gt("No label matches that.")}
-      errorLabel={gt("The labels could not be read.")}
+      emptyLabel={gt`This tracker has no labels.`}
+      noMatchLabel={gt`No label matches that.`}
+      errorLabel={gt`The labels could not be read.`}
       truncated={candidatesQuery.data?.truncated === true}
-      truncatedLabel={gt("More labels exist than are listed here.")}
+      truncatedLabel={gt`More labels exist than are listed here.`}
       candidateKey={(candidate) => candidate.name}
       onSelect={(candidate) => onChange(toggled(picked, candidate, (a, b) => a.name === b.name))}
     >
@@ -431,7 +429,7 @@ function LabelPicker({
             </span>
             {picked.some((label) => label.name === candidate.name) ? (
               <CheckIcon
-                aria-label={gt("Applied", { $context: "label is applied to the issue" })}
+                aria-label={gt({ context: "label is applied to the issue" })`Applied`}
                 className="size-3.5 shrink-0"
               />
             ) : null}
@@ -485,22 +483,22 @@ function AssigneePicker({
   return (
     <PullRequestCandidatePicker
       icon={<UserPlusIcon className="size-3.5" />}
-      label={gt("Change assignees")}
+      label={gt`Change assignees`}
       allowed={!disabled}
-      disabledReason={gt("Wait until the issue is filed.")}
+      disabledReason={gt`Wait until the issue is filed.`}
       open={open}
       onOpenChange={setOpen}
       query={query}
       onQueryChange={setQuery}
-      searchLabel={gt("Search people")}
+      searchLabel={gt`Search people`}
       isPending={(candidatesQuery.isPending && candidatesQuery.data === null) || view.pending}
       error={candidatesQuery.data === null ? candidatesQuery.error : view.error}
       candidates={view.candidates}
-      emptyLabel={gt("Nobody can be assigned here.")}
-      noMatchLabel={gt("Nobody matches that.")}
-      errorLabel={gt("The people could not be read.")}
+      emptyLabel={gt`Nobody can be assigned here.`}
+      noMatchLabel={gt`Nobody matches that.`}
+      errorLabel={gt`The people could not be read.`}
       truncated={candidatesQuery.data?.truncated === true}
-      truncatedLabel={gt("More people exist than are listed here.")}
+      truncatedLabel={gt`More people exist than are listed here.`}
       candidateKey={(candidate) => candidate.id}
       onSelect={(candidate) => onChange(toggled(picked, candidate, (a, b) => a.id === b.id))}
     >
@@ -514,7 +512,7 @@ function AssigneePicker({
           </span>
           {picked.some((person) => person.id === candidate.id) ? (
             <CheckIcon
-              aria-label={gt("Assigned", { $context: "person is assigned to the issue" })}
+              aria-label={gt({ context: "person is assigned to the issue" })`Assigned`}
               className="size-3.5 shrink-0"
             />
           ) : null}

@@ -74,7 +74,7 @@ const hostSettingsSchemas = new Map(
 );
 
 /** Every secret provider reference held in any host kind's credential fields. */
-export function collectSourceControlHostSecretReferences(
+function collectSourceControlHostSecretReferences(
   hosts: SourceControlHostsSettings,
 ): ReadonlyArray<SecretReference> {
   return [...hostSettingsSchemas].flatMap(([kind, schema]) =>
@@ -115,10 +115,7 @@ export const invalidateSettingsSecrets = Effect.fn("SettingsSecrets.invalidate")
   settings: Effect.Effect<
     Pick<
       ServerSettings,
-      | "sourceControlHosts"
-      | "usageLimitSources"
-      | "textGenerators"
-      | "easDeviceHosts"
+      "sourceControlHosts" | "usageLimitSources" | "textGenerators" | "easDeviceHosts"
     >,
     E
   >,

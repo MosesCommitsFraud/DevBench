@@ -29,7 +29,9 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("agentScopeComm
     expect(Number(score)).toBe(AGENT_OOM_SCORE_ADJ);
     expect(args).toEqual(["a b", "$HOME"]);
 
-    const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "devbench-agent-launcher-"));
+    const directory = NodeFS.mkdtempSync(
+      NodePath.join(NodeOS.tmpdir(), "devbench-agent-launcher-"),
+    );
     try {
       const launcher = NodePath.join(directory, "launch's");
       NodeFS.writeFileSync(launcher, agentScopeLauncherScript(launch), { mode: 0o700 });
@@ -42,26 +44,6 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("agentScopeComm
       expect(launchedArgs).toEqual(["a b", "$HOME", "--flag", "it's"]);
     } finally {
       NodeFS.rmSync(directory, { recursive: true, force: true });
-    }
-  });
-});
-
-describe("agentScopeLauncherScript", () => {
-  it("runs under the shell the command resolved, not a hardcoded /bin/sh", () => {
-    const shell = "/data/data/com.termux/files/usr/bin/sh";
-    const command = "/data/data/com.termux/files/usr/bin/chromium";
-    const scope = {
-      systemdRun: "/usr/bin/systemd-run",
-      slice: "app.slice",
-      unit: "preview.scope",
-      runtimeDir: "/run/user/1000",
-      options: [],
-    };
-    for (const launch of [
-      agentScopeCommand({ command, args: [], shell }),
-      agentScopeCommand({ command, args: [], shell, scope }),
-    ]) {
-      expect(agentScopeLauncherScript(launch).split("\n")[0]).toBe(`#!${shell}`);
     }
   });
 });

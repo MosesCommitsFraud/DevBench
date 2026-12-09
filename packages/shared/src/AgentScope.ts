@@ -125,7 +125,11 @@ export function agentScopeCommand(input: {
 }): AgentScopeCommand {
   const { command, args, scope, shell = DEFAULT_SHELL } = input;
   if (scope === undefined) {
-    return { command: shell, args: ["-c", LAUNCH_SCRIPT, "devbench-agent", command, ...args], shell };
+    return {
+      command: shell,
+      args: ["-c", LAUNCH_SCRIPT, "devbench-agent", command, ...args],
+      shell,
+    };
   }
   return {
     command: shell,

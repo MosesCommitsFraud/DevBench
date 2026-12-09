@@ -10,7 +10,7 @@ import { thrownErrorMessage } from "@devbench/client-runtime/errors";
 import type { ThreadStructureRuntime } from "@devbench/client-runtime/state/shell";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react";
-import { sanitizeNewRefName } from "@devbench/shared/git";
+import { foldRefSearchText, sanitizeNewRefName } from "@devbench/shared/git";
 import { workspaceRelativeFilePath } from "@devbench/shared/path";
 import { toSortableTimestamp } from "@devbench/client-runtime/state/thread-sort";
 import { m, type MessageResolver } from "../i18n/messages";
@@ -33,6 +33,7 @@ export interface EnvironmentOption {
   projectId: ProjectId | null;
   label: string;
   isPrimary: boolean;
+  pinned?: boolean;
   machine: EnvironmentMachineKind;
 }
 
@@ -196,7 +197,7 @@ export function resolvePreviousWorktreeLabel(
   resolve: MessageResolver = m,
 ): string {
   return seed.branch
-    ? resolve(msg("Previous worktree ({branch})", { branch: seed.branch }))
+    ? resolve(msg`Previous worktree (${{ branch: seed.branch }})`)
     : resolve(msg("Previous worktree"));
 }
 
@@ -308,8 +309,8 @@ export function resolveBranchTriggerLabel(
   if (effectiveEnvMode === "worktree" && !activeWorktreePath) {
     // Only the server can determine a local branch's configured remote.
     return startFromOrigin && resolvedActiveBranchIsRemote === false
-      ? resolve(msg("From {branch} (remote)", { branch: resolvedActiveBranch }))
-      : resolve(msg("From {branch}", { branch: resolvedActiveBranch }));
+      ? resolve(msg`From ${{ branch: resolvedActiveBranch }} (remote)`)
+      : resolve(msg`From ${{ branch: resolvedActiveBranch }}`);
   }
   return resolvedActiveBranch;
 }
@@ -408,7 +409,8 @@ export function shouldIncludeBranchPickerItem(input: {
   createBranchItemValue: string | null;
   checkoutPullRequestItemValue: string | null;
 }): boolean {
-  const { itemValue, normalizedQuery, createBranchItemValue, checkoutPullRequestItemValue } = input;
+  const { itemValue, createBranchItemValue, checkoutPullRequestItemValue } = input;
+  const normalizedQuery = foldRefSearchText(input.normalizedQuery);
 
   if (normalizedQuery.length === 0) {
     return true;
@@ -422,7 +424,7 @@ export function shouldIncludeBranchPickerItem(input: {
     return true;
   }
 
-  const lowerItemValue = itemValue.toLowerCase();
+  const lowerItemValue = foldRefSearchText(itemValue);
   if (lowerItemValue.includes(normalizedQuery)) {
     return true;
   }

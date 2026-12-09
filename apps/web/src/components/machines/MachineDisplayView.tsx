@@ -67,19 +67,19 @@ export function MachineDisplayView(props: {
       () => false,
     );
     if (opened) props.onPoppedOut?.();
-    else toastManager.add({ type: "error", title: gt("The window could not be opened") });
+    else toastManager.add({ type: "error", title: gt`The window could not be opened` });
   };
   const windowAction = props.ownWindow
-    ? { label: gt("Full screen"), icon: <MaximizeIcon />, run: toggleFullscreen }
-    : { label: gt("Open in its own window"), icon: <ExternalLinkIcon />, run: popOut };
+    ? { label: gt`Full screen`, icon: <MaximizeIcon />, run: toggleFullscreen }
+    : { label: gt`Open in its own window`, icon: <ExternalLinkIcon />, run: popOut };
 
   const status =
     driver === "you"
-      ? gt("You are in control")
+      ? gt`You are in control`
       : driver === "agent"
-        ? gt("An agent is using it")
+        ? gt`An agent is using it`
         : driver === "other-viewer"
-          ? gt("Controlled from another window")
+          ? gt`Controlled from another window`
           : null;
 
   return (
@@ -130,7 +130,7 @@ export function MachineDisplayView(props: {
           width={0}
           height={0}
           tabIndex={inControl ? 0 : -1}
-          aria-label={gt("Screen of {vm}", { vm: props.label })}
+          aria-label={gt`Screen of ${{ vm: props.label }}`}
           className={cn(
             "max-h-full max-w-full outline-none",
             inControl && "ring-1 ring-primary/60",

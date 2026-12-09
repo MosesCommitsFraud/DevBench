@@ -6,8 +6,9 @@ export const config: VercelConfig = {
   git: {
     deploymentEnabled: false,
   },
+  // Vercel's cached node_modules is linked to the workspace's .pnpm-store.
   installCommand:
-    "npm install -g vite-plus && vp install --ignore-scripts --filter '@devbench/scripts...' --filter '@devbench/web...'",
+    "npm install -g vite-plus && vp exec -w -- env pnpm_config_store_dir=.pnpm-store vp install --ignore-scripts --filter '@devbench/scripts...' --filter '@devbench/web...'",
   rewrites: [
     // Apple fetches it without an extension; the .json file is served as application/json.
     routes.rewrite(

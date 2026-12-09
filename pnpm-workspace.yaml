@@ -168,11 +168,11 @@ patchedDependencies:
   # reconnect then opens but the tester keeps waiting on the dead attempt and fails after 60s.
   # https://github.com/vitest-dev/vitest/issues/10166
   "@vitest/browser@5.1.2": patches/@vitest__browser@5.1.2.patch
+  # The v2 SSE reader rescanned its whole buffer on every chunk, so one large OpenCode event
+  # (tens of MB) blocked the server's event loop for seconds; it now scans only new text.
   # Every translated string reparsed its message and re-resolved its locale on each render; cache
   # both per locale.
   "@generaltranslation/icu@0.1.2": patches/@generaltranslation__icu@0.1.2.patch
-  # The v2 SSE reader rescanned its whole buffer on every chunk, so one large OpenCode event
-  # (tens of MB) blocked the server's event loop for seconds; it now scans only new text.
   "@opencode-ai/sdk@1.15.13": patches/@opencode-ai__sdk@1.15.13.patch
   # knip --cache reuses a config file's result while the config is unchanged, even after a file it
   # imports changes, so warm runs report stale setup files. Config files are loaded on every run.
@@ -240,4 +240,18 @@ minimumReleaseAgeExclude:
   - "@voidzero-dev/vite-plus-win32-arm64-msvc@1.9.0"
   - "@voidzero-dev/vite-plus-win32-x64-msvc@1.9.0"
   - vite-plus@1.9.0
+  - "@generaltranslation/api@0.7.0-samsara.4"
+  - "@generaltranslation/auth@0.1.0-samsara.3"
+  - "@generaltranslation/compiler@2.0.0-samsara.14"
+  - "@generaltranslation/format@1.0.0-samsara.13"
+  - "@generaltranslation/icu@1.0.0-samsara.11"
+  - "@generaltranslation/python-extractor@1.0.0-samsara.8"
+  - "@generaltranslation/react-core@12.0.0-samsara.15"
+  - "@generaltranslation/supported-locales@2.1.49-samsara.6"
+  - "@generaltranslation/svelte-extractor@1.0.0-samsara.15"
+  - "@generaltranslation/vue-extractor@1.0.0-samsara.7"
+  - generaltranslation@10.0.0-samsara.14
+  - gt-i18n@2.0.0-samsara.15
+  - gt-react@12.0.0-samsara.15
+  - gt@3.0.0-samsara.16
   - knip@6.53.0

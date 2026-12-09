@@ -49,12 +49,12 @@ export function MachineOverview(props: {
       .join(", ");
     const question =
       action === "shutdown"
-        ? gt("Shut down {machine}?", { machine: machine.label })
-        : gt("Restart {machine}?", { machine: machine.label });
+        ? gt`Shut down ${{ machine: machine.label }}?`
+        : gt`Restart ${{ machine: machine.label }}?`;
     const message =
       vms === ""
         ? question
-        : `${question}\n${gt("This also shuts down its running VMs: {vms}.", { vms })}`;
+        : `${question}\n${gt`This also shuts down its running VMs: ${{ vms }}.`}`;
     if (await confirmed(message)) live.powerMachine(machine.id, machine.label, action);
   };
   return (
@@ -72,7 +72,7 @@ export function MachineOverview(props: {
           <Button
             size="xs"
             variant="outline"
-            aria-label={gt("Show the screen of {vm}", { vm: machine.label })}
+            aria-label={gt`Show the screen of ${{ vm: machine.label }}`}
             onClick={() =>
               props.onView({
                 environmentId: props.environmentId,
@@ -111,7 +111,7 @@ export function MachineOverview(props: {
               <Button
                 size="icon-xs"
                 variant="ghost-muted"
-                aria-label={gt("More for {name}", { name: machine.label })}
+                aria-label={gt`More for ${{ name: machine.label }}`}
               />
             }
           >
@@ -126,7 +126,7 @@ export function MachineOverview(props: {
               disabled={busy || changing || !online}
               onClick={() => void power("reboot")}
             >
-              {gt("Restart", { $context: "verb, restarts a machine" })}
+              {gt({ context: "verb, restarts a machine" })`Restart`}
             </MenuItem>
             {props.menuItems ? (
               <>
@@ -145,9 +145,7 @@ export function MachineOverview(props: {
           <p className="truncate text-xs text-muted-foreground">
             {[
               status.host.os,
-              gt("up {duration}", {
-                duration: formatDuration(status.host.uptimeSecs * 1000, resolve),
-              }),
+              gt`up ${{ duration: formatDuration(status.host.uptimeSecs * 1000, resolve) }}`,
             ].join(" · ")}
           </p>
           <MachineResources resources={status.host} />
@@ -194,9 +192,7 @@ function VmRow(props: {
   const busy = live.busy.has(`${machine.id}/${vm.id}`);
   const details = [status?.address, ...(status?.resources?.gpus ?? []).map((gpu) => gpu.name)];
   const forceOff = async () => {
-    const message = gt("Force off {vm}? This cuts its power, and unsaved work in it is lost.", {
-      vm: vm.label,
-    });
+    const message = gt`Force off ${{ vm: vm.label }}? This cuts its power, and unsaved work in it is lost.`;
     if (await confirmed(message)) live.powerVm(machine.id, vm, "destroy");
   };
   return (
@@ -209,7 +205,7 @@ function VmRow(props: {
           <Button
             size="xs"
             variant="outline"
-            aria-label={gt("Show the screen of {vm}", { vm: vm.label })}
+            aria-label={gt`Show the screen of ${{ vm: vm.label }}`}
             onClick={() =>
               props.onView({
                 environmentId: props.environmentId,
@@ -230,7 +226,7 @@ function VmRow(props: {
               disabled={busy}
               onClick={() => live.powerVm(machine.id, vm, on ? "shutdown" : "start")}
             >
-              {on ? <T>Shut down</T> : gt("Start", { $context: "verb, starts a virtual machine" })}
+              {on ? <T>Shut down</T> : gt({ context: "verb, starts a virtual machine" })`Start`}
             </Button>
             <Menu>
               <MenuTrigger
@@ -239,7 +235,7 @@ function VmRow(props: {
                     size="icon-xs"
                     variant="ghost-muted"
                     disabled={!on || busy}
-                    aria-label={gt("More for {name}", { name: vm.label })}
+                    aria-label={gt`More for ${{ name: vm.label }}`}
                   />
                 }
               >
@@ -250,7 +246,7 @@ function VmRow(props: {
                   disabled={!running}
                   onClick={() => live.powerVm(machine.id, vm, "reboot")}
                 >
-                  {gt("Restart", { $context: "verb, restarts a machine" })}
+                  {gt({ context: "verb, restarts a machine" })`Restart`}
                 </MenuItem>
                 <MenuItem variant="destructive" onClick={() => void forceOff()}>
                   <T>Force off</T>

@@ -11,7 +11,7 @@ test(
   async ({ bench, app, browser, screen }) => {
     const project = await bench.project("monorepo", {
       "package/README.md": "The package is a project inside the monorepo.\n",
-      "package/bench.json": JSON.stringify({ defaultThreadEnvMode: "local" }),
+      "package/devbench.json": JSON.stringify({ defaultThreadEnvMode: "local" }),
     });
     const nested = `${project}/package`;
     const upstream = `${project}-upstream.git`;

@@ -17,14 +17,14 @@ function useMachineStateLabel() {
   const gt = useGT();
   return (state: MachineState) =>
     ({
-      starting: gt("Starting", { $context: "machine status" }),
-      stopping: gt("Shutting down", { $context: "machine status" }),
-      restarting: gt("Restarting", { $context: "machine status" }),
-      online: gt("Online", { $context: "machine status" }),
-      asleep: gt("Asleep", { $context: "machine status" }),
-      offline: gt("Offline", { $context: "machine status" }),
-      error: gt("Connection failed", { $context: "machine status" }),
-      unknown: gt("Unknown", { $context: "machine status" }),
+      starting: gt({ context: "machine status" })`Starting`,
+      stopping: gt({ context: "machine status" })`Shutting down`,
+      restarting: gt({ context: "machine status" })`Restarting`,
+      online: gt({ context: "machine status" })`Online`,
+      asleep: gt({ context: "machine status" })`Asleep`,
+      offline: gt({ context: "machine status" })`Offline`,
+      error: gt({ context: "machine status" })`Connection failed`,
+      unknown: gt({ context: "machine status" })`Unknown`,
     })[state];
 }
 
@@ -32,13 +32,13 @@ function useVmStateLabel() {
   const gt = useGT();
   return (state: MachineVmState) =>
     ({
-      running: gt("Running", { $context: "virtual machine state" }),
-      paused: gt("Paused", { $context: "virtual machine state" }),
-      "shut-off": gt("Off", { $context: "virtual machine state" }),
-      "in-shutdown": gt("Shutting down", { $context: "virtual machine state" }),
-      crashed: gt("Crashed", { $context: "virtual machine state" }),
-      suspended: gt("Suspended", { $context: "virtual machine state" }),
-      unknown: gt("Unknown", { $context: "virtual machine state" }),
+      running: gt({ context: "virtual machine state" })`Running`,
+      paused: gt({ context: "virtual machine state" })`Paused`,
+      "shut-off": gt({ context: "virtual machine state" })`Off`,
+      "in-shutdown": gt({ context: "virtual machine state" })`Shutting down`,
+      crashed: gt({ context: "virtual machine state" })`Crashed`,
+      suspended: gt({ context: "virtual machine state" })`Suspended`,
+      unknown: gt({ context: "virtual machine state" })`Unknown`,
     })[state];
 }
 

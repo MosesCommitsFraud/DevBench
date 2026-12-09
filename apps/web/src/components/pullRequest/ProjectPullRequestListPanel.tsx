@@ -77,7 +77,7 @@ export function ProjectPullRequestListPanel({
 
   return (
     <ProjectListPanel
-      searchLabel={gt("Search pull requests")}
+      searchLabel={gt`Search pull requests`}
       query={view.query}
       searching={view.query.trim() !== query || (query !== "" && list.isPending)}
       onQuery={(next) => setView({ ...view, query: next, limit: PROJECT_LIST_PAGE_SIZE })}
@@ -86,7 +86,7 @@ export function ProjectPullRequestListPanel({
       onState={(next) => setView({ ...view, state: next, limit: PROJECT_LIST_PAGE_SIZE })}
       refreshing={list.isPending}
       onRefresh={list.refresh}
-      openPageLabel={gt("Open pull requests")}
+      openPageLabel={gt`Open pull requests`}
       onOpenPage={() =>
         void navigate({ to: "/pull-requests", search: readPullRequestListPreferences() })
       }

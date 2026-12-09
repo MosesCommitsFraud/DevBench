@@ -49,19 +49,19 @@
     "test": "vp test run --config ../../vite.config.ts --dir ."
   },
   "dependencies": {
+    "@devbench/contracts": "workspace:*",
+    "@devbench/provider-core": "workspace:*",
+    "@devbench/shared": "workspace:*",
     "@opencode-ai/sdk": "^1.3.15",
     "@opencode/client": "2.0.28",
     "@opencode/protocol": "2.0.28",
     "@opencode/schema": "2.0.28",
-    "@devbench/contracts": "workspace:*",
-    "@devbench/provider-core": "workspace:*",
-    "@devbench/shared": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@devbench/provider-testing": "workspace:*",
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
-    "@devbench/provider-testing": "workspace:*",
     "@types/node": "catalog:",
     "vite-plus": "catalog:"
   }

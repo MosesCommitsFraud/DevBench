@@ -43,6 +43,8 @@ export function useMcpServerDialog(options: {
   readonly environmentId: EnvironmentId;
   /** The environment's server names. */
   readonly names: ReadonlySet<string>;
+  /** After a server is added, by hand or from an agent's config. */
+  readonly onAdded?: (name: string, config: McpServerConfig) => void;
 }) {
   const [session, setSession] = useState<{ readonly mode: Mode; readonly id: number } | null>(null);
   // Never reset, so a save that finishes late can't match a dialog opened after it.
@@ -62,6 +64,7 @@ export function useMcpServerDialog(options: {
             mode={session.mode}
             environmentId={options.environmentId}
             names={options.names}
+            {...(options.onAdded === undefined ? {} : { onAdded: options.onAdded })}
             // A save that finishes after this dialog was replaced leaves the new one open.
             onClose={() => setSession((current) => (current?.id === session.id ? null : current))}
           />
@@ -92,17 +95,20 @@ function McpServerForm({
   mode,
   environmentId,
   names,
+  onAdded,
   onClose,
 }: {
   readonly mode: Mode;
   readonly environmentId: EnvironmentId;
   readonly names: ReadonlySet<string>;
+  readonly onAdded?: (name: string, config: McpServerConfig) => void;
   readonly onClose: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
   const formId = useId();
   const save = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: false });
+  const signOut = useAtomCommand(serverEnvironment.mcpGatewaySignOut, { reportFailure: false });
   const [draft, setDraft] = useState(() => initialDraft(mode));
   const [attempted, setAttempted] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -126,22 +132,30 @@ function McpServerForm({
     const config = configOf(draft, mode.kind === "edit" ? mode.config : undefined);
     setSaving(true);
     setFailure(null);
-    const result = await save({
-      environmentId,
-      input: { patch: { mcpServers: { [name]: config } } },
-    });
+    // DevBench's sign-in belongs to the server's address: a new one would strand the old grant, out of
+    // reach of Sign out and Remove, and moving back would revive it. So it goes first.
+    const previous = mode.kind === "edit" ? mode.config.transport : undefined;
+    const moved =
+      previous?.type === "http" &&
+      (config.transport.type !== "http" || config.transport.url !== previous.url);
+    const signedOut = moved ? await signOut({ environmentId, input: { server: name } }) : undefined;
+    const result =
+      signedOut?._tag === "Failure"
+        ? signedOut
+        : await save({
+            environmentId,
+            input: { patch: { mcpServers: { [name]: config } } },
+          });
     setSaving(false);
     if (result._tag === "Failure") {
       setFailure(formatEnvironmentQueryError(result.cause, m));
       return;
     }
     onClose();
+    if (mode.kind !== "edit") onAdded?.(name, config);
     toastManager.add({
       type: "success",
-      title:
-        mode.kind === "edit"
-          ? gt("Saved {server}", { server: name })
-          : gt("Added {server}", { server: name }),
+      title: mode.kind === "edit" ? gt`Saved ${{ server: name }}` : gt`Added ${{ server: name }}`,
     });
   };
 
@@ -151,10 +165,10 @@ function McpServerForm({
       <DialogHeader>
         <DialogTitle>
           {mode.kind === "add"
-            ? gt("Add an MCP server")
+            ? gt`Add an MCP server`
             : mode.kind === "edit"
-              ? gt("Edit {server}", { server: mode.name })
-              : gt("Add {server} to DevBench", { server: mode.name })}
+              ? gt`Edit ${{ server: mode.name }}`
+              : gt`Add ${{ server: mode.name }} to DevBench`}
         </DialogTitle>
         <DialogDescription>
           {mode.kind === "import" ? (
@@ -186,7 +200,7 @@ function McpServerForm({
           </Field>
           {mode.kind === "add" ? (
             <ToggleGroup
-              aria-label={gt("How DevBench reaches it")}
+              aria-label={gt`How DevBench reaches it`}
               value={[draft.kind]}
               onValueChange={(values) => {
                 const kind = values[0];
@@ -281,7 +295,7 @@ function McpServerForm({
                   <T>Client registration</T>
                 </Label>
                 <ToggleGroup
-                  aria-label={gt("Client registration")}
+                  aria-label={gt`Client registration`}
                   value={[draft.oauth.manual ? "manual" : "automatic"]}
                   onValueChange={(values) => {
                     const choice = values[0];
@@ -302,10 +316,13 @@ function McpServerForm({
                 {draft.oauth.manual ? (
                   <T>
                     Use a client you registered with the server, for servers such as Google's that
-                    don't let agents register one. Claude and Codex use it to sign in.
+                    don't let DevBench register one.
                   </T>
                 ) : (
-                  <T>Agents register a client themselves when the server signs in with OAuth.</T>
+                  <T>
+                    DevBench registers a client itself when the server signs in with OAuth and
+                    allows it.
+                  </T>
                 )}
               </p>
               {draft.oauth.manual ? (
@@ -332,11 +349,43 @@ function McpServerForm({
                       spellCheck={false}
                       placeholder={
                         draft.oauth.secretSaved
-                          ? gt("Saved. Type to replace it.")
-                          : gt("Only if the client has one")
+                          ? gt`Saved. Type to replace it.`
+                          : gt`Only if the client has one`
                       }
                       onChange={(event) =>
                         update({ oauth: { ...draft.oauth, clientSecret: event.target.value } })
+                      }
+                    />
+                  </Field>
+                  <Field
+                    label={<T>Issuer, if not the server's own</T>}
+                    problem={problem?.field === "issuer" ? problem : undefined}
+                  >
+                    <Input
+                      value={draft.oauth.issuer}
+                      inputMode="url"
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder="https://"
+                      aria-invalid={problem?.field === "issuer"}
+                      onChange={(event) =>
+                        update({ oauth: { ...draft.oauth, issuer: event.target.value } })
+                      }
+                    />
+                  </Field>
+                  <Field
+                    label={<T>Token endpoint, if not on the issuer's address</T>}
+                    problem={problem?.field === "tokenEndpoint" ? problem : undefined}
+                  >
+                    <Input
+                      value={draft.oauth.tokenEndpoint}
+                      inputMode="url"
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder="https://"
+                      aria-invalid={problem?.field === "tokenEndpoint"}
+                      onChange={(event) =>
+                        update({ oauth: { ...draft.oauth, tokenEndpoint: event.target.value } })
                       }
                     />
                   </Field>
@@ -346,9 +395,7 @@ function McpServerForm({
           ) : null}
           {mode.kind === "import" && mode.server.dropped.length > 0 ? (
             <p className="text-xs text-muted-foreground">
-              {gt("DevBench doesn't keep these settings: {settings}.", {
-                settings: mode.server.dropped.join(", "),
-              })}
+              {gt`DevBench doesn't keep these settings: ${{ settings: mode.server.dropped.join(", ") }}.`}
             </p>
           ) : null}
           {failure !== null ? (
@@ -399,14 +446,17 @@ function ProblemText({ problem }: { readonly problem: McpServerDraftProblem }) {
         );
       case "command":
         return <T>Enter the command that starts the server.</T>;
-      case "clientId":
-        return <T>Enter the client ID you registered.</T>;
       case "url":
         return problem.reason === "missing" ? (
           <T>Enter the server's URL.</T>
         ) : (
           <T>Enter an http:// or https:// URL.</T>
         );
+      case "clientId":
+        return <T>Enter the client ID you registered.</T>;
+      case "issuer":
+      case "tokenEndpoint":
+        return <T>Enter an http:// or https:// URL.</T>;
       case "variable":
         return problem.reason === "name" ? (
           <T>Give it a name without spaces.</T>
@@ -450,7 +500,7 @@ function VariableRow({
           spellCheck={false}
           // oxlint-disable-next-line devbench/no-untranslated-copy -- example names, which stay English
           placeholder={http ? "Authorization" : "API_KEY"}
-          aria-label={http ? gt("Header name") : gt("Variable name")}
+          aria-label={http ? gt`Header name` : gt`Variable name`}
           aria-invalid={problem?.reason === "name" || problem?.reason === "duplicate"}
           onChange={(event) => onChange({ name: event.target.value })}
         />
@@ -461,11 +511,11 @@ function VariableRow({
           value={variable.value}
           autoComplete="off"
           spellCheck={false}
-          placeholder={saved ? gt("Saved. Type to replace it.") : gt("Value")}
+          placeholder={saved ? gt`Saved. Type to replace it.` : gt`Value`}
           aria-label={
             http
-              ? gt("Value of header {name}", { name: variable.name })
-              : gt("Value of {name}", { name: variable.name })
+              ? gt`Value of header ${{ name: variable.name }}`
+              : gt`Value of ${{ name: variable.name }}`
           }
           aria-invalid={problem?.reason === "value"}
           onChange={(event) => onChange({ value: event.target.value })}
@@ -483,7 +533,7 @@ function VariableRow({
           type="button"
           size="icon-sm"
           variant="ghost-destructive"
-          aria-label={http ? gt("Remove header") : gt("Remove variable")}
+          aria-label={http ? gt`Remove header` : gt`Remove variable`}
           onClick={onRemove}
         >
           <XIcon aria-hidden />

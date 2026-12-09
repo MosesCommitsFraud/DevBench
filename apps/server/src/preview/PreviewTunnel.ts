@@ -205,7 +205,7 @@ const handler = Effect.gen(function* () {
       // Not 502: a proxy in front of the server may swap an origin 502 for its own page.
       PreviewTunnelConnectError: (error) =>
         Effect.succeed(
-          HttpServerResponse.text(error.message, { status: 403, headers: PORT_REFUSED_HEADERS }),
+          HttpServerResponse.text(error.message, { status: 404, headers: PORT_REFUSED_HEADERS }),
         ),
     }),
   );

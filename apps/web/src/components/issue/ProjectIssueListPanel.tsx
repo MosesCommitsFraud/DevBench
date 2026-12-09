@@ -94,7 +94,7 @@ export function ProjectIssueListPanel({
   return (
     <>
       <ProjectListPanel
-        searchLabel={gt("Search issues")}
+        searchLabel={gt`Search issues`}
         query={view.query}
         searching={view.query.trim() !== query || (query !== "" && list.isPending)}
         onQuery={(next) => setView({ ...view, query: next, limit: PROJECT_LIST_PAGE_SIZE })}
@@ -103,7 +103,7 @@ export function ProjectIssueListPanel({
         onState={(next) => setView({ ...view, state: next, limit: PROJECT_LIST_PAGE_SIZE })}
         refreshing={list.isPending}
         onRefresh={list.refresh}
-        openPageLabel={gt("Open issues")}
+        openPageLabel={gt`Open issues`}
         onOpenPage={() => void navigate({ to: "/issues", search: readIssueListPreferences() })}
         actions={
           createTargets.length > 0 ? (
@@ -112,7 +112,7 @@ export function ProjectIssueListPanel({
                 <Button
                   size="icon-sm"
                   variant="ghost-muted"
-                  aria-label={gt("New issue")}
+                  aria-label={gt`New issue`}
                   onClick={() => setCreating(true)}
                 />
               }
@@ -132,7 +132,7 @@ export function ProjectIssueListPanel({
         {answer === null ? (
           list.error ? (
             <PullRequestsUnavailableState
-              title={gt("Issues unavailable")}
+              title={gt`Issues unavailable`}
               error={list.error}
               onRetry={list.retry}
               refreshing={list.isPending}
@@ -146,7 +146,7 @@ export function ProjectIssueListPanel({
             {unreadable.map((tracker) => (
               <ProjectListNote key={`${tracker.tracker}:${tracker.host}`}>
                 {tracker.detail === null
-                  ? gt("This tracker cannot be read right now.")
+                  ? gt`This tracker cannot be read right now.`
                   : issueTrackerDetailText(tracker.detail, resolve)}
               </ProjectListNote>
             ))}

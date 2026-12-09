@@ -1,6 +1,8 @@
 /**
- * MCP server icons for Settings → Tools and transcripts: the favicon of the server's site, sent as
- * a data URL so clients load no arbitrary hosts.
+ * MCP server icons for Settings → Tools and transcripts, sent as data URLs so clients load no
+ * arbitrary hosts. A server DevBench is signed in to is asked for the icon it advertises
+ * (`serverInfo.icons`, over `effect/ai`'s McpClient); otherwise, or failing that, the configured
+ * address's favicon.
  */
 import type { McpServers } from "@devbench/contracts";
 import * as Clock from "effect/Clock";
@@ -9,9 +11,11 @@ import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
+import { McpClient, McpProtocol } from "effect/ai";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
-import * as NodeNet from "node:net";
 import { getDomain } from "tldts";
+
+import { parseCredentialDestination } from "./mcpUpstreamDestination.ts";
 
 /** Kept small: every icon travels with each listing. */
 const MAX_ICON_BYTES = 24 * 1024;
@@ -19,25 +23,6 @@ const MAX_REDIRECTS = 2;
 const LOOKUP_TIMEOUT = "4 seconds";
 const FOUND_TTL_MS = 6 * 60 * 60_000;
 const MISSING_TTL_MS = 10 * 60_000;
-
-const isLoopbackHost = (hostname: string): boolean => {
-  const host = hostname.startsWith("[") ? hostname.slice(1, -1) : hostname;
-  if (host === "localhost" || host.endsWith(".localhost")) return true;
-  if (NodeNet.isIPv4(host)) return host.startsWith("127.");
-  return host === "::1";
-};
-
-/**
- * An address DevBench may look up an icon at: HTTPS anywhere, plain HTTP only on this machine.
- * A URL with userinfo is refused, since fetch would send it as a credential.
- */
-export const iconLookupDestination = (text: string): URL | undefined => {
-  if (!URL.canParse(text)) return undefined;
-  const url = new URL(text);
-  if (url.username !== "" || url.password !== "") return undefined;
-  if (url.protocol === "https:") return url;
-  return url.protocol === "http:" && isLoopbackHost(url.hostname) ? url : undefined;
-};
 
 /** Reads at most `limit` bytes; undefined past it. */
 const readCapped = <E>(body: Stream.Stream<Uint8Array, E>, limit: number) =>
@@ -65,7 +50,8 @@ const readCapped = <E>(body: Stream.Stream<Uint8Array, E>, limit: number) =>
   });
 
 /**
- * The server's own address, port included, then its registrable domain on the default port:
+ * The server's own address, port included, then its registrable domain on the default port
+ * (for `example.com:8443` too):
  * `mcp.axiom.co` serves no favicon, `axiom.co` does, and `mcp.example.co.uk` falls back to
  * `example.co.uk`, never `co.uk`.
  */
@@ -87,8 +73,15 @@ export function redirectAllowed(from: URL, to: URL): boolean {
 export class McpServerIcons extends Context.Service<
   McpServerIcons,
   {
-    /** A data URL for the server at this address, or undefined when its site shows none. */
-    readonly iconFor: (url: string) => Effect.Effect<string | undefined>;
+    /**
+     * A data URL for the server at this address, or undefined when it shows none. `headers` are
+     * the ones an MCP request to it carries once signed in, DevBench's token included: with them, the
+     * icon it advertises comes first.
+     */
+    readonly iconFor: (
+      url: string,
+      headers?: Readonly<Record<string, string>>,
+    ) => Effect.Effect<string | undefined>;
     /** The icons of these servers that have one, by name. Only servers at an address have one. */
     readonly iconsOf: (
       servers: McpServers,
@@ -100,8 +93,8 @@ const make = Effect.gen(function* () {
   const http = yield* HttpClient.HttpClient;
   const cache = new Map<string, { readonly at: number; readonly icon: string | undefined }>();
 
-  const get = (url: string) =>
-    http.execute(HttpClientRequest.get(url)).pipe(
+  const get = (url: string, headers?: Readonly<Record<string, string>>) =>
+    http.execute(HttpClientRequest.get(url, headers === undefined ? {} : { headers })).pipe(
       Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
       // The address is the user's; it doesn't go into traces.
       Effect.provideService(HttpClient.TracerPropagationEnabled, false),
@@ -109,10 +102,14 @@ const make = Effect.gen(function* () {
     );
 
   /** An image at this address as a data URL; anything else, or too large, is none. */
-  const image = Effect.fn("McpServerIcons.image")(function* (address: string) {
+  /** `headers` go only with requests to the address's own origin, which redirects keep to. */
+  const image = Effect.fn("McpServerIcons.image")(function* (
+    address: string,
+    headers?: Readonly<Record<string, string>>,
+  ) {
     let url = new URL(address);
     for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-      const response = yield* get(url.toString());
+      const response = yield* get(url.toString(), headers);
       // A response not read for its icon is cancelled, so its connection doesn't stay open.
       const discard = readCapped(response.stream, 0).pipe(Effect.ignore);
       const location = response.headers.location;
@@ -141,8 +138,51 @@ const make = Effect.gen(function* () {
     return undefined;
   });
 
+  /** The first icon `initialize` advertises, from a session that closes as soon as it's read. */
+  const advertised = Effect.fn("McpServerIcons.advertised")(
+    function* (url: URL, headers: Readonly<Record<string, string>>) {
+      const client = yield* McpClient.make({ name: "devbench", version: "1.0.0" }).pipe(
+        Effect.provideServiceEffect(
+          McpClient.Transport,
+          McpClient.http({ url, protocol: McpProtocol.v2025_11_25, headers }),
+        ),
+      );
+      return client.serverInfo?.icons?.[0]?.src;
+    },
+    Effect.scoped,
+    Effect.provideService(HttpClient.HttpClient, http),
+    // The address and token are the user's; neither goes into traces.
+    Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+    Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
+    Effect.orElseSucceed(() => undefined),
+  );
+
+  /**
+   * An advertised icon DevBench may fetch: inline data, or an address on the server's own origin. One
+   * elsewhere could name a private address behind a public host, so it isn't followed.
+   */
+  const advertisedImage = (
+    server: URL,
+    source: string,
+    headers: Readonly<Record<string, string>>,
+  ) => {
+    if (source.startsWith("data:image/")) {
+      return Effect.succeed(source.length <= (MAX_ICON_BYTES * 4) / 3 + 64 ? source : undefined);
+    }
+    const address = URL.canParse(source, server.href) ? new URL(source, server.href) : undefined;
+    return address !== undefined && address.origin === server.origin
+      ? image(address.href, headers).pipe(Effect.orElseSucceed(() => undefined))
+      : Effect.undefined;
+  };
+
   const lookUp = Effect.fn("McpServerIcons.lookUp")(
-    function* (destination: URL) {
+    function* (destination: URL, headers: Readonly<Record<string, string>> | undefined) {
+      if (headers !== undefined) {
+        const source = yield* advertised(destination, headers);
+        const icon =
+          source === undefined ? undefined : yield* advertisedImage(destination, source, headers);
+        if (icon !== undefined) return icon;
+      }
       for (const candidate of faviconCandidates(destination)) {
         const icon = yield* image(candidate).pipe(Effect.orElseSucceed(() => undefined));
         if (icon !== undefined) return icon;
@@ -154,19 +194,25 @@ const make = Effect.gen(function* () {
     Effect.orElseSucceed(() => undefined),
   );
 
-  const iconFor = Effect.fn("McpServerIcons.iconFor")(function* (url: string) {
+  const iconFor = Effect.fn("McpServerIcons.iconFor")(function* (
+    url: string,
+    headers?: Readonly<Record<string, string>>,
+  ) {
     const now = yield* Clock.currentTimeMillis;
-    const cached = cache.get(url);
+    // Signed in or not finds a different icon, so each has its own entry.
+    const key = `${headers === undefined ? "public" : "signed-in"}\n${url}`;
+    const cached = cache.get(key);
     if (
       cached !== undefined &&
       now - cached.at < (cached.icon === undefined ? MISSING_TTL_MS : FOUND_TTL_MS)
     ) {
       return cached.icon;
     }
-    const destination = iconLookupDestination(url);
+    // Only addresses DevBench would contact for the server itself.
+    const destination = parseCredentialDestination(url);
     if (destination === undefined) return undefined;
-    const icon = yield* lookUp(destination);
-    cache.set(url, { at: now, icon });
+    const icon = yield* lookUp(destination, headers);
+    cache.set(key, { at: now, icon });
     return icon;
   });
 

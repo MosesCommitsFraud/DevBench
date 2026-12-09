@@ -30,7 +30,7 @@ export function MachineDisplayDialog(props: {
         className="h-[80vh] w-[min(80rem,95vw)] max-w-none overflow-hidden"
       >
         <DialogTitle className="sr-only">
-          {gt("Screen of {vm}", { vm: target?.label ?? "" })}
+          {gt`Screen of ${{ vm: target?.label ?? "" }}`}
         </DialogTitle>
         {target === null ? null : (
           <MachineDisplayView

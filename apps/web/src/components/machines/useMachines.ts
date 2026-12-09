@@ -94,8 +94,8 @@ export function useMachines(environmentId: EnvironmentId | null, live = false) {
       if (outcome._tag === "Failure") {
         fail(
           action === "shutdown"
-            ? gt("{machine} did not shut down", { machine: label })
-            : gt("{machine} did not restart", { machine: label }),
+            ? gt`${{ machine: label }} did not shut down`
+            : gt`${{ machine: label }} did not restart`,
           outcome,
         );
       }
@@ -106,15 +106,12 @@ export function useMachines(environmentId: EnvironmentId | null, live = false) {
     if (environmentId === null) return;
     void track(machineId, async () => {
       const outcome = await wake({ environmentId, input: { machineId, waitSecs: 180 } });
-      if (outcome._tag === "Failure")
-        return fail(gt("{machine} did not wake", { machine: label }), outcome);
+      if (outcome._tag === "Failure") return fail(gt`${{ machine: label }} did not wake`, outcome);
       if (!outcome.value.online) {
         toastManager.add({
           type: "warning",
-          title: gt("{machine} did not answer yet", { machine: label }),
-          description: gt(
-            "The Wake-on-LAN packet went out, but SSH did not answer within 3 minutes. Check that Wake-on-LAN is on in its firmware and network card.",
-          ),
+          title: gt`${{ machine: label }} did not answer yet`,
+          description: gt`The Wake-on-LAN packet went out, but SSH did not answer within 3 minutes. Check that Wake-on-LAN is on in its firmware and network card.`,
         });
       }
     });
@@ -131,10 +128,10 @@ export function useMachines(environmentId: EnvironmentId | null, live = false) {
       if (outcome._tag === "Failure") {
         fail(
           action === "start"
-            ? gt("{vm} did not start", { vm: vm.label })
+            ? gt`${{ vm: vm.label }} did not start`
             : action === "reboot"
-              ? gt("{vm} did not restart", { vm: vm.label })
-              : gt("{vm} did not shut down", { vm: vm.label }),
+              ? gt`${{ vm: vm.label }} did not restart`
+              : gt`${{ vm: vm.label }} did not shut down`,
           outcome,
         );
       }

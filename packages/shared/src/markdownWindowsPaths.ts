@@ -41,24 +41,11 @@ function keepWindowsPathEscape(this: EscapeCompileContext) {
   const end = text.value.length - 1;
   if (UNFINISHED_DRIVE_PATH.test(text.value.slice(scan.wordStart, end))) {
     text.value = `${text.value.slice(0, end)}\\${text.value.slice(end)}`;
+  } else if (text.value[end] === ":") {
+    // An escaped colon (`C\:`) opts out of drive-path escaping for later escapes in this word.
+    scan.wordStart = text.value.length;
   }
   scan.scannedTo = text.value.length;
-}
-
-function keepWindowsProsePathEscape(this: EscapeCompileContext) {
-  // Destinations, titles, and labels are buffered in a fragment.
-  if (this.stack.at(-1)?.type !== "fragment") keepWindowsPathEscape.call(this);
-}
-
-/**
- * Keeps escapes inside drive paths in prose only, for parsers that already escape Windows
- * destinations themselves. Prose paths end at whitespace: past that, nothing tells a path
- * from a sentence, and `C:\x and \*this\*` must still read `*this*`.
- */
-export function remarkKeepWindowsProsePaths(this: Processor) {
-  (this.data().fromMarkdownExtensions ??= []).push({
-    exit: { characterEscape: keepWindowsProsePathEscape },
-  });
 }
 
 /**

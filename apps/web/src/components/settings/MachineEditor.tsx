@@ -7,7 +7,7 @@ import {
   type MachineVmDisplayMode,
   type SettingsSecretValue,
 } from "@devbench/contracts";
-import { T, useGT } from "gt-react";
+import { T, useGT, plural, part } from "gt-react";
 import { PlusIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -138,7 +138,7 @@ function MachineEditorForm(props: {
       }}
     >
       <DialogHeader>
-        <DialogTitle>{props.isNew ? gt("Add machine") : gt("Edit machine")}</DialogTitle>
+        <DialogTitle>{props.isNew ? gt`Add machine` : gt`Edit machine`}</DialogTitle>
         <DialogDescription>
           <T>
             A server DevBench reaches over SSH from this environment, with the VMs it runs. SSH must
@@ -148,8 +148,8 @@ function MachineEditorForm(props: {
       </DialogHeader>
       <DialogPanel>
         <div className="grid grid-cols-2 gap-3">
-          <Field label={<T>Name</T>}>{input("label", gt("Home server"))}</Field>
-          <Field label={<T>SSH target</T>}>{input("target", gt("user@host or SSH alias"))}</Field>
+          <Field label={<T>Name</T>}>{input("label", gt`Home server`)}</Field>
+          <Field label={<T>SSH target</T>}>{input("target", gt`user@host or SSH alias`)}</Field>
         </div>
         <details
           open={
@@ -165,12 +165,12 @@ function MachineEditorForm(props: {
           </summary>
           <div className="mt-3 grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
             <Field label={<T>Identity file</T>}>
-              {input("identityFile", gt("SSH config default"))}
+              {input("identityFile", gt`SSH config default`)}
             </Field>
             <Field label={<T>Port</T>}>
-              {input("port", gt("Default", { $context: "uses the default SSH port" }))}
+              {input("port", gt({ context: "uses the default SSH port" })`Default`)}
             </Field>
-            <Field label={<T>Jump host</T>}>{input("jumpHost", gt("None"))}</Field>
+            <Field label={<T>Jump host</T>}>{input("jumpHost", gt`None`)}</Field>
           </div>
         </details>
 
@@ -197,7 +197,7 @@ function MachineEditorForm(props: {
           </legend>
           <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
             <Field label={<T>VNC host</T>}>{input("desktopHost", "127.0.0.1")}</Field>
-            <Field label={<T>Port</T>}>{input("desktopPort", gt("Auto"))}</Field>
+            <Field label={<T>Port</T>}>{input("desktopPort", gt`Auto`)}</Field>
           </div>
           <PasswordField
             environmentId={props.environmentId}
@@ -357,14 +357,8 @@ function CheckResult(props: { readonly status: MachineStatus; readonly wakeOnLan
     props.status.reachability !== "online"
       ? props.status.reason
       : props.status.libvirt?.available === false
-        ? gt("{os}. libvirt: {reason}", {
-            os: props.status.host?.os ?? "",
-            reason: props.status.libvirt.reason ?? "",
-          })
-        : gt("{os}, {count, plural, one {{count} VM} other {{count} VMs}}", {
-            os: props.status.host?.os ?? "",
-            count: props.status.vms.length,
-          });
+        ? gt`${{ os: props.status.host?.os ?? "" }}. libvirt: ${{ reason: props.status.libvirt.reason ?? "" }}`
+        : gt`${{ os: props.status.host?.os ?? "" }}, ${plural({ count: props.status.vms.length }, { one: part`${{ count: props.status.vms.length }} VM`, other: part`${{ count: props.status.vms.length }} VMs` })}`;
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-2">
       <MachineStatusText state={state} />
@@ -406,9 +400,9 @@ function VmFields(props: {
   const gt = useGT();
   const { vm } = props;
   const guestLabels: Readonly<Record<MachineGuestOs | "", string>> = {
-    "": gt("No guest access"),
-    windows: gt("Windows guest"),
-    linux: gt("Linux guest"),
+    "": gt`No guest access`,
+    windows: gt`Windows guest`,
+    linux: gt`Linux guest`,
   };
   const text = (key: MachineVmDraftTextKey, placeholder?: string) => (
     <Input
@@ -421,14 +415,14 @@ function VmFields(props: {
   return (
     <div className="space-y-3 rounded-lg border border-border/60 p-3">
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-3">
-        <Field label={<T>Name</T>}>{text("label", gt("Windows 11"))}</Field>
+        <Field label={<T>Name</T>}>{text("label", gt`Windows 11`)}</Field>
         <Field label={<T>libvirt domain</T>}>{text("domain", "win11")}</Field>
         <Button
           type="button"
           size="icon-sm"
           variant="ghost-muted"
           disabled={props.busy}
-          aria-label={gt("Remove VM")}
+          aria-label={gt`Remove VM`}
           onClick={props.onRemove}
         >
           <XIcon />
@@ -439,7 +433,7 @@ function VmFields(props: {
         disabled={props.busy}
         onValueChange={(value) => props.onChange({ guestOs: value as MachineGuestOs | "" })}
       >
-        <SelectTrigger size="sm" className="w-full sm:w-48" aria-label={gt("Guest access")}>
+        <SelectTrigger size="sm" className="w-full sm:w-48" aria-label={gt`Guest access`}>
           <SelectValue>{guestLabels[vm.guestOs]}</SelectValue>
         </SelectTrigger>
         <SelectPopup alignItemWithTrigger={false}>
@@ -453,13 +447,11 @@ function VmFields(props: {
       {vm.guestOs === "" ? null : (
         <>
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5rem] gap-3">
-            <Field label={<T>Guest address</T>}>{text("address", gt("As libvirt reports"))}</Field>
-            <Field label={<T>SSH user</T>}>{text("sshUser", gt("Same as SSH config"))}</Field>
+            <Field label={<T>Guest address</T>}>{text("address", gt`As libvirt reports`)}</Field>
+            <Field label={<T>SSH user</T>}>{text("sshUser", gt`Same as SSH config`)}</Field>
             <Field label={<T>Port</T>}>{text("sshPort", "22")}</Field>
           </div>
-          <Field label={<T>Identity file</T>}>
-            {text("identityFile", gt("SSH config default"))}
-          </Field>
+          <Field label={<T>Identity file</T>}>{text("identityFile", gt`SSH config default`)}</Field>
           <p className="text-xs text-muted-foreground">
             {vm.guestOs === "windows" ? (
               <T>
@@ -493,9 +485,9 @@ function DisplayFields(props: {
   const gt = useGT();
   const { vm } = props;
   const modeLabels: Readonly<Record<MachineVmDisplayMode | "", string>> = {
-    "": gt("Find automatically"),
-    libvirt: gt("QEMU display (libvirt)"),
-    guest: gt("VNC server in the guest"),
+    "": gt`Find automatically`,
+    libvirt: gt`QEMU display (libvirt)`,
+    guest: gt`VNC server in the guest`,
   };
   return (
     <>
@@ -506,7 +498,7 @@ function DisplayFields(props: {
           props.onChange({ displayMode: value as MachineVmDisplayMode | "" })
         }
       >
-        <SelectTrigger size="sm" className="w-full sm:w-56" aria-label={gt("Screen access")}>
+        <SelectTrigger size="sm" className="w-full sm:w-56" aria-label={gt`Screen access`}>
           <SelectValue>{modeLabels[vm.displayMode]}</SelectValue>
         </SelectTrigger>
         <SelectPopup alignItemWithTrigger={false}>
@@ -526,8 +518,8 @@ function DisplayFields(props: {
                 disabled={props.busy}
                 placeholder={
                   vm.displayMode === "libvirt"
-                    ? gt("As libvirt reports")
-                    : gt("Through the guest's SSH")
+                    ? gt`As libvirt reports`
+                    : gt`Through the guest's SSH`
                 }
                 onChange={(event) => props.onChange({ displayHost: event.target.value })}
               />
@@ -536,7 +528,7 @@ function DisplayFields(props: {
               <Input
                 value={vm.displayPort}
                 disabled={props.busy}
-                placeholder={vm.displayMode === "libvirt" ? gt("Auto") : "5900"}
+                placeholder={vm.displayMode === "libvirt" ? gt`Auto` : "5900"}
                 onChange={(event) => props.onChange({ displayPort: event.target.value })}
               />
             </Field>
@@ -585,7 +577,7 @@ function PasswordField(props: {
       </span>
       <div className="flex items-center gap-2">
         <SecretSourceInput
-          aria-label={gt("VNC password")}
+          aria-label={gt`VNC password`}
           className="min-w-0 flex-1"
           configured={draft.kind === "saved" && typeof saved === "string"}
           value={
@@ -598,7 +590,7 @@ function PasswordField(props: {
           sources={props.secretSources}
           environmentId={props.environmentId}
           disabled={props.busy}
-          placeholder={gt("None")}
+          placeholder={gt`None`}
           onSecretChange={(secret) =>
             props.onChange(secret ? { kind: "new", value: secret } : { kind: "none" })
           }
@@ -615,7 +607,7 @@ function PasswordField(props: {
             type="button"
             size="icon-sm"
             variant="ghost-destructive"
-            aria-label={gt("Clear VNC password")}
+            aria-label={gt`Clear VNC password`}
             disabled={props.busy}
             onClick={() => props.onChange({ kind: "none" })}
           >

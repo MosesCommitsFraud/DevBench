@@ -346,7 +346,7 @@ export function buildEnvironmentCaptureCommand(
 }
 
 // Process first so profile prepends win; User and Machine add dirs missing from the launch snapshot.
-export function windowsEnvironmentValueCommand(name: string): string {
+function windowsEnvironmentValueCommand(name: string): string {
   if (name === "PATH") {
     return (
       "$value = (@(" +
