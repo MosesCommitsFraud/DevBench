@@ -1,3 +1,4 @@
+import * as NetService from "@devbench/shared/Net";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -57,6 +58,7 @@ export type BackendInstanceFactoryRequirements =
   | FileSystem.FileSystem
   | ChildProcessSpawner.ChildProcessSpawner
   | HttpClient.HttpClient
+  | NetService.NetService
   | DesktopObservability.DesktopBackendOutputLogFactory
   | DesktopBackendManager.DesktopBackendChannels
   | DesktopWslEnvironment.DesktopWslEnvironment;
