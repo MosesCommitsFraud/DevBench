@@ -3485,6 +3485,11 @@ export const layerWsRpc = (
             actor: MachineService.userActor,
             action: input.action,
           }),
+        [WS_METHODS.machinesLocalModelAction]: (input) =>
+          machines.localModelAction(input.machineId, input.modelId, {
+            actor: MachineService.userActor,
+            action: input.action,
+          }),
         [WS_METHODS.machinesTestConnection]: (input) => machines.testConnection(input),
         [WS_METHODS.machinesDisplayFrame]: (input) => machines.displayFrame(input),
         [WS_METHODS.machinesDisplayInput]: (input) => machines.displayInput(input),

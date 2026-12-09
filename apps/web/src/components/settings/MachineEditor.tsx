@@ -34,12 +34,15 @@ import { type SecretSource, SecretSourceInput, useSecretSources } from "./Secret
 import {
   type DisplayPasswordDraft,
   type MachineDraft,
+  type MachineLocalModelDraft,
+  type MachineLocalModelDraftTextKey,
   type MachineDraftTextKey,
   type MachineVmDraft,
   type MachineVmDraftTextKey,
   foundVmDrafts,
   machineFromDraft,
   machineState,
+  newLocalModelDraft,
   newVmDraft,
 } from "./machinesSettings.logic";
 
@@ -104,6 +107,11 @@ function MachineEditorForm(props: {
     set(
       "vms",
       draft.vms.map((vm, at) => (at === index ? { ...vm, ...patch } : vm)),
+    );
+  const setModel = (index: number, patch: Partial<MachineLocalModelDraft>) =>
+    set(
+      "localModels",
+      draft.localModels.map((model, at) => (at === index ? { ...model, ...patch } : model)),
     );
   const input = (key: MachineDraftTextKey, placeholder?: string) => (
     <Input
@@ -247,6 +255,43 @@ function MachineEditorForm(props: {
           </Button>
         </fieldset>
 
+        <fieldset className="space-y-3">
+          <legend className="text-sm font-medium">
+            <T>Local models</T>
+          </legend>
+          <p className="text-xs text-muted-foreground">
+            <T>
+              Model servers with an OpenAI-compatible API on this server. A VM that passes the GPU
+              through and a model never run at once: starting such a VM stops the model first.
+            </T>
+          </p>
+          {draft.localModels.map((model, index) => (
+            <LocalModelFields
+              key={model.key}
+              model={model}
+              busy={props.busy}
+              onChange={(patch) => setModel(index, patch)}
+              onRemove={() =>
+                set(
+                  "localModels",
+                  draft.localModels.filter((_, at) => at !== index),
+                )
+              }
+            />
+          ))}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={props.busy}
+            onClick={() =>
+              set("localModels", [...draft.localModels, newLocalModelDraft(randomUUID())])
+            }
+          >
+            <PlusIcon className="size-3.5" /> <T>Add model</T>
+          </Button>
+        </fieldset>
+
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">
             <T>Agent access</T>
@@ -276,7 +321,10 @@ function MachineEditorForm(props: {
             disabled={props.busy}
             title={<T>Power it on and off</T>}
             description={
-              <T>Wake it and start its VMs. You approve each shutdown, restart and force off.</T>
+              <T>
+                Wake it, start its VMs and start or stop its local models. You approve each
+                shutdown, restart and force off.
+              </T>
             }
             onChange={(power) => set("agentAccess", { ...draft.agentAccess, power })}
           />
@@ -392,6 +440,54 @@ function AccessSwitch(props: {
         onCheckedChange={(checked) => props.onChange(Boolean(checked))}
       />
     </label>
+  );
+}
+
+function LocalModelFields(props: {
+  readonly model: MachineLocalModelDraft;
+  readonly busy: boolean;
+  readonly onChange: (patch: Partial<MachineLocalModelDraft>) => void;
+  readonly onRemove: () => void;
+}) {
+  const gt = useGT();
+  const text = (key: MachineLocalModelDraftTextKey, placeholder?: string) => (
+    <Input
+      value={props.model[key]}
+      disabled={props.busy}
+      placeholder={placeholder}
+      onChange={(event) => props.onChange({ [key]: event.target.value })}
+    />
+  );
+  return (
+    <div className="space-y-3 rounded-lg border border-border/60 p-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_5rem_minmax(0,8rem)_auto] items-end gap-3">
+        <Field label={<T>Name</T>}>{text("label", gt("Coding model"))}</Field>
+        <Field label={<T>Port</T>}>{text("port", "8080")}</Field>
+        <Field label={<T>Health path</T>}>{text("healthPath", "/v1/models")}</Field>
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="ghost-muted"
+          disabled={props.busy}
+          aria-label={gt("Remove model")}
+          onClick={props.onRemove}
+        >
+          <XIcon />
+        </Button>
+      </div>
+      <Field label={<T>Start command</T>}>
+        {text("startCommand", "systemctl --user start my-model")}
+      </Field>
+      <Field label={<T>Stop command</T>}>
+        {text("stopCommand", "systemctl --user stop my-model")}
+      </Field>
+      <p className="text-xs text-muted-foreground">
+        <T>
+          Both run on the server over SSH. The start command may wait until the model answers; exit
+          code 0 means it worked. DevBench finds the model running when its API answers on the port.
+        </T>
+      </p>
+    </div>
   );
 }
 

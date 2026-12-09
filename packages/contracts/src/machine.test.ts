@@ -4,8 +4,12 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   MachineConfig,
   MachineConfigs,
+  type MachineStatus,
   MachineToolActInput,
   MachineVmDisplayConfig,
+  gpuOwner,
+  gpuVmsHolding,
+  localModelPort,
   machineAllowsAgents,
   parseMacAddress,
 } from "./machine.ts";
@@ -190,5 +194,68 @@ describe("MachineInputAction", () => {
     expect(() =>
       decodeAct({ machineId: "server", vmId: "win", actions: [{ type: "move", x: -1, y: 0 }] }),
     ).toThrow();
+  });
+});
+
+describe("local models", () => {
+  const base = { id: "server", label: "Server", ssh: { target: "server" } };
+  const model = {
+    id: "qwen",
+    label: "Qwen",
+    startCommand: "ai start example-model --json",
+    stopCommand: "ai stop --json",
+  };
+
+  it("keeps a machine without models as it was and defaults a model's port", () => {
+    expect(decode(base).localModels).toBeUndefined();
+    const [decoded] = decode({ ...base, localModels: [model] }).localModels ?? [];
+    expect(decoded).toEqual(model);
+    expect(localModelPort(decoded!)).toBe(8080);
+  });
+
+  it("refuses duplicate ids, empty commands and health paths a shell would act on", () => {
+    const invalid = (localModels: unknown) =>
+      decodeAll([{ ...base, localModels }])._tag === "Failure";
+    expect(invalid([model, model])).toBe(true);
+    expect(invalid([{ ...model, startCommand: " " }])).toBe(true);
+    expect(invalid([{ ...model, port: 70000 }])).toBe(true);
+    expect(invalid([{ ...model, healthPath: "health" }])).toBe(true);
+    expect(invalid([{ ...model, healthPath: "/v1/models'; reboot" }])).toBe(true);
+    expect(invalid([{ ...model, healthPath: "/health?full=1", port: 9000 }])).toBe(false);
+  });
+
+  const status = (
+    vmState: MachineStatus["vms"][number]["state"],
+    driver: string,
+  ): MachineStatus => ({
+    machineId: "server",
+    checkedAt: 0,
+    reachability: "online",
+    vms: [
+      { domain: "win11", vmId: "win", state: vmState, usesGpu: true },
+      { domain: "plain", state: "running" },
+    ],
+    sharedGpus: [
+      {
+        address: "0000:01:00.0",
+        name: "GPU",
+        driver,
+        ...(vmState === "running" || vmState === "paused" ? { domain: "win11" } : {}),
+      },
+    ],
+  });
+
+  it("tells who has the GPU and which VM blocks a model", () => {
+    expect(gpuOwner(status("shut-off", "nvidia"))).toEqual({ kind: "host", driver: "nvidia" });
+    expect(gpuVmsHolding(status("shut-off", "nvidia"))).toEqual([]);
+    expect(gpuOwner(status("running", "vfio-pci"))).toEqual({
+      kind: "vm",
+      domain: "win11",
+      vmId: "win",
+    });
+    expect(gpuVmsHolding(status("paused", "vfio-pci")).map((vm) => vm.domain)).toEqual(["win11"]);
+    expect(gpuOwner(status("shut-off", "vfio-pci"))).toEqual({ kind: "detached" });
+    expect(gpuOwner({ ...status("shut-off", "nvidia"), sharedGpus: [] })).toBeUndefined();
+    expect(gpuOwner(null)).toBeUndefined();
   });
 });

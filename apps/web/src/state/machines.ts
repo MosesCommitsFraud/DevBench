@@ -49,6 +49,12 @@ export const machineEnvironment = {
     scheduler,
     concurrency: perMachine,
   }),
+  localModelAction: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:machines:local-model-action",
+    tag: WS_METHODS.machinesLocalModelAction,
+    scheduler,
+    concurrency: perMachine,
+  }),
   testConnection: createEnvironmentRpcCommand(connectionAtomRuntime, {
     label: "environment-data:machines:test-connection",
     tag: WS_METHODS.machinesTestConnection,

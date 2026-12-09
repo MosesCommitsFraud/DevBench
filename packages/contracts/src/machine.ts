@@ -170,6 +170,39 @@ export const MachineVmConfig = Schema.Struct({
 });
 export type MachineVmConfig = typeof MachineVmConfig.Type;
 
+export const MachineLocalModelId = ConfigId;
+export type MachineLocalModelId = typeof MachineLocalModelId.Type;
+
+const DEFAULT_LOCAL_MODEL_PORT = 8080;
+export const DEFAULT_LOCAL_MODEL_HEALTH_PATH = "/v1/models";
+
+const ShellCommand = TrimmedNonEmptyString.check(Schema.isMaxLength(4000));
+
+/**
+ * A model server DevBench starts and stops on the machine with plain shell commands, and finds
+ * running by asking its OpenAI-compatible API on the machine's loopback.
+ */
+export const MachineLocalModelConfig = Schema.Struct({
+  id: MachineLocalModelId,
+  label: TrimmedNonEmptyString,
+  /** Run by the machine's login shell; may block until the model answers, which can take long. */
+  startCommand: ShellCommand,
+  stopCommand: ShellCommand,
+  /** Defaults to `DEFAULT_LOCAL_MODEL_PORT`. */
+  port: Schema.optional(Port),
+  /** Defaults to `DEFAULT_LOCAL_MODEL_HEALTH_PATH`. It goes into a curl command line. */
+  healthPath: Schema.optional(
+    TrimmedNonEmptyString.check(
+      Schema.isMaxLength(200),
+      Schema.isPattern(/^\/[A-Za-z0-9_.~/%?=&-]*$/),
+    ),
+  ),
+});
+export type MachineLocalModelConfig = typeof MachineLocalModelConfig.Type;
+
+export const localModelPort = (model: MachineLocalModelConfig) =>
+  model.port ?? DEFAULT_LOCAL_MODEL_PORT;
+
 const off = Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false)));
 
 /**
@@ -221,6 +254,8 @@ export const MachineConfig = Schema.Struct({
   agentAccess: MachineAgentAccess.pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(NO_MACHINE_AGENT_ACCESS)),
   ),
+  /** Model servers that share the machine's GPU with the VMs passing it through. */
+  localModels: Schema.optional(Schema.Array(MachineLocalModelConfig).check(uniqueIds("Model"))),
 });
 export type MachineConfig = typeof MachineConfig.Type;
 
@@ -278,6 +313,8 @@ export const MachineVmStatus = Schema.Struct({
   resources: Schema.optional(MachineResources),
   /** Whether a running guest answered over SSH; unset without guest access. */
   guestAnswered: Schema.optional(Schema.Boolean),
+  /** It passes one of the machine's GPUs through, so it cannot run beside a local model. */
+  usesGpu: Schema.optional(Schema.Boolean),
 });
 export type MachineVmStatus = typeof MachineVmStatus.Type;
 
@@ -299,6 +336,25 @@ export type MachineHostStats = typeof MachineHostStats.Type;
 export const MachineReachability = Schema.Literals(["online", "offline", "error"]);
 export type MachineReachability = typeof MachineReachability.Type;
 
+/** A GPU of the machine that a VM passes through. */
+export const MachineSharedGpu = Schema.Struct({
+  /** The PCI address, such as `0000:01:00.0`. */
+  address: Schema.String,
+  name: Schema.String,
+  /** The kernel driver bound now: the host's (such as `nvidia`), or `vfio-pci` while a VM may take it. */
+  driver: Schema.optional(Schema.String),
+  /** The libvirt domain holding it now. */
+  domain: Schema.optional(Schema.String),
+});
+export type MachineSharedGpu = typeof MachineSharedGpu.Type;
+
+/** Whether a local model's API answered on the machine at the last check. */
+export const MachineLocalModelStatus = Schema.Struct({
+  id: MachineLocalModelId,
+  ready: Schema.Boolean,
+});
+export type MachineLocalModelStatus = typeof MachineLocalModelStatus.Type;
+
 export const MachineStatus = Schema.Struct({
   machineId: MachineId,
   /** Epoch milliseconds. */
@@ -310,6 +366,9 @@ export const MachineStatus = Schema.Struct({
     Schema.Struct({ available: Schema.Boolean, reason: Schema.optional(Schema.String) }),
   ),
   vms: Schema.Array(MachineVmStatus),
+  /** Only for a machine with local models. */
+  sharedGpus: Schema.optional(Schema.Array(MachineSharedGpu)),
+  localModels: Schema.optional(Schema.Array(MachineLocalModelStatus)),
 });
 export type MachineStatus = typeof MachineStatus.Type;
 
@@ -336,6 +395,16 @@ export const MachineListEntry = Schema.Struct({
     }),
   ),
   activity: Schema.optional(MachineActivity),
+  localModels: Schema.Array(
+    Schema.Struct({
+      id: MachineLocalModelId,
+      label: Schema.String,
+      port: Schema.Number,
+      activity: Schema.optional(MachineActivity),
+      /** Why the last start or stop failed, until the next one. */
+      failure: Schema.optional(Schema.String),
+    }),
+  ),
   /** The last status DevBench read, or null before the first one. */
   status: Schema.NullOr(MachineStatus),
 });
@@ -423,6 +492,16 @@ export const MachinePowerInput = Schema.Struct({
   action: MachinePowerAction,
 });
 export type MachinePowerInput = typeof MachinePowerInput.Type;
+
+export const MachineLocalModelAction = Schema.Literals(["start", "stop"]);
+export type MachineLocalModelAction = typeof MachineLocalModelAction.Type;
+
+export const MachineLocalModelActionInput = Schema.Struct({
+  machineId: MachineId,
+  modelId: MachineLocalModelId,
+  action: MachineLocalModelAction,
+});
+export type MachineLocalModelActionInput = typeof MachineLocalModelActionInput.Type;
 
 export const MachineVmActionInput = Schema.Struct({
   machineId: MachineId,
@@ -538,6 +617,50 @@ export const MachineToolVmActionInput = Schema.Struct({
     description: "shutdown asks the guest; destroy cuts power. All but start need the user's OK.",
   }),
 });
+
+export const MachineToolLocalModelActionInput = Schema.Struct({
+  machineId: machineSelector,
+  modelId: Schema.String.annotate({ description: "Local model id or name." }),
+  action: MachineLocalModelAction.annotate({
+    description:
+      "start stops another running model first and fails while a VM holds the GPU; it returns once the start command runs, so check local_model_list until the model is ready.",
+  }),
+});
+
+/** Who has a machine's shared GPU now. */
+export const MachineGpuOwner = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("host"), driver: Schema.optional(Schema.String) }),
+  Schema.Struct({
+    kind: Schema.Literal("vm"),
+    domain: Schema.String,
+    vmId: Schema.optional(MachineVmId),
+  }),
+  /** Bound to vfio-pci with no VM running on it, so neither a model nor the host can use it. */
+  Schema.Struct({ kind: Schema.Literal("detached") }),
+]);
+export type MachineGpuOwner = typeof MachineGpuOwner.Type;
+
+export const MachineLocalModelsResult = Schema.Struct({
+  machineId: MachineId,
+  reachability: MachineReachability,
+  /** Unset when no VM passes a GPU through or the machine did not answer. */
+  gpuOwner: Schema.optional(MachineGpuOwner),
+  models: Schema.Array(
+    Schema.Struct({
+      id: MachineLocalModelId,
+      label: Schema.String,
+      state: Schema.Literals(["ready", "starting", "stopping", "stopped"]),
+      /** The OpenAI-compatible API, as seen on the machine itself. */
+      endpoint: Schema.String,
+      failure: Schema.optional(Schema.String),
+    }),
+  ),
+  /** VMs that need the GPU: starting one stops the running model. */
+  gpuVms: Schema.Array(
+    Schema.Struct({ id: MachineVmId, label: Schema.String, state: MachineVmState }),
+  ),
+});
+export type MachineLocalModelsResult = typeof MachineLocalModelsResult.Type;
 
 const screenSelector = Schema.optional(
   Schema.String.annotate({
@@ -738,3 +861,32 @@ export type MachineDisplayControlInput = typeof MachineDisplayControlInput.Type;
 
 export const MachineDisplayControlResult = Schema.Struct({ controller: MachineDisplayController });
 export type MachineDisplayControlResult = typeof MachineDisplayControlResult.Type;
+
+// Who may use a shared GPU. A VM holds its passed-through devices from start until it is off.
+
+const HOLDS_DEVICES: ReadonlySet<MachineVmState> = new Set([
+  "running",
+  "paused",
+  "in-shutdown",
+  "suspended",
+]);
+
+export const vmHoldsDevices = (state: MachineVmState) => HOLDS_DEVICES.has(state);
+
+/** The VMs that pass a GPU through and hold it now. */
+export const gpuVmsHolding = (status: MachineStatus | null | undefined) =>
+  (status?.vms ?? []).filter((vm) => vm.usesGpu === true && vmHoldsDevices(vm.state));
+
+/** Who has the shared GPU now, or undefined when no VM passes one through. */
+export function gpuOwner(status: MachineStatus | null | undefined): MachineGpuOwner | undefined {
+  const gpus = status?.sharedGpus ?? [];
+  if (gpus.length === 0) return undefined;
+  const held = gpus.find((gpu) => gpu.domain !== undefined)?.domain;
+  if (held !== undefined) {
+    const vmId = status?.vms.find((vm) => vm.domain === held)?.vmId;
+    return { kind: "vm", domain: held, ...(vmId === undefined ? {} : { vmId }) };
+  }
+  if (gpus.some((gpu) => gpu.driver === "vfio-pci")) return { kind: "detached" };
+  const driver = gpus.find((gpu) => gpu.driver !== undefined)?.driver;
+  return { kind: "host", ...(driver === undefined ? {} : { driver }) };
+}

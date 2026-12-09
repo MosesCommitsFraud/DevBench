@@ -2,6 +2,7 @@ import {
   MachineError,
   MachineExecResult,
   MachineListResult,
+  MachineLocalModelsResult,
   MachineStatus,
   MachineToolActInput,
   MachineToolActResult,
@@ -9,6 +10,7 @@ import {
   MachinePowerAction,
   MachineReadFileResult,
   MachineToolListInput,
+  MachineToolLocalModelActionInput,
   MachineToolPowerInput,
   MachineToolReadFileInput,
   MachineToolScreenInput,
@@ -167,6 +169,36 @@ const VmActionTool = Tool.make("vm_action", {
   .annotate(Tool.OpenWorld, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutMachines);
 
+const LocalModelListTool = Tool.make("local_model_list", {
+  description:
+    "List a machine's local AI models (OpenAI-compatible servers on the machine) with their state and endpoint, who has the machine's GPU now, and the VMs that need that GPU. A model and such a VM never run at once.",
+  parameters: MachineToolTargetInput,
+  success: MachineLocalModelsResult,
+  failure,
+  dependencies,
+})
+  .annotate(Tool.Title, "List local models")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutMachines);
+
+const LocalModelActionTool = Tool.make("local_model_action", {
+  description:
+    "Start or stop a local AI model on a machine. Starting fails while a VM holds the GPU; starting such a VM with vm_action stops the running model.",
+  parameters: MachineToolLocalModelActionInput,
+  success: MachineLocalModelsResult,
+  failure,
+  dependencies,
+})
+  .annotate(Tool.Title, "Start or stop a local model")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutMachines);
+
 export const VmScreenshotTool = Tool.make("vm_screenshot", {
   description:
     "Get a PNG of a running VM's screen, or of the machine's own desktop. Its pixels are the coordinates `vm_act` takes.",
@@ -207,6 +239,8 @@ export const MachineStandardToolkit = Toolkit.make(
   MachineWriteFileTool,
   VmListTool,
   VmActionTool,
+  LocalModelListTool,
+  LocalModelActionTool,
 );
 
 export const MachineScreenshotToolkit = Toolkit.make(VmScreenshotTool);
@@ -223,6 +257,8 @@ export const MachineToolkit = Toolkit.make(
   MachineWriteFileTool,
   VmListTool,
   VmActionTool,
+  LocalModelListTool,
+  LocalModelActionTool,
   VmScreenshotTool,
   VmActTool,
 );

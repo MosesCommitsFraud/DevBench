@@ -15,6 +15,9 @@ import {
   type MachineInputAction,
   type MachineListEntry,
   type MachineListResult,
+  type MachineLocalModelAction,
+  type MachineLocalModelConfig,
+  type MachineLocalModelsResult,
   type MachinePowerAction,
   type MachineStatus,
   type MachineToolVmListResult,
@@ -22,13 +25,18 @@ import {
   type MachineVmConfig,
   type MachineVmDisplayConfig,
   type MachineWakeResult,
+  gpuOwner,
+  gpuVmsHolding,
   isMachineError,
+  localModelPort,
   machineAllowsAgents,
 } from "@devbench/contracts";
 import * as SecretResolver from "@devbench/secret-provider-core/server/SecretResolver";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
+import * as Fiber from "effect/Fiber";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
@@ -74,6 +82,15 @@ import {
 import * as MachineTransport from "./MachineTransport.ts";
 import { editText, textLines } from "./remoteFile.ts";
 import { MAX_SCREENSHOT_EDGE, screenshotToPng } from "./screenshotImage.ts";
+import {
+  commandFailure,
+  gpuSharing,
+  healthCheckLines,
+  localModelsOf,
+  modelEndpoint,
+  parseModelHealth,
+  readyModels,
+} from "./localModels.ts";
 import { DisplayControl } from "./vnc/displayControl.ts";
 import { type CaptureScale, type InputStep, planActions, scaleFor } from "./vnc/inputPlan.ts";
 import { keyKeysym } from "./vnc/keysyms.ts";
@@ -134,6 +151,13 @@ const CONFIRMED_VM_ACTIONS: ReadonlySet<MachineVmAction> = new Set([
   "reboot",
   "destroy",
 ]);
+
+/** A start command may download a model first. */
+const MODEL_START_TIMEOUT_MINS = 60;
+const MODEL_STOP_TIMEOUT_MINS = 5;
+/** How long a model whose start command ended may take to answer. */
+const MODEL_READY_WAIT_MS = 10 * 60_000;
+const MODEL_READY_POLL = Duration.seconds(5);
 
 /** How long after one check of a watched machine the next one starts. */
 const CHECK_TICK = Duration.seconds(1);
@@ -248,6 +272,20 @@ export class MachineService extends Context.Service<
         readonly confirm?: MachineConfirm | undefined;
       },
     ) => Effect.Effect<MachineStatus, MachineError>;
+    /** The machine's local models, checked now, and who has its GPU. */
+    readonly localModels: (
+      machine: string,
+      actor: MachineActor,
+    ) => Effect.Effect<MachineLocalModelsResult, MachineError>;
+    /**
+     * Starts a local model, stopping another running one first, or stops it. A start returns once
+     * its command runs; the model shows as starting until its API answers.
+     */
+    readonly localModelAction: (
+      machine: string,
+      model: string,
+      input: { readonly actor: MachineActor; readonly action: MachineLocalModelAction },
+    ) => Effect.Effect<MachineLocalModelsResult, MachineError>;
     /**
      * Over VNC when a display is set up, else a VM's with `virsh screenshot`. Without a VM, the
      * machine's own desktop.
@@ -323,6 +361,30 @@ function findMachine(
           : `No machine ${wanted}.`,
   });
 }
+
+function findModel(
+  machine: MachineConfig,
+  selector: string,
+): MachineLocalModelConfig | MachineError {
+  const wanted = selector.trim();
+  const models = localModelsOf(machine);
+  const model =
+    models.find((candidate) => candidate.id === wanted) ??
+    models.find((candidate) => candidate.label.toLowerCase() === wanted.toLowerCase());
+  if (model) return model;
+  return new MachineError({
+    kind: "not-found",
+    machineId: machine.id,
+    reason: `${machine.label} has no local model ${wanted} in DevBench's settings. Models: ${
+      models.length === 0
+        ? "none"
+        : models.map((candidate) => `${candidate.label} (${candidate.id})`).join(", ")
+    }.`,
+  });
+}
+
+const modelKey = (machine: MachineConfig, model: MachineLocalModelConfig) =>
+  `${machine.id}#${model.id}`;
 
 function findVm(machine: MachineConfig, selector: string): MachineVmConfig | MachineError {
   const wanted = selector.trim();
@@ -431,6 +493,11 @@ const make = Effect.gen(function* () {
   const control = new DisplayControl();
   // The last capture of each VM, to map an agent's screenshot coordinates to its screen.
   const captures = new Map<string, CaptureScale>();
+  // Local models, keyed `machine#model`: why the last start or stop failed, and running starts.
+  const modelFailures = new Map<string, string>();
+  const modelStarts = new Map<string, Fiber.Fiber<void, never>>();
+  // The model DevBench started last on each machine, which tells models on one port apart.
+  const lastStartedModel = new Map<string, string>();
 
   const failed = (machine: MachineConfig, reason: string) =>
     new MachineError({ kind: "failed", machineId: machine.id, reason });
@@ -627,12 +694,25 @@ const make = Effect.gen(function* () {
         }),
       { concurrency: 4 },
     );
+    const models = localModelsOf(machine);
+    if (models.length === 0) {
+      return {
+        ...base,
+        reachability: "online",
+        host: parsed.host,
+        libvirt: parsed.libvirt,
+        vms,
+      } satisfies MachineStatus;
+    }
+    const sharing = gpuSharing(output, vms);
     return {
       ...base,
       reachability: "online",
       host: parsed.host,
       libvirt: parsed.libvirt,
-      vms,
+      vms: vms.map((vm) => (sharing.gpuDomains.has(vm.domain) ? { ...vm, usesGpu: true } : vm)),
+      sharedGpus: sharing.sharedGpus,
+      localModels: readyModels(models, parseModelHealth(output), lastStartedModel.get(machine.id)),
     } satisfies MachineStatus;
   });
 
@@ -677,6 +757,16 @@ const make = Effect.gen(function* () {
           ...(seen(machine) ? activityOf(`${machine.id}/${vm.id}`, now) : {}),
         })),
         ...(seen(machine) ? activityOf(machine.id, now) : {}),
+        localModels: localModelsOf(machine).map((model) => {
+          const failure = modelFailures.get(modelKey(machine, model));
+          return {
+            id: model.id,
+            label: model.label,
+            port: localModelPort(model),
+            ...(seen(machine) ? activityOf(modelKey(machine, model), now) : {}),
+            ...(failure === undefined || !seen(machine) ? {} : { failure }),
+          };
+        }),
         status: seen(machine) ? (cached.get(machine.id) ?? null) : null,
       })),
     } satisfies MachineListResult;
@@ -691,9 +781,11 @@ const make = Effect.gen(function* () {
     for (const machine of all.machines) {
       if (checking.has(machine.id)) continue;
       const online = cached.get(machine.id)?.reachability === "online";
-      const changing = [machine.id, ...machine.vms.map((vm) => `${machine.id}/${vm.id}`)].some(
-        (key) => activityOf(key, now).activity !== undefined,
-      );
+      const changing = [
+        machine.id,
+        ...machine.vms.map((vm) => `${machine.id}/${vm.id}`),
+        ...localModelsOf(machine).map((model) => modelKey(machine, model)),
+      ].some((key) => activityOf(key, now).activity !== undefined);
       const interval = changing
         ? CHECK_INTERVAL_MS.changing
         : !online
@@ -1087,6 +1179,7 @@ const make = Effect.gen(function* () {
       });
     }
     yield* record(input.actor, machine, `vm-${input.action}`, { vmId: vm.id });
+    if (input.action === "start") yield* freeGpuFor(machine, vm);
     const now = yield* Clock.currentTimeMillis;
     const kind = vmActivityKind(vm, input.action);
     return yield* during(
@@ -1120,6 +1213,267 @@ const make = Effect.gen(function* () {
       );
     }
     return yield* refresh(machine);
+  });
+
+  const onlineStatus = Effect.fn("MachineService.onlineStatus")(function* (machine: MachineConfig) {
+    const current = yield* refresh(machine);
+    if (current.reachability === "offline") {
+      return yield* unreachable(machine, current.reason ?? "");
+    }
+    if (current.reachability !== "online") {
+      return yield* failed(machine, current.reason ?? `${machine.label} did not answer.`);
+    }
+    return current;
+  });
+
+  /** Models that use the GPU now or are on their way to: ready, or with a start running. */
+  const modelsOnGpu = (machine: MachineConfig, status: MachineStatus) =>
+    localModelsOf(machine).filter(
+      (model) =>
+        modelStarts.has(modelKey(machine, model)) ||
+        status.localModels?.some((entry) => entry.id === model.id && entry.ready) === true,
+    );
+
+  const localModelsResult = Effect.fn("MachineService.localModelsResult")(function* (
+    machine: MachineConfig,
+    status: MachineStatus,
+  ) {
+    const now = yield* Clock.currentTimeMillis;
+    const owner = gpuOwner(status);
+    const gpuDomains = new Set(
+      status.vms.filter((vm) => vm.usesGpu === true).map((vm) => vm.domain),
+    );
+    return {
+      machineId: machine.id,
+      reachability: status.reachability,
+      ...(owner === undefined ? {} : { gpuOwner: owner }),
+      models: localModelsOf(machine).map((model) => {
+        const key = modelKey(machine, model);
+        const activity = activityOf(key, now).activity;
+        const ready = status.localModels?.some((entry) => entry.id === model.id && entry.ready);
+        const failure = modelFailures.get(key);
+        return {
+          id: model.id,
+          label: model.label,
+          state:
+            activity === "starting" || activity === "stopping"
+              ? activity
+              : ready === true
+                ? ("ready" as const)
+                : ("stopped" as const),
+          endpoint: modelEndpoint(model),
+          ...(failure === undefined ? {} : { failure }),
+        };
+      }),
+      gpuVms: machine.vms
+        .filter((vm) => gpuDomains.has(vm.domain))
+        .map((vm) => ({
+          id: vm.id,
+          label: vm.label,
+          state: status.vms.find((entry) => entry.vmId === vm.id)?.state ?? "unknown",
+        })),
+    } satisfies MachineLocalModelsResult;
+  });
+
+  const localModels = Effect.fn("MachineService.localModels")(function* (
+    selector: string,
+    actor: MachineActor,
+  ) {
+    const machine = yield* configured(selector, actor, "see");
+    return yield* localModelsResult(machine, yield* refresh(machine));
+  });
+
+  /** Runs a model's start or stop command on the machine. */
+  const modelCommand = Effect.fn("MachineService.modelCommand")(function* (
+    machine: MachineConfig,
+    command: string,
+    timeoutMins: number,
+  ) {
+    const result = yield* ssh(
+      {
+        invocation: machineSsh(machine),
+        command,
+        timeoutMs: timeoutMins * 60_000,
+        maxOutputBytes: 64 * 1024,
+      },
+      machine,
+    );
+    if (result.exitCode === 255 && isOfflineSshFailure(result.stderr)) {
+      return yield* unreachable(machine, result.stderr);
+    }
+    if (result.exitCode === 0) return;
+    return yield* failed(
+      machine,
+      commandFailure({
+        stdout: new TextDecoder().decode(result.stdout),
+        stderr: result.stderr,
+        exitCode: result.exitCode,
+        timeoutMins,
+      }),
+    );
+  });
+
+  /** Ends a model's running start, then runs its stop command. */
+  const stopModelNow = Effect.fn("MachineService.stopModelNow")(function* (
+    machine: MachineConfig,
+    model: MachineLocalModelConfig,
+  ) {
+    const key = modelKey(machine, model);
+    const starting = modelStarts.get(key);
+    if (starting !== undefined) {
+      modelStarts.delete(key);
+      yield* Fiber.interrupt(starting);
+    }
+    modelFailures.delete(key);
+    const now = yield* Clock.currentTimeMillis;
+    yield* during(
+      key,
+      { kind: "stopping", startedAt: now, until: now + MODEL_STOP_TIMEOUT_MINS * 60_000 },
+      modelCommand(machine, model.stopCommand, MODEL_STOP_TIMEOUT_MINS),
+    ).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          modelFailures.set(key, `${model.label} did not stop: ${error.reason}`);
+        }),
+      ),
+    );
+    activities.delete(key);
+    if (lastStartedModel.get(machine.id) === model.id) lastStartedModel.delete(machine.id);
+  });
+
+  /** Waits for a started model's API to answer; false when it did not in time. */
+  const awaitReady = Effect.fn("MachineService.awaitReady")(function* (
+    machine: MachineConfig,
+    model: MachineLocalModelConfig,
+  ) {
+    const deadline = (yield* Clock.currentTimeMillis) + MODEL_READY_WAIT_MS;
+    while (true) {
+      const result = yield* ssh(
+        {
+          invocation: machineSsh(machine),
+          command: healthCheckLines([model]).join("\n"),
+          timeoutMs: 20_000,
+          maxOutputBytes: 4096,
+        },
+        machine,
+      );
+      if (parseModelHealth(new TextDecoder().decode(result.stdout)).get(model.id) === true) {
+        return true;
+      }
+      if ((yield* Clock.currentTimeMillis) >= deadline) return false;
+      yield* Effect.sleep(MODEL_READY_POLL);
+    }
+  });
+
+  /** The start command and the wait for the model to answer, run apart from the request. */
+  const runModelStart = (machine: MachineConfig, model: MachineLocalModelConfig) => {
+    const key = modelKey(machine, model);
+    return Effect.gen(function* () {
+      yield* modelCommand(machine, model.startCommand, MODEL_START_TIMEOUT_MINS);
+      if (!(yield* awaitReady(machine, model))) {
+        modelFailures.set(
+          key,
+          `${model.label} started, but nothing answered at ${healthTarget(model)} within ${MODEL_READY_WAIT_MS / 60_000} minutes.`,
+        );
+      }
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          modelFailures.set(key, `${model.label} did not start: ${error.reason}`);
+        }),
+      ),
+      Effect.ensuring(
+        Effect.gen(function* () {
+          activities.delete(key);
+          modelStarts.delete(key);
+          yield* refresh(machine).pipe(Effect.ignore);
+          yield* announce;
+        }),
+      ),
+    );
+  };
+
+  const healthTarget = (model: MachineLocalModelConfig) =>
+    `port ${localModelPort(model)}${model.healthPath ?? ""}`;
+
+  const startModel = Effect.fn("MachineService.startModel")(function* (
+    machine: MachineConfig,
+    model: MachineLocalModelConfig,
+  ) {
+    const key = modelKey(machine, model);
+    const current = yield* onlineStatus(machine);
+    const blocking = gpuVmsHolding(current);
+    if (blocking.length > 0) {
+      return yield* new MachineError({
+        kind: "invalid-request",
+        machineId: machine.id,
+        reason: `${blocking.map((vm) => vm.label ?? vm.domain).join(", ")} ${blocking.length === 1 ? "has" : "have"} the GPU now. Shut ${blocking.length === 1 ? "it" : "them"} down first, then start ${model.label}.`,
+      });
+    }
+    const running = modelsOnGpu(machine, current);
+    if (running.some((entry) => entry.id === model.id)) return current;
+    for (const other of running) yield* stopModelNow(machine, other);
+    modelFailures.delete(key);
+    lastStartedModel.set(machine.id, model.id);
+    const now = yield* Clock.currentTimeMillis;
+    activities.set(key, {
+      kind: "starting",
+      startedAt: now,
+      until: now + (MODEL_START_TIMEOUT_MINS + MODEL_READY_WAIT_MS / 60_000) * 60_000,
+    });
+    // The start waits until it is registered, so its own cleanup always finds it.
+    const registered = yield* Deferred.make<void>();
+    const fiber = yield* Deferred.await(registered).pipe(
+      Effect.andThen(runModelStart(machine, model)),
+      Effect.forkIn(serviceScope),
+    );
+    modelStarts.set(key, fiber);
+    yield* Deferred.succeed(registered, undefined);
+    yield* announce;
+    return current;
+  });
+
+  const localModelAction = Effect.fn("MachineService.localModelAction")(function* (
+    selector: string,
+    modelSelector: string,
+    input: { readonly actor: MachineActor; readonly action: MachineLocalModelAction },
+  ) {
+    const machine = yield* configured(selector, input.actor, "power");
+    const model = yield* fromResult(findModel(machine, modelSelector));
+    yield* record(input.actor, machine, `model-${input.action}`, { modelId: model.id });
+    if (input.action === "start") {
+      const current = yield* startModel(machine, model);
+      return yield* localModelsResult(machine, current);
+    }
+    yield* stopModelNow(machine, model).pipe(Effect.ensuring(announce));
+    return yield* localModelsResult(machine, yield* refresh(machine));
+  });
+
+  /** A VM that passes the GPU through takes it from a running model, so that stops first. */
+  const freeGpuFor = Effect.fn("MachineService.freeGpuFor")(function* (
+    machine: MachineConfig,
+    vm: MachineVmConfig,
+  ) {
+    if (localModelsOf(machine).length === 0) return;
+    const current = yield* refresh(machine);
+    if (current.vms.find((entry) => entry.vmId === vm.id)?.usesGpu !== true) return;
+    const running = modelsOnGpu(machine, current);
+    for (const model of running) {
+      yield* Effect.logInfo("Stopping a local model so a VM can take the GPU.", {
+        machineId: machine.id,
+        modelId: model.id,
+        vmId: vm.id,
+      });
+      yield* stopModelNow(machine, model).pipe(
+        Effect.mapError((error) =>
+          failed(
+            machine,
+            `${vm.label} needs the GPU, but ${model.label} did not stop: ${error.reason}`,
+          ),
+        ),
+      );
+    }
+    if (running.length > 0) yield* announce;
   });
 
   const virshScreenshot = Effect.fn("MachineService.virshScreenshot")(function* (
@@ -1508,6 +1862,8 @@ const make = Effect.gen(function* () {
     vmList,
     power,
     vmAction,
+    localModels,
+    localModelAction,
     capture,
     input: sendInput,
     displayFrame,

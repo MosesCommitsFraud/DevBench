@@ -6,6 +6,7 @@ import {
   machineDraft,
   machineFromDraft,
   machineState,
+  newLocalModelDraft,
   newMachineDraft,
   newVmDraft,
   uniqueId,
@@ -143,6 +144,48 @@ describe("machine drafts", () => {
     expect(
       upsertMachine([saved.machine], renamed.ok ? renamed.machine : saved.machine),
     ).toHaveLength(1);
+  });
+
+  it("builds local models with ids from their names and round-trips them", () => {
+    const model = {
+      ...newLocalModelDraft("a"),
+      label: "Example Model",
+      startCommand: "ai start example-model --json",
+      stopCommand: "ai stop --json",
+    };
+    const saved = machineFromDraft(
+      {
+        ...newMachineDraft(),
+        label: "Lab",
+        target: "lab",
+        localModels: [model, { ...model, key: "b", port: " 9000 ", healthPath: "/health" }],
+      },
+      [],
+    );
+    if (!saved.ok) throw new Error(saved.message);
+    expect(saved.machine.localModels).toEqual([
+      {
+        id: "example-model",
+        label: "Example Model",
+        startCommand: "ai start example-model --json",
+        stopCommand: "ai stop --json",
+      },
+      {
+        id: "example-model-2",
+        label: "Example Model",
+        startCommand: "ai start example-model --json",
+        stopCommand: "ai stop --json",
+        port: 9000,
+        healthPath: "/health",
+      },
+    ]);
+    const again = machineFromDraft(machineDraft(saved.machine), []);
+    expect(again.ok && again.machine).toEqual(saved.machine);
+    const missing = machineFromDraft(
+      { ...newMachineDraft(), target: "lab", localModels: [{ ...model, stopCommand: "" }] },
+      [],
+    );
+    expect(missing.ok).toBe(false);
   });
 
   it("refuses a draft the settings would reject, and says why", () => {

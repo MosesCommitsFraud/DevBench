@@ -84,6 +84,18 @@ describe("status output", () => {
     ]);
   });
 
+  it("ignores nvidia-smi error text when the card belongs to a VM", () => {
+    const parsed = parseStatusOutput(
+      [
+        "virsh|ok",
+        "nvidia|Failed to initialize NVML: No supported GPUs were found",
+        "nvidia|Unable to determine the number of GPUs",
+        "cpu|16|3.5",
+      ].join("\n"),
+    );
+    expect(parsed.host?.gpus).toBeUndefined();
+  });
+
   it("reads CPU, GPU and each VM's use and address", () => {
     const parsed = parseStatusOutput(
       [

@@ -2922,6 +2922,7 @@ export const CLAUDE_READ_ONLY_DEVBENCH_MCP_ALLOWED_TOOLS: ReadonlyArray<string> 
   "mcp__devbench__machine_read_file",
   "mcp__devbench__machine_status",
   "mcp__devbench__vm_list",
+  "mcp__devbench__local_model_list",
   "mcp__devbench__vm_screenshot",
 ];
 
